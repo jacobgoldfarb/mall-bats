@@ -3,10 +3,48 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' ws://localhost:*; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
-    <title>Mall Bats</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' ws://localhost:*; script-src 'self' 'sha256-yUZKp8YVav0J2pjm2Ka65N899GOcEXq1b7FFLm2YExI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+    <title>Mall Bats — a mall-squatter tycoon</title>
+    <meta name="description" content="Build a kingdom in the ceiling of a dying 2004 mall. Come out at night, don't get caught, and buy the place before it's bulldozed. Free in your browser." />
+    <meta name="author" content="Jacob Goldfarb" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#07060c" />
+    <link rel="canonical" href="https://mallbats.ca/" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Mall Bats" />
+    <meta property="og:title" content="Mall Bats — a mall-squatter tycoon" />
+    <meta property="og:description" content="Build a kingdom in the ceiling of a dying 2004 mall. Come out at night, don't get caught, and buy the place before it's bulldozed. Free in your browser." />
+    <meta property="og:url" content="https://mallbats.ca/" />
+    <meta property="og:image" content="https://mallbats.ca/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Mall Bats title art: a 2004 mall, and the kingdom hidden in its ceiling." />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Mall Bats — a mall-squatter tycoon" />
+    <meta name="twitter:description" content="Build a kingdom in the ceiling of a dying 2004 mall. Come out at night, don't get caught, and buy the place before it's bulldozed. Free in your browser." />
+    <meta name="twitter:image" content="https://mallbats.ca/og.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Mall Bats",
+        "url": "https://mallbats.ca/",
+        "image": "https://mallbats.ca/og.png",
+        "description": "Build a kingdom in the ceiling of a dying 2004 mall. Come out at night, don't get caught, and buy the place before it's bulldozed.",
+        "genre": ["Simulation", "Strategy"],
+        "playMode": "SinglePlayer",
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": { "@type": "Person", "name": "Jacob Goldfarb" }
+      }
+    </script>
   </head>
   <body>
+    <p style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0">A mall-squatter tycoon set in the drop ceiling of Northgate Mall, fall 2004. Lay plywood, splice the power, and come down after close. Outbid the developer by New Year's Eve and the mall is yours. Free in your browser, no install.</p>
     <canvas id="world"></canvas>
     <div id="ui"></div>
     <script type="module" src="/src/main.tsx"></script>

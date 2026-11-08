@@ -6,7 +6,7 @@
   "author": "Jacob Goldfarb",
   "license": "GPL-3.0-or-later",
   "repository": "github:jacobgoldfarb/mall-bat",
-  "homepage": "https://mall-bats.vercel.app",
+  "homepage": "https://mallbats.ca",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
