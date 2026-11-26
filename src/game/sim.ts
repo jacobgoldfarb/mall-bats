@@ -1,13 +1,13 @@
 import { BUILD, LOT, NOOK_SMELL, canRotate, type BuildId } from './defs';
 import { agentNode, coolHeat, crewLeaves, crowdNow, idleBubble, noiseFromCrew, sendCrewHome, updateCrew } from './crew';
 import { collectRent, evict, isOwner } from './ending';
-import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, runScript, salvaging, visitorsLeave } from './events';
+import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, revealAuction, runScript, salvaging, visitorsLeave } from './events';
 import { banditForage, updateBandit } from './bandit';
 import { costumesWearOff, ventOfferings } from './hijinx';
 import { decoyPrice, inspectionHotspotUpdate, rollInspection, scheduleInspection } from './inspect';
 import { LAYOUT, N, W, H, idx, inBounds } from './layout';
 import { FOOD_PRICE, MEAL_HOURS, hourlyMood, serveMeal } from './needs';
-import { checkObjectives } from './objectives';
+import { checkObjectives, OBJECTIVES } from './objectives';
 import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionDecay, suspicionLevel, unlock, updateCameras } from './ops';
 import { detection, ensureStaff, onPatrolRoute, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems, updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
@@ -443,7 +443,9 @@ function perMinute(s: GameState) {
     if (shoppers < target - 8) spawnShopper(s);
   }
   for (const c of s.crew) idleBubble(s, c);
+  const prevObjective = s.objective;
   checkObjectives(s);
+  if (s.objective === OBJECTIVES.length && prevObjective < s.objective) revealAuction(s);
 }
 
 function substep(s: GameState, dt: number) {

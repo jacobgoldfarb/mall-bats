@@ -1,5 +1,4 @@
 import { BUILD } from './defs';
-import { revealAuction } from './events';
 import { earn, log, sfx } from './ops';
 import type { GameState } from './state';
 
@@ -36,7 +35,6 @@ export function checkObjectives(s: GameState) {
     log(s, `Goal complete: ${o.text}${o.reward ? ` (+$${o.reward})` : ''}`, 'good');
     sfx('good');
     s.objective++;
-    if (s.objective === OBJECTIVES.length) revealAuction(s);
   }
 }
 
