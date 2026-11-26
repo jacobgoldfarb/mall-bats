@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { app, refresh, subscribe } from '../app';
+import { app, refresh, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
-import { clearSave, hasSave, loadGame, newGame, saveGame } from '../game/create';
+import { type SlotInfo, clearSave, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
 import { PLAYER_BODIES } from '../game/defs';
 import { ACHIEVEMENTS } from '../game/ops';
 import type { Difficulty, GameState } from '../game/state';
@@ -9,10 +9,12 @@ import { LAYOUT } from '../game/layout';
 import { Icon } from './icons';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
+import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
 import { BottomBar, BuildPanel, CrewPanel, GameOver, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
 
-export function startGame(s: GameState) {
+export function startGame(s: GameState, slot = app.slot) {
   app.state = s;
+  app.slot = slot;
   app.levelUp = null;
   app.screen = 'game';
   app.menu = 'none';
@@ -29,7 +31,7 @@ export function startGame(s: GameState) {
 }
 
 function quitToTitle() {
-  if (app.state && !app.state.over) saveGame(app.state);
+  if (app.state && !app.state.over) saveGame(app.state, app.slot);
   app.screen = 'title';
   app.state = null;
   app.menu = 'none';
@@ -74,11 +76,11 @@ export function App() {
         <GameOver
           s={s}
           onMenu={() => {
-            clearSave();
+            clearSave(app.slot);
             quitToTitle();
           }}
           onNew={() => {
-            clearSave();
+            clearSave(app.slot);
             app.state = null;
             app.screen = 'title';
             app.menu = 'newgame';
@@ -90,12 +92,13 @@ export function App() {
       {app.menu === 'settings' && <Settings />}
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
+      {app.menu === 'save' && <SlotMenu mode="save" s={s} />}
     </div>
   );
 }
 
 function Title() {
-  const save = hasSave();
+  const latest = latestSlot();
   return (
     <div class="title-screen">
       <div class="vapor-grid" />
@@ -108,16 +111,29 @@ function Title() {
         </h1>
         <div class="title-tag">A mall squatter tycoon. Build a kingdom in the ceiling. Come out at night. Don't get caught.</div>
         <div class="title-buttons">
-          {save && (
+          {latest && (
             <button
               class="btn big"
               onClick={() => {
                 audio.start();
-                const s = loadGame();
-                if (s) startGame(s);
+                const s = loadGame(latest.slot);
+                if (s) startGame(s, latest.slot);
+                else toast("That save couldn't be read.", 'bad', 3000);
               }}
             >
               Continue
+            </button>
+          )}
+          {hasSave() && (
+            <button
+              class="btn big"
+              onClick={() => {
+                audio.start();
+                app.menu = 'load';
+                refresh();
+              }}
+            >
+              Load Game
             </button>
           )}
           <button
@@ -145,6 +161,7 @@ function Title() {
         <div class="title-foot">♪ now playing: muzak_final_FINAL(2).mid</div>
       </div>
       {app.menu === 'newgame' && <NewGame />}
+      {app.menu === 'load' && <SlotMenu mode="load" onLoad={(s, slot) => startGame(s, slot)} />}
       {app.menu === 'settings' && <Settings />}
       {app.menu === 'help' && <Help />}
     </div>
@@ -153,19 +170,25 @@ function Title() {
 
 type PlayerBody = (typeof PLAYER_BODIES)[number];
 
+function oldestSlot(slots: (SlotInfo | null)[]): number {
+  let best = 0;
+  slots.forEach((info, i) => {
+    if (info && info.savedAt < (slots[best]?.savedAt ?? Infinity)) best = i;
+  });
+  return best + 1;
+}
+
 function NewGame() {
   const [body, setBody] = useState<PlayerBody>(PLAYER_BODIES[0]);
   const [name, setName] = useState<string>(body.name);
   const [diff, setDiff] = useState<Difficulty>('normal');
+  const slots = listSlots();
+  const [slot, setSlot] = useState<number>(() => firstEmptySlot() ?? oldestSlot(slots));
+  const taken = slots[slot - 1];
   const pickBody = (next: PlayerBody) => {
     if (PLAYER_BODIES.some((b) => b.name === name.trim())) setName(next.name);
     setBody(next);
   };
-  const diffs: { id: Difficulty; name: string; desc: string }[] = [
-    { id: 'easy', name: 'Window Shopper', desc: 'Lazier guards, cheaper auction, forgiving suspicion.' },
-    { id: 'normal', name: 'Squatter', desc: 'The intended experience.' },
-    { id: 'hard', name: 'Dead Mall', desc: 'Sharp-eyed guards, stingy power bills, a hungry developer.' },
-  ];
   return (
     <div class="modal-wrap">
       <div class="modal panel newgame">
@@ -184,19 +207,30 @@ function NewGame() {
           </label>
         </div>
         <div class="diffs">
-          {diffs.map((d) => (
+          {DIFFICULTIES.map((d) => (
             <button class={`diff ${diff === d.id ? 'on' : ''}`} onClick={() => setDiff(d.id)}>
               <b>{d.name}</b>
               <small>{d.desc}</small>
             </button>
           ))}
         </div>
+        <div class="field slot-field">
+          <span>Save slot</span>
+          <div class="slots compact">
+            {slots.map((info, i) => (
+              <SlotCard slot={i + 1} info={info} on={slot === i + 1} onClick={() => setSlot(i + 1)} />
+            ))}
+          </div>
+          <small class="slot-warn">{taken ? `Starting here erases ${taken.name}'s game.` : '\u00a0'}</small>
+        </div>
         <div class="modal-choices">
           <button
             class="btn big"
             onClick={() => {
-              clearSave();
-              startGame(newGame({ name: name.trim() || body.name, sprite: body.sprite }, diff));
+              const s = newGame({ name: name.trim() || body.name, sprite: body.sprite }, diff);
+              clearSave(slot);
+              saveGame(s, slot);
+              startGame(s, slot);
             }}
           >
             Find the ladder
@@ -222,13 +256,15 @@ function PauseMenu({ s }: { s: GameState }) {
           <button
             class="btn big"
             onClick={() => {
-              saveGame(s);
               app.menu = 'none';
-              app.toasts.push({ id: Date.now(), text: 'Game saved', tone: 'good', until: performance.now() + 2000 });
-              refresh();
+              if (saveGame(s, app.slot)) toast(`Saved to Slot ${app.slot}`, 'good', 2000);
+              else toast("Couldn't save. Storage is full.", 'bad', 3500);
             }}
           >
             Save
+          </button>
+          <button class="btn big" onClick={() => ((app.menu = 'save'), refresh())}>
+            Save to Slot…
           </button>
           <button class="btn big" onClick={() => ((app.menu = 'help'), refresh())}>
             How to Play
@@ -243,7 +279,7 @@ function PauseMenu({ s }: { s: GameState }) {
             <button
               class="btn big"
               onClick={() => {
-                saveGame(s);
+                saveGame(s, app.slot);
                 window.desktop!.quit();
               }}
             >

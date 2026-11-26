@@ -564,3 +564,22 @@ export function resolveModal(s: GameState, modalId: number, action: string) {
 export function auctionSummary(s: GameState) {
   return `${formatDate(AUCTION_DAY)} · Developer bid $${auctionBid(s).toLocaleString()}`;
 }
+
+// Dev tools only: lets the in-game dev panel list and fire events on demand.
+export const devEvents = {
+  scripted: () => SCRIPT.map((e) => ({ key: e.key, day: e.day, hour: e.hour })),
+  random: () => RANDOM_EVENTS.map((e) => e.key),
+  fireScripted(s: GameState, key: string) {
+    const e = SCRIPT.find((x) => x.key === key);
+    if (!e) return;
+    s.flags[`ev_${e.key}`] = 1;
+    e.run(s);
+  },
+  fireRandom(s: GameState, key: string, hour: number): boolean {
+    const e = RANDOM_EVENTS.find((x) => x.key === key);
+    if (!e) return false;
+    const ok = e.when(s);
+    e.run(s, hour);
+    return ok;
+  },
+};

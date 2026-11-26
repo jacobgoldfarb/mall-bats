@@ -26,6 +26,7 @@ app.renderer = renderer;
 attachInput(canvas);
 if (import.meta.env.DEV) Object.assign(window, { __app: app, __dev: { newGame, placeObject, startGame, tick, scheduleInspection } });
 import.meta.hot?.dispose(() => location.reload());
+if (__DEV_TOOLS__) import('./dev/mount').then((m) => m.mountDevTools());
 
 const savedAudio = localStorage.getItem('dropceiling.audio');
 if (savedAudio) Object.assign(audio.volume, JSON.parse(savedAudio));
@@ -114,7 +115,7 @@ function frame(now: number) {
     audio.setScene({ inCeiling: app.view.layer === 1, night: phase === 'night', open: phase === 'open', decay: Math.max(0, 0.9 - s.mallHealth) * 1.6 });
     const day = dayOf(s.time - 360);
     if (day !== lastAutosaveDay && !s.over) {
-      if (lastAutosaveDay >= 0) saveGame(s);
+      if (lastAutosaveDay >= 0 && !saveGame(s, app.slot)) toast("Couldn't autosave. Storage is full.", 'bad', 4500);
       lastAutosaveDay = day;
     }
   }
@@ -133,7 +134,7 @@ window.addEventListener('resize', () => {
 });
 applyUiScale();
 window.addEventListener('beforeunload', () => {
-  if (app.state && !app.state.over) saveGame(app.state);
+  if (app.state && !app.state.over) saveGame(app.state, app.slot);
 });
 
 render(<App />, document.getElementById('ui')!);

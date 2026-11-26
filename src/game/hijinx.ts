@@ -445,6 +445,10 @@ export function startHijinx(s: GameState, hour: number) {
   const stalest = Math.min(...eligible.map(lastSeen));
   const h = rand.pick(eligible.filter((e) => lastSeen(e) <= stalest + 7));
   const c = rand.pick(s.crew.filter((x) => isAt(x, h.where)));
+  showHijinx(s, h, c);
+}
+
+function showHijinx(s: GameState, h: Hijinx, c: Crew) {
   s.flags[`hjx_${h.key}`] = dayOf(s.time);
   pushModal(s, {
     title: h.title,
@@ -459,3 +463,14 @@ export function resolveHijinx(s: GameState, key: string, choice: number, crewId:
   if (c) HIJINX_BY_KEY[key].choices[choice].run(s, c);
 }
 
+// Dev tools only: fire a specific hijinx, preferring a Bat who is in the right place.
+export const HIJINX_KEYS = HIJINX.map((h) => h.key);
+
+export function forceHijinx(s: GameState, key: string): boolean {
+  const h = HIJINX_BY_KEY[key];
+  if (!h) return false;
+  const c = s.crew.find((x) => isAt(x, h.where)) ?? s.crew.find((x) => x.state !== 'away');
+  if (!c) return false;
+  showHijinx(s, h, c);
+  return true;
+}
