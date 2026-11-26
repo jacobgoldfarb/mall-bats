@@ -1,4 +1,4 @@
-import { ARCHETYPES, TRAITS } from './defs';
+import { ARCHETYPES, TRAITS, type JobId } from './defs';
 import { BAIL_HOURS, addCrew, bedCapacity, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, TENANT_RENT } from './ending';
@@ -7,7 +7,7 @@ import { LAYOUT } from './layout';
 import { FOOD_PRICE, addMood } from './needs';
 import { auctionBid, earn, levelOf, log, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, Visitor } from './state';
-import { AUCTION_DAY, dayOf, formatClock, formatDate } from './time';
+import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
 import { ACCESS_STAFF, markDirty, nodeOf } from './world';
 
 const LADDER_DAYS = 3;
@@ -58,6 +58,51 @@ const RECRUIT_INTROS = [
   'You find someone hiding in the Sears dressing rooms at closing. They look at you. You look at them.',
 ];
 
+// Someone who noticed what the crew has been up to. Only for a kind of Bat the crew doesn't have yet.
+const onDayJob = (s: GameState, job: JobId) => s.crew.find((c) => c.dayJob === job && c.state !== 'away');
+
+const NOTICED_BY: { archetype: string; when: (s: GameState) => boolean; intro: (s: GameState) => string }[] = [
+  {
+    archetype: 'theater',
+    when: (s) => !!onDayJob(s, 'busk'),
+    intro: (s) => `Someone started harmonizing with ${onDayJob(s, 'busk')!.name} at Center Court, and the tips doubled. Afterward they asked where you all sleep.`,
+  },
+  {
+    archetype: 'techie',
+    when: (s) => s.objects.some((o) => o.type === 'workbench'),
+    intro: () => 'Someone knocked on the ladder holding a soldering iron. "I could hear that Workbench from the food court. You\'re doing it wrong."',
+  },
+  {
+    archetype: 'searz',
+    when: (s) => !!onDayJob(s, 'returns'),
+    intro: (s) => `The clerk at the Sears returns desk has processed a lot of ${onDayJob(s, 'returns')!.name}'s lost receipts. Today they got laid off, and they know exactly where you go.`,
+  },
+  {
+    archetype: 'kiosk',
+    when: (s) => s.business.kiosk || s.business.popupRoom >= 0,
+    intro: () => 'Whoever runs the Dead Sea lotion cart across from yours has watched you sell all week. At closing, they asked where you go.',
+  },
+  {
+    archetype: 'goth',
+    when: (s) => s.stats.nightsClean >= 3,
+    intro: () => 'Someone in all black has sat on the same food court bench every night after close. Gary has never seen them. They saw you.',
+  },
+];
+
+const NOTICED_CHANCE = 0.6;
+
+function offerRecruit(s: GameState) {
+  const noticed = NOTICED_BY.filter((n) => n.when(s) && !s.crew.some((c) => c.archetype === n.archetype));
+  const pick = noticed.length && rand.chance(NOTICED_CHANCE) ? rand.pick(noticed) : null;
+  if (!pick) return offerCandidate(s, makeCandidate(s), rand.pick(RECRUIT_INTROS));
+  offerCandidate(s, makeCandidate(s, pick.archetype, true), pick.intro(s));
+}
+
+const SALVAGE_DAYS = 3;
+export const SALVAGE_STOCK = 40;
+
+export const salvaging = (s: GameState) => (s.flags.salvageUntil ?? 0) > s.time;
+
 export function closeStore(s: GameState, id: string, brokeLease = false) {
   const ri = LAYOUT.roomIndex[id];
   const rs = s.rooms[ri];
@@ -77,7 +122,15 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
     y: Math.floor((r.y0 + r.y1) / 2),
     layer: 1,
   });
+  s.flags.salvageUntil = s.time + SALVAGE_DAYS * 1440;
+  s.pools.stockroom = (s.pools.stockroom ?? 0) + SALVAGE_STOCK;
+  log(s, `The movers wheeled what was left of ${r.name} into the back-hall stockroom. Nobody made a list.`, 'good', { ...LAYOUT.spots.stockroom, layer: 0 });
 }
+
+const HALLOWEEN_NAMES_HEAT = 30;
+const FLICKER_MINUTES = 60;
+
+export const flickering = (s: GameState) => (s.flags.flickerUntil ?? 0) > s.time;
 
 interface Scripted {
   day: number;
@@ -101,15 +154,7 @@ const SCRIPT: Scripted[] = [
     day: 4,
     hour: 9,
     key: 'auction',
-    run: (s) => {
-      s.flags.auctionKnown = 1;
-      pushModal(s, {
-        title: 'NORTHGATE MALL IN FORECLOSURE',
-        art: 'news',
-        body: `The Daily Ledger, page B4:\n\n"The owners of Northgate Mall have defaulted on the mortgage. The property goes to public auction on Friday, December 31. Prestige Lifestyle Developers is expected to bid around $${auctionBid(s).toLocaleString()}. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer on New Year's Eve, the mall is yours. Every store that closes before then drops their bid.`,
-        choices: [{ label: "Then I'm buying a mall.", action: 'ok' }],
-      });
-    },
+    run: (s) => revealAuction(s),
   },
   {
     day: 6,
@@ -118,9 +163,9 @@ const SCRIPT: Scripted[] = [
     run: (s) =>
       log(s, 'Tip: the night guard eats dinner alone in the Security Office. His name tag says GARY. He looks like a man who could use some fries.', 'info'),
   },
-  { day: 9, hour: 15, key: 'recruit2', run: (s) => offerCandidate(s, makeCandidate(s), rand.pick(RECRUIT_INTROS)) },
+  { day: 9, hour: 15, key: 'recruit2', run: offerRecruit },
   { day: 12, hour: 9, key: 'closeSam', run: (s) => closeStore(s, 'samgroovy') },
-  { day: 16, hour: 20, key: 'recruit3', run: (s) => offerCandidate(s, makeCandidate(s), rand.pick(RECRUIT_INTROS)) },
+  { day: 16, hour: 20, key: 'recruit3', run: offerRecruit },
   {
     day: 21,
     hour: 7,
@@ -137,14 +182,16 @@ const SCRIPT: Scripted[] = [
     hour: 9,
     key: 'halloween',
     run: (s) => {
+      const hottest = [...s.crew].filter((c) => c.state !== 'away').sort((a, b) => b.heat - a.heat)[0];
+      const spared = hottest && hottest.heat >= HALLOWEEN_NAMES_HEAT ? `Officer Dana walked right past ${hottest.name} in a Scream mask.` : 'Nobody recognizes anybody today.';
       s.flags.costumeDay = 30;
       s.crew.forEach((c) => (c.heat = 0));
       s.food += 12;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
-      log(s, 'Halloween: everyone is in costume. Nobody recognizes anybody today. Your crew grabbed 12 food in candy.', 'good');
+      log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed 12 food in candy.`, 'good');
     },
   },
-  { day: 34, hour: 13, key: 'recruit4', run: (s) => offerCandidate(s, makeCandidate(s), rand.pick(RECRUIT_INTROS)) },
+  { day: 34, hour: 13, key: 'recruit4', run: offerRecruit },
   { day: 38, hour: 9, key: 'closeBlock', run: (s) => closeStore(s, 'blockbusted') },
   {
     day: 40,
@@ -168,7 +215,7 @@ const SCRIPT: Scripted[] = [
         'The new Mall Santa started today. The OLD Mall Santa is sitting in the food court, still in the suit, eating a pretzel and staring into the middle distance.',
       ),
   },
-  { day: 52, hour: 18, key: 'recruit5', run: (s) => offerCandidate(s, makeCandidate(s), rand.pick(RECRUIT_INTROS)) },
+  { day: 52, hour: 18, key: 'recruit5', run: offerRecruit },
   {
     day: 55,
     hour: 12,
@@ -194,7 +241,7 @@ const SCRIPT: Scripted[] = [
     },
   },
   { day: 60, hour: 9, key: 'closeClaire', run: (s) => closeStore(s, 'claire') },
-  { day: 64, hour: 14, key: 'recruit6', run: (s) => offerCandidate(s, makeCandidate(s), rand.pick(RECRUIT_INTROS)) },
+  { day: 64, hour: 14, key: 'recruit6', run: offerRecruit },
   {
     day: 70,
     hour: 9,
@@ -202,6 +249,15 @@ const SCRIPT: Scripted[] = [
     run: (s) => {
       closeStore(s, 'kbtoyz');
       if (levelOf(s) >= 6) scheduleNear(s, 'pest', 'Holiday pest control sweep.', 3);
+    },
+  },
+  {
+    day: 74,
+    hour: 22,
+    key: 'flicker',
+    run: (s) => {
+      s.flags.flickerUntil = s.time + FLICKER_MINUTES;
+      log(s, 'The concourse lights stuttered and came back. Gary smacked the breaker panel and wrote something on his clipboard.', 'info');
     },
   },
   {
@@ -243,6 +299,18 @@ const SCRIPT: Scripted[] = [
   { day: AUCTION_DAY, hour: 12, key: 'auctionDay', run: (s) => resolveAuction(s) },
 ];
 
+/** The foreclosure news. Arrives when the Help guide is finished, or on Day 4 at the latest. */
+export function revealAuction(s: GameState) {
+  if (s.flags.auctionKnown) return;
+  s.flags.auctionKnown = 1;
+  pushModal(s, {
+    title: 'NORTHGATE MALL IN FORECLOSURE',
+    art: 'news',
+    body: `The Daily Ledger, page B4:\n\n"The owners of Northgate Mall have defaulted on the mortgage. The property goes to public auction on Friday, December 31. Prestige Lifestyle Developers is expected to bid around $${auctionBid(s).toLocaleString()}. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer on New Year's Eve, the mall is yours. Every store that closes before then drops their bid.`,
+    choices: [{ label: "Then I'm buying a mall.", action: 'ok' }],
+  });
+}
+
 export function runScript(s: GameState, day: number, hour: number) {
   for (const e of SCRIPT) {
     if (e.day !== day || e.hour !== hour) continue;
@@ -255,13 +323,22 @@ export function runScript(s: GameState, day: number, hour: number) {
 
 interface RandomEvent {
   key: string;
-  weight: number;
+  weight: number | ((s: GameState) => number);
   hours?: [from: number, to: number];
   when: (s: GameState) => boolean;
   run: (s: GameState, hour: number) => void;
 }
 
+const weightOf = (s: GameState, e: RandomEvent) => (typeof e.weight === 'number' ? e.weight : e.weight(s));
+
 const GARY_NAP_HOURS = 6;
+// A fed Gary trusts the ceiling enough to sleep on shift. Full goodwill by 60.
+const garyNapWeight = (s: GameState) => 0.4 + 1.6 * Math.min(1, s.gary.affinity / 60);
+
+const beforeHalloween = (s: GameState) => {
+  const [m, d] = md(dayOf(s.time));
+  return m === 10 && d >= 23 && d <= 29;
+};
 
 const RANDOM_EVENTS: RandomEvent[] = [
   {
@@ -283,7 +360,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
   },
   {
     key: 'garynap',
-    weight: 1,
+    weight: garyNapWeight,
     hours: [22, 23],
     when: (s) => !s.gary.replaced,
     run: (s) => {
@@ -298,12 +375,17 @@ const RANDOM_EVENTS: RandomEvent[] = [
   },
   {
     key: 'crackdown',
-    weight: 0.5,
+    weight: (s) => (beforeHalloween(s) ? 1.5 : 0.5),
     hours: [10, 11],
     when: (s) => s.crew.length > 1,
     run: (s) => {
       s.flags.crackdownUntil = s.time + 3 * 1440;
-      pa(s, 'Mall Management reminds guests: our Parental Escort Policy is now in effect. Loitering is prohibited.');
+      pa(
+        s,
+        beforeHalloween(s)
+          ? 'Mall Management reminds guests: masks and costumes are not permitted until Halloween. Loitering is prohibited.'
+          : 'Mall Management reminds guests: our Parental Escort Policy is now in effect. Loitering is prohibited.',
+      );
       log(s, 'Mall Management is cracking down on loiterers. Day jobs run hot for three days.', 'warn');
     },
   },
@@ -354,8 +436,8 @@ export function planDay(s: GameState) {
   s.agenda = [];
   if (dayOf(s.time) < FIRST_EVENT_DAY) return;
   const options = RANDOM_EVENTS.filter((e) => e.when(s));
-  let roll = rand.next() * options.reduce((a, e) => a + e.weight, 0);
-  const e = options.find((o) => (roll -= o.weight) <= 0);
+  let roll = rand.next() * options.reduce((a, e) => a + weightOf(s, e), 0);
+  const e = options.find((o) => (roll -= weightOf(s, o)) <= 0);
   if (!e) return;
   const [from, to] = e.hours ?? DEFAULT_EVENT_HOURS;
   s.agenda.push({ key: e.key, hour: rand.int(from, to - 1) });

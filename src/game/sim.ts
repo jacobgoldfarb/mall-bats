@@ -1,7 +1,7 @@
 import { BUILD, LOT, NOOK_SMELL, canRotate, type BuildId } from './defs';
 import { agentNode, coolHeat, crewLeaves, crowdNow, idleBubble, noiseFromCrew, sendCrewHome, updateCrew } from './crew';
 import { collectRent, evict, isOwner } from './ending';
-import { closeStore, dailyCandidates, planDay, randomHourly, runScript, visitorsLeave } from './events';
+import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, runScript, salvaging, visitorsLeave } from './events';
 import { banditForage, updateBandit } from './bandit';
 import { costumesWearOff, ventOfferings } from './hijinx';
 import { decoyPrice, inspectionHotspotUpdate, rollInspection, scheduleInspection } from './inspect';
@@ -257,7 +257,7 @@ function refillPools(s: GameState) {
   s.pools.arcade = open('funzone') ? Math.round(60 + 140 * tf) : 0;
   s.pools.radiohut = open('radiohut') ? 55 : 0;
   s.pools.pallets = Math.round(60 + 40 * tf);
-  s.pools.stockroom = 45;
+  s.pools.stockroom = 45 + (salvaging(s) ? SALVAGE_STOCK : 0);
   s.pools.lostfound = 5 + (tf > 1.5 ? 3 : 0);
   s.pools.samples = Math.round(16 + 8 * tf);
 }
