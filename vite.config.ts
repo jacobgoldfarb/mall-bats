@@ -63,12 +63,16 @@ function artReview(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
+  define: {
+    // In-game dev panel: on for `vite` dev, Vercel preview deploys, or DEV_TOOLS=1. Off for prod web + Electron builds.
+    __DEV_TOOLS__: JSON.stringify(mode === 'development' || process.env.VERCEL_ENV === 'preview' || process.env.DEV_TOOLS === '1'),
+  },
   plugins: [preact(), artReview()],
   build: {
     outDir: 'dist',
     target: 'es2022',
     assetsInlineLimit: 0,
   },
-});
+}));

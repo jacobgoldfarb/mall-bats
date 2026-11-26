@@ -26,6 +26,7 @@ app.renderer = renderer;
 attachInput(canvas);
 if (import.meta.env.DEV) Object.assign(window, { __app: app, __dev: { newGame, placeObject, startGame, tick, scheduleInspection } });
 import.meta.hot?.dispose(() => location.reload());
+if (__DEV_TOOLS__) import('./dev/mount').then((m) => m.mountDevTools());
 
 const savedAudio = localStorage.getItem('dropceiling.audio');
 if (savedAudio) Object.assign(audio.volume, JSON.parse(savedAudio));
