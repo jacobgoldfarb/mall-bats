@@ -2726,14 +2726,14 @@ button {
   margin-bottom: 14px;
 }
 
-.field span {
+.field > span {
   font-family: var(--label);
   text-transform: uppercase;
   font-size: 13px;
   color: var(--muted);
 }
 
-.field.check span {
+.field.check > span {
   font-family: var(--body);
   font-size: 13px;
   color: var(--text);
@@ -2831,6 +2831,164 @@ button {
 
 .diff.on small {
   color: var(--pink-4);
+}
+
+.slots-menu {
+  width: 520px;
+}
+
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.slot-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.slot {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: var(--plum-2);
+  border: 0;
+  color: var(--text);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 var(--plum-0);
+}
+
+.slot:hover:not(:disabled) {
+  background: var(--plum-3);
+}
+
+.slot:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.slot.on {
+  background: var(--pink-1);
+  box-shadow:
+    0 0 0 2px var(--pink-3),
+    inset 0 -2px 0 var(--pink-0);
+}
+
+.slot-num {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--label);
+  text-transform: uppercase;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.slot-num em {
+  font-style: normal;
+  color: var(--teal-3);
+}
+
+.slot-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.slot-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.slot-text b {
+  font-family: var(--display);
+  font-weight: normal;
+  font-size: 26px;
+  line-height: 0.9;
+  color: var(--cream);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot.empty .slot-text b {
+  color: var(--plum-4);
+}
+
+.slot-text small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.slot.on .slot-text small,
+.slot.on .slot-num {
+  color: var(--pink-4);
+}
+
+.slot-at {
+  opacity: 0.75;
+}
+
+.slot-warn,
+.slot.on .slot-warn {
+  color: var(--gold) !important;
+  font-size: 12px;
+}
+
+.slot-del {
+  align-self: center;
+}
+
+.slot-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--red-lo);
+}
+
+.slot-confirm span {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 14px;
+  color: var(--cream);
+}
+
+.slots.compact {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.slots.compact .slot {
+  padding: 8px 10px;
+}
+
+.slots.compact .slot-body .portrait,
+.slots.compact .slot-text small:not(:first-of-type) {
+  display: none;
+}
+
+.slots.compact .slot-text b {
+  font-size: 22px;
+}
+
+.newgame .slot-field {
+  margin: 14px 0 0;
 }
 
 .help {

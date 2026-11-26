@@ -32,7 +32,7 @@ It caches until `markDirty()`. Call `markDirty()` after changing the deck, the o
 
 ## What a save keeps
 
-`saveGame` JSON-stringifies `GameState` into `localStorage`. `loadGame` rejects a different `SAVE_VERSION`, turns a null `awayUntil` back into `Infinity` (`JSON` drops infinities), restores `rand.state` from `s.rng`, and marks derived state dirty.
+There are `SAVE_SLOTS` (3) slots. `saveGame(s, slot)` JSON-stringifies `GameState` into `localStorage` under `dropceiling.save.slot<n>`, and writes a small `SlotInfo` summary beside it under `.meta` so menus never parse a whole save. `app.slot` is the slot the running game autosaves to. Saving into another slot switches it. The first slot read moves an old single save (`dropceiling.save.v1`) into the first free slot. `loadGame(slot)` rejects a different `SAVE_VERSION`, turns a null `awayUntil` back into `Infinity` (`JSON` drops infinities), restores `rand.state` from `s.rng`, and marks derived state dirty.
 
 These are not in the save, and they do not survive a reload:
 
