@@ -1,5 +1,7 @@
 import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION } from '../src/game/create';
 import { callOff, jobBlocked, planJob } from '../src/game/crew';
+import { SALVAGE_STOCK, closeStore, planDay, runScript, salvaging } from '../src/game/events';
+import { serveMeal } from '../src/game/needs';
 import { resolveHijinx } from '../src/game/hijinx';
 import { forecastInspection, scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx } from '../src/game/layout';
@@ -272,6 +274,51 @@ function determinism() {
   check('a different seed diverges', a !== play(8));
 }
 
+function orchestration() {
+  const closed = game();
+  const stock = closed.pools.stockroom ?? 0;
+  closeStore(closed, 'samgroovy');
+  check('a closed store fills the stockroom', closed.pools.stockroom === stock + SALVAGE_STOCK && salvaging(closed));
+  closed.time += 3 * 1440 + 1;
+  check('the salvage is gone after three days', !salvaging(closed));
+
+  let theaters = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = game(seed);
+    s.crew[0].dayJob = 'busk';
+    runScript(s, 9, 15);
+    if (s.ladder[0]?.candidate.archetype === 'theater') theaters++;
+  }
+  check('busking tends to attract a Theater Kid', theaters >= 8, `${theaters}/20`);
+
+  const naps = (affinity: number) => {
+    const s = game();
+    s.time = 10 * 1440 + 6 * 60;
+    s.crew.push({ ...s.crew[0], id: 999 });
+    s.gary.affinity = affinity;
+    let n = 0;
+    for (let i = 0; i < 400; i++) {
+      planDay(s);
+      if (s.agenda.some((a) => a.key === 'garynap')) n++;
+    }
+    return n;
+  };
+  const strangers = naps(0);
+  const friends = naps(60);
+  check('a well-fed Gary naps more often', friends > strangers * 2, `${friends} vs ${strangers}`);
+
+  const spooky = game();
+  spooky.crew[0].heat = 60;
+  runScript(spooky, 30, 9);
+  check('Halloween names the Bat it let off the hook', spooky.crew[0].heat === 0 && spooky.log.some((l) => l.text.includes(`past ${spooky.crew[0].name}`)));
+
+  const hungry = game();
+  hungry.food = 0;
+  serveMeal(hungry);
+  serveMeal(hungry);
+  check('an empty stash points at free food once', hungry.log.filter((l) => l.text.includes('Tan Tan Wok')).length === 1);
+}
+
 placement();
 jobs();
 suspicion();
@@ -284,6 +331,7 @@ moving();
 saves();
 hijinx();
 determinism();
+orchestration();
 
 if (failed) {
   console.error(`${failed} failed`);

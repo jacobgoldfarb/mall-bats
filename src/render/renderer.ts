@@ -1,6 +1,7 @@
 import { BUILD, COSTUMES, canRotate, type BuildId, type JobId } from '../game/defs';
 import { C_AC, C_DUCT, C_OPEN, C_SKYLIGHT, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
+import { flickering } from '../game/events';
 import { guardCone } from '../game/npc';
 import { drawHeatMap } from './heat';
 import type { Crew, GameState, Npc, Placed } from '../game/state';
@@ -830,7 +831,9 @@ export class Renderer {
 
   private drawLighting(s: GameState, t: number, _layer: 0) {
     const phase = phaseAt(s.time);
-    const blackout = (s.flags.blackoutUntil ?? 0) > s.time;
+    // The night before the blackout, the concourse lights stutter for an hour.
+    const stutter = flickering(s) && Math.sin(t * 0.7) + Math.sin(t * 0.23) > 1.3;
+    const blackout = (s.flags.blackoutUntil ?? 0) > s.time || stutter;
     const m = minuteOfDay(s.time);
     const outsideDark = m < 7 * 60 || m > 18.5 * 60;
     let dark = phase === 'night' ? 0.8 : phase === 'closing' ? 0.38 : phase === 'morning' ? 0.2 : 0;
