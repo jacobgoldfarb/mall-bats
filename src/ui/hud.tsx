@@ -673,7 +673,7 @@ export function ObjectiveCard({ s }: { s: GameState }) {
     <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.objectiveOpen = !open), refresh())} title={open ? 'Click to minimize' : 'Click for details'}>
       <div class="obj-label">
         <span>
-          TO-DO · {s.objective + 1}/{OBJECTIVES.length}
+          HELP · {s.objective + 1}/{OBJECTIVES.length}
         </span>
         <span>{open ? 'HIDE ▴' : 'HINT ▾'}</span>
       </div>

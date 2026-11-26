@@ -2,6 +2,7 @@ import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlot
 import { callOff, jobBlocked, planJob } from '../src/game/crew';
 import { SALVAGE_STOCK, closeStore, planDay, runScript, salvaging } from '../src/game/events';
 import { serveMeal } from '../src/game/needs';
+import { OBJECTIVES } from '../src/game/objectives';
 import { resolveHijinx } from '../src/game/hijinx';
 import { forecastInspection, scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx } from '../src/game/layout';
@@ -286,6 +287,30 @@ function hijinx() {
   check('a worn-out suit ends up hanging in the ceiling', !bat.costume && worn.objects.some((o) => o.type === 'hotdog'));
 }
 
+function guide() {
+  const news = (s: GameState) => s.modals.filter((m) => m.title === 'NORTHGATE MALL IN FORECLOSURE').length;
+
+  const s = game();
+  s.cash = 500;
+  s.parts = 50;
+  const built = [
+    ...[[10, 3], [11, 3], [12, 3], [10, 2], [11, 2], [12, 2]].map(([x, y]) => placeObject(s, 'deck', x, y)),
+    placeObject(s, 'sleeping_bag', 10, 2),
+    placeObject(s, 'splice', 12, 2),
+    placeObject(s, 'lamp', 11, 2),
+  ];
+  check('the guide setup builds', built.every((r) => r === null), built.filter(Boolean).join('; '));
+  s.flags.firstHaul = 1;
+  tick(s, 1);
+  check('finishing the guide brings the news', s.objective === OBJECTIVES.length && news(s) === 1, `step ${s.objective}/${OBJECTIVES.length}, news ${news(s)}`);
+  runScript(s, 4, 9);
+  check('Day 4 does not repeat the news', news(s) === 1, `news ${news(s)}`);
+
+  const slow = game();
+  runScript(slow, 4, 9);
+  check('Day 4 brings the news to an unfinished guide', news(slow) === 1 && !!slow.flags.auctionKnown);
+}
+
 function determinism() {
   const play = (seed: number) => {
     const s = game(seed);
@@ -353,6 +378,7 @@ stores();
 moving();
 saves();
 hijinx();
+guide();
 determinism();
 orchestration();
 

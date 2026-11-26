@@ -1,5 +1,6 @@
 import { BUILD } from './defs';
-import { earn, levelOf, log, sfx } from './ops';
+import { revealAuction } from './events';
+import { earn, log, sfx } from './ops';
 import type { GameState } from './state';
 
 export interface Objective {
@@ -26,13 +27,6 @@ export const OBJECTIVES: Objective[] = [
     reward: 10,
     done: (s) => s.objects.some((o) => o.type === 'lamp' && o.powered),
   },
-  { text: 'Recruit a second Bat', hint: 'Someone always finds the ladder. Have a spare bed and 3 food ready.', reward: 15, done: (s) => s.crew.length >= 2 },
-  {
-    text: 'Reach Level 3',
-    hint: 'Keep the money coming in.',
-    reward: 20,
-    done: (s) => levelOf(s) >= 3,
-  },
 ];
 
 export function checkObjectives(s: GameState) {
@@ -42,6 +36,7 @@ export function checkObjectives(s: GameState) {
     log(s, `Goal complete: ${o.text}${o.reward ? ` (+$${o.reward})` : ''}`, 'good');
     sfx('good');
     s.objective++;
+    if (s.objective === OBJECTIVES.length) revealAuction(s);
   }
 }
 

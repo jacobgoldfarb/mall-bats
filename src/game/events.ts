@@ -152,15 +152,7 @@ const SCRIPT: Scripted[] = [
     day: 4,
     hour: 9,
     key: 'auction',
-    run: (s) => {
-      s.flags.auctionKnown = 1;
-      pushModal(s, {
-        title: 'NORTHGATE MALL IN FORECLOSURE',
-        art: 'news',
-        body: `The Daily Ledger, page B4:\n\n"The owners of Northgate Mall have defaulted on the mortgage. The property goes to public auction on Friday, December 31. Prestige Lifestyle Developers is expected to bid around $${auctionBid(s).toLocaleString()}. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer on New Year's Eve, the mall is yours. Every store that closes before then drops their bid.`,
-        choices: [{ label: "Then I'm buying a mall.", action: 'ok' }],
-      });
-    },
+    run: (s) => revealAuction(s),
   },
   {
     day: 6,
@@ -304,6 +296,18 @@ const SCRIPT: Scripted[] = [
   },
   { day: AUCTION_DAY, hour: 12, key: 'auctionDay', run: (s) => resolveAuction(s) },
 ];
+
+/** The foreclosure news. Arrives when the Help guide is finished, or on Day 4 at the latest. */
+export function revealAuction(s: GameState) {
+  if (s.flags.auctionKnown) return;
+  s.flags.auctionKnown = 1;
+  pushModal(s, {
+    title: 'NORTHGATE MALL IN FORECLOSURE',
+    art: 'news',
+    body: `The Daily Ledger, page B4:\n\n"The owners of Northgate Mall have defaulted on the mortgage. The property goes to public auction on Friday, December 31. Prestige Lifestyle Developers is expected to bid around $${auctionBid(s).toLocaleString()}. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer on New Year's Eve, the mall is yours. Every store that closes before then drops their bid.`,
+    choices: [{ label: "Then I'm buying a mall.", action: 'ok' }],
+  });
+}
 
 export function runScript(s: GameState, day: number, hour: number) {
   for (const e of SCRIPT) {
