@@ -1,4 +1,4 @@
-import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION } from '../src/game/create';
+import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/game/create';
 import { callOff, jobBlocked, planJob } from '../src/game/crew';
 import { resolveHijinx } from '../src/game/hijinx';
 import { forecastInspection, scheduleInspection } from '../src/game/inspect';
@@ -204,31 +204,54 @@ function saves() {
   placeObject(s, 'sleeping_bag', 10, 3);
   s.cash = 77;
   s.crew[0].awayUntil = Infinity;
-  saveGame(s);
-  check('a save is there', hasSave());
+  check('no saves at first', !hasSave() && listSlots().every((i) => i === null) && firstEmptySlot() === 1);
+  check('saving to slot 2 works', saveGame(s, 2));
+  check('only slot 2 has a save', hasSave(2) && !hasSave(1) && !hasSave(3) && firstEmptySlot() === 1);
+  const info = slotInfo(2);
+  check('the slot summary names the player', !!info && info.name === 'Ada' && info.cash === 77 && info.difficulty === 'hard' && info.slot === 2 && canLoad(info));
 
-  const loaded = loadGame();
+  const loaded = loadGame(2);
   check(
     'load keeps cash, seed, deck, bag, and an infinite bail',
     !!loaded && loaded.cash === 77 && loaded.seed === 42 && loaded.difficulty === 'hard' && loaded.version === SAVE_VERSION && loaded.deck[idx(10, 3)] === 1 && loaded.objects.length === 1 && loaded.objects[0].type === 'sleeping_bag' && loaded.crew[0].name === 'Ada' && loaded.crew[0].awayUntil === Infinity,
   );
+  check('an empty slot loads nothing', loadGame(1) === null);
 
-  const key = [...store.keys()][0];
+  const b = newGame({ name: 'Bo' }, 'easy', 7);
+  b.cash = 5;
+  saveGame(b, 1);
+  saveGame(s, 3);
+  check('slots stay separate', loadGame(1)!.playerName === 'Bo' && loadGame(2)!.playerName === 'Ada' && firstEmptySlot() === null);
+  for (const n of [1, 2]) store.set(`dropceiling.save.slot${n}.meta`, JSON.stringify({ ...slotInfo(n), savedAt: n }));
+  check('the latest save is the newest one', latestSlot()?.slot === 3);
+
+  const key = 'dropceiling.save.slot2';
   const old = JSON.parse(store.get(key)!);
   old.version = 4;
   for (const c of old.crew) delete c.calledOff;
   delete old.ladder;
   store.set(key, JSON.stringify(old));
-  const upgraded = loadGame();
+  const upgraded = loadGame(2);
   check('a version 4 save upgrades', !!upgraded && upgraded.version === SAVE_VERSION && upgraded.crew[0].calledOff === '' && Array.isArray(upgraded.ladder));
 
   const broken = JSON.parse(store.get(key)!);
   broken.version = SAVE_VERSION + 1;
   store.set(key, JSON.stringify(broken));
-  check('a different save version is refused', loadGame() === null && hasSave());
+  check('a different save version is refused', loadGame(2) === null && hasSave(2));
+  store.set(key, '{not json');
+  check('a corrupt save is refused', loadGame(2) === null);
 
-  clearSave();
-  check('clear removes the save', !hasSave() && loadGame() === null);
+  clearSave(2);
+  check('clear removes only that slot', !hasSave(2) && loadGame(2) === null && hasSave(1) && hasSave(3) && firstEmptySlot() === 2);
+
+  store.clear();
+  store.set('dropceiling.save.v1', JSON.stringify(s));
+  check('an old single save moves into slot 1', hasSave(1) && loadGame(1)?.playerName === 'Ada' && !store.has('dropceiling.save.v1'));
+  store.clear();
+  saveGame(b, 1);
+  store.set('dropceiling.save.v1', JSON.stringify(s));
+  check('an old single save takes the first free slot', slotInfo(2)?.name === 'Ada' && slotInfo(1)?.name === 'Bo');
+  store.clear();
 }
 
 function atSixAM(s: GameState) {

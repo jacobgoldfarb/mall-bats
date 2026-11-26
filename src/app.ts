@@ -18,7 +18,8 @@ export interface AppState {
   view: ViewState;
   speed: number;
   paused: boolean;
-  menu: 'none' | 'pause' | 'settings' | 'help' | 'newgame' | 'jobs';
+  menu: 'none' | 'pause' | 'settings' | 'help' | 'newgame' | 'jobs' | 'load' | 'save';
+  slot: number;
   jobsCrew: number | null;
   jobsShift: 'day' | 'night';
   buildCategory: BuildCategory | 'sets';
@@ -57,6 +58,7 @@ export const app: AppState = {
   speed: 1,
   paused: false,
   menu: 'none',
+  slot: 1,
   jobsCrew: null,
   jobsShift: 'day',
   buildCategory: 'structure',

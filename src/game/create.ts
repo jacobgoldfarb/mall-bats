@@ -1,7 +1,7 @@
 import { addCrew, makeCandidate } from './crew';
 import { LAYOUT, N } from './layout';
 import { log, pa, pushModal, rand, updateCameras } from './ops';
-import type { Difficulty, GameState } from './state';
+import type { Difficulty, GameState, Look } from './state';
 import { dayOf } from './time';
 import { markDirty } from './world';
 
@@ -96,14 +96,98 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
   return s;
 }
 
-const SAVE_KEY = 'dropceiling.save.v1';
+export const SAVE_SLOTS = 3;
+const LEGACY_KEY = 'dropceiling.save.v1';
+const slotKey = (slot: number) => `dropceiling.save.slot${slot}`;
+const metaKey = (slot: number) => `${slotKey(slot)}.meta`;
 
-export function saveGame(s: GameState) {
-  localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+export interface SlotInfo {
+  slot: number;
+  version: number;
+  name: string;
+  look?: Look;
+  sprite?: string;
+  difficulty: Difficulty;
+  time: number;
+  cash: number;
+  level: number;
+  crew: number;
+  savedAt: number;
 }
 
-export function hasSave(): boolean {
-  return !!localStorage.getItem(SAVE_KEY);
+function summarize(s: GameState, slot: number, savedAt: number): SlotInfo {
+  const me = s.crew.find((c) => c.name === s.playerName) ?? s.crew[0];
+  return { slot, version: s.version, name: s.playerName, look: me?.look, sprite: me?.sprite, difficulty: s.difficulty, time: s.time, cash: s.cash, level: s.level, crew: s.crew.length, savedAt };
+}
+
+function writeSlot(slot: number, raw: string, info: SlotInfo) {
+  localStorage.setItem(slotKey(slot), raw);
+  localStorage.setItem(metaKey(slot), JSON.stringify(info));
+}
+
+function migrateLegacySave() {
+  const raw = localStorage.getItem(LEGACY_KEY);
+  if (!raw) return;
+  const slot = [...Array(SAVE_SLOTS).keys()].map((i) => i + 1).find((n) => !localStorage.getItem(slotKey(n)));
+  if (slot === undefined) return;
+  try {
+    writeSlot(slot, raw, summarize(JSON.parse(raw) as GameState, slot, Date.now()));
+  } catch {
+    return;
+  }
+  localStorage.removeItem(LEGACY_KEY);
+}
+
+export function saveGame(s: GameState, slot: number): boolean {
+  try {
+    writeSlot(slot, JSON.stringify(s), summarize(s, slot, Date.now()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function slotInfo(slot: number): SlotInfo | null {
+  migrateLegacySave();
+  const meta = localStorage.getItem(metaKey(slot));
+  if (meta) {
+    try {
+      return JSON.parse(meta) as SlotInfo;
+    } catch {}
+  }
+  const raw = localStorage.getItem(slotKey(slot));
+  if (!raw) return null;
+  try {
+    const info = summarize(JSON.parse(raw) as GameState, slot, 0);
+    localStorage.setItem(metaKey(slot), JSON.stringify(info));
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+export function listSlots(): (SlotInfo | null)[] {
+  return [...Array(SAVE_SLOTS).keys()].map((i) => slotInfo(i + 1));
+}
+
+export function canLoad(info: SlotInfo | null): info is SlotInfo {
+  return !!info && (info.version === SAVE_VERSION || info.version === 4);
+}
+
+export function latestSlot(): SlotInfo | null {
+  return listSlots()
+    .filter(canLoad)
+    .reduce<SlotInfo | null>((best, i) => (!best || i.savedAt > best.savedAt ? i : best), null);
+}
+
+export function firstEmptySlot(): number | null {
+  const i = listSlots().findIndex((info) => !info);
+  return i < 0 ? null : i + 1;
+}
+
+export function hasSave(slot?: number): boolean {
+  if (slot !== undefined) return !!slotInfo(slot);
+  return listSlots().some(Boolean);
 }
 
 function upgradeFromV4(s: GameState) {
@@ -122,10 +206,16 @@ function upgradeFromV4(s: GameState) {
   s.version = SAVE_VERSION;
 }
 
-export function loadGame(): GameState | null {
-  const raw = localStorage.getItem(SAVE_KEY);
+export function loadGame(slot: number): GameState | null {
+  migrateLegacySave();
+  const raw = localStorage.getItem(slotKey(slot));
   if (!raw) return null;
-  const s = JSON.parse(raw) as GameState;
+  let s: GameState;
+  try {
+    s = JSON.parse(raw) as GameState;
+  } catch {
+    return null;
+  }
   if (s.version === 4) upgradeFromV4(s);
   if (s.version !== SAVE_VERSION) return null;
   for (const c of s.crew) {
@@ -139,6 +229,7 @@ export function loadGame(): GameState | null {
   return s;
 }
 
-export function clearSave() {
-  localStorage.removeItem(SAVE_KEY);
+export function clearSave(slot: number) {
+  localStorage.removeItem(slotKey(slot));
+  localStorage.removeItem(metaKey(slot));
 }

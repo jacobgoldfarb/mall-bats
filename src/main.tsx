@@ -114,7 +114,7 @@ function frame(now: number) {
     audio.setScene({ inCeiling: app.view.layer === 1, night: phase === 'night', open: phase === 'open', decay: Math.max(0, 0.9 - s.mallHealth) * 1.6 });
     const day = dayOf(s.time - 360);
     if (day !== lastAutosaveDay && !s.over) {
-      if (lastAutosaveDay >= 0) saveGame(s);
+      if (lastAutosaveDay >= 0 && !saveGame(s, app.slot)) toast("Couldn't autosave. Storage is full.", 'bad', 4500);
       lastAutosaveDay = day;
     }
   }
@@ -133,7 +133,7 @@ window.addEventListener('resize', () => {
 });
 applyUiScale();
 window.addEventListener('beforeunload', () => {
-  if (app.state && !app.state.over) saveGame(app.state);
+  if (app.state && !app.state.over) saveGame(app.state, app.slot);
 });
 
 render(<App />, document.getElementById('ui')!);
