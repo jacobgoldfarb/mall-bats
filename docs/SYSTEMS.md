@@ -2,7 +2,7 @@
 
 The simulation is a bag of functions that mutate one `GameState`. `src/game` never touches the DOM. The HUD calls those functions and then `refresh()`. `src/main.tsx` is the only place that turns a tick into pixels and sound.
 
-Read this before changing rules. `VOICE.md` still owns copy.
+Read this before changing rules. `docs/VOICE.md` still owns copy.
 
 ## One tick
 

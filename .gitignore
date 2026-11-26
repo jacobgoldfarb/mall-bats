@@ -4,3 +4,6 @@ release
 .DS_Store
 *.log
 .env
+marketing/frames/
+marketing/build/
+mall-bats-web.zip

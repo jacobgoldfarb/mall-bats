@@ -34,8 +34,8 @@ npm run dev          # http://localhost:5173
 | `scripts/check.ts` | Short deterministic checks. Run before changing rules |
 | `scripts/art/` | Sprite pipeline (generate, review, palette-snap) |
 | `art/` | Art style guide, palette, asset specs and raw candidates |
-| `VOICE.md` | How the game talks. Read it before writing copy. |
-| `SYSTEMS.md` | How a tick, a save, and a Bat actually work. Read it before changing rules. |
+| `docs/VOICE.md` | How the game talks. Read it before writing copy. |
+| `docs/SYSTEMS.md` | How a tick, a save, and a Bat actually work. Read it before changing rules. |
 
 ## Art
 
