@@ -268,5 +268,24 @@ export interface GameState {
   dailyIncome: number[];
   todayIncome: number;
   spottedTonight: boolean;
-  over: { won: boolean; title: string; text: string; margin?: number } | null;
+  over: GameOver | null;
+}
+
+export type CutsceneArt = 'auction' | 'shoebox' | 'count' | 'sold' | 'cake' | 'doors' | 'midnight' | 'lastnight' | 'evicted';
+
+/** One caption of an ending cutscene. Consecutive scenes with the same art share the picture. */
+export interface Scene {
+  art: CutsceneArt;
+  label?: string;
+  text: string;
+}
+
+export interface GameOver {
+  won: boolean;
+  title: string;
+  text: string;
+  margin?: number;
+  scenes?: Scene[];
+  /** The player can keep playing after this ending. */
+  endless?: boolean;
 }

@@ -1,12 +1,13 @@
 import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/game/create';
 import { callOff, jobBlocked, planJob } from '../src/game/crew';
+import { TENANT_RENT, isOwner, keepPlaying, resolveAuction, tenants } from '../src/game/ending';
 import { resolveHijinx } from '../src/game/hijinx';
 import { forecastInspection, scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx } from '../src/game/layout';
-import { suspicionDecay } from '../src/game/ops';
+import { auctionBid, suspicionDecay } from '../src/game/ops';
 import { buildCost, demolishAt, moveObject, placeObject, tick } from '../src/game/sim';
 import type { GameState, Inspection } from '../src/game/state';
-import { dayOf } from '../src/game/time';
+import { AUCTION_DAY, dayOf } from '../src/game/time';
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -284,6 +285,40 @@ function hijinx() {
   check('a worn-out suit ends up hanging in the ceiling', !bat.costume && worn.objects.some((o) => o.type === 'hotdog'));
 }
 
+function ending() {
+  const won = game();
+  const bid = auctionBid(won);
+  won.cash = bid + 5000;
+  resolveAuction(won);
+  check('winning ends the run with a cutscene', !!won.over?.won && !!won.over.endless && (won.over.scenes?.length ?? 0) > 0);
+  near('the Bats pay a dollar over the bid', won.cash, 4999);
+
+  keepPlaying(won);
+  check('keep playing reopens the run as owners', won.over === null && isOwner(won));
+  const open = tenants(won);
+  const before = won.cash;
+  won.time = (AUCTION_DAY + 1) * 1440 + 359.9;
+  won.lastDay = dayOf(won.time - 360);
+  tick(won, 0.2);
+  check('owners play past the auction', won.over === null, won.over?.title);
+  check('open stores pay rent at 6 AM', open > 0 && won.cash - before >= open * TENANT_RENT, `got ${won.cash - before}, ${open} stores`);
+
+  const late = game();
+  late.time = (AUCTION_DAY + 1) * 1440 + 359.9;
+  late.lastDay = dayOf(late.time - 360);
+  tick(late, 0.2);
+  check('without the mall the run ends after the auction', late.over?.title === 'TIME UP');
+
+  const lost = game();
+  lost.cash = auctionBid(lost) - 100;
+  resolveAuction(lost);
+  check('losing the auction has no endless mode', !!lost.over && !lost.over.won && !lost.over.endless && (lost.over.scenes?.length ?? 0) > 0);
+
+  won.suspicion = 100;
+  tick(won, 0.2);
+  check('owners can still be shut down', won.over?.title === 'CONDEMNED' && !won.over.endless);
+}
+
 function determinism() {
   const play = (seed: number) => {
     const s = game(seed);
@@ -306,6 +341,7 @@ stores();
 moving();
 saves();
 hijinx();
+ending();
 determinism();
 
 if (failed) {

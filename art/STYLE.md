@@ -88,6 +88,13 @@ npm run dev                                             # open http://localhost:
 npm run art:build                                       # palette-snap, trim, write src/assets/sprites + manifest
 ```
 
+The ending cutscene panels are 400×224 illustrations, not game sprites. `scripts/art/cutscene.ts` makes them with PixelLab's Pro image model. Each panel uses the picked auction panel as its style image, so the cutscene matches itself. They are not palette-snapped.
+
+```bash
+bun scripts/art/cutscene.ts --only doors --n 2   # more candidates for one panel (about 15 generations each)
+bun scripts/art/cutscene.ts --build              # copy the cutscene.* picks in selections.json to src/assets/cutscene
+```
+
 Characters made outside the script (PixelLab web UI, or a run that died midway) can be pulled in by id:
 
 ```bash

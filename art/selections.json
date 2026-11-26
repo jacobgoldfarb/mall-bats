@@ -163,5 +163,14 @@
   "build.wet_floor": 0,
   "build.out_of_order": 0,
   "build.tamagotchi": 1,
-  "icon.mall": 0
+  "icon.mall": 0,
+  "cutscene.auction": 0,
+  "cutscene.shoebox": 0,
+  "cutscene.count": 1,
+  "cutscene.sold": 0,
+  "cutscene.doors": 1,
+  "cutscene.midnight": 1,
+  "cutscene.lastnight": 0,
+  "cutscene.evicted": 1,
+  "cutscene.cake": 0
 }

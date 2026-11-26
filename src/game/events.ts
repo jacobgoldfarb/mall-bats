@@ -1,6 +1,7 @@
 import { ARCHETYPES, TRAITS } from './defs';
 import { BAIL_HOURS, addCrew, bedCapacity, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
+import { isOwner, resolveAuction, TENANT_RENT } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
 import { FOOD_PRICE, addMood } from './needs';
@@ -70,7 +71,8 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   const r = LAYOUT.rooms[ri];
   pa(s, brokeLease ? `${r.name} has closed its doors. Management thanks them for their years at Northgate.` : (r.closingLine ?? `${r.name} has closed its doors.`));
   const why = brokeLease ? `${r.name} broke its lease. The manager blamed "the building."` : `${r.name} closed for good.`;
-  log(s, `${why} Nobody below to hear you, and no power to steal. The developer's bid drops to $${auctionBid(s).toLocaleString()}.`, 'warn', {
+  const after = isOwner(s) ? `That's $${TENANT_RENT} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
+  log(s, `${why} Nobody below to hear you, and no power to steal. ${after}`, 'warn', {
     x: Math.floor((r.x0 + r.x1) / 2),
     y: Math.floor((r.y0 + r.y1) / 2),
     layer: 1,
@@ -248,25 +250,6 @@ export function runScript(s: GameState, day: number, hour: number) {
     if (s.flags[key]) continue;
     s.flags[key] = 1;
     e.run(s);
-  }
-}
-
-export function resolveAuction(s: GameState) {
-  const bid = auctionBid(s);
-  if (s.cash > bid) {
-    unlock(s, 'KING');
-    s.over = {
-      won: true,
-      margin: (s.cash - bid) / bid,
-      title: 'KING OF NORTHGATE',
-      text: `The auctioneer squints at the shoebox full of fountain quarters, NY Fries receipts, and eBay PayPal printouts.\n\n"Sold, for $${Math.floor(s.cash).toLocaleString()}, to... the ceiling people?"\n\nPrestige Lifestyle Developers bid $${bid.toLocaleString()}. You beat them by $${Math.floor(s.cash - bid).toLocaleString()}.\n\nNorthgate Mall is yours. Your crew climbs down the ladder for the last time, and walks out the front doors in broad daylight.`,
-    };
-  } else {
-    s.over = {
-      won: false,
-      title: 'SOLD TO THE DEVELOPER',
-      text: `Prestige Lifestyle Developers bought Northgate Mall for $${bid.toLocaleString()}. You had $${Math.floor(s.cash).toLocaleString()}.\n\nThe bulldozers come in March. On the last night, your crew sits on the plywood, listening to the muzak one more time. It sounds slower than it used to.`,
-    };
   }
 }
 
