@@ -20,13 +20,14 @@ import {
   canRotate,
   type BuildCategory,
 } from '../game/defs';
+import { TENANT_RENT, isOwner, tenants } from '../game/ending';
 import { resolveModal, showVisitor } from '../game/events';
 import { DECOY_PRICES, INSPECTORS, coverInspection, forecastInspection, forecastLabel, garyCanCover, signUsesLeft, type InspectionForecast } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
 import { FOOD_PRICE, LOW_MOOD, MEAL_HOURS, mealNeed, moodStatBonus, moodTarget } from '../game/needs';
 import { feedBlocked, feedTamagotchi } from '../game/npc';
 import { OBJECTIVES, objectiveProgress } from '../game/objectives';
-import { ACHIEVEMENTS, suspicionDecay, suspicionLevel, auctionBid, levelOf } from '../game/ops';
+import { suspicionDecay, suspicionLevel, auctionBid, levelOf } from '../game/ops';
 import { KIOSK_COST, POPUP_COST, POPUP_RENT, buildCost, buyFood, clearJam, demolishAt, leaseKiosk, noiseField, openPopup, popupName, popupWalkIns, powerCap, rotateObject } from '../game/sim';
 import type { Crew, GameState, Inspection, Placed } from '../game/state';
 import { AUCTION_DAY, dayOf, formatClock, formatDate, morningOf, phaseAt, phaseLabel } from '../game/time';
@@ -75,7 +76,7 @@ export function TopBar({ s }: { s: GameState }) {
       </div>
       <div class="divider" />
       <div class="stats">
-        <div class="stat cash" title="Beat the developer's bid on Dec 31.">
+        <div class="stat cash" title={isOwner(s) ? 'Rent comes in every morning.' : "Beat the developer's bid on Dec 31."}>
           <Icon name="cash" />
           <div>
             <b>{money(s.cash)}</b>
@@ -110,16 +111,29 @@ export function TopBar({ s }: { s: GameState }) {
           </span>
         </div>
       </div>
-      <div class="meter auction" title="Auction at noon, New Year's Eve. Every store that closes lowers the bid.">
-        <Icon name="auction" />
-        <div>
-          <span class="label">{s.flags.auctionKnown ? `AUCTION · ${daysLeft > 0 ? `${daysLeft} DAYS` : 'TODAY'}` : 'RUMOR · DEC 31'}</span>
-          <div class="meter-head">
-            <b>{money(bid)}</b>
+      {isOwner(s) ? (
+        <div class="meter auction" title="Every open store pays rent each morning.">
+          <Icon name="mall" />
+          <div>
+            <span class="label">NORTHGATE · YOURS</span>
+            <div class="meter-head">
+              <b>{tenants(s)} STORES</b>
+            </div>
+            <span class="verdict ahead">RENT {money(tenants(s) * TENANT_RENT)}/DAY</span>
           </div>
-          <span class={`verdict ${gap > 0 ? 'ahead' : ''}`}>{gap > 0 ? `AHEAD BY ${money(gap)}` : `SHORT ${money(-gap)}`}</span>
         </div>
-      </div>
+      ) : (
+        <div class="meter auction" title="Auction at noon, New Year's Eve. Every store that closes lowers the bid.">
+          <Icon name="auction" />
+          <div>
+            <span class="label">{s.flags.auctionKnown ? `AUCTION · ${daysLeft > 0 ? `${daysLeft} DAYS` : 'TODAY'}` : 'RUMOR · DEC 31'}</span>
+            <div class="meter-head">
+              <b>{money(bid)}</b>
+            </div>
+            <span class={`verdict ${gap > 0 ? 'ahead' : ''}`}>{gap > 0 ? `AHEAD BY ${money(gap)}` : `SHORT ${money(-gap)}`}</span>
+          </div>
+        </div>
+      )}
       <button class="btn small ghost menu-btn" onClick={() => ((app.menu = 'pause'), refresh())} title="Menu (Esc)">
         Menu<kbd>Esc</kbd>
       </button>
@@ -1135,84 +1149,3 @@ export function Toasts() {
   );
 }
 
-const GRADES = [
-  { min: 0.5, grade: 'S', name: 'Mall Mogul' },
-  { min: 0.2, grade: 'A', name: 'Comfortable' },
-  { min: 0.05, grade: 'B', name: 'Close enough' },
-  { min: 0, grade: 'C', name: 'By a nose' },
-];
-
-function WinGrade({ s }: { s: GameState }) {
-  const margin = s.over?.margin;
-  if (margin === undefined) return null;
-  const g = GRADES.find((x) => margin >= x.min)!;
-  return (
-    <div class="grade">
-      Grade <b>{g.grade}</b> · {g.name} · won by {Math.round(margin * 100)}%{s.stats.caught === 0 ? ' · nobody ever got caught' : ''}
-    </div>
-  );
-}
-
-export function GameOver({ s, onMenu, onNew }: { s: GameState; onMenu: () => void; onNew: () => void }) {
-  const o = s.over!;
-  const max = Math.max(50, ...s.dailyIncome);
-  return (
-    <div class="modal-wrap over">
-      <div class={`modal panel gameover ${o.won ? 'won' : 'lost'}`}>
-        <h1>{o.title}</h1>
-        <WinGrade s={s} />
-        <div class="modal-body">{o.text.split('\n').map((p) => (p ? <p>{p}</p> : <br />))}</div>
-        <div class="chart">
-          {s.dailyIncome.map((v) => (
-            <i style={{ height: `${(v / max) * 100}%` }} title={`$${v}`} />
-          ))}
-        </div>
-        <div class="stats-grid">
-          <span>Days survived</span>
-          <b>{dayOf(s.time) + 1}</b>
-          <span>Total earned</span>
-          <b>{money(s.totalEarned)}</b>
-          <span>Peak crew</span>
-          <b>{s.stats.peakCrew}</b>
-          <span>Fountain wishes fished</span>
-          <b>{money(s.stats.fountainCash)}</b>
-          <span>Goods crafted / eBay sold</span>
-          <b>
-            {s.stats.goodsCrafted} / {s.stats.ebaySold}
-          </b>
-          <span>Inspections survived</span>
-          <b>{s.stats.inspections}</b>
-          <span>Inspections dodged</span>
-          <b>{s.stats.inspectionsFoundNothing + s.stats.raccoons}</b>
-          <span>Raccoons blamed</span>
-          <b>{s.stats.raccoons}</b>
-          <span>Times spotted / caught</span>
-          <b>
-            {s.stats.spotted} / {s.stats.caught}
-          </b>
-          <span>Longest clean streak</span>
-          <b>{s.stats.bestNightStreak} nights</b>
-          <span>Stores that closed</span>
-          <b>{s.stats.storesClosed}</b>
-        </div>
-        {s.achievements.length > 0 && (
-          <div class="achievements">
-            {s.achievements.map((a) => (
-              <i title={ACHIEVEMENTS[a]?.desc}>
-                <Icon name="trophy" size={16} /> {ACHIEVEMENTS[a]?.name}
-              </i>
-            ))}
-          </div>
-        )}
-        <div class="modal-choices">
-          <button class="btn big" onClick={onNew}>
-            New Game
-          </button>
-          <button class="btn big" onClick={onMenu}>
-            Main Menu
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}

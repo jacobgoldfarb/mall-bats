@@ -65,3 +65,14 @@ These are not in the save, and they do not survive a reload:
 Jobs with `home` run beside one of those objects in the ceiling. They skip "lying low", and a day job at home cools Heat as fast as Rest. Jobs with a `spot` take at most `MAX_PER_SPOT` Bats.
 
 States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `toErrand`, `errand`, `away`.
+
+## Endings
+
+`s.over` ends the run. `src/game/ending.ts` writes the auction and eviction endings. Each one carries `scenes`, the cutscene captions, and each scene names a panel in `src/assets/cutscene/`. Consecutive scenes with the same art share one picture. The HUD plays the scenes and then shows the results card.
+
+Winning the auction pays the developer's bid plus a dollar. The rest stays in cash. A win sets `over.endless`, and "Keep Playing" calls `keepPlaying`, which sets `flags.owner` and clears `over`. As owners:
+
+- The run goes past Dec 31. `TIME UP` only fires without `flags.owner`.
+- Each morning, after the day's income is recorded, every open store pays `TENANT_RENT` (`collectRent`). The developer's bid stops rising.
+- Suspicion still ends the run. At 100 it's `CONDEMNED` instead of `EVICTED`, with no endless option.
+- Choosing Main Menu from the results card of a win keeps the run as an endless save. Losing clears the save.

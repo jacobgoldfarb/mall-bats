@@ -167,7 +167,7 @@ while (!s.over) {
       );
   }
 }
-console.log('OVER:', s.over.title, `cash=$${s.cash.toFixed(0)} bid=$${auctionBid(s)} day=${dayOf(s.time)}`);
+console.log('OVER:', s.over.title, `cash=$${s.cash.toFixed(0)} bid=$${auctionBid(s)} day=${dayOf(s.time)}${s.over.margin !== undefined ? ` margin=${Math.round(s.over.margin * 100)}%` : ''}`);
 console.log('stats', s.stats);
 console.log(
   'complaints',

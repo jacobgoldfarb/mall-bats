@@ -1,5 +1,6 @@
 import { BUILD, LOT, NOOK_SMELL, canRotate, type BuildId } from './defs';
 import { agentNode, coolHeat, crewLeaves, crowdNow, idleBubble, noiseFromCrew, sendCrewHome, updateCrew } from './crew';
+import { collectRent, evict, isOwner } from './ending';
 import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, runScript, salvaging, visitorsLeave } from './events';
 import { banditForage, updateBandit } from './bandit';
 import { costumesWearOff, ventOfferings } from './hijinx';
@@ -304,18 +305,20 @@ function newDay(s: GameState) {
 
   misery(s);
   heistAftermath(s);
-  developerPressure(s);
+  if (!isOwner(s)) developerPressure(s);
   if (day >= 1) morningReport(s);
 
   s.dailyIncome.push(Math.round(s.todayIncome));
   s.todayIncome = 0;
+  collectRent(s);
   dailyCandidates(s);
   visitorsLeave(s);
   banditForage(s);
   ventOfferings(s);
   costumesWearOff(s);
   planDay(s);
-  if (day >= 3) log(s, `Day ${day + 1}. Developer bid: $${auctionBid(s).toLocaleString()}. Cash: $${Math.floor(s.cash).toLocaleString()}.`, 'info');
+  if (isOwner(s)) log(s, `Day ${day + 1}. Cash: $${Math.floor(s.cash).toLocaleString()}.`, 'info');
+  else if (day >= 3) log(s, `Day ${day + 1}. Developer bid: $${auctionBid(s).toLocaleString()}. Cash: $${Math.floor(s.cash).toLocaleString()}.`, 'info');
 }
 
 const MISERY_WARN = 12;
@@ -470,18 +473,11 @@ function substep(s: GameState, dt: number) {
   for (const ins of s.inspections) if (ins.state === 'scheduled' && ins.at <= s.time) startInspector(s, ins.id);
   s.inspections = s.inspections.filter((i) => i.state !== 'done');
 
-  if (s.suspicion >= 100 && !s.over) {
-    unlock(s, 'EVICTED');
-    s.over = {
-      won: false,
-      title: 'EVICTED',
-      text: 'At 7 AM, eight police officers and Dale from Maintenance pulled down every ceiling tile in Northgate Mall.\n\nThey found the plywood. The extension cords. The lava lamp. The futon. A LiveJournal printout titled "my kingdom."\n\nYour crew is trespassed from the property for life. Somewhere above Spencer\'s, a lava lamp is still glowing.',
-    };
-  }
+  if (s.suspicion >= 100 && !s.over) evict(s);
   if (!s.over && s.crew.length === 0) {
     s.over = { won: false, title: 'THE CEILING IS EMPTY', text: 'Nobody is left in the ceiling. The plywood creaks under nobody at all. Below, the muzak plays on.' };
   }
-  if (!s.over && dayOf(s.time) > AUCTION_DAY) s.over = { won: false, title: 'TIME UP', text: 'The auction came and went.' };
+  if (!s.over && !isOwner(s) && dayOf(s.time) > AUCTION_DAY) s.over = { won: false, title: 'TIME UP', text: 'The auction came and went.' };
 }
 
 export function tick(s: GameState, minutes: number) {

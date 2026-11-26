@@ -1,0 +1,113 @@
+import { LAYOUT } from './layout';
+import { auctionBid, earn, log, pa, sfx, unlock } from './ops';
+import type { GameState, Scene } from './state';
+
+/** Each open store pays this much rent every morning once the Bats own the mall. */
+export const TENANT_RENT = 25;
+
+export const isOwner = (s: GameState) => !!s.flags.owner;
+
+const money = (n: number) => `$${Math.floor(n).toLocaleString()}`;
+
+const guardName = (s: GameState) => (s.gary.replaced ? 'Officer Kowalski' : 'Gary');
+
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+function crewNames(s: GameState): string {
+  const n = s.crew.map((c) => c.name);
+  if (n.length <= 1) return n[0] ?? 'Nobody';
+  if (n.length <= 4) return `${n.slice(0, -1).join(', ')} and ${n.at(-1)}`;
+  const rest = n.length - 3;
+  return `${n.slice(0, 3).join(', ')} and ${WORDS[rest] ?? rest} others`;
+}
+
+export const tenants = (s: GameState) => LAYOUT.rooms.filter((r, i) => r.kind === 'store' && !s.rooms[i].vacant && !s.rooms[i].popup).length;
+
+const AUCTION_OPEN: Scene = {
+  art: 'auction',
+  label: 'FRIDAY, DECEMBER 31, 2004 · 12:00 PM',
+  text: 'The auction is at Center Court. Prestige Lifestyle Developers brought a lawyer, a model of the condos, and a cake for after.',
+};
+
+export function resolveAuction(s: GameState) {
+  const bid = auctionBid(s);
+  const cash = Math.floor(s.cash);
+  if (cash > bid) {
+    unlock(s, 'KING');
+    const price = bid + 1;
+    const wet = s.stats.fountainCash >= 50 ? ` ${money(s.stats.fountainCash)} of it is still wet.` : '';
+    const one = s.crew.length === 1;
+    const door = s.gary.insider && !s.gary.replaced ? 'Gary holds the door. He knew the whole time.' : `${guardName(s)} holds the door. He doesn't ask.`;
+    s.over = {
+      won: true,
+      endless: true,
+      margin: (cash - bid) / bid,
+      title: 'KING OF NORTHGATE',
+      text: `You bought Northgate Mall for ${money(price)} and kept ${money(cash - price)} in change.\n\nKeep playing and every open store pays you rent. Nobody told Mall Management who the new owners are, so ${guardName(s)} still works nights.`,
+      scenes: [
+        AUCTION_OPEN,
+        { art: 'auction', text: `"I have ${money(bid)} from Prestige Lifestyle. Going once. Going twice."` },
+        { art: 'shoebox', text: 'A ceiling tile slides aside. A shoebox comes down on an extension cord.' },
+        { art: 'count', text: `The auctioneer counts it twice. ${money(cash)}.${wet}` },
+        { art: 'sold', text: `"Sold, for ${money(price)}, to..." The auctioneer looks up. "...the ceiling?"` },
+        { art: 'sold', text: 'Prestige Lifestyle Developers leaves the cake.' },
+        { art: 'doors', label: '12:15 PM', text: `${crewNames(s)} ${one ? 'climbs' : 'climb'} down the ladder and ${one ? 'walks' : 'walk'} out the front doors in broad daylight.` },
+        { art: 'doors', text: door },
+        { art: 'midnight', label: 'SATURDAY, JANUARY 1, 2005 · 12:00 AM', text: 'At midnight the Bats own a whole mall: the fountain, the food court, and every ceiling tile.' },
+        { art: 'midnight', text: one ? 'You still sleep in the ceiling.' : 'Everyone still sleeps in the ceiling.' },
+      ],
+    };
+    s.cash -= price;
+  } else {
+    s.over = {
+      won: false,
+      title: 'SOLD TO THE DEVELOPER',
+      text: `You were ${money(bid - cash)} short.`,
+      scenes: [
+        AUCTION_OPEN,
+        { art: 'auction', text: `"I have ${money(bid)} from Prestige Lifestyle. Going once. Going twice."` },
+        { art: 'cake', text: `"Sold, for ${money(bid)}, to Prestige Lifestyle Developers." Nobody looks up.` },
+        { art: 'cake', text: 'They cut the cake.' },
+        { art: 'lastnight', label: 'NEW YEAR\'S EVE', text: `Up in the ceiling, the shoebox holds ${money(cash)}. It was ${money(bid - cash)} short.` },
+        { art: 'lastnight', text: 'The bulldozers come in March. Tonight the Bats sit on the plywood and listen to the muzak one more time. It sounds slower than it used to.' },
+      ],
+    };
+  }
+}
+
+export function evict(s: GameState) {
+  unlock(s, 'EVICTED');
+  const owner = isOwner(s);
+  s.over = {
+    won: false,
+    title: owner ? 'CONDEMNED' : 'EVICTED',
+    text: owner
+      ? 'Northgate Mall still belongs to a numbered company. Nobody is allowed to live in it.'
+      : 'Your crew is trespassed from the property for life.',
+    scenes: [
+      { art: 'evicted', label: '7:00 AM', text: `Eight police officers and Dale from Maintenance pull down every ceiling tile in Northgate Mall.` },
+      { art: 'evicted', text: 'They find the plywood. The extension cords. The futon. A LiveJournal printout titled "my kingdom."' },
+      owner
+        ? { art: 'evicted', text: 'The deed says the Bats own the building. The fire marshal says nobody lives in its ceiling. The fire marshal wins.' }
+        : { art: 'evicted', text: "The Bats are trespassed from the property for life. Somewhere above Spencer's, a lava lamp is still glowing." },
+    ],
+  };
+}
+
+/** After winning: the run continues with the Bats as the mall's secret owners. */
+export function keepPlaying(s: GameState) {
+  s.flags.owner = 1;
+  s.over = null;
+  pa(s, 'Attention shoppers: Northgate Mall is under new ownership. The new owners are very private people.');
+  log(s, `Northgate is yours. Every open store pays you $${TENANT_RENT} a day in rent, and Mall Management still has no idea.`, 'good');
+  sfx('good');
+}
+
+/** Morning rent from every store still open. Runs when a new mall-day starts. */
+export function collectRent(s: GameState) {
+  if (!isOwner(s)) return;
+  const n = tenants(s);
+  if (!n) return;
+  earn(s, n * TENANT_RENT);
+  log(s, `${n} store${n === 1 ? '' : 's'} paid ${money(n * TENANT_RENT)} in rent.`, 'good');
+}

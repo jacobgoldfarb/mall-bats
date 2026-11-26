@@ -2387,6 +2387,208 @@ button {
   filter: grayscale(1) brightness(0.5);
 }
 
+/* ending cutscene */
+.cutscene {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 16px;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 4px), var(--ink);
+  animation: cut-in 1.2s steps(8);
+  cursor: pointer;
+  user-select: none;
+}
+
+.cutscene.done {
+  cursor: default;
+}
+
+@keyframes cut-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.cut-frame {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--ink);
+  box-shadow:
+    var(--outline-3),
+    0 0 0 6px var(--plum-2),
+    0 0 0 9px var(--ink),
+    0 18px 60px rgba(0, 0, 0, 0.6);
+  transition: opacity 0.8s steps(6);
+}
+
+.cutscene.done .cut-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.22;
+}
+
+.cut-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: none;
+  image-rendering: pixelated;
+  opacity: 0;
+  transition: opacity 0.9s steps(6);
+}
+
+.cut-art.on {
+  opacity: 1;
+}
+
+/* A slow drift of a few art pixels, stepped so the pixels stay crisp. */
+.cut-art.drift-r {
+  animation: drift-r 14s steps(8) forwards paused;
+}
+
+.cut-art.drift-l {
+  animation: drift-l 14s steps(8) forwards paused;
+}
+
+.cut-art.on {
+  animation-play-state: running;
+}
+
+@keyframes drift-r {
+  from {
+    transform: translate(0, calc(var(--k) * -8px));
+  }
+  to {
+    transform: translate(calc(var(--k) * -8px), 0);
+  }
+}
+
+@keyframes drift-l {
+  from {
+    transform: translate(calc(var(--k) * -8px), 0);
+  }
+  to {
+    transform: translate(0, calc(var(--k) * -8px));
+  }
+}
+
+.cut-caption {
+  max-width: calc(100vw - 32px);
+  min-height: 150px;
+  padding: 14px 20px 12px;
+  background: var(--plum-1);
+  box-shadow:
+    var(--outline-3),
+    inset 0 4px 0 var(--teal-1),
+    inset 0 6px 0 var(--pink-2),
+    inset 0 8px 0 var(--gold),
+    var(--drop);
+  display: flex;
+  flex-direction: column;
+}
+
+.cut-label {
+  margin-top: 4px;
+  font-family: var(--label);
+  font-size: 18px;
+  letter-spacing: 2px;
+  color: var(--teal-3);
+}
+
+.cut-caption p {
+  flex: 1;
+  margin: 4px 0 10px;
+  font-size: clamp(16px, calc(20px * var(--ui-scale, 1)), 22px);
+  line-height: 1.45;
+  color: var(--cream);
+}
+
+.cut-ghost {
+  visibility: hidden;
+}
+
+.cut-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--label);
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.cut-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.cut-dots i {
+  width: 8px;
+  height: 8px;
+  background: var(--plum-3);
+}
+
+.cut-dots i.seen {
+  background: var(--teal-1);
+}
+
+.cut-dots i.on {
+  background: var(--gold);
+}
+
+.cut-next {
+  opacity: 0;
+  text-transform: uppercase;
+}
+
+.cut-next.ready {
+  opacity: 1;
+  animation: cut-blink 1.1s steps(2) infinite;
+}
+
+@keyframes cut-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.cut-skip {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.cutscene .gameover {
+  position: relative;
+  z-index: 1;
+  cursor: default;
+}
+
+.cut-replay {
+  display: block;
+  margin: 14px auto 0;
+  background: none;
+  border: 0;
+  font-family: var(--label);
+  font-size: 16px;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.cut-replay:hover {
+  color: var(--teal-3);
+}
+
 /* toasts */
 .toasts {
   position: fixed;

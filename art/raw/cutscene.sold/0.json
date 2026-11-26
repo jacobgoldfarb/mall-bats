@@ -1,0 +1,16 @@
+{
+  "description": "Close-up of a smug real estate developer in a shiny grey pinstripe suit, his grin collapsing into shock in the front row of folding chairs. His rolled-up blueprints slip out from under his arm and his bid paddle droops. In the foreground a wooden gavel slams down on the podium with a burst of motion lines. Cinematic pixel art cutscene panel, late-era SNES / GBA adventure game, crisp hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Northgate Mall, a dying 2004 Canadian shopping mall: teal and mauve, brass trim, terrazzo floor, fake palms.",
+  "seed": 996357935,
+  "size": {
+    "width": 400,
+    "height": 224
+  },
+  "style": "art/raw/cutscene.auction/0.png",
+  "ref": [
+    112,
+    118,
+    80,
+    106,
+    "This is the developer. Keep his face, hair and grey pinstripe suit."
+  ]
+}

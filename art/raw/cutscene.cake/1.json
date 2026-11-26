@@ -1,0 +1,16 @@
+{
+  "description": "A smug real estate developer in a shiny grey pinstripe suit cuts a big white sheet cake decorated with little frosting condo towers, on a folding table at a mall auction. A lawyer in a dark suit claps beside him. Behind them the wooden podium, rows of empty grey folding chairs, a dry tiled fountain and a scale model of condo towers on an easel. Cinematic pixel art cutscene panel, late-era SNES / GBA adventure game, crisp hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Northgate Mall, a dying 2004 Canadian shopping mall: teal and mauve, brass trim, terrazzo floor, fake palms.",
+  "seed": 849147147,
+  "size": {
+    "width": 400,
+    "height": 224
+  },
+  "style": "art/raw/cutscene.auction/0.png",
+  "ref": [
+    112,
+    118,
+    80,
+    106,
+    "This is the developer. Keep his face, hair and grey pinstripe suit."
+  ]
+}

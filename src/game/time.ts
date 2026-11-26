@@ -50,6 +50,7 @@ export function md(day: number): [number, number] {
 export function mallHours(day: number): { open: number; close: number } | null {
   const [m, d] = md(day);
   const wd = weekday(day);
+  if (m === 1 && d === 1) return null;
   if (m === 11 && d === 25) return null;
   if (m === 12 && d === 25) return null;
   if (m === 11 && d === 26) return { open: 5 * 60, close: 23 * 60 };
@@ -88,6 +89,7 @@ export function seasonFactor(day: number): number {
   if (m === 12 && d === 24) return 1.9;
   if (m === 12 && d < 24) return 1.45 + (d / 24) * 0.35;
   if (m === 12) return 1.15;
+  if (m === 1 || m === 2) return 0.85;
   if (m === 10 && d >= 25) return 1.2;
   if (m === 11 && d > 26) return 1.4;
   return 1;
@@ -100,12 +102,15 @@ export function hourCurve(m: number): number {
 
 export function isCold(day: number): boolean {
   const [m, d] = md(day);
-  return m === 12 || (m === 11 && d >= 20);
+  return m === 12 || m === 1 || m === 2 || (m === 11 && d >= 20) || (m === 3 && d < 20);
 }
 
 export function seasonName(day: number): string {
   const [m, d] = md(day);
   if (m === 10) return d >= 25 ? 'Halloween' : 'Fall';
   if (m === 11) return d >= 26 ? 'Holiday Rush' : 'Late Fall';
-  return d <= 25 ? 'Holiday Rush' : 'Year End';
+  if (m === 12) return d <= 25 ? 'Holiday Rush' : 'Year End';
+  if (m <= 3) return 'Winter';
+  if (m <= 5) return 'Spring';
+  return m <= 8 ? 'Summer' : 'Fall';
 }

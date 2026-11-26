@@ -3,14 +3,16 @@ import { app, refresh, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import { type SlotInfo, clearSave, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
 import { PLAYER_BODIES } from '../game/defs';
+import { keepPlaying } from '../game/ending';
 import { ACHIEVEMENTS } from '../game/ops';
 import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
+import { Ending } from './ending';
 import { Icon } from './icons';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
 import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
-import { BottomBar, BuildPanel, CrewPanel, GameOver, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
+import { BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
   app.state = s;
@@ -73,10 +75,19 @@ export function App() {
       <LevelUpBanner />
       {!s.over && <ModalView s={s} />}
       {s.over && (
-        <GameOver
+        <Ending
           s={s}
+          onKeepPlaying={() => {
+            keepPlaying(s);
+            saveGame(s, app.slot);
+            app.paused = false;
+            refresh();
+          }}
           onMenu={() => {
-            clearSave(app.slot);
+            if (s.over?.endless) {
+              keepPlaying(s);
+              saveGame(s, app.slot);
+            } else clearSave(app.slot);
             quitToTitle();
           }}
           onNew={() => {
