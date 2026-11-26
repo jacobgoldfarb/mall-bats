@@ -27,7 +27,7 @@ export function makeLook(arch: (typeof ARCHETYPES)[number] | null): Look {
   };
 }
 
-export function makeCandidate(s: GameState, archetypeId?: string): Candidate {
+export function makeCandidate(s: GameState, archetypeId?: string, jitterStats = !archetypeId): Candidate {
   const pool = ARCHETYPES.filter((a) => !['drifter', 'santa', 'gary', 'grandma'].includes(a.id));
   const arch = archetypeId ? ARCHETYPES.find((a) => a.id === archetypeId)! : rand.pick(pool);
   const used = new Set(s.crew.map((c) => c.name));
@@ -36,7 +36,7 @@ export function makeCandidate(s: GameState, archetypeId?: string): Candidate {
   if (arch.id === 'grandma') name = rand.pick(['Doris', 'Mildred', 'Bev', 'Lorraine']);
   if (arch.id === 'santa') name = 'Big Lou';
   if (arch.id === 'gary') name = 'Gary';
-  const jitter = (v: number) => Math.max(1, Math.min(5, v + (archetypeId ? 0 : rand.int(-1, 1))));
+  const jitter = (v: number) => Math.max(1, Math.min(5, v + (jitterStats ? rand.int(-1, 1) : 0)));
   return {
     name,
     archetype: arch.id,

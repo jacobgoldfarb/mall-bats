@@ -64,6 +64,7 @@ export function serveMeal(s: GameState) {
     s.missedMeals = 0;
     if (bought) log(s, `The stash ran short, so someone grabbed ${bought} burger${bought === 1 ? '' : 's'} at A&W for $${bought * MEALTIME_PRICE}. Stocking up is cheaper.`, 'warn');
   }
+  if (fromStash < need) freeFoodTip(s);
   for (const c of present(s)) {
     if (c.layer !== 1 || (c.state !== 'idle' && c.state !== 'leisure')) continue;
     c.state = 'eating';
@@ -71,6 +72,16 @@ export function serveMeal(s: GameState) {
     c.useObj = -1;
     c.thought = plate ? 'Ramen night' : 'Eating cold leftovers';
   }
+}
+
+// The first time the stash runs dry, whoever is best at talking to people remembers where food is free.
+function freeFoodTip(s: GameState) {
+  if (s.flags.foodTip || s.crew.some((c) => c.dayJob === 'samples' || c.nightJob === 'dumpster')) return;
+  s.flags.foodTip = 1;
+  const others = present(s).filter((c) => c !== s.crew[0]);
+  const who = others.sort((a, b) => b.charm - a.charm)[0];
+  const tip = 'Tan Tan Wok gives away chicken on toothpicks, and the food court dumps its leftovers on the dock every night.';
+  log(s, who ? `${who.name} pointed out that ${tip}` : `You remembered that ${tip}`, 'info');
 }
 
 export function moodTarget(s: GameState): number {
