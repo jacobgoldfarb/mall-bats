@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a department store customer service counter, a chunky beige 2004 cash register, a cardboard toaster box with a red tag, and a crisp stack of cash bills resting on the laminate counter. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and quieter open mall background on the left. Warm daytime 2004 Canadian shopping mall: teal and mauve trim, terrazzo floor, skylight daylight.",
+  "seed": 362712638,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/auction.png",
+  "mood": "day"
+}

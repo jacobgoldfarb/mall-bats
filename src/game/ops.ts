@@ -85,7 +85,7 @@ export function suspicionLevel(alert: number): number {
   return lvl;
 }
 
-const BASE_SUSPICION_DECAY = { easy: 4, normal: 2.6, hard: 1.6 };
+const BASE_SUSPICION_DECAY = { easy: 2.6, normal: 1.5, hard: 1.0 };
 export const CLEAN_NIGHT_DECAY = 1.5;
 
 export function suspicionDecay(s: GameState, cleanNight: boolean): number {
@@ -98,8 +98,10 @@ export function raiseSuspicion(s: GameState, amount: number, reason: string) {
   const before = suspicionLevel(s.suspicion);
   let a = amount;
   if (a > 0) {
+    const d = getDerived(s);
     a *= DIFF_SUSPICION[s.difficulty];
-    if (getDerived(s).scanner) a *= 0.85;
+    if (d.nookSet.has('command')) a *= 0.75;
+    else if (d.scanner) a *= 0.85;
     if (s.gary.insider) a *= 0.85;
   }
   const applied = Math.max(0, Math.min(100, s.suspicion + a)) - s.suspicion;
@@ -145,5 +147,5 @@ export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {
 
 export function auctionBid(s: GameState): number {
   const mult = { easy: 0.75, normal: 1, hard: 1.25 }[s.difficulty];
-  return Math.round(((15500 + 30000 * s.mallHealth + s.bidPremium) * mult) / 100) * 100;
+  return Math.round(((22500 + 30000 * s.mallHealth + s.bidPremium) * mult) / 100) * 100;
 }

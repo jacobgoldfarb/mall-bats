@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a plywood desk inside a mall drop ceiling, a chunky 2004 beige CRT computer monitor glowing bright green-and-blue, a white keyboard, a messy mouse pad, and a digital camera pointing at a boxed collectible. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker ceiling rafters on the left. Cozy secret squatter hideout inside a 2004 mall drop ceiling: plywood decking, metal ducts, extension cords, warm lamp glow.",
+  "seed": 702770078,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/midnight.png",
+  "mood": "ceiling"
+}

@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a cluttered plywood workbench in a mall drop ceiling, a glowing warm clip-on desk lamp illuminating a soldering iron, scattered screws, an open cassette player, duct tape, and neatly boxed refurbished gadgets. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker ceiling rafters on the left. Cozy secret squatter hideout inside a 2004 mall drop ceiling: plywood decking, metal ducts, extension cords, warm lamp glow.",
+  "seed": 671406904,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/midnight.png",
+  "mood": "ceiling"
+}

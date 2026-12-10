@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a busy mall concourse, a bright teal-and-pink mall kiosk cart with a glass display case full of colorful 2004 flip-phone faceplates and dangling sparkly phone charms, plus a blue staff lanyard. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and quieter open mall background on the left. Warm daytime 2004 Canadian shopping mall: teal and mauve trim, terrazzo floor, skylight daylight.",
+  "seed": 836175883,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/auction.png",
+  "mood": "day"
+}

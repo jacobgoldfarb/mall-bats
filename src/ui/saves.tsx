@@ -6,9 +6,9 @@ import { dayOf, formatClock, formatDate } from '../game/time';
 import { Portrait } from './widgets';
 
 export const DIFFICULTIES: { id: Difficulty; name: string; desc: string }[] = [
-  { id: 'easy', name: 'Window Shopper', desc: 'Lazier guards, cheaper auction, forgiving suspicion.' },
-  { id: 'normal', name: 'Squatter', desc: 'The intended experience.' },
-  { id: 'hard', name: 'Dead Mall', desc: 'Sharp-eyed guards, stingy power bills, a hungry developer.' },
+  { id: 'easy', name: 'Easy', desc: 'Lazier guards, cheaper auction, forgiving suspicion.' },
+  { id: 'normal', name: 'Normal', desc: 'Standard guards, bills, and auction bid.' },
+  { id: 'hard', name: 'Hard', desc: 'Sharp-eyed guards, stingy power bills, a hungry developer.' },
 ];
 
 const diffName = (d: Difficulty) => DIFFICULTIES.find((x) => x.id === d)?.name ?? d;

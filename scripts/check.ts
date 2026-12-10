@@ -1,14 +1,15 @@
 import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/game/create';
-import { callOff, jobBlocked, planJob } from '../src/game/crew';
-import { TENANT_RENT, isOwner, keepPlaying, resolveAuction, tenants } from '../src/game/ending';
-import { SALVAGE_STOCK, closeStore, planDay, runScript, salvaging } from '../src/game/events';
-import { serveMeal } from '../src/game/needs';
-import { OBJECTIVES } from '../src/game/objectives';
+import { callOff, coverState, jobBlocked, planJob } from '../src/game/crew';
+import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolveAuction, tenants } from '../src/game/ending';
+import { SALVAGE_STOCK, closeStore, planDay, rollNightScore, runScript, salvaging } from '../src/game/events';
+import { moodStatBonus, serveMeal } from '../src/game/needs';
+import { GUIDE_LEN } from '../src/game/objectives';
+import { knockCeiling } from '../src/game/npc';
 import { resolveHijinx } from '../src/game/hijinx';
-import { forecastInspection, scheduleInspection } from '../src/game/inspect';
+import { coverInspection, forecastInspection, garyCanCover, scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx } from '../src/game/layout';
 import { auctionBid, suspicionDecay } from '../src/game/ops';
-import { buildCost, demolishAt, moveObject, placeObject, tick } from '../src/game/sim';
+import { buildCost, demolishAt, moveObject, placeObject, tick, upgradeObject } from '../src/game/sim';
 import type { GameState, Inspection } from '../src/game/state';
 import { AUCTION_DAY, dayOf } from '../src/game/time';
 
@@ -71,7 +72,7 @@ function placement() {
 function jobs() {
   const s = game();
   const bat = s.crew[0];
-  check('returns is locked at level 1', jobBlocked(s, bat, 'returns') === 'Unlocks at Level 3');
+  check('returns is locked at level 1', jobBlocked(s, bat, 'returns') === 'Unlocks at Level 4');
   s.pools.fountain = 0;
   check('an empty pool is picked clean', jobBlocked(s, bat, 'fountain') === 'Picked clean for today');
   check('fountain is open when the pool has coins', (s.pools.fountain = 60) === 60 && jobBlocked(s, bat, 'fountain') === null);
@@ -80,12 +81,12 @@ function jobs() {
 function suspicion() {
   const fresh = game();
   fresh.suspicion = 40;
-  near('normal clean-night decay', suspicionDecay(fresh, true), 2.6 + 1.5 + 2);
-  near('normal spotted-night decay', suspicionDecay(fresh, false), 2.6 + 2);
+  near('normal clean-night decay', suspicionDecay(fresh, true), 1.5 + 1.5 + 2);
+  near('normal spotted-night decay', suspicionDecay(fresh, false), 1.5 + 2);
   fresh.difficulty = 'easy';
-  near('easy spotted-night decay', suspicionDecay(fresh, false), 4 + 2);
+  near('easy spotted-night decay', suspicionDecay(fresh, false), 2.6 + 2);
   fresh.difficulty = 'hard';
-  near('hard clean-night decay', suspicionDecay(fresh, true), 1.6 + 1.5 + 2);
+  near('hard clean-night decay', suspicionDecay(fresh, true), 1.0 + 1.5 + 2);
 
   for (const clean of [true, false]) {
     const s = game();
@@ -176,10 +177,22 @@ function stores() {
   s.lastDay = dayOf(s.time - 360);
   const room = LAYOUT.roomIndex['hotspot'];
   const before = s.mallHealth;
+  const susBefore = s.suspicion;
   for (let k = 0; k < 3; k++) reportAt(s, room);
+  check('store complaint schedules maintenance without raising suspicion directly', s.inspections.some((i) => i.room === room && i.kind === 'complaint') && s.suspicion === susBefore);
   check('three reports leave the store open', !s.rooms[room].vacant && s.rooms[room].strain >= 2.9);
   reportAt(s, room);
   check('a fourth report breaks the lease', s.rooms[room].vacant && s.mallHealth < before);
+
+  // Cover state transitions
+  const bat = s.crew[0];
+  bat.heat = 10;
+  const c0 = coverState(bat);
+  bat.heat = 30;
+  const c1 = coverState(bat);
+  bat.heat = 65;
+  const c2 = coverState(bat);
+  check('cover state transitions clean -> noticed -> wanted', c0 === 'clean' && c1 === 'noticed' && c2 === 'wanted');
 
   const lockdown = game();
   lockdown.time = s.time;
@@ -317,9 +330,125 @@ function ending() {
   resolveAuction(lost);
   check('losing the auction has no endless mode', !!lost.over && !lost.over.won && !lost.over.endless && (lost.over.scenes?.length ?? 0) > 0);
 
+  const tie = game();
+  tie.cash = auctionBid(tie);
+  resolveAuction(tie);
+  check('exact tie explains being $1 short', !!tie.over && !tie.over.won && tie.over.text.includes('$1 short'));
+
   won.suspicion = 100;
   tick(won, 0.2);
   check('owners can still be shut down', won.over?.title === 'CONDEMNED' && !won.over.endless);
+}
+
+function newSystems() {
+  // Deck bridge protection
+  const bridge = game();
+  placeObject(bridge, 'deck', 10, 3);
+  placeObject(bridge, 'deck', 11, 3);
+  check('cannot demolish bridge deck connecting home', demolishAt(bridge, 10, 3) === 'Would cut off part of home');
+  check('can demolish tip deck', demolishAt(bridge, 11, 3) === null);
+
+  // Move blocked inside scheduled inspection for non-portable items
+  const mv = game();
+  mv.cash = 1000;
+  mv.parts = 100;
+  placeObject(mv, 'deck', 10, 3);
+  placeObject(mv, 'deck', 11, 3);
+  placeObject(mv, 'tv', 10, 3);
+  const tv = mv.objects[0];
+  scheduleInspection(mv, LAYOUT.roomAt[idx(10, 3)], 'complaint', 'noise', { x: 10, y: 3 });
+  check('cannot teleport non-portable item out of scheduled inspection', moveObject(mv, tv, 11, 3) !== null);
+
+  // Insider Gary cannot cover Fire Marshal or Police Sweep
+  const gary = game();
+  gary.gary.insider = true;
+  const fire = scheduleInspection(gary, LAYOUT.roomIndex['corridor'], 'fire', 'fire');
+  const comp = scheduleInspection(gary, LAYOUT.roomIndex['hotspot'], 'complaint', 'noise');
+  check('insider Gary cannot cancel fire marshal', !!fire && !garyCanCover(gary, fire));
+  check('insider Gary can cancel routine complaint', !!comp && garyCanCover(gary, comp));
+  if (comp) coverInspection(gary, comp);
+  check('covering routine inspection marks it done', comp?.state === 'done');
+
+  // Pet Palace decoy perk
+  const pet = game();
+  const petRi = LAYOUT.roomIndex['petpalace'];
+  pet.rooms[petRi].decoys = 3;
+  near('Pet Palace raccoons always cost $25', buildCost(pet, 'raccoon', 26, 20), 25);
+
+  // Upgrade object
+  const up = game();
+  up.cash = 1000;
+  up.parts = 100;
+  placeObject(up, 'deck', 10, 3);
+  placeObject(up, 'workbench', 10, 3);
+  const wb = up.objects[0];
+  check('workbench upgrades with parts and cash', upgradeObject(up, wb) === null && !!wb.upgraded);
+
+  // Live cash banking during work
+  const live = game();
+  live.time = 23 * 60;
+  const bat = live.crew[0];
+  bat.layer = 0;
+  bat.x = LAYOUT.spots.fountain.x + 0.5;
+  bat.y = LAYOUT.spots.fountain.y + 0.5;
+  bat.nightJob = 'fountain';
+  bat.activeJob = 'fountain';
+  bat.state = 'working';
+  bat.workTimer = 0.2;
+  const cashBefore = live.cash;
+  tick(live, 0.5);
+  check('cash hits the bank immediately on work cycle', live.cash > cashBefore && bat.layer === 0, `before ${cashBefore}, after ${live.cash}`);
+
+  // The Throne upgrades high-mood bonus from best stat to all stats
+  const king = game();
+  king.cash = 3000;
+  king.parts = 100;
+  king.mood = 90;
+  const sumBonus = () => (['stealth', 'charm', 'handy'] as const).reduce((sum, k) => sum + moodStatBonus(king, king.crew[0], k), 0);
+  check('without the Throne only best stat gets high-mood bonus', sumBonus() === 1);
+  placeObject(king, 'deck', 10, 3);
+  placeObject(king, 'deck', 11, 3);
+  placeObject(king, 'splice', 10, 3);
+  placeObject(king, 'throne', 11, 3);
+  check('The Throne grants +1 all stats at high mood', sumBonus() === 3);
+
+  // Nightly score & Endless mode tenant leasing
+  const sc = game();
+  sc.time = 6 * 1440 + 6 * 60;
+  rollNightScore(sc);
+  check('nightly score waits until Level 3', !sc.score);
+  sc.totalEarned = 600;
+  rollNightScore(sc);
+  check('nightly score spawns after Day 4 at Level 3', !!sc.score && sc.score.usesLeft > 0);
+
+  const own = game();
+  own.cash = auctionBid(own) + 5000;
+  resolveAuction(own);
+  keepPlaying(own);
+  closeStore(own, 'samgroovy');
+  const rentBefore = dailyTenantRent(own);
+  check('owner can lease vacant store to custom tenant', leaseTenant(own, LAYOUT.roomIndex['samgroovy'], 'lasertag') === null && dailyTenantRent(own) === rentBefore + 60);
+
+  // Asbestos sign places directly on ceiling plywood and deters inspection
+  const asb = game();
+  asb.cash = 500;
+  placeObject(asb, 'deck', 10, 3);
+  check('asbestos warning sign places on ceiling plywood', placeObject(asb, 'asbestos', 10, 3) === null);
+  check('asbestos sign deters nearby inspection immediately', forecastInspection(asb, inspectionAt(asb, 'complaint')).verdict === 'sign');
+
+  // Ceiling knock lures nearest patrolling guard at night
+  const kn = game();
+  kn.time = 23 * 60;
+  placeObject(kn, 'deck', 10, 3);
+  tick(kn, 1);
+  const guard = kn.npcs.find((n) => n.kind === 'guard');
+  if (guard) {
+    guard.x = 14.5;
+    guard.y = 3.5;
+    guard.state = 'patrol';
+  }
+  check('ceiling knock lures nearby guard at night', knockCeiling(kn, 10, 3) === null && guard?.state === 'investigate');
+  check('ceiling knock respects cooldown', knockCeiling(kn, 10, 3) !== null);
 }
 
 function guide() {
@@ -337,7 +466,7 @@ function guide() {
   check('the guide setup builds', built.every((r) => r === null), built.filter(Boolean).join('; '));
   s.flags.firstHaul = 1;
   tick(s, 1);
-  check('finishing the guide brings the news', s.objective === OBJECTIVES.length && news(s) === 1, `step ${s.objective}/${OBJECTIVES.length}, news ${news(s)}`);
+  check('finishing the guide brings the news', s.objective >= GUIDE_LEN && news(s) === 1, `step ${s.objective}/${GUIDE_LEN}, news ${news(s)}`);
   runScript(s, 4, 9);
   check('Day 4 does not repeat the news', news(s) === 1, `news ${news(s)}`);
 
@@ -417,6 +546,7 @@ ending();
 guide();
 determinism();
 orchestration();
+newSystems();
 
 if (failed) {
   console.error(`${failed} failed`);

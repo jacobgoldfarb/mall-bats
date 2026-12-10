@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a sunlit mall center court, an acoustic guitar propped next to an open worn guitar case holding a few crumpled dollar bills and coins, beside a potted fake palm and teal tiled fountain edge. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and quieter open mall background on the left. Warm daytime 2004 Canadian shopping mall: teal and mauve trim, terrazzo floor, skylight daylight.",
+  "seed": 403234930,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/auction.png",
+  "mood": "day"
+}

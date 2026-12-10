@@ -21,8 +21,10 @@ export interface Derived {
   pc: Placed | null;
   scanner: boolean;
   fridge: boolean;
+  hasThrone: boolean;
   signs: Placed[];
   nooks: Nook[];
+  nookSet: Set<NookId>;
   nookOf: Map<number, NookId>;
   version: number;
 }
@@ -85,8 +87,10 @@ function computeDerived(s: GameState): Derived {
     pc: null,
     scanner: false,
     fridge: false,
+    hasThrone: false,
     signs: [],
     nooks: [],
+    nookSet: new Set(),
     nookOf: new Map(),
     version: ++version,
   };
@@ -134,6 +138,7 @@ function computeDerived(s: GameState): Derived {
   }
 
   const cold = isCold(dayOf(s.time));
+  const spencersRi = LAYOUT.roomIndex['spenceleys'];
   for (const o of s.objects) {
     const def = BUILD[o.type];
     if (def.drop) drops.add(idx(o.x, o.y));
@@ -141,13 +146,17 @@ function computeDerived(s: GameState): Derived {
     if (def.foodCap && o.powered) d.foodCap += def.foodCap;
     if (def.partsCap) d.partsCap += def.partsCap;
     if (def.goodsCap) d.goodsCap += def.goodsCap;
-    if (def.comfort && o.powered && (!def.seasonalComfort || cold)) d.comfort += def.comfort;
+    if (def.comfort && o.powered && (!def.seasonalComfort || cold)) {
+      const spencersBonus = !s.rooms[spencersRi].vacant && LAYOUT.roomAt[idx(o.x, o.y)] === spencersRi ? 1 : 0;
+      d.comfort += def.comfort + spencersBonus;
+    }
     if (o.type === 'hot_plate' && o.powered) d.hotPlates.push(o);
     if (o.type === 'workbench' && o.powered) d.workbenches.push(o);
     if (def.hangout && o.powered) d.leisure.push(o);
     if (o.type === 'pc' && o.powered) d.pc = o;
     if (o.type === 'scanner' && o.powered) d.scanner = true;
     if (o.type === 'fridge' && o.powered) d.fridge = true;
+    if (o.type === 'throne' && o.powered) d.hasThrone = true;
     if (def.insulation) {
       const r = def.insulationRadius!;
       for (let y = o.y - r; y <= o.y + r; y++) for (let x = o.x - r; x <= o.x + r; x++) if (inBounds(x, y)) insulation[idx(x, y)] = Math.min(insulation[idx(x, y)], 1 - def.insulation);
@@ -162,7 +171,10 @@ function computeDerived(s: GameState): Derived {
     if (def.deterRadius && (!def.floor || o.delivered)) d.signs.push(o);
   }
   findNooks(s, d);
-  for (const n of d.nooks) d.comfort += n.def.comfort;
+  for (const n of d.nooks) {
+    d.comfort += n.def.comfort;
+    d.nookSet.add(n.def.id);
+  }
   return d;
 }
 
@@ -244,6 +256,11 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
     if (!SKIMMABLE.includes(LAYOUT.rooms[ri].kind) || s.rooms[ri].vacant || s.rooms[ri].popup) return 'Needs an open store or restaurant below';
     if (s.objects.some((o) => o.type === type && o !== moving && LAYOUT.roomAt[idx(o.x, o.y)] === ri)) return 'This store already has a siphon';
   }
+  if (def.sabotage) {
+    const ri = LAYOUT.roomAt[i];
+    if (LAYOUT.rooms[ri].kind !== 'store' || s.rooms[ri].vacant || s.rooms[ri].popup) return 'Needs an open store below';
+    if (s.objects.some((o) => o.type === type && o !== moving && LAYOUT.roomAt[idx(o.x, o.y)] === ri)) return 'Already dripping on this store';
+  }
   if (type === 'rope') {
     const fi = LAYOUT.fixtureAt[i];
     if (fi >= 0 && LAYOUT.fixtures[fi].blocks) return 'Something is in the way below';
@@ -279,6 +296,18 @@ function gatePass(ctx: PathCtx, ax: number, ay: number, bx: number, by: number, 
   if (access.keys) return true;
   const popup = ctx.s.business.popupRoom;
   if (popup >= 0 && access.ceiling && (LAYOUT.roomAt[idx(ax, ay)] === popup || LAYOUT.roomAt[idx(bx, by)] === popup)) return true;
+  if (access.ceiling && ctx.s.score && !ctx.s.score.needsRope && ctx.s.score.usesLeft > 0) {
+    const sr = ctx.s.score.room;
+    if (LAYOUT.roomAt[idx(ax, ay)] === sr || LAYOUT.roomAt[idx(bx, by)] === sr) return true;
+  }
+  if (access.ceiling && ctx.s.gary.recruited) {
+    const charm = LAYOUT.roomIndex['zalez'];
+    const aRi = LAYOUT.roomAt[idx(ax, ay)];
+    const bRi = LAYOUT.roomAt[idx(bx, by)];
+    const entersCharm = aRi === charm || bRi === charm;
+    const entersVacant = [aRi, bRi].some((ri) => ri >= 0 && (LAYOUT.rooms[ri].kind === 'store' || LAYOUT.rooms[ri].kind === 'food') && ctx.s.rooms[ri].vacant && !ctx.s.rooms[ri].popup);
+    if (!entersCharm && !entersVacant) return true;
+  }
   if (!ctx.gatesOpen) return false;
   for (const [x, y] of [
     [ax, ay],

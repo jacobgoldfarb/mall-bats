@@ -1,6 +1,8 @@
+import { TENANT_BY_ID } from './defs';
 import { LAYOUT } from './layout';
 import { auctionBid, earn, log, pa, sfx, unlock } from './ops';
 import type { GameState, Scene } from './state';
+import { markDirty } from './world';
 
 /** Each open store pays this much rent every morning once the Bats own the mall. */
 export const TENANT_RENT = 25;
@@ -22,6 +24,37 @@ function crewNames(s: GameState): string {
 }
 
 export const tenants = (s: GameState) => LAYOUT.rooms.filter((r, i) => r.kind === 'store' && !s.rooms[i].vacant && !s.rooms[i].popup).length;
+
+export function dailyTenantRent(s: GameState): number {
+  let total = 0;
+  LAYOUT.rooms.forEach((r, i) => {
+    if (r.kind !== 'store' || s.rooms[i].vacant || s.rooms[i].popup) return;
+    const custom = s.rooms[i].tenant ? TENANT_BY_ID[s.rooms[i].tenant!] : null;
+    total += custom ? custom.rent : TENANT_RENT;
+  });
+  return total;
+}
+
+export function leaseTenant(s: GameState, roomIdx: number, tenantId: string): string | null {
+  if (!isOwner(s)) return 'You do not own the mall yet';
+  const def = TENANT_BY_ID[tenantId];
+  if (!def) return 'Unknown tenant';
+  const rs = s.rooms[roomIdx];
+  const r = LAYOUT.rooms[roomIdx];
+  if (!r || r.kind !== 'store' || !rs.vacant || rs.popup) return 'That storefront is not available';
+  if (s.cash < def.cost) return `Needs $${def.cost}`;
+  s.cash -= def.cost;
+  rs.vacant = false;
+  rs.tenant = def.id;
+  rs.complaint = 0;
+  rs.strain = 0;
+  s.mallHealth = Math.min(1, s.mallHealth + 0.04);
+  markDirty();
+  pa(s, `Welcome ${def.name} to Northgate Mall, now open in the old ${r.name}!`);
+  log(s, `You secretly leased the old ${r.name} to ${def.name} for $${def.rent}/day in rent.`, 'good', { x: Math.floor((r.x0 + r.x1) / 2), y: Math.floor((r.y0 + r.y1) / 2), layer: 0 });
+  sfx('cash');
+  return null;
+}
 
 const AUCTION_OPEN: Scene = {
   art: 'auction',
@@ -59,16 +92,18 @@ export function resolveAuction(s: GameState) {
     };
     s.cash -= price;
   } else {
+    const short = bid - cash + 1;
+    const shortLine = cash === bid ? 'You matched their bid, $1 short of beating them.' : `You were ${money(bid - cash)} short.`;
     s.over = {
       won: false,
       title: 'SOLD TO THE DEVELOPER',
-      text: `You were ${money(bid - cash)} short.`,
+      text: shortLine,
       scenes: [
         AUCTION_OPEN,
         { art: 'auction', text: `"I have ${money(bid)} from Prestige Lifestyle. Going once. Going twice."` },
         { art: 'cake', text: `"Sold, for ${money(bid)}, to Prestige Lifestyle Developers." Nobody looks up.` },
         { art: 'cake', text: 'They cut the cake.' },
-        { art: 'lastnight', label: 'NEW YEAR\'S EVE', text: `Up in the ceiling, the shoebox holds ${money(cash)}. It was ${money(bid - cash)} short.` },
+        { art: 'lastnight', label: 'NEW YEAR\'S EVE', text: `Up in the ceiling, the shoebox holds ${money(cash)}. It needed ${money(short)} more.` },
         { art: 'lastnight', text: 'The bulldozers come in March. Tonight the Bats sit on the plywood and listen to the muzak one more time. It sounds slower than it used to.' },
       ],
     };
@@ -99,7 +134,7 @@ export function keepPlaying(s: GameState) {
   s.flags.owner = 1;
   s.over = null;
   pa(s, 'Attention shoppers: Northgate Mall is under new ownership. The new owners are very private people.');
-  log(s, `Northgate is yours. Every open store pays you $${TENANT_RENT} a day in rent, and Mall Management still has no idea.`, 'good');
+  log(s, 'Northgate is yours. Open stores pay daily rent, and you can lease out vacant storefronts in the Work tab.', 'good');
   sfx('good');
 }
 
@@ -107,7 +142,8 @@ export function keepPlaying(s: GameState) {
 export function collectRent(s: GameState) {
   if (!isOwner(s)) return;
   const n = tenants(s);
-  if (!n) return;
-  earn(s, n * TENANT_RENT);
-  log(s, `${n} store${n === 1 ? '' : 's'} paid ${money(n * TENANT_RENT)} in rent.`, 'good');
+  const total = dailyTenantRent(s);
+  if (!n || !total) return;
+  earn(s, total);
+  log(s, `${n} store${n === 1 ? '' : 's'} paid ${money(total)} in rent.`, 'good');
 }

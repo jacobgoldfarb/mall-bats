@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a dark drop-ceiling crawlspace, a glass-domed spinning electric utility meter wired into a tangle of orange extension cords, alligator clips, and blue wire nuts glowing faintly with a tiny spark. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker ceiling rafters on the left. Cozy secret squatter hideout inside a 2004 mall drop ceiling: plywood decking, metal ducts, extension cords, warm lamp glow.",
+  "seed": 195784595,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/midnight.png",
+  "mood": "ceiling"
+}

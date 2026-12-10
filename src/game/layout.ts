@@ -144,7 +144,8 @@ export type SpotId =
   | 'pallets'
   | 'stockroom'
   | 'zalez'
-  | 'doorbuster';
+  | 'doorbuster'
+  | 'breakers';
 
 export interface Waypoint {
   x: number;
@@ -279,6 +280,7 @@ export function buildLayout(): Layout {
       stockroom: { x: 19, y: 1 },
       zalez: { x: 39, y: 19 },
       doorbuster: { x: 41, y: 13 },
+      breakers: { x: 38, y: 1 },
     },
     nightRoutes: [],
     dayRoute: [],

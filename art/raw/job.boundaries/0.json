@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a cozy 2004 mall bookstore corner, tall wooden shelves packed with colorful paperbacks, a stacked pile of thick repair manuals and sci-fi novels beside a steaming paper coffee cup on a carpet floor. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and quieter open mall background on the left. Warm daytime 2004 Canadian shopping mall: teal and mauve trim, terrazzo floor, skylight daylight.",
+  "seed": 243380631,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/auction.png",
+  "mood": "day"
+}

@@ -1,4 +1,4 @@
-import { ARCHETYPES, FIRST_NAMES } from './defs';
+import { ARCHETYPES, ARCHETYPE_WISH, FIRST_NAMES } from './defs';
 import { LAYOUT } from './layout';
 import { rand, unlock } from './ops';
 import type { Candidate, Crew, GameState, Look } from './state';
@@ -95,6 +95,9 @@ export function addCrew(s: GameState, c: Candidate, at?: { x: number; y: number;
     hiding: false,
     replanAt: 0,
     camWait: 0,
+    xp: { stealth: 0, charm: 0, handy: 0 },
+    wish: ARCHETYPE_WISH[c.archetype],
+    wishDone: false,
   };
   s.crew.push(crew);
   s.stats.peakCrew = Math.max(s.stats.peakCrew, s.crew.length);

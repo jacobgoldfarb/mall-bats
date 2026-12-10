@@ -96,12 +96,14 @@ export function costumesWearOff(s: GameState) {
   }
 }
 
+const storeOpen = (s: GameState, id: string) => !s.rooms[LAYOUT.roomIndex[id]].vacant;
+
 export function ventOfferings(s: GameState) {
   const until = s.flags.ventOfferingsUntil;
   if (until === undefined) return;
-  if (dayOf(s.time) > until) {
+  if (!storeOpen(s, 'ebgamez') || dayOf(s.time) > until) {
     delete s.flags.ventOfferingsUntil;
-    log(s, 'No Bagel Bites under the EB Games vent this morning. The kids have moved on to a new god.', 'info');
+    log(s, storeOpen(s, 'ebgamez') ? 'No Bagel Bites under the EB Games vent this morning. The kids have moved on to a new god.' : 'EB Games is dark. No more Bagel Bites under the vent.', 'info');
     return;
   }
   gain(s, { food: OFFERING_FOOD });
@@ -135,6 +137,7 @@ const HIJINX: Hijinx[] = [
     title: 'Window Dressing',
     where: 'mall',
     hours: [10, 20],
+    when: (s) => storeOpen(s, 'abercromp'),
     body: (_s, c) =>
       `${c.name} dozed off behind the American Eagle window display. The visual merchandiser didn't notice. ${c.name} is now wearing cargo shorts, a puka shell necklace, and a SALE sign.\n\nA crowd is gathering.`,
     choices: [
@@ -174,7 +177,7 @@ const HIJINX: Hijinx[] = [
     title: 'Runaway Pretzel Cart',
     where: 'mall',
     hours: [10, 20],
-    body: () => `The Pretzel Pals cart lost a wheel at the top of the Center Court ramp. It is rolling toward the fountain at alarming speed. The vendor is chasing it, yelling "MY SALT!"`,
+    body: () => `The pretzel cart lost a wheel at the top of the Center Court ramp. It is rolling toward the fountain at alarming speed. The vendor is chasing it, yelling "MY SALT!"`,
     choices: [
       {
         label: (c) => `${c.name} dives in front of it`,
@@ -206,7 +209,7 @@ const HIJINX: Hijinx[] = [
     art: 'ferret',
     title: 'A Ferret in the Ducts',
     where: 'home',
-    when: (s) => !s.flags.ferret,
+    when: (s) => !s.flags.ferret && storeOpen(s, 'petpalace'),
     body: (_s, c) => `A ferret escaped from Pet Palace and moved into your ceiling. So far he has stolen a spork, two AA batteries, and ${c.name}'s left sock. He is staring at you. He is vibrating.`,
     choices: [
       {
@@ -288,7 +291,7 @@ const HIJINX: Hijinx[] = [
           } else {
             c.energy = Math.max(0, c.energy - 40);
             s.cash = Math.max(0, s.cash - 8);
-            bad(s, `Doris lapped ${c.name} twice and didn't break a sweat. ${c.name} bought her a Julius. She ordered a large.`);
+            bad(s, `Doris lapped ${c.name} twice and didn't break a sweat. ${c.name} bought her a Blizzard. She ordered a large.`);
           }
         },
       },
@@ -310,6 +313,7 @@ const HIJINX: Hijinx[] = [
     title: 'The Ceiling Speaks',
     where: 'home',
     hours: [10, 20],
+    when: (s) => storeOpen(s, 'ebgamez'),
     body: (_s, c) => `The vent over EB Games carries ${c.name}'s voice straight down. A kid playing the Halo 2 demo just asked the ceiling if it was God.`,
     choices: [
       {
@@ -374,6 +378,7 @@ const HIJINX: Hijinx[] = [
     art: 'furby',
     title: 'The Furby Knows',
     where: 'home',
+    when: (s) => storeOpen(s, 'kbtoyz'),
     body: (_s, c) => `A Furby fell through a KB Toys vent and landed in your ceiling. It will not stop talking. It is learning words. It has learned "${c.name}."`,
     choices: [
       {

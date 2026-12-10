@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a quiet tile restroom hallway at night, a glowing backlit snack vending machine tilted slightly forward on its front feet, with chip bags and chocolate bars dangling near the pickup flap and loose coins on the floor. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker shadowed background on the left. Empty after-hours 2004 Canadian shopping mall at night: deep indigo shadows, teal tiles, dim security lights and neon glow.",
+  "seed": 445696428,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/lastnight.png",
+  "mood": "night"
+}

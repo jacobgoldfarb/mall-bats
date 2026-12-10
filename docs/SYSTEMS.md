@@ -32,7 +32,11 @@ It caches until `markDirty()`. Call `markDirty()` after changing the deck, the o
 
 ## What a save keeps
 
-There are `SAVE_SLOTS` (3) slots. `saveGame(s, slot)` JSON-stringifies `GameState` into `localStorage` under `dropceiling.save.slot<n>`, and writes a small `SlotInfo` summary beside it under `.meta` so menus never parse a whole save. `app.slot` is the slot the running game autosaves to. Saving into another slot switches it. The first slot read moves an old single save (`dropceiling.save.v1`) into the first free slot. `loadGame(slot)` rejects a different `SAVE_VERSION`, turns a null `awayUntil` back into `Infinity` (`JSON` drops infinities), restores `rand.state` from `s.rng`, and marks derived state dirty.
+- `SAVE_VERSION` is `6` (v4 and v5 saves upgrade automatically on load).
+- `score` (active nightly opportunity) and `briefing` (6 AM daily receipt) live on `GameState` and survive reloads.
+- Crew carry `xp` (`{ stealth, charm, handy }`) for organic stat level-ups and a personal `wish` (`BuildId`) + `wishDone`.
+- Placed objects support `upgraded?: boolean` (Workbench, Power Splice, Coin Siphon part-sink upgrades).
+- Room states support `tenant?: string` for Endless Mode custom tenants (`leaseTenant`), which override room noise/smell/sensitivity and daily rent.
 
 These are not in the save, and they do not survive a reload:
 
@@ -58,7 +62,7 @@ These are not in the save, and they do not survive a reload:
 6. Travel states move along `path`: `toWork`, `toHome`, `toBed`, `toLeisure`, `toErrand`, `evacuating`, `ducking`. On the way they wait for a guard, a camera, or someone under the next ceiling tile. Arriving switches to the matching activity.
 7. Activity states spend `timer` or `workTimer`: `working`, `errand`, `eating`, `sleeping`, `leisure`, `idle`. `idle` calls `decide`, which picks the next state.
 
-`working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. If the assigned job changed, or the cycle says stop, `decide` runs again.
+`working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. Cash from work cycles hits `s.cash` immediately via `bankCash`; physical loot (food, parts, goods) rides in `c.carrying` until the Bat climbs home. Completing cycles also awards stat XP toward organic skill-ups. If the assigned job changed, or the cycle says stop, `decide` runs again.
 
 `jobBlocked` is the reason a job cannot be assigned. `jobUnavailable` adds exhaustion, "lying low" and cooldowns on top of it. `planJob` returns the shift's job, or rest when it's unavailable. A Bat whose `calledOff` matches `shiftKey(s)` rests until the shift changes. The HUD and the bot both call these. Change the text and update both.
 
@@ -73,6 +77,6 @@ States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, 
 Winning the auction pays the developer's bid plus a dollar. The rest stays in cash. A win sets `over.endless`, and "Keep Playing" calls `keepPlaying`, which sets `flags.owner` and clears `over`. As owners:
 
 - The run goes past Dec 31. `TIME UP` only fires without `flags.owner`.
-- Each morning, after the day's income is recorded, every open store pays `TENANT_RENT` (`collectRent`). The developer's bid stops rising.
+- Each morning, after the day's income is recorded, every open store pays `TENANT_RENT` (or its custom tenant's rent if re-leased via `leaseTenant`) (`collectRent`). The developer's bid stops rising.
 - Suspicion still ends the run. At 100 it's `CONDEMNED` instead of `EVICTED`, with no endless option.
 - Choosing Main Menu from the results card of a win keeps the run as an endless save. Losing clears the save.

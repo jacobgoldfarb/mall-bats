@@ -1,4 +1,4 @@
-import { BUILD, COSTUMES, canRotate, type BuildId, type JobId } from '../game/defs';
+import { BUILD, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type JobId } from '../game/defs';
 import { C_AC, C_DUCT, C_OPEN, C_SKYLIGHT, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { flickering } from '../game/events';
@@ -7,8 +7,8 @@ import { drawHeatMap } from './heat';
 import type { Crew, GameState, Npc, Placed } from '../game/state';
 import { dayOf, formatClock, minuteOfDay, morningOf, phaseAt } from '../game/time';
 import { INSPECTORS, forecastInspection, forecastLabel } from '../game/inspect';
-import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, canPlace, sightPolygon } from '../game/world';
-import { popupName } from '../game/sim';
+import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, canPlace, getDerived, sightPolygon } from '../game/world';
+import { noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx, type WorkMotion } from './draw';
 import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
 import { drawBuildable, drawFixture, drawFloorSleeper, sleeperSprite } from './objects';
@@ -23,6 +23,7 @@ export interface ViewState {
   build: BuildId | null;
   moving: number | null;
   demolish: boolean;
+  knock: boolean;
   dragStart: { x: number; y: number } | null;
   selectedCrew: number | null;
   xray: boolean;
@@ -45,14 +46,20 @@ const WORK_MOTION: Partial<Record<JobId, WorkMotion>> = {
   stockroom: 'rummage',
   lostfound: 'rummage',
   gary: 'rummage',
+  zalez: 'rummage',
   vending: 'jiggle',
   arcade: 'jiggle',
   busk: 'sway',
   tinker: 'hammer',
+  rig: 'hammer',
+  listings: 'pitch',
   kiosk: 'pitch',
   popup: 'pitch',
   returns: 'pitch',
   boundaries: 'pitch',
+  doorbuster: 'sway',
+  breakers: 'hammer',
+  score: 'rummage',
 };
 const OUTER_H = 46;
 const FRONT_H = 7;
@@ -473,6 +480,15 @@ export class Renderer {
               ctx.globalAlpha = o.delivered ? 1 : 0.45;
               drawBuildable(ctx, o.type, o.x, o.y, t, { powered: true, inUse: false });
               ctx.restore();
+              if (!o.delivered) {
+                const carried = s.crew.some((c) => c.useObj === o.id && (c.state === 'toErrand' || c.state === 'errand'));
+                const px = isoX(o.x + 0.5, o.y + 0.5);
+                const py = isoY(o.x + 0.5, o.y + 0.5, 28);
+                ctx.font = `600 9px ${BODY_FONT}`;
+                ctx.textAlign = 'center';
+                ctx.fillStyle = carried ? '#5ccfc2' : '#ffc93e';
+                ctx.fillText(carried ? 'EN ROUTE' : 'NEEDS FREE BAT', px, py);
+              }
             },
           });
     }
@@ -483,12 +499,13 @@ export class Renderer {
       this.drawCones(s, t);
       this.drawLighting(s, t, 0);
       if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay);
-      this.drawSigns(s, night);
+      this.drawSigns(s, night, t);
       this.drawMallOverlays(s, t);
       this.drawAgentHud(s, v, 0);
     } else {
       this.drawCeiling(s, v, t);
     }
+    this.drawKnockRipple(s, t);
     this.drawCursor(s, v, t);
   }
 
@@ -736,7 +753,8 @@ export class Renderer {
   }
 
   private conePath(ctx: Ctx | Path2D, x: number, y: number, facing: number, fov: number, range: number) {
-    const key = `${x},${y},${facing},${fov},${range}`;
+    if (this.cones.size > 256) this.cones.clear();
+    const key = `${x.toFixed(1)},${y.toFixed(1)},${facing.toFixed(2)},${fov.toFixed(2)},${range.toFixed(1)}`;
     let points = this.cones.get(key);
     if (!points) {
       points = sightPolygon(x, y, facing, fov, range);
@@ -911,14 +929,15 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawSigns(s: GameState, night: boolean) {
+  private drawSigns(s: GameState, night: boolean, t: number) {
     const ctx = this.ctx;
     for (const sg of this.signs) {
       const r = LAYOUT.rooms[sg.room];
       const rs = s.rooms[sg.room];
       const vacant = rs.vacant && !rs.popup;
-      const name = rs.popup ? popupName(s) : vacant ? 'SPACE AVAILABLE' : r.name;
-      const color = rs.popup ? '#ff9e1b' : vacant ? '#8a8a8a' : r.accent;
+      const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
+      const name = rs.popup ? popupName(s) : tenantName ? tenantName : vacant ? 'SPACE AVAILABLE' : r.name;
+      const color = rs.popup ? '#ff9e1b' : tenantName ? '#5ccfc2' : vacant ? '#8a8a8a' : r.accent;
       const size = r.kind === 'anchor' ? 13 : r.kind === 'food' ? 6 : name.length > 12 ? 7 : 9;
       const z = r.kind === 'food' ? 31 : 44;
       const len = r.kind === 'food' ? 1.6 : Math.min(3.6, name.length * 0.24 + 0.6);
@@ -926,9 +945,10 @@ export class Renderer {
       const ay = sg.dir === 'x' ? sg.y : sg.y - len / 2;
       const bx = sg.dir === 'x' ? sg.x + len / 2 : sg.x;
       const by = sg.dir === 'x' ? sg.y : sg.y + len / 2;
+      const powerFlicker = !vacant && !rs.popup && powerProjectRatio(s, sg.room) >= 0.9 && Math.sin(t * 2.4 + sg.room * 7) > 0.78;
       faceQuad(ctx, ax, ay, bx, by, z - size * 0.9, z + size * 0.9, vacant ? '#2a2a2a' : '#15131c');
-      isoText(ctx, name.toUpperCase(), sg.x, sg.y, z, sg.dir, size, night && !vacant ? '#fff' : vacant ? '#aaa' : shade(color, 0.35), {
-        glow: vacant ? undefined : color,
+      isoText(ctx, name.toUpperCase(), sg.x, sg.y, z, sg.dir, size, powerFlicker ? '#6a6370' : night && !vacant ? '#fff' : vacant ? '#aaa' : shade(color, 0.35), {
+        glow: vacant || powerFlicker ? undefined : color,
         maxWidth: len * 40,
       });
     }
@@ -943,6 +963,19 @@ export class Renderer {
       ctx.font = `24px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText('⚠', px, py);
+    }
+    if (s.score && s.score.usesLeft > 0) {
+      const sc = s.score;
+      const px = isoX(sc.x + 0.5, sc.y + 0.5);
+      const py = isoY(sc.x + 0.5, sc.y + 0.5, 48 + Math.sin(t * 0.12) * 4);
+      ctx.fillStyle = '#ffd000';
+      ctx.strokeStyle = 'rgba(20,16,28,0.9)';
+      ctx.lineWidth = 3;
+      ctx.font = `700 11px ${BODY_FONT}`;
+      ctx.textAlign = 'center';
+      const label = sc.name.toUpperCase();
+      ctx.strokeText(label, px, py);
+      ctx.fillText(label, px, py);
     }
   }
 
@@ -1086,13 +1119,14 @@ export class Renderer {
     for (const o of s.objects) {
       if (BUILD[o.type].floor) continue;
       const inUse = o.usedUntil > s.time;
-      items.push({ depth: o.x + o.y + 1, order: 2, fn: () => drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered, inUse, flip: o.flipped, alert: o.jammed, sleepers: sleepersIn(s, o) }) });
+      items.push({ depth: o.x + o.y + 1, order: 2, fn: () => drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered, inUse, flip: o.flipped, alert: o.jammed, sleepers: sleepersIn(s, o), upgraded: o.upgraded }) });
     }
     this.collectAgents(s, items, t, 1);
     items.sort((a, b) => a.depth - b.depth || a.order - b.order);
     for (const it of items) it.fn();
 
     this.drawCeilingLighting(s, t, phase);
+    this.drawCeilingSignals(s, t, phase);
     if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
     this.drawGhosts(s);
     this.drawRoomLabels(s, v);
@@ -1193,8 +1227,86 @@ export class Renderer {
     ctx.restore();
   }
 
+  private drawCeilingSignals(s: GameState, t: number, phase: ReturnType<typeof phaseAt>) {
+    const ctx = this.ctx;
+    ctx.save();
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = idx(x, y);
+        const ri = LAYOUT.roomAt[i];
+        if (ri < 0 || !LAYOUT.rooms[ri].ceiling) continue;
+        const rs = s.rooms[ri];
+        if (rs.vacant || rs.popup) continue;
+        const r = LAYOUT.rooms[ri];
+        const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
+        const noiseMask = tenant ? tenant.noiseMask : r.noiseMask;
+        const smellMask = tenant ? tenant.smellMask : r.smellMask;
+
+        const n = noiseField[i];
+        if (n * (1 - noiseMask) >= 0.45 && presence(s, ri, phase) > 0) {
+          const isPeak =
+            (x === 0 || n >= noiseField[idx(x - 1, y)]) &&
+            (x === W - 1 || n >= noiseField[idx(x + 1, y)]) &&
+            (y === 0 || n >= noiseField[idx(x, y - 1)]) &&
+            (y === H - 1 || n >= noiseField[idx(x, y + 1)]);
+          if (isPeak) {
+            const px = isoX(x + 0.5, y + 0.5);
+            const py = isoY(x + 0.5, y + 0.5, 2);
+            const ph = (t * 0.04 + hash2(x, y, 3)) % 1;
+            const rad = 5 + ph * Math.min(22, 10 + n * 4);
+            ctx.strokeStyle = `rgba(255,145,95,${(1 - ph) * 0.48})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(px, py, rad, rad * 0.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        const sm = s.smell[i];
+        if (sm >= 6 && smellMask < 0.85) {
+          const isPeak =
+            (x === 0 || sm >= s.smell[idx(x - 1, y)]) &&
+            (x === W - 1 || sm >= s.smell[idx(x + 1, y)]) &&
+            (y === 0 || sm >= s.smell[idx(x, y - 1)]) &&
+            (y === H - 1 || sm >= s.smell[idx(x, y + 1)]);
+          if (isPeak) {
+            const px = isoX(x + 0.5, y + 0.5);
+            const py = isoY(x + 0.5, y + 0.5, 8);
+            ctx.lineWidth = 1.3;
+            for (let k = 0; k < 2; k++) {
+              const ph = (t * 0.025 + k * 0.5 + hash2(x, y, k + 7)) % 1;
+              const ox = (k === 0 ? -4 : 4) + Math.sin(ph * 6 + x) * 3;
+              const oy = -ph * 22;
+              ctx.strokeStyle = `rgba(198,224,110,${Math.sin(ph * Math.PI) * 0.45})`;
+              ctx.beginPath();
+              ctx.moveTo(px + ox, py + oy + 5);
+              ctx.quadraticCurveTo(px + ox + 3, py + oy + 2, px + ox - 1, py + oy - 3);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+    }
+
+    for (const o of s.objects) {
+      if (o.type !== 'splice' || !o.powered || o.tapRoom < 0) continue;
+      const ratio = powerProjectRatio(s, o.tapRoom);
+      if (ratio < 0.9) continue;
+      const px = isoX(o.x + 0.5, o.y + 0.5);
+      const py = isoY(o.x + 0.5, o.y + 0.5, 10);
+      const pulse = 0.35 + 0.25 * Math.sin(t * 0.22 + o.id);
+      ctx.strokeStyle = ratio >= 1 ? `rgba(255,80,70,${pulse})` : `rgba(255,195,60,${pulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(px, py, 10, 5.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawGhosts(s: GameState) {
     const ctx = this.ctx;
+    const command = getDerived(s).nookSet.has('command');
     for (const n of s.npcs) {
       if (n.kind === 'shopper') continue;
       const px = isoX(n.x, n.y);
@@ -1204,8 +1316,13 @@ export class Renderer {
         const cone = guardCone(n, s);
         ctx.beginPath();
         this.conePath(ctx, n.x, n.y, n.facing, cone.fov, cone.range);
-        ctx.fillStyle = n.state === 'chase' ? 'rgba(255,45,85,0.16)' : 'rgba(255,230,120,0.08)';
+        ctx.fillStyle = n.state === 'chase' ? 'rgba(255,45,85,0.22)' : command ? 'rgba(255,230,120,0.18)' : 'rgba(255,230,120,0.08)';
         ctx.fill();
+        if (command) {
+          ctx.strokeStyle = n.state === 'chase' ? 'rgba(255,45,85,0.65)' : 'rgba(255,230,120,0.45)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
       ctx.fillStyle = n.kind === 'inspector' ? '#ff7a1a' : n.kind === 'janitor' ? '#9ab09a' : '#5a8aff';
       ctx.beginPath();
@@ -1224,6 +1341,17 @@ export class Renderer {
       ctx.beginPath();
       ctx.ellipse(px, py, 5, 2.6, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (s.score && s.score.usesLeft > 0) {
+      const px = isoX(s.score.x + 0.5, s.score.y + 0.5);
+      const py = isoY(s.score.x + 0.5, s.score.y + 0.5);
+      ctx.fillStyle = '#ffd000';
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `700 9px ${BODY_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('HOT TIP', px, py - 7);
     }
     let shoppers = 0;
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
@@ -1245,12 +1373,16 @@ export class Renderer {
       const small = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) < 12;
       if (small && this.cam.zoom < 0.9 && !rs.complaint) return;
       const hovered = !!v.hover && LAYOUT.roomAt[idx(Math.max(0, Math.min(W - 1, v.hover.x)), Math.max(0, Math.min(H - 1, v.hover.y)))] === ri;
-      const name = rs.popup ? `${popupName(s)} (yours)` : rs.vacant ? `${r.name} (vacant)` : r.name;
+      const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
+      const name = rs.popup ? `${popupName(s)} (yours)` : tenantName ? `${tenantName} (tenant)` : rs.vacant ? `${r.name} (vacant)` : r.name;
+      const showBar = !rs.vacant && !rs.popup && rs.complaint >= 5;
+      const powerRatio = v.overlay === 'power' && !rs.vacant && !rs.popup ? powerProjectRatio(s, ri) : 0;
+      const showPower = v.overlay === 'power' && !rs.vacant && !rs.popup && (rs.power > 0.05 || powerRatio > 0.02);
       ctx.font = `600 ${small ? 9 : 10}px ${BODY_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const w = Math.max(ctx.measureText(name).width + 10, 50);
-      const h = rs.vacant || rs.popup ? 16 : 22;
+      const h = showBar || showPower ? 22 : 16;
       ctx.fillStyle = hovered ? 'rgba(15,74,82,0.95)' : 'rgba(27,22,34,0.62)';
       ctx.fillRect(px - w / 2, py - 9, w, h);
       if (hovered) {
@@ -1259,18 +1391,27 @@ export class Renderer {
       }
       ctx.fillStyle = rs.vacant ? '#9a8f8f' : '#fbf6ec';
       ctx.fillText(name, px, py - 1);
-      if (!rs.vacant && !rs.popup) {
+      if (showPower) {
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.fillRect(px - w / 2 + 5, py + 7, w - 10, 3);
+        ctx.fillStyle = powerRatio >= 1 ? '#ff4f5e' : powerRatio >= 0.85 ? '#ffc93e' : '#5ccfc2';
+        ctx.fillRect(px - w / 2 + 5, py + 7, (w - 10) * Math.min(1, powerRatio), 3);
+        ctx.font = `600 9px ${BODY_FONT}`;
+        ctx.fillStyle = powerRatio >= 1 ? '#ff7a85' : powerRatio >= 0.85 ? '#ffd666' : '#8ef0e4';
+        ctx.fillText(powerRatio >= 1 ? 'OVERDRAWN' : powerRatio >= 0.85 ? 'RUNNING HOT' : 'TAPPED', px, py + 19);
+      } else if (showBar) {
         const c = Math.min(100, rs.complaint);
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
         ctx.fillRect(px - w / 2 + 5, py + 7, w - 10, 3);
         ctx.fillStyle = complaintColor(s, ri, 1);
         ctx.fillRect(px - w / 2 + 5, py + 7, ((w - 10) * c) / 100, 3);
-        if (v.overlay === 'noise' || v.overlay === 'smell') {
-          const mask = v.overlay === 'noise' ? `NOISE COVER ${Math.round(r.noiseMask * 100)}%` : `SMELL COVER ${Math.round(r.smellMask * 100)}%`;
-          ctx.font = `600 9px ${BODY_FONT}`;
-          ctx.fillStyle = '#9fe0ff';
-          ctx.fillText(mask, px, py + 19);
-        }
+      }
+      if (!rs.vacant && !rs.popup && (v.overlay === 'noise' || v.overlay === 'smell')) {
+        const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
+        const mask = v.overlay === 'noise' ? `NOISE COVER ${Math.round((tenant?.noiseMask ?? r.noiseMask) * 100)}%` : `SMELL COVER ${Math.round((tenant?.smellMask ?? r.smellMask) * 100)}%`;
+        ctx.font = `600 9px ${BODY_FONT}`;
+        ctx.fillStyle = '#9fe0ff';
+        ctx.fillText(mask, px, py + (showBar ? 19 : 13));
       }
     });
   }
@@ -1316,11 +1457,60 @@ export class Renderer {
     }
   }
 
+  private drawKnockRipple(s: GameState, t: number) {
+    if ((s.flags.knockUntil ?? 0) <= s.time) return;
+    const ctx = this.ctx;
+    const x = s.flags.knockX ?? 0;
+    const y = s.flags.knockY ?? 0;
+    const px = isoX(x + 0.5, y + 0.5);
+    const py = isoY(x + 0.5, y + 0.5, 4);
+    ctx.save();
+    for (let k = 0; k < 2; k++) {
+      const ph = (t * 0.08 + k * 0.5) % 1;
+      const rad = 8 + ph * 34;
+      ctx.strokeStyle = `rgba(255,220,120,${(1 - ph) * 0.85})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(px, py, rad, rad * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawCursor(s: GameState, v: ViewState, t: number) {
     const ctx = this.ctx;
+    if (v.knock && v.layer === 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(92,207,194,0.12)';
+      ctx.strokeStyle = 'rgba(92,207,194,0.28)';
+      ctx.lineWidth = 0.8;
+      for (let i = 0; i < N; i++) {
+        if (!s.deck[i]) continue;
+        ctx.beginPath();
+        diamondPath(ctx, i % W, Math.floor(i / W), 1, 1, 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (!v.hover) return;
     const { x, y } = v.hover;
     if (!inBounds(x, y)) return;
+    if (v.knock) {
+      const ok = s.deck[idx(x, y)] === 1 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
+      ctx.fillStyle = ok ? 'rgba(255,210,80,0.32)' : 'rgba(255,45,85,0.25)';
+      ctx.strokeStyle = ok ? '#ffd250' : '#ff2d55';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      diamondPath(ctx, x, y, 1, 1, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = `700 10px ${BODY_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ok ? '#ffd250' : '#ff7a90';
+      ctx.fillText(ok ? 'KNOCK' : 'NEEDS PLYWOOD', isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, 18));
+      return;
+    }
     if (v.build && v.layer === (BUILD[v.build].floor ? 0 : 1)) {
       const tiles: [number, number][] = [];
       if (v.dragStart && (v.build === 'deck' || v.build === 'foam')) {

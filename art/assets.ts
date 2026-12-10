@@ -253,7 +253,7 @@ export const ASSETS: AssetSpec[] = [
 
   icon('cash', 'thick wad of green dollar bills folded with a rubber band'),
   icon('food', 'single slice of pepperoni pizza with melty cheese'),
-  icon('parts', 'a hex nut, a bolt and a small green circuit board chip'),
+  icon('parts', 'two interlocking chunky metal gears, one silver steel cogwheel and one smaller warm brass gear, flat front view'),
   icon('goods', 'small taped cardboard box with a bright pink price sticker'),
   icon('alert', 'red rotating police siren light glowing'),
   icon('auction', 'wooden auction gavel'),

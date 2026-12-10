@@ -1,7 +1,7 @@
 import { app, refresh, toast } from '../../app';
 import { audio } from '../../audio/audio';
-import { assignedJob, callAllHome, callOff, currentJob, jobUnavailable, shiftKey, shiftNow } from '../../game/crew';
-import { COSTUMES, JOB, TRAITS } from '../../game/defs';
+import { assignedJob, callAllHome, callOff, coverState, currentJob, jobUnavailable, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
+import { BUILD, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { showVisitor } from '../../game/events';
 import { garyCanCover } from '../../game/inspect';
 import { moodStatBonus } from '../../game/needs';
@@ -25,7 +25,7 @@ export function allHome(s: GameState) {
 export function CrewPanel({ s }: { s: GameState }) {
   const beds = getDerived(s).beds.reduce((a, b) => a + b.slots, 0);
   const shortBeds = s.crew.length > beds;
-  const out = s.crew.filter((c) => c.layer === 0 && c.state !== 'away').length;
+  const out = s.crew.filter(outInTheMall).length;
   return (
     <div class="crewpanel panel">
       <div class="panel-head">
@@ -61,7 +61,7 @@ export function CrewPanel({ s }: { s: GameState }) {
 function GaryRow({ s }: { s: GameState }) {
   const insiderText = `Gary is your man on the inside.${garyCanCover(s) ? ' He can lose one inspection this week.' : ''}`;
   return (
-    <div class="gary-row" title={s.gary.insider ? undefined : 'Leave him NY Fries at night.'}>
+    <div class="gary-row" title={s.gary.insider ? undefined : 'Gary, night security.'}>
       <Icon name="art.gary" size={16} />
       <span>{s.gary.insider ? insiderText : `Gary's goodwill · ${Math.round(s.gary.affinity)}/100`}</span>
       {!s.gary.insider && <Bar value={s.gary.affinity} color="linear-gradient(90deg,#ffb000,#ff4fa3)" />}
@@ -91,8 +91,10 @@ function JobSummary({ s, c }: { s: GameState; c: Crew }) {
   );
 }
 
-function heatTitle(c: Crew): string {
-  return `How well security knows ${c.name}'s face. At 100%, Officer Dana makes an arrest. A day at home cools it.`;
+function coverTitle(c: Crew): string {
+  return coverState(c) === 'wanted'
+    ? `Security has ${c.name}'s photo behind the desk. Lay low or wear a kiosk name tag before Officer Dana makes an arrest.`
+    : `Officer Dana is starting to recognize ${c.name}'s face. A day upstairs or at the kiosk cools it off.`;
 }
 
 function awayText(s: GameState, c: Crew): string {
@@ -116,6 +118,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
   const where = away ? awayText(s, c) : c.layer === 0 ? 'In the mall' : 'In the ceiling';
   const job = currentJob(s, c);
   const selected = app.view.selectedCrew === c.id;
+  const cover = coverState(c);
   return (
     <div
       class={`crew ${selected ? 'sel' : ''} ${away ? 'away' : ''} ${c.state === 'fleeing' ? 'fleeing' : ''}`}
@@ -130,18 +133,17 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
         <div class="crew-id">
           <div class="crew-name">
             {c.name} <small>{c.title}</small>
+            {cover !== 'clean' && !away && (
+              <i class={`cover-badge ${cover}`} title={coverTitle(c)}>
+                {cover === 'wanted' ? 'WANTED' : 'NOTICED'}
+              </i>
+            )}
           </div>
           <div class="crew-thought">
             <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span> · {c.thought}
           </div>
           <div class="crew-bars">
-            <Bar
-              value={c.energy}
-              color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'}
-              label="NRG"
-              title="Running on empty drags the whole crew down. Rest refills it."
-            />
-            <Bar value={c.heat} color="#ff2d55" label="HEAT" title={heatTitle(c)} />
+            <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="NRG" title="Energy. Rest refills it." />
           </div>
         </div>
         {c.detect > 0.05 && c.layer === 0 && <div class="detect" style={{ '--d': `${Math.min(1, c.detect) * 360}deg` } as Record<string, string>} />}
@@ -149,6 +151,11 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
       {!away && <JobSummary s={s} c={c} />}
       {expanded && !away && (
         <div class="crew-detail" onClick={(e) => e.stopPropagation()}>
+          {c.heat >= 5 && (
+            <div class="cover-bar">
+              <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label={cover === 'wanted' ? 'WANTED' : 'NOTICED'} title={coverTitle(c)} />
+            </div>
+          )}
           <div class="statline">
             <span>
               STEALTH <Dots n={c.stealth} color="#5ccfc2" bonus={moodStatBonus(s, c, 'stealth')} />
@@ -171,7 +178,11 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             </div>
           )}
           <div class="bio">"{c.bio}"</div>
-          <Bar value={c.heat} color="#ff2d55" label="Heat" title={heatTitle(c)} />
+          {c.wish && (c.wishDone || levelOf(s) >= BUILD[c.wish].level - 1) && (
+            <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
+              {c.wishDone ? `Got a ${BUILD[c.wish].name} · faster work` : `Wants a ${BUILD[c.wish].name}.`}
+            </div>
+          )}
           <div class="row">
             <button class="btn small" onClick={() => ((app.view.layer = c.layer), app.renderer?.centerOn(c.x, c.y), refresh())}>
               Find<kbd>F</kbd>

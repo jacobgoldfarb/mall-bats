@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a darkened electronics store back room at night, metal wire shelves stacked with taped brown boxes, tangled coiled cables, circuit boards, Walkman headphones, and red clearance stickers in flashlight glow. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker shadowed background on the left. Empty after-hours 2004 Canadian shopping mall at night: deep indigo shadows, teal tiles, dim security lights and neon glow.",
+  "seed": 561347756,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/lastnight.png",
+  "mood": "night"
+}

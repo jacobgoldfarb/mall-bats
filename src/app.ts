@@ -50,6 +50,7 @@ export const app: AppState = {
     build: null,
     moving: null,
     demolish: false,
+    knock: false,
     dragStart: null,
     selectedCrew: null,
     xray: false,
@@ -125,6 +126,7 @@ export function selectBuild(id: BuildId | null) {
   app.view.build = id;
   app.view.moving = null;
   app.view.demolish = false;
+  app.view.knock = false;
   app.view.dragStart = null;
   if (id) app.view.layer = buildLayer(id);
   refresh();
@@ -140,6 +142,30 @@ export function startMove(o: Placed) {
 export function focusTile(x: number, y: number, layer?: 0 | 1) {
   if (layer !== undefined) app.view.layer = layer;
   app.renderer?.centerOn(x + 0.5, y + 0.5);
+}
+
+let xrayPeek = false;
+
+export function toggleXray() {
+  xrayPeek = false;
+  if (app.view.layer === 0) {
+    app.view.layer = 1;
+    app.view.xray = true;
+  } else {
+    app.view.xray = !app.view.xray;
+  }
+}
+
+export function setXrayPeek(on: boolean) {
+  if (on) {
+    if (!app.view.xray) {
+      app.view.xray = true;
+      xrayPeek = true;
+    }
+  } else if (xrayPeek) {
+    app.view.xray = false;
+    xrayPeek = false;
+  }
 }
 
 export const SPEEDS = [1, 3, 8];

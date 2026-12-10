@@ -39,7 +39,8 @@ export type BuildId =
   | 'wet_floor'
   | 'out_of_order'
   | 'tamagotchi'
-  | 'hotdog';
+  | 'hotdog'
+  | 'drip_bucket';
 
 export type BuildCategory = 'structure' | 'living' | 'food' | 'stealth' | 'work';
 
@@ -83,6 +84,7 @@ export interface BuildDef {
   deterUses?: number;
   hangout?: string;
   racket?: boolean;
+  sabotage?: boolean;
   gift?: boolean;
 }
 
@@ -97,9 +99,9 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
 
   { id: 'futon', name: 'Futon', category: 'living', cost: 70, level: 3, beds: 1, comfort: 3, desc: '1 bed, +3 comfort.', flavor: 'Liberated from a dorm room clearance.' },
   { id: 'fridge', name: 'Mini-Fridge', category: 'food', cost: 85, parts: 15, level: 3, power: 20, foodCap: 60, desc: '+60 food storage. Nothing spoils.', flavor: 'Still has a Dave Matthews Band sticker.' },
-  { id: 'foam', name: 'Egg-Crate Foam', category: 'stealth', cost: 16, level: 3, portable: true, walkable: true, insulation: 0.5, insulationRadius: 1, desc: 'Muffles noise on this tile and around it.', flavor: 'The secret to every garage band and every squatter.' },
+  { id: 'foam', name: 'Egg-Crate Foam', category: 'stealth', cost: 16, level: 2, portable: true, walkable: true, insulation: 0.5, insulationRadius: 1, desc: 'Muffles noise on this tile and around it.', flavor: 'The secret to every garage band and every squatter.' },
   { id: 'fan', name: 'Box Fan', category: 'stealth', cost: 22, parts: 10, level: 3, portable: true, power: 8, noise: 0.4, noiseWhen: 'always', fanRadius: 2, desc: 'Clears smell nearby. Hums a little.', flavor: 'Blows the evidence toward NY Fries.' },
-  { id: 'tv', name: 'CRT TV + PS2', category: 'living', cost: 120, parts: 15, level: 3, power: 35, comfort: 6, noise: 2.6, noiseWhen: 'use', light: 2.4, lightColor: '120,170,255', hangout: 'Playing Vice City', desc: '+6 comfort. Loud, so park it over a loud store.', flavor: 'Vice City, volume down. Mostly.' },
+  { id: 'tv', name: 'CRT TV + PS2', category: 'living', cost: 120, parts: 15, level: 4, power: 35, comfort: 6, noise: 2.6, noiseWhen: 'use', light: 2.4, lightColor: '120,170,255', hangout: 'Playing Vice City', desc: '+6 comfort. Loud, so park it over a loud store.', flavor: 'Vice City, volume down. Mostly.' },
   { id: 'rope', name: 'Rope Drop', category: 'structure', cost: 30, level: 2, drop: true, desc: 'A shortcut down into the store below. The loose tile gets noticed.', flavor: 'Mind the gap.' },
   { id: 'lava_lamp', name: 'Lava Lamp', category: 'living', cost: 30, parts: 5, level: 3, portable: true, power: 4, comfort: 2, light: 2.2, lightColor: '255,90,200', hangout: 'Staring at the lava lamp', desc: '+2 comfort.', flavor: "Spencer's floor model. It wasn't going to buy itself." },
 
@@ -107,28 +109,29 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'siphon', name: 'Coin Siphon', category: 'work', cost: 180, parts: 25, level: 7, power: 10, racket: true, desc: 'Skims the registers below while the mall is open. Jams sometimes.', flavor: 'Every till in Northgate comes up a little short. Nobody can prove why.' },
   { id: 'pc', name: 'Beige Box PC', category: 'work', cost: 260, parts: 30, level: 7, power: 50, unique: true, light: 1.6, lightColor: '140,255,190', desc: 'Sells goods on eBay while you sleep.', flavor: 'The fan sounds like a dial-up handshake.' },
   { id: 'raccoon', name: 'Decoy Raccoon', category: 'stealth', cost: 25, level: 5, decoy: true, desc: 'Inspectors blame the raccoon and leave. Single use.', flavor: '"It was raccoons." The oldest excuse in the book.' },
-  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, floor: true, deterRadius: 3, deterUses: 2, desc: 'Inspectors take one look and turn around. Good for two.', flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
+  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, deterRadius: 3, deterUses: 2, desc: 'Place on plywood. Inspectors see it and turn around. Good for two.', flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
   { id: 'wet_floor', name: 'Wet Floor Sign', category: 'stealth', cost: 15, level: 5, floor: true, lastsDays: 3, desc: 'Guards and the janitor walk around it.', flavor: 'CUIDADO. PISO MOJADO. Nobody questions the yellow sign.' },
-  { id: 'out_of_order', name: 'Out of Order Bag', category: 'stealth', cost: 20, level: 7, floor: true, desc: 'Blinds a camera. Eventually someone looks up.', flavor: 'OUT OF ORDER. SORRY FOR THE INCONVENIENCE. — Management' },
+  { id: 'out_of_order', name: 'Out of Order Bag', category: 'stealth', cost: 20, level: 5, floor: true, desc: 'Blinds a camera. Eventually someone looks up.', flavor: 'OUT OF ORDER. SORRY FOR THE INCONVENIENCE. — Management' },
   { id: 'tamagotchi', name: 'Beeping Tamagotchi', category: 'stealth', cost: 30, level: 6, floor: true, desc: 'Feed it at night and it beeps until a guard comes looking.', flavor: 'It needs feeding. It always needs feeding.' },
   { id: 'periscope', name: 'Periscope', category: 'stealth', cost: 90, parts: 15, level: 5, portable: true, periscope: true, desc: 'Bats below are harder to spot at night.', flavor: 'Two mirrors and a paper towel tube.' },
+  { id: 'drip_bucket', name: 'Drip Bucket', category: 'stealth', cost: 45, parts: 10, level: 7, sabotage: true, noise: 1.0, noiseWhen: 'always', desc: 'Drips through the tiles onto the store below. Managers hate it.', flavor: 'A five-gallon pail from the janitor closet and a thumbtack.' },
   { id: 'bunk', name: 'Bunk Bed', category: 'living', cost: 140, parts: 10, level: 6, beds: 2, comfort: 2, desc: '2 beds, +2 comfort.', flavor: 'Top bunk is a privilege.' },
-  { id: 'xmas', name: 'String Lights', category: 'living', cost: 25, parts: 5, level: 6, portable: true, power: 6, comfort: 2, light: 2.8, lightColor: '255,120,120', desc: '+2 comfort.', flavor: 'Ceiling-core.' },
+  { id: 'xmas', name: 'String Lights', category: 'living', cost: 25, parts: 5, level: 4, portable: true, power: 6, comfort: 2, light: 2.8, lightColor: '255,120,120', desc: '+2 comfort.', flavor: 'Left up since December 2002. Most of the bulbs still work.' },
 
-  { id: 'heater', name: 'Space Heater', category: 'living', cost: 50, parts: 10, level: 8, portable: true, power: 45, comfort: 5, seasonalComfort: true, light: 1.6, lightColor: '255,110,40', desc: '+5 comfort once it gets cold.', flavor: 'The ducts get cold in winter.' },
+  { id: 'heater', name: 'Space Heater', category: 'living', cost: 50, parts: 10, level: 6, portable: true, power: 45, comfort: 5, seasonalComfort: true, light: 1.6, lightColor: '255,110,40', desc: '+5 comfort once it gets cold.', flavor: 'The ducts get cold in winter.' },
   { id: 'scanner', name: 'Police Scanner', category: 'stealth', cost: 220, parts: 25, level: 8, portable: true, power: 10, unique: true, desc: 'Every Suspicion hit lands a little softer.', flavor: '"Unit 4, check the ceiling in West 49." Copy that, Unit 4.' },
   { id: 'battery', name: 'Car Battery Bank', category: 'structure', cost: 320, parts: 40, level: 8, supply: 200, radius: 6, offGrid: true, desc: 'Powers 200W. No store gets the bill.', flavor: 'Six Die-Hards and an inverter from The Source.' },
   { id: 'pod', name: 'Soundproof Pod', category: 'stealth', cost: 340, parts: 20, level: 8, insulation: 0.85, insulationRadius: 2, desc: 'Swallows nearly all the noise around it.', flavor: 'Moving blankets. Lots of moving blankets.' },
 
   { id: 'hammock', name: 'Duct Hammock', category: 'living', cost: 95, level: 9, beds: 1, comfort: 4, desc: '1 bed, +4 comfort.', flavor: 'Strung between two ducts like a king.' },
-  { id: 'arcade', name: 'Arcade Cabinet', category: 'living', cost: 450, parts: 40, level: 10, power: 60, comfort: 9, noise: 3, noiseWhen: 'use', light: 2.6, lightColor: '255,60,220', hangout: 'Going for the Galaga high score', desc: '+9 comfort. Loud.', flavor: 'Galaxy "lost" a Galaga.' },
-  { id: 'bean_bag', name: 'Bean Bag', category: 'living', cost: 25, level: 3, seat: true, portable: true, comfort: 2, hangout: 'Sinking into the bean bag', desc: '+2 comfort.', flavor: 'Filled with mystery beads. Some of them are Skittles.' },
-  { id: 'card_table', name: 'Card Table', category: 'living', cost: 20, level: 3, portable: true, comfort: 1, hangout: 'Playing Egyptian Ratscrew', desc: '+1 comfort.', flavor: 'One leg is a stack of Yellow Pages.' },
+  { id: 'arcade', name: 'Arcade Cabinet', category: 'living', cost: 180, parts: 70, level: 9, power: 60, comfort: 9, noise: 3, noiseWhen: 'use', light: 2.6, lightColor: '255,60,220', hangout: 'Going for the Galaga high score', desc: '+9 comfort. Sharpens Handy while hanging out. Loud.', flavor: 'Galaxy "lost" a Galaga.' },
+  { id: 'bean_bag', name: 'Bean Bag', category: 'living', cost: 25, level: 2, seat: true, portable: true, comfort: 2, hangout: 'Sinking into the bean bag', desc: '+2 comfort.', flavor: 'Filled with mystery beads. Some of them are Skittles.' },
+  { id: 'card_table', name: 'Card Table', category: 'living', cost: 20, level: 2, portable: true, comfort: 1, hangout: 'Playing Egyptian Ratscrew', desc: '+1 comfort.', flavor: 'One leg is a stack of Yellow Pages.' },
   { id: 'dartboard', name: 'Dartboard', category: 'living', cost: 35, level: 4, comfort: 2, noise: 1.2, noiseWhen: 'use', hangout: "Throwing darts at the developer's headshot", desc: '+2 comfort. Thuddy.', flavor: "The developer's face is pinned to the bullseye." },
   { id: 'disco_ball', name: 'Disco Ball', category: 'living', cost: 90, parts: 10, level: 6, power: 10, comfort: 4, light: 3, lightColor: '210,225,255', hangout: 'Practicing the Cha-Cha Slide', desc: '+4 comfort.', flavor: "Rescued from the Spencer's clearance bin. Still spins." },
-  { id: 'ball_pit', name: 'Ball Pit', category: 'living', cost: 300, parts: 10, level: 9, seat: true, comfort: 7, noise: 1.5, noiseWhen: 'use', hangout: 'Swimming in the ball pit', desc: '+7 comfort. Rustles.', flavor: 'Galaxy condemned it. Galaxy was right.' },
-  { id: 'throne', name: 'The Throne', category: 'living', cost: 1200, parts: 30, level: 10, seat: true, power: 30, comfort: 16, unique: true, light: 3, lightColor: '255,215,90', hangout: 'Sitting on the throne', desc: '+16 comfort. Every kingdom needs one.', flavor: 'A Sharper Idea massage chair. It hums.' },
-  { id: 'hot_tub', name: 'Hot Tub', category: 'living', cost: 650, parts: 35, level: 10, seat: true, power: 80, comfort: 10, noise: 1.2, noiseWhen: 'use', light: 2.4, lightColor: '43,255,240', hangout: 'Soaking in the hot tub', desc: '+10 comfort. Bubbles.', flavor: "Spa Depot's floor model. Filled one bucket at a time from the janitor's sink." },
+  { id: 'ball_pit', name: 'Ball Pit', category: 'living', cost: 120, parts: 50, level: 9, seat: true, comfort: 7, noise: 1.5, noiseWhen: 'use', hangout: 'Swimming in the ball pit', desc: '+7 comfort. Helps Bats lay low. Rustles.', flavor: 'Galaxy condemned it. Galaxy was right.' },
+  { id: 'throne', name: 'The Throne', category: 'living', cost: 450, parts: 80, level: 8, seat: true, power: 30, comfort: 16, unique: true, light: 3, lightColor: '255,215,90', hangout: 'Sitting on the throne', desc: '+16 comfort. Every Bat works sharper.', flavor: 'A Sharper Image massage chair. It hums.' },
+  { id: 'hot_tub', name: 'Hot Tub', category: 'living', cost: 220, parts: 85, level: 10, seat: true, power: 80, comfort: 10, noise: 1.2, noiseWhen: 'use', light: 2.4, lightColor: '43,255,240', hangout: 'Soaking in the hot tub', desc: '+10 comfort. Bubbles and steams.', flavor: "Sears' display model. Filled one bucket at a time from the janitor's sink." },
 
   { id: 'hotdog', name: 'The Hot Dog', category: 'living', cost: 0, level: 1, gift: true, unique: true, comfort: 3, desc: '+3 comfort. The crew salutes it before bed.', flavor: 'Six feet of foam from the Food Court dumpster. It watches over us.' },
 ];
@@ -158,10 +161,11 @@ export type JobId =
   | 'stockroom'
   | 'tinker'
   | 'listings'
-  | 'scrap'
   | 'rig'
   | 'zalez'
-  | 'doorbuster';
+  | 'doorbuster'
+  | 'breakers'
+  | 'score';
 
 export type Stat = 'stealth' | 'charm' | 'handy';
 
@@ -183,27 +187,28 @@ export interface JobDef {
 
 export const JOBS: JobDef[] = [
   { id: 'rest', name: 'Rest', shift: 'both', level: 1, stat: 'stealth', cycle: 60, sketch: 0, desc: 'Sleep, eat, hang out.', yields: 'Energy', risk: 'none' },
-  { id: 'busk', name: 'Busk at Center Court', shift: 'day', spot: 'busk', level: 1, stat: 'charm', cycle: 30, sketch: 0.15, desc: 'Acoustic covers of "Hey There Delilah"... no wait, that comes out in 2006. Yellowcard, then.', yields: '$ (scales with crowd)', risk: 'low' },
+  { id: 'busk', name: 'Busk at Center Court', shift: 'day', spot: 'busk', level: 1, stat: 'charm', cycle: 30, sketch: 0.15, desc: 'Acoustic Yellowcard covers by the fountain. Pays better when the mall is busy.', yields: '$', risk: 'low' },
   { id: 'samples', name: 'Sample Hunter', shift: 'day', spot: 'samples', level: 1, stat: 'charm', cycle: 30, sketch: 0.3, desc: 'Tan Tan Wok hands out chicken on toothpicks. Take one. Take forty.', yields: 'Food', risk: 'low' },
-  { id: 'boundaries', name: 'Read at Coles', shift: 'day', spot: 'boundaries', level: 3, stat: 'charm', cycle: 60, sketch: 0.15, desc: 'Sit on the floor and read a whole novel. Nobody minds.', yields: 'Mood', risk: 'none' },
-  { id: 'returns', name: 'Sears Returns', shift: 'day', spot: 'returns', level: 3, stat: 'charm', cycle: 60, sketch: 1.2, desc: '"I lost the receipt." Goods into cash. Best price, most Heat.', yields: 'Goods → $$', risk: 'medium' },
-  { id: 'kiosk', name: 'Work the Kiosk', shift: 'day', spot: 'kiosk', level: 6, stat: 'charm', cycle: 45, sketch: -0.6, desc: 'Sell goods from your cart. A name tag cools Heat.', yields: 'Goods → $', risk: 'none' },
+  { id: 'boundaries', name: 'Read at Coles', shift: 'day', spot: 'boundaries', level: 3, stat: 'charm', cycle: 60, sketch: 0, desc: 'Read paperbacks and repair manuals on the floor. Lifts mood, blends in, sharpens skills.', yields: 'Mood, blends in', risk: 'none' },
+  { id: 'returns', name: 'Sears Returns', shift: 'day', spot: 'returns', level: 4, stat: 'charm', cycle: 60, sketch: 1.2, desc: '"I lost the receipt." Goods into cash. Best price, draws Officer Dana\'s eye.', yields: 'Goods → $$', risk: 'medium' },
+  { id: 'kiosk', name: 'Work the Kiosk', shift: 'day', spot: 'kiosk', level: 6, stat: 'charm', cycle: 45, sketch: -0.6, desc: 'Sell goods from your cart. A name tag keeps security off your back.', yields: 'Goods → $', risk: 'none' },
   { id: 'popup', name: 'Staff the Pop-Up', shift: 'day', level: 9, stat: 'charm', cycle: 40, sketch: -0.8, desc: 'Sell goods at holiday markups.', yields: 'Goods → $$', risk: 'none' },
   { id: 'fountain', name: 'Fountain Fishing', shift: 'night', spot: 'fountain', level: 1, stat: 'handy', cycle: 15, sketch: 0, desc: 'A magnet on a shoelace. Every wish has a price, and the price is about 11 cents.', yields: '$', risk: 'low' },
   { id: 'dumpster', name: 'Dumpster Dive', shift: 'night', spot: 'dumpster', level: 1, stat: 'handy', cycle: 20, sketch: 0, desc: 'Food court leftovers hit the dock dumpsters after close.', yields: 'Food, sometimes parts', risk: 'low' },
   { id: 'vending', name: 'Vending Jiggle', shift: 'night', spot: 'vending', level: 2, stat: 'handy', cycle: 30, sketch: 0, desc: 'The machine in the restroom hall gives up if you rock it right.', yields: 'Food, $', risk: 'low' },
-  { id: 'gary', name: 'Leave Gary NY Fries', shift: 'night', spot: 'gary', level: 2, stat: 'charm', cycle: 30, sketch: 0, desc: 'Gary the night guard is lonely. Leave him a sleeve of fries (2 food).', yields: "Gary's goodwill", risk: 'medium' },
-  { id: 'arcade', name: 'Token Shake', shift: 'night', spot: 'arcade', level: 2, stat: 'handy', cycle: 20, sketch: 0, desc: "Galaxy's token machine has a loose panel. Galaxy counts its tokens.", yields: '$$', risk: 'medium' },
-  { id: 'radiohut', name: 'The Source Salvage', shift: 'night', spot: 'radiohut', level: 4, stat: 'handy', cycle: 30, sketch: 0, desc: 'The back room is full of returns marked DEFECTIVE. The Source counts its stock.', yields: 'Parts', risk: 'medium' },
+  { id: 'gary', name: 'Leave Gary NY Fries', shift: 'night', spot: 'gary', level: 2, stat: 'charm', cycle: 30, sketch: 0, desc: 'Gary the night guard is lonely. Leave him NY Fries. Costs 2 food.', yields: "Gary's goodwill", risk: 'medium' },
+  { id: 'arcade', name: 'Token Shake', shift: 'night', spot: 'arcade', level: 3, stat: 'handy', cycle: 20, sketch: 0, desc: "Galaxy's token machine has a loose panel. Galaxy counts its tokens.", yields: '$$', risk: 'medium' },
+  { id: 'radiohut', name: 'The Source Salvage', shift: 'night', spot: 'radiohut', level: 5, stat: 'stealth', cycle: 30, sketch: 0, desc: 'The back room is full of boxed returns marked DEFECTIVE. The Source counts its stock.', yields: 'Parts, goods', risk: 'medium' },
   { id: 'stockroom', name: 'Stockroom Pilfer', shift: 'night', spot: 'stockroom', level: 2, stat: 'stealth', cycle: 25, sketch: 0, desc: 'Back-of-house overflow boxes. Busted electronics nobody will miss... much.', yields: 'Parts, sometimes goods', risk: 'low' },
   { id: 'pallets', name: 'Dock Pallets', shift: 'night', spot: 'pallets', level: 4, stat: 'handy', cycle: 25, sketch: 0, desc: 'Return-to-vendor pallets from Zellers. Nobody inventories broken stuff.', yields: 'Parts', risk: 'low' },
   { id: 'lostfound', name: 'Lost & Found Raid', shift: 'night', spot: 'lostfound', level: 7, stat: 'stealth', cycle: 45, sketch: 0, desc: 'Inside the Security Office. While Gary is out on patrol.', yields: 'Goods, $, parts', risk: 'high' },
   { id: 'zalez', name: 'The Charm Job', shift: 'night', spot: 'zalez', level: 9, stat: 'stealth', cycle: 60, sketch: 0, desc: 'Rope down into Charm Diamond Centres and empty one display case.', yields: '$$$$, once', risk: 'high' },
+  { id: 'breakers', name: 'Trip the Breakers', shift: 'night', spot: 'breakers', level: 8, stat: 'handy', cycle: 45, sketch: 0, desc: 'Kill the main sub-panel in Electrical. Cameras and sensors go dark for 3 hours.', yields: '3h blackout', risk: 'high' },
+  { id: 'score', name: "Tonight's Score", shift: 'night', level: 3, stat: 'stealth', cycle: 35, sketch: 0, desc: 'A one-night opportunity on the mall floor. Gone by 6 AM.', yields: 'Hot tip haul', risk: 'high' },
   { id: 'doorbuster', name: 'Hold a Spot in Line', shift: 'day', spot: 'doorbuster', only: [11, 26], level: 1, stat: 'charm', cycle: 20, sketch: 0, desc: 'Shoppers pay cash to skip the Zellers doorbuster line.', yields: '$$', risk: 'low' },
   { id: 'tinker', name: 'Tinker at Workbench', shift: 'both', home: ['workbench'], level: 4, stat: 'handy', cycle: 75, sketch: 0, desc: 'Parts in, goods out. Loud.', yields: 'Parts → Goods', risk: 'none' },
-  { id: 'scrap', name: 'Sort the Haul', shift: 'both', home: ['crate'], level: 3, stat: 'handy', cycle: 30, sketch: 0, desc: 'Strip junk parts for copper. Earl buys it for his brother-in-law.', yields: 'Parts → $', risk: 'none' },
-  { id: 'rig', name: 'Rig the Meters', shift: 'both', home: ['splice'], level: 4, stat: 'handy', cycle: 45, sketch: 0, desc: 'Fiddle with a splice so the meter downstairs reads low.', yields: 'Smaller power bill', risk: 'none' },
-  { id: 'listings', name: 'Sell on eBay', shift: 'both', home: ['pc'], level: 7, stat: 'charm', cycle: 45, sketch: 0, desc: 'Post the lot. The PayPal email does the rest.', yields: 'Goods → $', risk: 'none' },
+  { id: 'rig', name: 'Rig the Meters', shift: 'both', home: ['splice'], level: 5, stat: 'handy', cycle: 45, sketch: 0, desc: 'Fiddle with your hottest splice so the meter downstairs reads low.', yields: 'Smaller power bill', risk: 'none' },
+  { id: 'listings', name: 'Sell on eBay', shift: 'both', home: ['pc'], level: 7, stat: 'charm', cycle: 45, sketch: 0, desc: 'Write hype listings by hand. Sells faster and for more than auto-list.', yields: 'Goods → $', risk: 'none' },
 ];
 
 export const isHomeJob = (job: JobId) => !!JOB[job].home;
@@ -232,11 +237,11 @@ export const TRAITS: Record<TraitId, { name: string; desc: string; good: boolean
   loud: { name: 'Loud', desc: 'Footsteps make double noise.', good: false },
   nightowl: { name: 'Night Owl', desc: 'Tires 40% slower at night.', good: true },
   earlybird: { name: 'Early Bird', desc: 'Tires 40% slower by day.', good: true },
-  returnspro: { name: 'Returns Pro', desc: '+40% from returns, half the Heat.', good: true },
+  returnspro: { name: 'Returns Pro', desc: '+40% from returns, stays under the radar.', good: true },
   gearhead: { name: 'Gearhead', desc: 'Tinkers 50% faster.', good: true },
   performer: { name: 'Performer', desc: 'Busking earns 60% more.', good: true },
   salesman: { name: 'Salesman', desc: 'Kiosk and pop-up sales +50%.', good: true },
-  invisible: { name: 'Invisible by Day', desc: 'Nobody suspects a mall walker. Day jobs barely build Heat.', good: true },
+  invisible: { name: 'Invisible by Day', desc: 'Nobody suspects a mall walker. Day jobs barely get noticed.', good: true },
   snorer: { name: 'Snorer', desc: 'Makes noise while sleeping.', good: false },
   jolly: { name: 'Jolly', desc: '+6 mood for the whole crew.', good: true },
   routes: { name: 'Knows the Routes', desc: 'Whole crew is 15% harder to spot.', good: true },
@@ -291,7 +296,7 @@ export interface CostumeDef {
 export const COSTUMES: Record<CostumeId, CostumeDef> = {
   hotdog: {
     name: 'Hot Dog Suit',
-    desc: 'Day jobs build no Heat and busking pays more. Hard to miss at night.',
+    desc: 'Officer Dana ignores you by day and busking pays more. Hard to miss at night.',
     sprite: 'char.costume.hotdog',
     dayHeat: 0,
     nightDetect: 1.25,
@@ -299,14 +304,14 @@ export const COSTUMES: Record<CostumeId, CostumeDef> = {
   },
   mallwalker: {
     name: 'Mallwalker',
-    desc: 'Day jobs build half the Heat.',
+    desc: 'Harder for Officer Dana to notice by day.',
     dayHeat: 0.5,
     nightDetect: 1,
     busk: 1,
   },
 };
 
-export type NookId = 'movie' | 'kitchen' | 'workshop' | 'bunkroom' | 'rumpus' | 'spa';
+export type NookId = 'movie' | 'kitchen' | 'workshop' | 'bunkroom' | 'rumpus' | 'spa' | 'command';
 
 export interface NookDef {
   id: NookId;
@@ -319,13 +324,64 @@ export interface NookDef {
 export const NOOK_RADIUS = 2;
 
 export const NOOKS: NookDef[] = [
-  { id: 'movie', name: 'Movie Night', items: ['tv', 'futon', 'lava_lamp'], comfort: 5, bonus: '+5 comfort' },
-  { id: 'kitchen', name: 'Kitchenette', items: ['hot_plate', 'fridge', 'card_table'], comfort: 2, bonus: '+2 comfort, less cooking smell' },
+  { id: 'movie', name: 'Movie Night', items: ['tv', 'futon', 'lava_lamp'], comfort: 5, bonus: '+5 comfort, lays low faster' },
+  { id: 'kitchen', name: 'Kitchenette', items: ['hot_plate', 'fridge', 'card_table'], comfort: 2, bonus: '+2 comfort, less smell, warmer meals' },
   { id: 'workshop', name: 'Tool Corner', items: ['workbench', 'crate', 'lamp'], comfort: 0, bonus: 'Faster tinkering' },
   { id: 'bunkroom', name: 'Bunk Room', items: ['bunk', 'sleeping_bag', 'foam'], comfort: 0, bonus: 'Deeper sleep' },
-  { id: 'rumpus', name: 'Rumpus Room', items: ['arcade', 'ball_pit', 'disco_ball'], comfort: 8, bonus: '+8 comfort' },
-  { id: 'spa', name: 'Spa Night', items: ['hot_tub', 'xmas', 'hammock'], comfort: 6, bonus: '+6 comfort' },
+  { id: 'rumpus', name: 'Rumpus Room', items: ['arcade', 'ball_pit', 'disco_ball'], comfort: 12, bonus: '+12 comfort, tire slower' },
+  { id: 'spa', name: 'Spa Night', items: ['hot_tub', 'xmas', 'hammock'], comfort: 6, bonus: '+6 comfort, rapid rest' },
+  { id: 'command', name: 'Command Center', items: ['pc', 'scanner', 'periscope'], comfort: 0, bonus: 'Clear sightlines, softer Suspicion' },
 ];
+
+export interface UpgradeDef {
+  name: string;
+  action: string;
+  cash: number;
+  parts: number;
+  desc: string;
+}
+
+export const UPGRADES: Partial<Record<BuildId, UpgradeDef>> = {
+  workbench: { name: 'Power tools', action: 'Add power tools', cash: 40, parts: 35, desc: 'Tinkers faster.' },
+  splice: { name: 'Heavy-gauge wire', action: 'Rewire', cash: 25, parts: 25, desc: 'Draws less on the bill.' },
+  siphon: { name: 'Greased chute', action: 'Grease chute', cash: 50, parts: 35, desc: 'Skims more, jams less.' },
+};
+
+export interface TenantDef {
+  id: string;
+  name: string;
+  cost: number;
+  rent: number;
+  noiseMask: number;
+  smellMask: number;
+  sensitivity: number;
+  desc: string;
+}
+
+export const TENANTS: TenantDef[] = [
+  { id: 'lancafe', name: 'Frag Shack LAN', cost: 600, rent: 45, noiseMask: 0.75, smellMask: 0.4, sensitivity: 0.4, desc: 'Counter-Strike and Bawls till 2 AM. $45/day.' },
+  { id: 'lasertag', name: 'Laser Quest', cost: 900, rent: 60, noiseMask: 0.9, smellMask: 0.35, sensitivity: 0.3, desc: 'Fog machines and birthday parties. $60/day.' },
+  { id: 'mattress', name: 'Sleep Kingdom', cost: 400, rent: 35, noiseMask: 0.25, smellMask: 0.2, sensitivity: 0.45, desc: 'Nobody ever shops here. Pays cash on time. $35/day.' },
+  { id: 'donuts', name: '24h Donut Hut', cost: 750, rent: 50, noiseMask: 0.55, smellMask: 0.95, sensitivity: 0.45, desc: 'Fryer oil round the clock. $50/day.' },
+];
+
+export const TENANT_BY_ID: Record<string, TenantDef> = Object.fromEntries(TENANTS.map((t) => [t.id, t]));
+
+export const ARCHETYPE_WISH: Record<string, BuildId> = {
+  drifter: 'futon',
+  mallrat: 'bean_bag',
+  goth: 'lava_lamp',
+  searz: 'card_table',
+  skater: 'tv',
+  techie: 'workbench',
+  theater: 'disco_ball',
+  kiosk: 'xmas',
+  grandma: 'heater',
+  runaway: 'hammock',
+  emo: 'lava_lamp',
+  santa: 'hot_tub',
+  gary: 'dartboard',
+};
 
 export const nooksUsing = (type: BuildId) => NOOKS.filter((n) => n.items.includes(type));
 
@@ -377,14 +433,14 @@ export const LOT = 5;
 export const LEVELS = [
   { title: 'Squatter', theme: 'Moving In', earned: 0 },
   { title: 'Mall Rat', theme: 'Night Moves', earned: 200 },
-  { title: 'Mall Bat', theme: 'Settling In', earned: 500 },
-  { title: 'Grease Monkey', theme: 'Workshop', earned: 1100 },
-  { title: 'Ghost', theme: 'Cover Story', earned: 1800 },
-  { title: 'Ceiling Baron', theme: 'Storefront', earned: 2600 },
-  { title: 'Racketeer', theme: 'Rackets', earned: 3800 },
-  { title: 'Duct Duke', theme: 'Off the Grid', earned: 7000 },
-  { title: 'Mall Mogul', theme: 'Holiday Rush', earned: 11000 },
-  { title: 'Plenum Prince', theme: 'Penthouse', earned: 18000 },
+  { title: 'Mall Bat', theme: 'Settling In', earned: 550 },
+  { title: 'Grease Monkey', theme: 'Workshop', earned: 1200 },
+  { title: 'Ghost', theme: 'Cover Story', earned: 2200 },
+  { title: 'Ceiling Baron', theme: 'Storefront', earned: 3800 },
+  { title: 'Racketeer', theme: 'Rackets', earned: 6500 },
+  { title: 'Duct Duke', theme: 'Off the Grid', earned: 12000 },
+  { title: 'Mall Mogul', theme: 'Holiday Rush', earned: 21000 },
+  { title: 'Plenum Prince', theme: 'Penthouse', earned: 34000 },
 ];
 
 export const MAX_LEVEL = LEVELS.length;

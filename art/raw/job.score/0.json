@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a shadowy mall table at night, a folded mall floorplan map pinned with a glowing red pushpin, a blinking 2004 belt pager, a pair of walkie-talkies, and a flashlight beam highlighting a secret haul. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker shadowed background on the left. Empty after-hours 2004 Canadian shopping mall at night: deep indigo shadows, teal tiles, dim security lights and neon glow.",
+  "seed": 381431325,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/lastnight.png",
+  "mood": "night"
+}

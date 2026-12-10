@@ -1,6 +1,6 @@
-import { MAX_PER_SPOT, POOL_OF, baseCycle, has, jobUnavailable } from './crew';
+import { MAX_PER_SPOT, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
 import { JOB, LOT, type JobDef, type JobId } from './defs';
-import { stat } from './needs';
+import { comfortSalesMult, stat } from './needs';
 import type { Crew, GameState } from './state';
 import { dayOf, md, seasonFactor } from './time';
 
@@ -36,17 +36,17 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'arcade':
       return `${range((4 + stat(s, c, 'handy') * 2.2) * 0.8 * n, (4 + stat(s, c, 'handy') * 2.2) * 1.2 * n, cash)}/hr`;
     case 'busk': {
-      const base = (1 + stat(s, c, 'charm')) * crowd * (has(c, 'performer') ? 1.6 : 1) * n;
+      const base = (1 + stat(s, c, 'charm')) * crowd * (has(c, 'performer') ? 1.6 : 1) * (costumeOf(c)?.busk ?? 1) * n;
       return `${range(base * 0.6, base * 1.4, cash)}/hr`;
     }
     case 'dumpster':
-      return `${per(3 * n)} food/hr`;
+      return `${per(3 * n)} food + ${per(2 * n)} parts/hr`;
     case 'vending':
-      return `${per(2 * n)} food + $${per(1.5 * n)}/hr`;
+      return `${per(2 * n)} food + $${per(4.5 * n)}/hr`;
     case 'samples':
-      return `${per(2 * n)} food/hr`;
+      return `${per(4 * n)} food/hr`;
     case 'radiohut':
-      return `${per((stat(s, c, 'handy') >= 4 ? 10 : 5) * n)} parts/hr`;
+      return `${per((stat(s, c, 'stealth') >= 4 ? 15 : 10) * n)} parts + ${per(1.75 * n)} goods/hr`;
     case 'pallets':
       return `${per(7.5 * n)} parts/hr`;
     case 'stockroom':
@@ -56,7 +56,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'gary':
       return `+${6 + stat(s, c, 'charm') * 2} goodwill (once a night)`;
     case 'boundaries':
-      return `+${per((5 * n) / Math.max(1, s.crew.length))} mood/hr`;
+      return `+${per(12 * n)} mood/hr · cools Heat`;
     case 'returns': {
       const mult = (has(c, 'returnspro') ? 1.4 : 1) * (m === 12 && d === 26 ? 1.8 : 1);
       return `${range(50 * mult * n, 80 * mult * n, cash)}/hr, ${per(LOT * n)} goods/hr`;
@@ -64,25 +64,35 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'kiosk':
     case 'popup': {
       const kiosk = job === 'kiosk';
-      const chance = Math.min(0.95, ((kiosk ? 0.3 : 0.42) + stat(s, c, 'charm') * 0.08) * crowd * (has(c, 'salesman') ? 1.5 : 1));
-      const sales = chance * (kiosk ? 1 : 2) * n;
-      const price = kiosk ? 50 : 71;
-      return `$${Math.round(sales * price)}/hr, ${per(LOT * sales)} goods/hr`;
+      const bf = m === 11 && d === 26;
+      const chance = Math.min(0.95, ((kiosk ? 0.3 : 0.42) + stat(s, c, 'charm') * 0.08) * Math.min(1.5, crowd) * (has(c, 'salesman') ? 1.5 : 1));
+      const sales = chance * (kiosk ? 1 : 2) * (bf ? 2 : 1) * n;
+      const price = (kiosk ? 50 : 71) * (bf ? 1.3 : 1);
+      return `$${Math.round(sales * price)}/hr, ${per(LOT * sales)} goods/hr · cools Heat`;
     }
     case 'tinker':
       return `${per(LOT * n)} goods/hr from ${per(2 * LOT * n)} parts`;
-    case 'scrap':
-      return `$${per((6 + stat(s, c, 'handy') * 2) * n)}/hr from ${per(10 * n)} parts`;
     case 'rig':
-      return `−${((0.6 + stat(s, c, 'handy') * 0.3) * n).toFixed(1)} kWh/hr off a bill`;
+      return `−${((2.5 + stat(s, c, 'handy') * 0.7) * n).toFixed(1)} kWh/hr off hottest bill`;
     case 'listings': {
-      const mult = 0.7 + stat(s, c, 'charm') * 0.1;
-      return `${range(30 * mult * n, 54 * mult * n, cash)}/hr, ${per(LOT * n)} goods/hr`;
+      const mult = (1.05 + stat(s, c, 'charm') * 0.12) * comfortSalesMult(s);
+      return `${range(36 * mult * n, 58 * mult * n, cash)}/hr, ${per(LOT * n)} goods/hr`;
     }
     case 'doorbuster':
       return `${range((3 + stat(s, c, 'charm') * 2) * 0.7 * n, (3 + stat(s, c, 'charm') * 2) * 1.3 * n, cash)}/hr`;
     case 'zalez':
       return `$${(1600 + stat(s, c, 'stealth') * 250).toLocaleString()} and 10 goods, once`;
+    case 'breakers':
+      return '3h blackout (cameras & sensors off)';
+    case 'score': {
+      if (!s.score) return 'No score tonight';
+      const sc = s.score;
+      const parts: string[] = [];
+      if (sc.cash) parts.push(`~$${Math.round(sc.cash * (0.85 + stat(s, c, sc.stat) * 0.08))}`);
+      if (sc.goods) parts.push(`${sc.goods} goods`);
+      if (sc.parts) parts.push(`${sc.parts} parts`);
+      return `${parts.join(' + ')} (${sc.usesLeft} left)`;
+    }
   }
 }
 
@@ -93,7 +103,8 @@ function limitText(s: GameState, job: JobId): string | null {
     return job === 'fountain' || job === 'arcade' ? `$${left} left today` : `${left} left today`;
   }
   if (job === 'returns' || job === 'kiosk' || job === 'popup' || job === 'listings') return `${Math.floor(s.goods)} goods in stash`;
-  if (job === 'tinker' || job === 'scrap') return `${Math.floor(s.parts)} parts in stash`;
+  if (job === 'score') return s.score ? `${s.score.name} · ${s.score.usesLeft} left tonight` : 'Check back tomorrow';
+  if (job === 'tinker') return `${Math.floor(s.parts)} parts in stash`;
   if (JOB[job].spot) return `${MAX_PER_SPOT} Bats at most`;
   return null;
 }

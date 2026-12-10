@@ -1,13 +1,13 @@
-import { BUILD, LOT, NOOK_SMELL, canRotate, type BuildId } from './defs';
+import { BUILD, LOT, NOOK_SMELL, TENANT_BY_ID, UPGRADES, canRotate, type BuildId } from './defs';
 import { agentNode, coolHeat, crewLeaves, crowdNow, idleBubble, noiseFromCrew, sendCrewHome, updateCrew } from './crew';
 import { collectRent, evict, isOwner } from './ending';
-import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, revealAuction, runScript, salvaging, visitorsLeave } from './events';
+import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, revealAuction, rollNightScore, runScript, salvaging, visitorsLeave } from './events';
 import { banditForage, updateBandit } from './bandit';
 import { costumesWearOff, ventOfferings } from './hijinx';
-import { decoyPrice, inspectionHotspotUpdate, rollInspection, scheduleInspection } from './inspect';
+import { decoyPrice, inPendingInspection, inspectionHotspotUpdate, rollInspection, scheduleInspection } from './inspect';
 import { LAYOUT, N, W, H, idx, inBounds } from './layout';
-import { FOOD_PRICE, MEAL_HOURS, hourlyMood, serveMeal } from './needs';
-import { checkObjectives, OBJECTIVES } from './objectives';
+import { FOOD_PRICE, MEAL_HOURS, addMood, comfortSalesMult, hourlyMood, serveMeal } from './needs';
+import { checkObjectives, GUIDE_LEN } from './objectives';
 import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionDecay, suspicionLevel, unlock, updateCameras } from './ops';
 import { detection, ensureStaff, onPatrolRoute, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems, updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
@@ -44,15 +44,27 @@ export function computeNoise(s: GameState) {
 function updateSmell(s: GameState, dt: number) {
   const d = getDerived(s);
   const neat = s.crew.some((c) => c.traits.includes('neat'));
-  for (const p of d.hotPlates) {
-    if (p.usedUntil <= s.time) continue;
-    const amt = BUILD.hot_plate.smell! * (neat ? 0.5 : 1) * (d.nookOf.get(p.id) === 'kitchen' ? NOOK_SMELL : 1) * dt;
+  const smellMult = neat ? 0.5 : 1;
+  const emit = (cx: number, cy: number, amt: number) => {
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
-        const x = p.x + dx;
-        const y = p.y + dy;
+        const x = cx + dx;
+        const y = cy + dy;
         if (inBounds(x, y)) s.smell[idx(x, y)] += amt * (dx === 0 && dy === 0 ? 1 : 0.5);
       }
+  };
+  for (const p of d.hotPlates) {
+    if (p.usedUntil <= s.time) continue;
+    emit(p.x, p.y, BUILD.hot_plate.smell! * smellMult * (d.nookOf.get(p.id) === 'kitchen' ? NOOK_SMELL : 1) * dt);
+  }
+  for (const o of s.objects) {
+    if (o.type === 'hot_tub' && o.powered) emit(o.x, o.y, 0.22 * smellMult * dt);
+  }
+  if (!d.fridge && s.food >= 8) {
+    const foodBox = s.objects.find((o) => o.type === 'cooler' || o.type === 'crate');
+    const fx = foodBox ? foodBox.x : LAYOUT.hatch.x;
+    const fy = foodBox ? foodBox.y : LAYOUT.hatch.y;
+    emit(fx, fy, 0.14 * smellMult * dt);
   }
   for (let i = 0; i < N; i++) {
     if (s.smell[i] <= 0.01) {
@@ -103,9 +115,12 @@ function strainStore(s: GameState, ri: number) {
 
 function reportStore(s: GameState, ri: number, reason: string) {
   const lockdown = suspicionLevel(s.suspicion) >= 4;
-  raiseSuspicion(s, COMPLAINT_REPORT, reason);
   strainStore(s, ri);
-  if (lockdown && !s.inspections.some((i) => i.kind === 'sweep' && i.state !== 'done')) scheduleInspection(s, ri, 'sweep', 'Mall Management called the police.');
+  if (lockdown) {
+    if (!s.inspections.some((i) => i.kind === 'sweep' && i.state !== 'done')) scheduleInspection(s, ri, 'sweep', 'Mall Management called the police.');
+    return;
+  }
+  scheduleInspection(s, ri, 'complaint', reason);
 }
 
 function complaints(s: GameState, dt: number) {
@@ -125,49 +140,112 @@ function complaints(s: GameState, dt: number) {
     if (festival) continue;
     const p = presence(s, ri, phase);
     if (p <= 0) continue;
-    const mask = phase === 'open' ? r.noiseMask * (0.55 + 0.45 * Math.min(1, crowd)) : r.noiseMask * 0.3;
+    const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
+    const noiseMask = tenant ? tenant.noiseMask : r.noiseMask;
+    const smellMask = tenant ? tenant.smellMask : r.smellMask;
+    const sensitivity = tenant ? tenant.sensitivity : r.sensitivity;
+    const mask = phase === 'open' ? noiseMask * (0.55 + 0.45 * Math.min(1, crowd)) : noiseMask * 0.3;
     let noise = 0;
     let smell = 0;
     let drops = 0;
     let skims = 0;
+    let drips = 0;
     for (const i of roomTiles(ri)) {
       noise += noiseField[i];
       smell += s.smell[i];
       if (d.drops.has(i)) drops++;
-      if (phase === 'open' && isSkimming(d.objAt.get(i))) skims++;
+      const obj = d.objAt.get(i);
+      if (phase === 'open' && isSkimming(s, obj)) skims++;
+      if (phase === 'open' && obj?.type === 'drip_bucket') drips++;
     }
-    const rate = p * r.sensitivity * (noise * (1 - mask) * 0.07 + smell * (1 - r.smellMask) * 0.004 + drops * 0.02 + skims * SKIM_COMPLAINT);
+    const rate = p * sensitivity * (noise * (1 - mask) * 0.07 + smell * (1 - smellMask) * 0.004 + drops * 0.02 + skims * SKIM_COMPLAINT + drips * 0.06);
     rs.complaint += rate * dt;
+    const what = drips > 0 ? 'a leak' : smell * (1 - smellMask) * 0.004 > noise * (1 - mask) * 0.07 ? 'a weird smell' : 'noises';
+    if (phase === 'open' && rs.complaint >= 40 && rate > 0.005 && rand.chance(0.025 * dt)) {
+      const listener = s.npcs.find((n) => n.kind === 'shopper' && LAYOUT.roomAt[idx(Math.floor(n.x), Math.floor(n.y))] === ri && (n.bubble?.until ?? 0) < s.time);
+      if (listener) {
+        const line =
+          what === 'a leak'
+            ? rand.pick(['Is it leaking?', 'Wet tile...'])
+            : what === 'a weird smell'
+              ? rand.pick(['Smell ramen?', "What's cooking?"])
+              : rand.pick(['Hear that?', 'Thumping overhead...', 'Pipes again?']);
+        listener.bubble = { text: line, until: s.time + 8, tone: 'info' };
+      }
+    }
     if (rs.complaint >= 60 && rs.lastWarn !== dayOf(s.time)) {
       rs.lastWarn = dayOf(s.time);
-      const what = smell * (1 - r.smellMask) * 0.004 > noise * (1 - mask) * 0.07 ? 'a weird smell' : 'noises';
-      log(s, `Staff at ${r.name} keep complaining about ${what} in the ceiling. (${Math.round(rs.complaint)}%)`, 'warn', { x: rs.hotX || r.x0, y: rs.hotY || r.y0, layer: 1 });
+      log(s, `Staff at ${tenant?.name ?? r.name} keep complaining about ${what} in the ceiling.`, 'warn', { x: rs.hotX || r.x0, y: rs.hotY || r.y0, layer: 1 });
     }
     if (rs.complaint >= 100) {
       rs.complaint = COMPLAINT_AFTER_REPORT;
-      reportStore(s, ri, `${r.name} reported ${r.kind === 'service' || r.kind === 'concourse' ? 'creaking' : 'noises and smells'} in the ceiling`);
+      reportStore(s, ri, `${tenant?.name ?? r.name} called maintenance about ${what} in the ceiling.`);
     }
   }
 }
 
 const SKIM_COMPLAINT = 0.04;
-const COMPLAINT_REPORT = 3;
-const COMPLAINT_AFTER_REPORT = 40;
+const COMPLAINT_AFTER_REPORT = 25;
 const JAM_CHANCE = 0.05;
 
-const isSkimming = (o: Placed | undefined) => !!o && !!BUILD[o.type].racket && o.powered && !o.jammed;
+function isSkimming(s: GameState, o: Placed | undefined): boolean {
+  if (!o || !BUILD[o.type].racket || !o.powered || o.jammed) return false;
+  const ri = LAYOUT.roomAt[idx(o.x, o.y)];
+  return ri >= 0 && !s.rooms[ri].vacant && !s.rooms[ri].popup;
+}
 
 function skimRackets(s: GameState) {
   if (phaseAt(s.time) !== 'open') return;
   const crowd = crowdNow(s);
   for (const o of s.objects) {
-    if (!isSkimming(o)) continue;
+    if (!isSkimming(s, o)) continue;
     const r = LAYOUT.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
-    earn(s, Math.round(rand.range(4, 9) * (r.traffic ?? 0.6) * crowd));
-    if (rand.chance(JAM_CHANCE)) {
+    earn(s, Math.round(rand.range(4, 9) * (r.traffic ?? 0.6) * crowd * (o.upgraded ? 1.35 : 1)));
+    if (rand.chance(o.upgraded ? JAM_CHANCE * 0.5 : JAM_CHANCE)) {
       o.jammed = true;
       log(s, `The Coin Siphon above ${r.name} jammed on a Canadian quarter. Clear it for 5 parts.`, 'warn', { x: o.x, y: o.y, layer: 1 });
     }
+  }
+}
+
+function dripSabotage(s: GameState) {
+  if (phaseAt(s.time) !== 'open') return;
+  for (const o of s.objects) {
+    if (o.type !== 'drip_bucket') continue;
+    const ri = LAYOUT.roomAt[idx(o.x, o.y)];
+    if (ri < 0 || LAYOUT.rooms[ri].kind !== 'store' || s.rooms[ri].vacant || s.rooms[ri].popup) continue;
+    const rs = s.rooms[ri];
+    const before = rs.strain;
+    rs.strain += 0.06;
+    if (rs.strain >= STRAIN_CLOSE) closeStore(s, LAYOUT.rooms[ri].id, true);
+    else if (before < STRAIN_WARN && rs.strain >= STRAIN_WARN)
+      log(s, `The manager at ${LAYOUT.rooms[ri].name} is furious about the ceiling leak and threatening to break the lease.`, 'warn', { x: o.x, y: o.y, layer: 1 });
+  }
+}
+
+export function upgradeObject(s: GameState, o: Placed): string | null {
+  const up = UPGRADES[o.type];
+  if (!up) return 'Cannot be upgraded';
+  if (o.upgraded) return 'Already upgraded';
+  if (s.cash < up.cash) return `Needs $${up.cash}`;
+  if (s.parts < up.parts) return `Needs ${up.parts} parts`;
+  s.cash -= up.cash;
+  s.parts -= up.parts;
+  o.upgraded = true;
+  log(s, `Upgraded ${BUILD[o.type].name} (${up.name}). ${up.desc}`, 'good', { x: o.x, y: o.y, layer: 1 });
+  sfx('build');
+  return null;
+}
+
+export function checkWishes(s: GameState) {
+  for (const c of s.crew) {
+    if (c.wishDone || !c.wish) continue;
+    const met = s.objects.some((o) => o.type === c.wish && o.powered);
+    if (!met) continue;
+    c.wishDone = true;
+    addMood(s, 6);
+    log(s, `${c.name} finally got a ${BUILD[c.wish].name}. Hasn't moved from it all morning.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
+    sfx('good');
   }
 }
 
@@ -183,13 +261,34 @@ function powerAccrual(s: GameState, dt: number) {
   for (const o of s.objects) {
     const def = BUILD[o.type];
     if (!def.supply || def.offGrid || !o.powered || o.tapRoom < 0) continue;
-    s.rooms[o.tapRoom].power += (o.supplyLoad * dt) / 60 / 1000;
+    const mult = o.upgraded ? 0.7 : 1;
+    s.rooms[o.tapRoom].power += (o.supplyLoad * mult * dt) / 60 / 1000;
   }
 }
 
 export const POWER_MULT = { easy: 1.4, normal: 1, hard: 0.8 };
 
 export const powerCap = (s: GameState, ri: number) => LAYOUT.rooms[ri].powerCap * POWER_MULT[s.difficulty] * (3 - 2 * pressure(s, 6, 8));
+
+export function powerProjected(s: GameState, ri: number): number {
+  const rs = s.rooms[ri];
+  if (!LAYOUT.rooms[ri]?.ceiling || rs.vacant) return 0;
+  let liveKw = 0;
+  for (const o of s.objects) {
+    const def = BUILD[o.type];
+    if (!def.supply || def.offGrid || !o.powered || o.tapRoom !== ri) continue;
+    liveKw += (o.supplyLoad * (o.upgraded ? 0.7 : 1)) / 1000;
+  }
+  const dayFromMon = (weekday(dayOf(s.time)) + 6) % 7;
+  const elapsed = Math.max(0, Math.min(168, dayFromMon * 24 + (minuteOfDay(s.time) - 480) / 60));
+  const remaining = Math.max(0, 168 - elapsed);
+  return rs.power + liveKw * remaining;
+}
+
+export const powerProjectRatio = (s: GameState, ri: number): number => {
+  const cap = powerCap(s, ri);
+  return cap > 0 ? powerProjected(s, ri) / cap : 0;
+};
 
 function biggestTap(s: GameState, ri: number) {
   const tap = s.objects.filter((o) => o.type === 'splice' && o.tapRoom === ri).sort((a, b) => b.supplyLoad - a.supplyLoad)[0];
@@ -233,13 +332,20 @@ function billPreview(s: GameState) {
 
 function ebay(s: GameState, dt: number) {
   const d = getDerived(s);
-  if (!d.pc || s.goods < 1 || (s.flags.blackoutUntil ?? 0) > s.time) return;
+  if (!d.pc || (s.flags.blackoutUntil ?? 0) > s.time) return;
+  const hasStorefront = s.business.kiosk || s.business.popupRoom >= 0;
+  const reserve = hasStorefront ? 10 : 0;
+  if (s.goods <= reserve) return;
+  const ebRi = LAYOUT.roomIndex['ebgamez'];
+  const fastLine = LAYOUT.roomAt[idx(d.pc.x, d.pc.y)] === ebRi && !s.rooms[ebRi].vacant;
   s.ebayTimer += dt;
-  if (s.ebayTimer < 110) return;
+  const interval = fastLine ? 144 : 180;
+  if (s.ebayTimer < interval) return;
   s.ebayTimer = 0;
-  const lot = Math.min(LOT, s.goods);
+  const lot = Math.min(LOT, s.goods - reserve);
+  if (lot < 1) return;
   s.goods -= lot;
-  const price = Math.round(rand.range(30, 54) * (lot / LOT));
+  const price = Math.round(rand.range(30, 52) * (lot / LOT) * comfortSalesMult(s));
   earn(s, price);
   s.stats.ebaySold += lot;
   if (s.stats.ebaySold >= 50) unlock(s, 'POWERSELLER');
@@ -255,11 +361,11 @@ function refillPools(s: GameState) {
   s.pools.dumpster = Math.round(12 + 18 * tf);
   s.pools.vending = 10;
   s.pools.arcade = open('funzone') ? Math.round(60 + 140 * tf) : 0;
-  s.pools.radiohut = open('radiohut') ? 55 : 0;
+  s.pools.radiohut = open('radiohut') ? 75 : 0;
   s.pools.pallets = Math.round(60 + 40 * tf);
   s.pools.stockroom = 45 + (salvaging(s) ? SALVAGE_STOCK : 0);
   s.pools.lostfound = 5 + (tf > 1.5 ? 3 : 0);
-  s.pools.samples = Math.round(16 + 8 * tf);
+  s.pools.samples = Math.round(24 + 12 * tf);
 }
 
 function newDay(s: GameState) {
@@ -282,6 +388,12 @@ function newDay(s: GameState) {
     s.stats.nightsClean++;
     s.stats.bestNightStreak = Math.max(s.stats.bestNightStreak, s.stats.nightsClean);
     if (s.stats.nightsClean >= 10) unlock(s, 'GHOST');
+    if (s.stats.nightsClean > 0 && s.stats.nightsClean % 5 === 0) {
+      addMood(s, 6);
+      s.suspicion = Math.max(0, s.suspicion - 2);
+      log(s, `${s.stats.nightsClean} clean nights in a row. Crew mood up, Suspicion down.`, 'good');
+      sfx('good');
+    }
   } else if (s.spottedTonight) s.stats.nightsClean = 0;
   s.spottedTonight = false;
   s.flags.workedTonight = 0;
@@ -306,6 +418,8 @@ function newDay(s: GameState) {
   misery(s);
   heistAftermath(s);
   if (!isOwner(s)) developerPressure(s);
+  rollNightScore(s);
+  checkWishes(s);
   if (day >= 1) morningReport(s);
 
   s.dailyIncome.push(Math.round(s.todayIncome));
@@ -386,11 +500,16 @@ function morningReport(s: GameState) {
   const present = s.crew.filter((c) => c.state !== 'away');
   const hot = present.filter((c) => c.heat >= 60);
   const empty = present.filter((c) => c.energy < 20);
-  const lines = [`Morning report: $${Math.round(s.todayIncome).toLocaleString()} came in yesterday.`];
-  for (const [reason, t] of reasons.slice(0, 3)) lines.push(`${reason}${t.count > 1 ? `, ${t.count} times` : ''}.`);
-  if (hot.length) lines.push(`Officer Dana keeps noticing ${names(hot)}.`);
-  if (empty.length) lines.push(`${names(empty)} ${empty.length === 1 ? 'is' : 'are'} running on empty.`);
+  const earned = Math.round(s.todayIncome);
+  const susNotes = reasons.slice(0, 3).map(([reason, t]) => `${reason}${t.count > 1 ? ` ×${t.count}` : ''}`);
+  const warnings: string[] = [];
+  if (hot.length) warnings.push(`Officer Dana keeps noticing ${names(hot)}.`);
+  if (empty.length) warnings.push(`${names(empty)} ${empty.length === 1 ? 'is' : 'are'} running on empty.`);
+  const lines = [`Morning report: $${earned.toLocaleString()} came in yesterday.`];
+  for (const note of susNotes) lines.push(`${note}.`);
+  for (const w of warnings) lines.push(w);
   log(s, lines.join(' '), gained >= 3 ? 'warn' : 'info');
+  s.briefing = null;
   s.tally = { suspicion: {} };
 }
 
@@ -409,6 +528,7 @@ function onHour(s: GameState) {
     if (amt > 0) earn(s, amt);
   }
   skimRackets(s);
+  dripSabotage(s);
   const [m, dd] = md(day);
   if (m === 11 && dd === 26 && hour === 23 && s.todayIncome >= 1000) unlock(s, 'BLACK_FRIDAY');
 }
@@ -445,7 +565,7 @@ function perMinute(s: GameState) {
   for (const c of s.crew) idleBubble(s, c);
   const prevObjective = s.objective;
   checkObjectives(s);
-  if (s.objective === OBJECTIVES.length && prevObjective < s.objective) revealAuction(s);
+  if (s.objective >= GUIDE_LEN && prevObjective < GUIDE_LEN) revealAuction(s);
 }
 
 function substep(s: GameState, dt: number) {
@@ -466,7 +586,7 @@ function substep(s: GameState, dt: number) {
   for (const c of s.crew) {
     const before = agentNode(c);
     updateCrew(s, c, dt);
-    coolHeat(c, dt);
+    coolHeat(s, c, dt);
     trackStaffDoors(s, c, before);
   }
   updateBandit(s, dt);
@@ -515,6 +635,11 @@ export function placeObject(s: GameState, type: BuildId, x: number, y: number, f
     log(s, `${formed.def.name} is set up. ${formed.def.bonus}.`, 'good', { x, y, layer: 1 });
     sfx('good');
   }
+  if (type === 'pc' && LAYOUT.roomAt[idx(x, y)] === LAYOUT.roomIndex['ebgamez'] && !s.rooms[LAYOUT.roomIndex['ebgamez']].vacant && !s.flags.t1Noted) {
+    s.flags.t1Noted = 1;
+    log(s, "Picked up EB Games' T1 line through the floor. Listings fly up.", 'good', { x, y, layer: 1 });
+  }
+  checkWishes(s);
   if (type === 'out_of_order' && onPatrolRoute(x + 0.5, y + 0.5)) log(s, "Security walks right past this camera. The bag won't last long.", 'warn', { x, y, layer: 0 });
   return null;
 }
@@ -523,14 +648,59 @@ export function rotateObject(o: Placed) {
   if (canRotate(o.type)) o.flipped = !o.flipped;
 }
 
+function wouldDisconnectDeck(s: GameState, rx: number, ry: number): boolean {
+  const removeI = idx(rx, ry);
+  const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
+  const seen = new Set([hatch]);
+  const queue = [hatch];
+  while (queue.length) {
+    const cur = queue.pop()!;
+    const cx = cur % W;
+    const cy = Math.floor(cur / W);
+    for (const [nx, ny] of [
+      [cx + 1, cy],
+      [cx - 1, cy],
+      [cx, cy + 1],
+      [cx, cy - 1],
+    ]) {
+      if (!inBounds(nx, ny)) continue;
+      const n = idx(nx, ny);
+      if (n === removeI || seen.has(n) || !s.deck[n]) continue;
+      seen.add(n);
+      queue.push(n);
+    }
+  }
+  for (let i = 0; i < N; i++) if (i !== removeI && s.deck[i] && !seen.has(i)) return true;
+  return false;
+}
+
 export function moveObject(s: GameState, o: Placed, x: number, y: number): string | null {
   if (BUILD[o.type].floor) return 'Floor gear stays where it was set up';
   if (o.x === x && o.y === y) return null;
+  if (!BUILD[o.type].portable && inPendingInspection(s, o.x, o.y)) return 'Inspector coming here. Remove it or let the Bats stash it.';
   const err = canPlace(s, o.type, x, y, o);
   if (err) return err;
+  const nooksBefore = getDerived(s).nooks.length;
   o.x = x;
   o.y = y;
+  for (const c of s.crew) {
+    if (c.useObj === o.id || (c.bedId === o.id && (c.state === 'sleeping' || c.state === 'toBed'))) {
+      c.useObj = -1;
+      c.state = 'idle';
+      c.timer = 0;
+      c.path = [];
+    }
+  }
   markDirty();
+  const formed = getDerived(s).nooks.find((n) => n.members.some((m) => m.id === o.id));
+  if (formed && getDerived(s).nooks.length > nooksBefore) {
+    log(s, `${formed.def.name} is set up. ${formed.def.bonus}.`, 'good', { x, y, layer: 1 });
+    sfx('good');
+  }
+  if (o.type === 'pc' && LAYOUT.roomAt[idx(x, y)] === LAYOUT.roomIndex['ebgamez'] && !s.rooms[LAYOUT.roomIndex['ebgamez']].vacant && !s.flags.t1Noted) {
+    s.flags.t1Noted = 1;
+    log(s, "Picked up EB Games' T1 line through the floor. Listings fly up.", 'good', { x, y, layer: 1 });
+  }
   return null;
 }
 
@@ -541,14 +711,22 @@ export function demolishAt(s: GameState, x: number, y: number, layer: 0 | 1 = 1)
   if (obj) {
     s.objects = s.objects.filter((o) => o !== obj);
     s.cash += Math.floor(BUILD[obj.type].cost * 0.6);
-    s.parts = Math.min(getDerived(s).partsCap, s.parts + Math.floor((BUILD[obj.type].parts ?? 0) / 2));
-    for (const c of s.crew) if (c.bedId === obj.id) c.bedId = -1;
+    for (const c of s.crew) {
+      if (c.bedId === obj.id) c.bedId = -1;
+      if (c.useObj === obj.id) {
+        c.useObj = -1;
+        c.state = 'idle';
+        c.timer = 0;
+      }
+    }
     markDirty();
+    s.parts = Math.min(getDerived(s).partsCap, s.parts + Math.floor((BUILD[obj.type].parts ?? 0) / 2));
     return null;
   }
   if (layer === 0) return 'Nothing to remove';
   if (s.deck[i]) {
     if (s.crew.some((c) => c.layer === 1 && Math.floor(c.x) === x && Math.floor(c.y) === y)) return 'Someone is standing there';
+    if (wouldDisconnectDeck(s, x, y)) return 'Would cut off part of home';
     s.deck[i] = 0;
     s.cash += 3;
     markDirty();

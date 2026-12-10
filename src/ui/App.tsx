@@ -12,7 +12,7 @@ import { Icon } from './icons';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
 import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
-import { BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
+import { BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, ScoreBanner, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
   app.state = s;
@@ -25,6 +25,7 @@ export function startGame(s: GameState, slot = app.slot) {
   app.view.layer = 1;
   app.view.build = null;
   app.view.demolish = false;
+  app.view.knock = false;
   app.view.selectedCrew = s.crew[0]?.id ?? null;
   app.crewExpanded = s.crew[0]?.id ?? null;
   app.renderer!.cam.zoom = 1.25;
@@ -59,6 +60,7 @@ export function App() {
       <div class="center-stack">
         <ObjectiveCard s={s} />
         <InspectionPanel s={s} />
+        <ScoreBanner s={s} />
         {app.paused && !s.modals.length && app.menu === 'none' && (
           <div class="paused-banner">
             PAUSED<kbd>Space</kbd>
@@ -203,7 +205,7 @@ function NewGame() {
   return (
     <div class="modal-wrap">
       <div class="modal panel newgame">
-        <h2>Who are you?</h2>
+        <h2>New Game</h2>
         <div class="who">
           <div class="bodies">
             {PLAYER_BODIES.map((b) => (
@@ -244,7 +246,7 @@ function NewGame() {
               startGame(s, slot);
             }}
           >
-            Find the ladder
+            Start
           </button>
           <button class="btn big" onClick={() => ((app.menu = 'none'), refresh())}>
             Back
@@ -393,7 +395,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              Stores that hear or smell too much report you, and inspectors come up to look. The red zone shows where. Move things out, or give them a reason to leave early.
+              Stores that hear or smell too much call maintenance right to that spot. The red zone shows where. Clear it out or fool them—Management only gets suspicious if they find your camp.
             </p>
           </section>
           <section>
@@ -441,7 +443,7 @@ function Help() {
               <Icon name="work" /> Jobs
             </h4>
             <p>
-              Open the <b>Job Board</b> (J) and give each Bat a <b>Day</b> and a <b>Night</b> job. Night pays better, but Gary is out there, and <b>All home</b> (G) pulls everyone back up. Each Bat carries <b>Heat</b>: get spotted and Officer Dana starts paying attention. A day at home cools it.
+              Open the <b>Job Board</b> (J) and give each Bat a <b>Day</b> and a <b>Night</b> job. Night pays better, but Gary is out there—use <b>Knock</b> (K) to lure a guard away, or <b>All home</b> (G) to pull everyone up. Sketchy day jobs and close calls get a Bat <b>Noticed</b>, then <b>Wanted</b>. Lay low upstairs or wear a kiosk name tag before Officer Dana makes an arrest.
             </p>
           </section>
           <section>
@@ -462,7 +464,7 @@ function Help() {
           </section>
           <section>
             <h4>Controls</h4>
-            <p>Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · B Build · X Remove · M Move · G All home · O cycle overlays · Alt for x-ray · H go to the hatch · Esc for the menu</p>
+            <p>Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · B Build · X Remove · M Move · K Knock · G All home · O cycle overlays · V toggle x-ray (or hold Alt) · H go to the hatch · Esc for the menu</p>
           </section>
         </div>
         <div class="modal-choices">

@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a dark mall security office at night, an open metal storage bin labeled only with masking tape, overflowing with sunglasses, a shiny wristwatch, a purple Game Boy, a leather wallet, and keys beside security monitors. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker shadowed background on the left. Empty after-hours 2004 Canadian shopping mall at night: deep indigo shadows, teal tiles, dim security lights and neon glow.",
+  "seed": 14691868,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/lastnight.png",
+  "mood": "night"
+}

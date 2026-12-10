@@ -415,7 +415,7 @@ export function drawBuildable(
   x: number,
   y: number,
   t: number,
-  opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number },
+  opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number; upgraded?: boolean },
 ) {
   if (opts.flip) {
     ctx.save();
@@ -437,9 +437,22 @@ export function drawBuildable(
     ctx.fillRect(cx(x, y) - r, cy(x, y, z) - r, r * 2, r * 2);
     ctx.restore();
   };
+  const drawUpgradeStar = () => {
+    if (!opts.upgraded) return;
+    const ux = cx(x, y) + 10;
+    const uy = cy(x, y, 22);
+    ctx.fillStyle = '#ffd000';
+    ctx.strokeStyle = 'rgba(20,16,28,0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(ux, uy, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
   const sprite = sleeperSprite(type, opts.sleepers ?? 0) ?? `build.${type}`;
   if (type !== 'deck' && drawPropSprite(ctx, sprite, x, y, { seed: Math.floor(hash2(x, y) * 4), dim: !!BUILD[type].power && !powered })) {
     buildableEffects(ctx, type, x, y, t, powered, inUse, glow, !!opts.alert);
+    drawUpgradeStar();
     return;
   }
   switch (type) {
@@ -707,8 +720,18 @@ export function drawBuildable(
       }
       glow('#ffd700', 24, 20);
       return;
+    case 'drip_bucket': {
+      rectBox(ctx, x, y, 0.42, 0.42, 11, '#e8b824', 0, { top: '#5ccfc2' });
+      const drop = (t * 0.08) % 1;
+      ctx.fillStyle = `rgba(110,220,255,${1 - drop * 0.7})`;
+      ctx.beginPath();
+      ctx.arc(cx(x, y), cy(x, y, 2 - drop * 8), 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
     case 'deck':
       return;
   }
   centeredBox(ctx, x, y, 0.5, 8, '#888');
+  drawUpgradeStar();
 }

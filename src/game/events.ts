@@ -6,9 +6,9 @@ import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
 import { FOOD_PRICE, addMood } from './needs';
 import { auctionBid, earn, levelOf, log, pa, phone, pushModal, rand, sfx, unlock } from './ops';
-import type { Candidate, GameState, Visitor } from './state';
+import type { Candidate, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
-import { ACCESS_STAFF, markDirty, nodeOf } from './world';
+import { ACCESS_STAFF, getDerived, markDirty, nearestWalkableInRoom, nodeOf } from './world';
 
 const LADDER_DAYS = 3;
 
@@ -108,6 +108,7 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   const rs = s.rooms[ri];
   if (rs.vacant) return;
   rs.vacant = true;
+  rs.tenant = undefined;
   rs.complaint = 0;
   rs.strain = 0;
   s.mallHealth = Math.max(0.1, s.mallHealth - 0.045);
@@ -186,9 +187,11 @@ const SCRIPT: Scripted[] = [
       const spared = hottest && hottest.heat >= HALLOWEEN_NAMES_HEAT ? `Officer Dana walked right past ${hottest.name} in a Scream mask.` : 'Nobody recognizes anybody today.';
       s.flags.costumeDay = 30;
       s.crew.forEach((c) => (c.heat = 0));
-      s.food += 12;
+      const room = Math.max(0, getDerived(s).foodCap - s.food);
+      const candy = Math.min(12, room);
+      s.food += candy;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
-      log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed 12 food in candy.`, 'good');
+      log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed ${candy} food in candy${candy < 12 ? ' (stash full)' : ''}.`, 'good');
     },
   },
   { day: 34, hour: 13, key: 'recruit4', run: offerRecruit },
@@ -299,7 +302,7 @@ const SCRIPT: Scripted[] = [
   { day: AUCTION_DAY, hour: 12, key: 'auctionDay', run: (s) => resolveAuction(s) },
 ];
 
-/** The foreclosure news. Arrives when the Help guide is finished, or on Day 4 at the latest. */
+/** The foreclosure news. Arrives when the to-do list is finished, or on Day 4 at the latest. */
 export function revealAuction(s: GameState) {
   if (s.flags.auctionKnown) return;
   s.flags.auctionKnown = 1;
@@ -368,7 +371,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
       log(s, "Gary brought a pillow tonight. He's headed for the Security Office couch, and he won't be back out until 4.", 'good');
       for (const n of s.npcs) {
         if (!n.isGary) continue;
-        n.state = 'asleep';
+        n.state = 'toNap';
         goTo(s, n, [nodeOf(0, 33, 1)], ACCESS_STAFF);
       }
     },
@@ -432,6 +435,159 @@ const RANDOM_EVENTS: RandomEvent[] = [
 const FIRST_EVENT_DAY = 3;
 const DEFAULT_EVENT_HOURS: [number, number] = [8, 23];
 
+interface ScoreSpec {
+  id: string;
+  name: string;
+  desc: string;
+  stat: 'stealth' | 'charm' | 'handy';
+  roomId: string;
+  spot?: { x: number; y: number };
+  cash: [number, number];
+  goods: number;
+  parts: number;
+  uses: number;
+  needsRope?: boolean;
+  when?: (s: GameState) => boolean;
+}
+
+const SCORE_SPECS: ScoreSpec[] = [
+  {
+    id: 'safe',
+    name: 'Food Court Drop Safe',
+    desc: 'Brinks missed the pickup. The drop safe behind the Food Court is full.',
+    stat: 'handy',
+    roomId: 'foodcourt',
+    spot: { x: 24, y: 7 },
+    cash: [140, 240],
+    goods: 0,
+    parts: 0,
+    uses: 2,
+  },
+  {
+    id: 'halo2',
+    name: 'EB Games Midnight Shipment',
+    desc: 'Unopened boxes of Halo 2 Collector\'s Editions stacked in the Stockroom.',
+    stat: 'stealth',
+    roomId: 'stock',
+    spot: { x: 17, y: 1 },
+    cash: [40, 80],
+    goods: 15,
+    parts: 0,
+    uses: 2,
+    when: (s) => !s.rooms[LAYOUT.roomIndex['ebgamez']].vacant,
+  },
+  {
+    id: 'docktruck',
+    name: 'Unattended Zellers Trailer',
+    desc: 'A driver left the dock trailer unlocked overnight.',
+    stat: 'handy',
+    roomId: 'dock',
+    spot: { x: 45, y: 3 },
+    cash: [30, 70],
+    goods: 10,
+    parts: 30,
+    uses: 2,
+  },
+  {
+    id: 'charity',
+    name: 'Charity Wishing Well',
+    desc: 'A Lions Club fundraiser filled the Center Court fountain with loonies.',
+    stat: 'handy',
+    roomId: 'court',
+    spot: { x: 22, y: 14 },
+    cash: [110, 190],
+    goods: 0,
+    parts: 0,
+    uses: 2,
+  },
+  {
+    id: 'unlocked',
+    name: 'Unlocked Store Gate',
+    desc: "The closer at Spencer's forgot to pull the gate down.",
+    stat: 'stealth',
+    roomId: 'spenceleys',
+    cash: [80, 140],
+    goods: 10,
+    parts: 10,
+    uses: 2,
+    when: (s) => !s.rooms[LAYOUT.roomIndex['spenceleys']].vacant,
+  },
+  {
+    id: 'west49',
+    name: 'West 49 Display Drop',
+    desc: 'Unboxed Element skate decks stacked behind the West 49 gate.',
+    stat: 'handy',
+    roomId: 'hotspot',
+    cash: [110, 190],
+    goods: 15,
+    parts: 0,
+    uses: 2,
+    needsRope: true,
+    when: (s) => levelOf(s) >= 4 && !s.rooms[LAYOUT.roomIndex['hotspot']].vacant,
+  },
+  {
+    id: 'ebvault',
+    name: 'EB Games Trade-In Drawer',
+    desc: 'Someone left the trade-in cabinet unlocked behind the EB Games gate.',
+    stat: 'stealth',
+    roomId: 'ebgamez',
+    cash: [120, 210],
+    goods: 20,
+    parts: 10,
+    uses: 2,
+    needsRope: true,
+    when: (s) => levelOf(s) >= 4 && !s.rooms[LAYOUT.roomIndex['ebgamez']].vacant,
+  },
+  {
+    id: 'kbstock',
+    name: 'KB Toys Furby Pallet',
+    desc: 'Cases of mint Furbies piled behind the KB Toys gate.',
+    stat: 'handy',
+    roomId: 'kbtoyz',
+    cash: [140, 240],
+    goods: 20,
+    parts: 15,
+    uses: 2,
+    needsRope: true,
+    when: (s) => levelOf(s) >= 4 && !s.rooms[LAYOUT.roomIndex['kbtoyz']].vacant,
+  },
+];
+
+export function rollNightScore(s: GameState) {
+  const day = dayOf(s.time);
+  if (s.score && day >= s.score.expiresDay) s.score = null;
+  if (day < 4 || levelOf(s) < 3 || s.score) return;
+  const last = s.flags.lastScoreDay ?? -10;
+  if (day - last < 2) return;
+  if (day - last < 4 && !rand.chance(0.45)) return;
+  const eligible = SCORE_SPECS.filter((sp) => !sp.when || sp.when(s));
+  if (!eligible.length) return;
+  const pick = rand.pick(eligible);
+  const ri = LAYOUT.roomIndex[pick.roomId];
+  const r = LAYOUT.rooms[ri];
+  const pt = pick.spot ?? nearestWalkableInRoom(ri, Math.floor((r.x0 + r.x1) / 2), Math.floor((r.y0 + r.y1) / 2));
+  const scale = 1 + Math.min(1, levelOf(s) / 10) * 0.5;
+  const score: NightScore = {
+    id: pick.id,
+    name: pick.name,
+    desc: pick.desc,
+    x: pt.x,
+    y: pt.y,
+    room: ri,
+    stat: pick.stat,
+    cash: Math.round(rand.int(pick.cash[0], pick.cash[1]) * scale),
+    goods: pick.goods,
+    parts: pick.parts,
+    usesLeft: pick.uses,
+    expiresDay: day + 1,
+    needsRope: pick.needsRope,
+  };
+  s.score = score;
+  s.flags.lastScoreDay = day;
+  const ropeNote = pick.needsRope && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
+  log(s, `Hot Tip: ${score.name}. ${score.desc}${ropeNote}`, 'good', { x: score.x, y: score.y, layer: 0 });
+}
+
 export function planDay(s: GameState) {
   s.agenda = [];
   if (dayOf(s.time) < FIRST_EVENT_DAY) return;
@@ -459,7 +615,7 @@ export function dailyCandidates(s: GameState) {
     pushModal(s, {
       title: 'Gary Knows',
       art: 'gary',
-      body: `This morning there was a note taped to your ladder, in careful block capitals:\n\n"I KNOW YOU'RE UP THERE. I'VE KNOWN FOR A WHILE. THANKS FOR THE FRIES. I HATE THIS JOB. CAN I COME UP? — GARY"\n\nIf Gary quits, he brings every patrol route with him. His replacement has never had NY Fries.\n\nIf he stays, he goes easy on you, lets you see his route, and makes one inspection a week go away.`,
+      body: `This morning there was a note taped to your ladder, in careful block capitals:\n\n"I KNOW YOU'RE UP THERE. I'VE KNOWN FOR A WHILE. THANKS FOR THE FRIES. I HATE THIS JOB. CAN I COME UP? — GARY"\n\nIf Gary quits, he brings his master keyring (stores unlock at night) and speeds up every night job. His replacement has never had NY Fries.\n\nIf he stays, he goes easy on you, marks his route, and makes one routine inspection a week go away.`,
       choices: [
         { label: 'Gary joins the crew', action: 'gary_join' },
         { label: 'Gary stays on the inside', action: 'gary_insider' },
@@ -498,8 +654,9 @@ export function resolveModal(s: GameState, modalId: number, action: string) {
     case 'bail': {
       const c = s.crew.find((x) => x.id === Number(a));
       if (!c) return;
+      const hours = Number(action.split(':')[3] || BAIL_HOURS);
       s.cash -= Number(b);
-      c.awayUntil = s.time + BAIL_HOURS * 60;
+      c.awayUntil = s.time + hours * 60;
       log(s, `You posted bail for ${c.name}. They're released and will sneak back up the ladder around ${formatClock(c.awayUntil)}.`, 'info');
       return;
     }

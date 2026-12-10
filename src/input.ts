@@ -1,7 +1,8 @@
-import { app, buildLayer, refresh, selectBuild, selectObject, startMove, toast, SPEEDS } from './app';
+import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleXray, SPEEDS } from './app';
 import { audio } from './audio/audio';
 import { shiftNow } from './game/crew';
 import { BUILD, canRotate } from './game/defs';
+import { knockBlocked, knockCeiling } from './game/npc';
 import { openJobs } from './ui/jobs';
 import { allHome } from './ui/hud';
 import { LAYOUT, idx, inBounds } from './game/layout';
@@ -82,8 +83,18 @@ export function attachInput(canvas: HTMLCanvasElement) {
       return;
     }
     if (app.view.demolish) {
-      if (app.view.layer !== 1) return;
       app.view.dragStart = { x: t.x, y: t.y };
+      return;
+    }
+    if (app.view.knock) {
+      const err = knockCeiling(app.state, t.x, t.y);
+      if (err) {
+        toast(err, 'bad');
+        audio.play('bad');
+      } else {
+        app.view.knock = false;
+      }
+      refresh();
       return;
     }
     const crew = pickCrew(e.clientX, e.clientY);
@@ -131,7 +142,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     if (panning && (e.button === 1 || e.button === 2)) {
       panning = false;
       if (e.button === 2 && panMoved < 5) {
-        if (app.view.build || app.view.demolish) {
+        if (app.view.build || app.view.demolish || app.view.knock) {
           selectBuild(null);
         } else {
           app.view.selectedCrew = null;
@@ -171,12 +182,19 @@ export function attachInput(canvas: HTMLCanvasElement) {
       }
     } else if (app.view.demolish) {
       let removed = 0;
+      let lastErr: string | null = null;
       for (let y = Math.min(start.y, t.y); y <= Math.max(start.y, t.y); y++)
         for (let x = Math.min(start.x, t.x); x <= Math.max(start.x, t.x); x++) {
           if (!inBounds(x, y)) continue;
-          if (!demolishAt(app.state, x, y)) removed++;
+          const err = demolishAt(app.state, x, y, app.view.layer);
+          if (!err) removed++;
+          else if (err !== 'Nothing to remove') lastErr = err;
         }
       if (removed) audio.play('demolish');
+      else if (lastErr) {
+        toast(lastErr, 'bad');
+        audio.play('bad');
+      }
     }
     refresh();
   });
@@ -200,8 +218,13 @@ export function attachInput(canvas: HTMLCanvasElement) {
     switch (e.key) {
       case 'Tab':
         e.preventDefault();
-        app.view.layer = app.view.layer === 0 ? 1 : 0;
-        audio.play('climb');
+        if (app.menu === 'jobs') {
+          app.jobsShift = app.jobsShift === 'day' ? 'night' : 'day';
+          audio.play('click');
+        } else {
+          app.view.layer = app.view.layer === 0 ? 1 : 0;
+          audio.play('climb');
+        }
         break;
       case ' ':
         e.preventDefault();
@@ -210,15 +233,78 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case '1':
       case '2':
       case '3':
+        if (app.menu === 'jobs') {
+          const crew = app.state.crew.filter((c) => c.state !== 'away');
+          const pick = crew[Number(e.key) - 1];
+          if (pick) {
+            app.jobsCrew = pick.id;
+            audio.play('click');
+          }
+          break;
+        }
         app.speed = SPEEDS[Number(e.key) - 1];
         app.paused = false;
         break;
+      case '4':
+      case '5':
+      case '6':
+      case '7':
+      case '8':
+      case '9':
+        if (app.menu === 'jobs') {
+          const crew = app.state.crew.filter((c) => c.state !== 'away');
+          const pick = crew[Number(e.key) - 1];
+          if (pick) {
+            app.jobsCrew = pick.id;
+            audio.play('click');
+          }
+        }
+        break;
+      case 'ArrowLeft':
+      case 'ArrowRight':
+      case '[':
+      case ']': {
+        const dir = e.key === 'ArrowLeft' || e.key === '[' ? -1 : 1;
+        const crew = app.state.crew.filter((c) => c.state !== 'away');
+        if (!crew.length) break;
+        if (app.menu === 'jobs') {
+          e.preventDefault();
+          const cur = crew.findIndex((c) => c.id === app.jobsCrew);
+          const next = cur < 0 ? (dir > 0 ? 0 : crew.length - 1) : (cur + dir + crew.length) % crew.length;
+          app.jobsCrew = crew[next].id;
+          audio.play('click');
+        } else if (e.key === '[' || e.key === ']') {
+          const cur = crew.findIndex((c) => c.id === app.view.selectedCrew);
+          const next = cur < 0 ? (dir > 0 ? 0 : crew.length - 1) : (cur + dir + crew.length) % crew.length;
+          app.view.selectedCrew = crew[next].id;
+          app.crewExpanded = crew[next].id;
+          audio.play('click');
+        }
+        break;
+      }
       case 'Escape':
-        if (app.view.build || app.view.demolish) selectBuild(null);
+        if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);
         else if (app.view.selectedCrew !== null || app.selectedObj !== null) {
           app.view.selectedCrew = null;
           selectObject(null);
         } else app.menu = app.menu === 'none' ? 'pause' : 'none';
+        break;
+      case 'k':
+      case 'K':
+        if (app.menu === 'none') {
+          if (app.view.knock) app.view.knock = false;
+          else {
+            const err = knockBlocked(app.state);
+            if (err) {
+              toast(err, 'bad');
+              audio.play('bad');
+            } else {
+              selectBuild(null);
+              app.view.knock = true;
+              audio.play('click');
+            }
+          }
+        }
         break;
       case 'b':
       case 'B':
@@ -227,8 +313,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'x':
       case 'X':
         app.view.build = null;
+        app.view.knock = false;
         app.view.demolish = !app.view.demolish;
-        if (app.view.demolish) app.view.layer = 1;
         break;
       case 'o':
       case 'O': {
@@ -237,9 +323,16 @@ export function attachInput(canvas: HTMLCanvasElement) {
         if (app.view.overlay === 'power') app.view.layer = 1;
         break;
       }
+      case 'v':
+      case 'V':
+        if (app.menu === 'none') {
+          toggleXray();
+          audio.play('click');
+        }
+        break;
       case 'Alt':
         e.preventDefault();
-        app.view.xray = true;
+        setXrayPeek(true);
         break;
       case 'f':
       case 'F': {
@@ -283,19 +376,20 @@ export function attachInput(canvas: HTMLCanvasElement) {
   window.addEventListener('keyup', (e) => {
     keys.delete(e.key.toLowerCase());
     if (e.key === 'Alt') {
-      app.view.xray = false;
+      setXrayPeek(false);
       refresh();
     }
   });
   window.addEventListener('blur', () => {
     keys.clear();
-    app.view.xray = false;
+    setXrayPeek(false);
+    refresh();
   });
 }
 
 export function updateKeyboardPan(dt: number) {
   const r = app.renderer;
-  if (!r || app.screen !== 'game') return;
+  if (!r || app.screen !== 'game' || app.menu !== 'none') return;
   const speed = 700 * dt;
   let dx = 0;
   let dy = 0;

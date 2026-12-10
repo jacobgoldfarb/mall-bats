@@ -1,7 +1,7 @@
 import { app, refresh, selectBuild, toast } from '../../app';
 import { audio } from '../../audio/audio';
-import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, nooksUsing, POPUP_LEVEL, levelInfo, type BuildCategory } from '../../game/defs';
-import { DECOY_PRICES } from '../../game/inspect';
+import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, nooksUsing, POPUP_LEVEL, TENANTS, levelInfo, type BuildCategory } from '../../game/defs';
+import { isOwner, leaseTenant } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
 import { levelOf } from '../../game/ops';
@@ -41,7 +41,7 @@ export function BuildPanel({ s }: { s: GameState }) {
         <div class="tools">
           <button
             class={`btn small ${app.view.demolish ? 'danger' : 'ghost'}`}
-            onClick={() => ((app.view.demolish = !app.view.demolish), (app.view.build = null), (app.view.layer = 1), refresh())}
+            onClick={() => ((app.view.demolish = !app.view.demolish), (app.view.build = null), refresh())}
             title="Demolish (X): 60% refund"
           >
             Remove<kbd>X</kbd>
@@ -92,15 +92,33 @@ export function BuildPanel({ s }: { s: GameState }) {
                       ) : null}
                     </b>
                   </div>
-                  <div class="item-desc">{locked ? `Locked · Level ${b.level}: ${levelInfo(b.level).theme}` : b.decoy ? `${b.desc} Same store: $${DECOY_PRICES.join(', then $')}.` : b.desc}</div>
+                  <div class="item-desc">{locked ? `Locked · Level ${b.level}: ${levelInfo(b.level).theme}` : b.desc}</div>
                   {!locked && (
                     <div class="item-tags">
                       {b.power ? <i class="tag power">USES {b.power}W</i> : null}
                       {b.supply ? <i class="tag supply">GIVES {b.supply}W</i> : null}
-                      {b.noise ? <i class="tag noise">NOISE {b.noise}</i> : null}
-                      {b.smell ? <i class="tag smell">SMELL {b.smell}</i> : null}
-                      {b.comfort ? <i class="tag comfort">COMFY {b.comfort}</i> : null}
+                      {b.noise ? <i class="tag noise">{b.noise >= 2.2 ? 'LOUD' : b.noise >= 1 ? 'NOISY' : 'HUMS'}</i> : null}
+                      {b.smell ? <i class="tag smell">SMELLY</i> : null}
+                      {b.comfort ? <i class="tag comfort">COMFY +{b.comfort}</i> : null}
                       {b.beds ? <i class="tag beds">BEDS {b.beds}</i> : null}
+                      {b.partsCap ? (
+                        <i class="tag stash">
+                          +{b.partsCap}
+                          <Icon name="parts" size={12} />
+                        </i>
+                      ) : null}
+                      {b.goodsCap ? (
+                        <i class="tag stash">
+                          +{b.goodsCap}
+                          <Icon name="goods" size={12} />
+                        </i>
+                      ) : null}
+                      {b.foodCap ? (
+                        <i class="tag stash">
+                          +{b.foodCap}
+                          <Icon name="food" size={12} />
+                        </i>
+                      ) : null}
                       {nooksUsing(b.id).map((n) => (
                         <i class="tag set">SET: {n.name.toUpperCase()}</i>
                       ))}
@@ -234,6 +252,35 @@ function BusinessCards({ s }: { s: GameState }) {
           ))
         )}
       </div>
+      {isOwner(s) && vacant.length > 0 && (
+        <div class="biz">
+          <h4>
+            <Icon name="mall" /> Lease Storefronts
+          </h4>
+          <p>Fill a vacant storefront with a new tenant. Raises daily rent and changes what's below.</p>
+          {vacant.slice(0, 3).map(({ i }) => (
+            <div class="tenant-room">
+              <div class="muted small">Old {LAYOUT.rooms[i].name}:</div>
+              <div class="row">
+                {TENANTS.map((t) => (
+                  <button
+                    class="btn small"
+                    disabled={s.cash < t.cost}
+                    title={t.desc}
+                    onClick={() => {
+                      const err = leaseTenant(s, i, t.id);
+                      if (err) toast(err, 'bad');
+                      refresh();
+                    }}
+                  >
+                    {t.name} (${t.cost} · ${t.rent}/d)
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

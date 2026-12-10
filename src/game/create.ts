@@ -1,3 +1,4 @@
+import { ARCHETYPE_WISH } from './defs';
 import { addCrew, makeCandidate } from './crew';
 import { LAYOUT, N } from './layout';
 import { log, pa, pushModal, rand, updateCameras } from './ops';
@@ -5,7 +6,7 @@ import type { Difficulty, GameState, Look } from './state';
 import { dayOf } from './time';
 import { markDirty } from './world';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface PlayerSetup {
   name: string;
@@ -72,6 +73,8 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
     dailyIncome: [],
     todayIncome: 0,
     spottedTonight: false,
+    score: null,
+    briefing: null,
     over: null,
   };
   s.lastDay = dayOf(s.time - 360);
@@ -171,7 +174,7 @@ export function listSlots(): (SlotInfo | null)[] {
 }
 
 export function canLoad(info: SlotInfo | null): info is SlotInfo {
-  return !!info && (info.version === SAVE_VERSION || info.version === 4);
+  return !!info && (info.version === SAVE_VERSION || info.version === 5 || info.version === 4);
 }
 
 export function latestSlot(): SlotInfo | null {
@@ -203,6 +206,17 @@ function upgradeFromV4(s: GameState) {
   s.bidPremium ??= 0;
   s.pools.zalez ??= 1;
   s.modals = s.modals.filter((m) => m.art !== 'recruit');
+  s.version = 5;
+}
+
+function upgradeFromV5(s: GameState) {
+  for (const c of s.crew) {
+    c.xp ??= { stealth: 0, charm: 0, handy: 0 };
+    c.wish ??= ARCHETYPE_WISH[c.archetype];
+    c.wishDone ??= false;
+  }
+  s.score ??= null;
+  s.briefing ??= null;
   s.version = SAVE_VERSION;
 }
 
@@ -217,12 +231,13 @@ export function loadGame(slot: number): GameState | null {
     return null;
   }
   if (s.version === 4) upgradeFromV4(s);
+  if (s.version === 5) upgradeFromV5(s);
   if (s.version !== SAVE_VERSION) return null;
   for (const c of s.crew) {
     if (c.awayUntil === null) c.awayUntil = Infinity;
-    if ((c.dayJob as string) === 'lookout') c.dayJob = 'rest';
-    if ((c.nightJob as string) === 'lookout') c.nightJob = 'rest';
-    if ((c.activeJob as string) === 'lookout') c.activeJob = 'rest';
+    if ((c.dayJob as string) === 'lookout' || (c.dayJob as string) === 'scrap') c.dayJob = 'rest';
+    if ((c.nightJob as string) === 'lookout' || (c.nightJob as string) === 'scrap') c.nightJob = 'rest';
+    if ((c.activeJob as string) === 'lookout' || (c.activeJob as string) === 'scrap') c.activeJob = 'rest';
   }
   rand.state = s.rng;
   markDirty();

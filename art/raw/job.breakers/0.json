@@ -1,0 +1,10 @@
+{
+  "description": "On the right side of a dark concrete mall electrical room at night, a heavy industrial grey steel circuit breaker panel hanging open with rows of switches, a chunky red main lever, and tiny blue electrical sparks popping. Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker shadowed background on the left. Empty after-hours 2004 Canadian shopping mall at night: deep indigo shadows, teal tiles, dim security lights and neon glow.",
+  "seed": 116427638,
+  "size": {
+    "width": 144,
+    "height": 80
+  },
+  "style": "src/assets/cutscene/lastnight.png",
+  "mood": "night"
+}

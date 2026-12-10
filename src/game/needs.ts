@@ -9,6 +9,10 @@ export const MEAL_HOURS = [8, 20];
 export const LOW_MOOD = 30;
 export const GREAT_MOOD = 80;
 
+export const comfortRestMult = (s: GameState) => 1 + Math.min(0.15, Math.max(0, (getDerived(s).comfort - 20) * 0.0025));
+
+export const comfortSalesMult = (s: GameState) => 1 + Math.min(0.25, Math.max(0, (getDerived(s).comfort - 30) * 0.004));
+
 type StatId = 'stealth' | 'charm' | 'handy';
 const STAT_IDS: StatId[] = ['stealth', 'charm', 'handy'];
 
@@ -16,7 +20,8 @@ export const bestStat = (c: Crew): StatId => STAT_IDS.reduce((best, k) => (c[k] 
 
 export function moodStatBonus(s: GameState, c: Crew, k: StatId): number {
   if (s.mood < LOW_MOOD) return -1;
-  return s.mood >= GREAT_MOOD && k === bestStat(c) ? 1 : 0;
+  if (s.mood < GREAT_MOOD) return 0;
+  return getDerived(s).hasThrone || k === bestStat(c) ? 1 : 0;
 }
 
 export const stat = (s: GameState, c: Crew, k: StatId) => Math.max(1, Math.min(5, c[k] + moodStatBonus(s, c, k)));
@@ -52,10 +57,11 @@ export function serveMeal(s: GameState) {
   s.food -= fromStash;
   s.cash -= bought * MEALTIME_PRICE;
   const eaten = fromStash + bought;
-  const plate = getDerived(s).hotPlates[0];
+  const d = getDerived(s);
+  const plate = d.hotPlates[0];
   if (plate && eaten) {
     plate.usedUntil = s.time + 30;
-    addMood(s, 3);
+    addMood(s, d.nookSet.has('kitchen') ? 4 : 3);
   }
   if (eaten < need) {
     s.missedMeals++;

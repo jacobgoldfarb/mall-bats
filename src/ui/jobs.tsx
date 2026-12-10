@@ -1,14 +1,15 @@
 import { moodStatBonus } from '../game/needs';
 import { useState } from 'preact/hooks';
-import { app, refresh } from '../app';
+import { app, refresh, toast } from '../app';
 import { audio } from '../audio/audio';
-import { currentJob, jobBlocked, shiftNow } from '../game/crew';
+import { MAX_PER_SPOT, coverState, currentJob, jobBlocked, shiftNow } from '../game/crew';
 import { JOB, JOBS, type JobDef, type JobId } from '../game/defs';
 import { jobEstimate } from '../game/jobs';
 import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
 import { CLOSING_SPAN, dayOf, formatClock, mallHours, md } from '../game/time';
 import { crewSprite } from '../render/renderer';
+import { Icon } from './icons';
 import { Bar, Dots, Portrait } from './widgets';
 
 type Shift = 'day' | 'night';
@@ -16,6 +17,11 @@ type Shift = 'day' | 'night';
 const RISK_TEXT: Record<JobDef['risk'], string> = { none: 'Safe', low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
 const STAT_COLOR = { stealth: '#5ccfc2', charm: '#ff6db3', handy: '#ffc93e' };
 const STATS = ['stealth', 'charm', 'handy'] as const;
+
+const JOB_ART_URLS = import.meta.glob('../assets/jobs/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const JOB_ART: Record<string, string> = Object.fromEntries(
+  Object.entries(JOB_ART_URLS).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url]),
+);
 
 let draggedCrew: number | null = null;
 
@@ -75,7 +81,7 @@ function shiftHours(s: GameState, shift: Shift): string {
 }
 
 function shiftJobs(s: GameState, shift: Shift): JobDef[] {
-  return JOBS.filter((j) => j.id !== 'rest' && (j.shift === shift || j.shift === 'both') && onTheBoard(s, j));
+  return JOBS.filter((j) => j.id !== 'rest' && (j.shift === shift || j.shift === 'both') && onTheBoard(s, j) && (j.id !== 'score' || (!!s.score && s.score.usesLeft > 0)));
 }
 
 export function JobsMenu({ s }: { s: GameState }) {
@@ -84,18 +90,23 @@ export function JobsMenu({ s }: { s: GameState }) {
   const shift = app.jobsShift;
   const level = levelOf(s);
   const jobs = shiftJobs(s, shift);
-  const open = jobs.filter((j) => level >= j.level);
-  const locked = jobs.filter((j) => level < j.level);
+  const open = jobs
+    .filter((j) => level >= j.level || (j.id === 'score' && !!s.score && s.score.usesLeft > 0))
+    .sort((a, b) => Number(b.id === 'score') - Number(a.id === 'score'));
+  const locked = jobs.filter((j) => level < j.level && !(j.id === 'score' && !!s.score && s.score.usesLeft > 0));
   const close = () => ((app.menu = 'none'), (draggedCrew = null), refresh());
   return (
     <div class="modal-wrap" onClick={close}>
       <div class={`modal panel jobs-menu shift-${shift}`} onClick={(e) => e.stopPropagation()}>
         <div class="jobs-title">
           <h2>Job Board</h2>
-          <div class="shift-tabs">
+          <div class="shift-tabs" title="Switch shift (Tab)">
             {(['day', 'night'] as const).map((sh) => (
               <button class={`shift-tab ${sh} ${shift === sh ? 'on' : ''}`} onClick={() => ((app.jobsShift = sh), audio.play('click'), refresh())}>
-                <b>{sh === 'day' ? 'Day shift' : 'Night shift'}</b>
+                <b>
+                  {sh === 'day' ? 'Day shift' : 'Night shift'}
+                  {shift !== sh && <kbd>Tab</kbd>}
+                </b>
                 <small>{shiftHours(s, sh)}</small>
               </button>
             ))}
@@ -104,9 +115,6 @@ export function JobsMenu({ s }: { s: GameState }) {
             Done<kbd>J</kbd>
           </button>
         </div>
-        <p class="jobs-explain">
-          <b>Drag a Bat onto a job.</b>
-        </p>
         <CrewTray s={s} crew={crew} selected={selected} shift={shift} />
         <div class="staff-grid">
           {open.map((def) => (
@@ -132,7 +140,16 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
   return (
     <div class="crew-tray">
       <div class="tray-head">
-        <span class="tray-label">{resting ? `THE BATS · ${resting} RESTING` : 'THE BATS'}</span>
+        <span class="tray-label">
+          {resting ? `THE BATS · ${resting} RESTING` : 'THE BATS'}
+          {crew.length > 1 && (
+            <>
+              {' '}
+              <kbd>←</kbd>
+              <kbd>→</kbd>
+            </>
+          )}
+        </span>
         <button class="btn small" disabled={!selected || jobOf(selected, shift) === 'rest'} onClick={() => selected && setJob(selected, shift, 'rest')} title={selected ? `Take ${selected.name} off this shift` : 'Select a Bat'}>
           Rest{selected ? ` ${selected.name}` : ''}
         </button>
@@ -144,6 +161,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
         {crew.map((c) => {
           const job = jobOf(c, shift);
           const live = shiftNow(s) === shift ? currentJob(s, c) : null;
+          const cover = coverState(c);
           return (
             <div
               class={`bat-chip ${selected === c ? 'on' : ''} ${job === 'rest' ? 'idle' : ''}`}
@@ -154,7 +172,10 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
             >
               <Portrait look={c.look} sprite={crewSprite(c)} size={32} bg={c.layer === 0 ? '#3a1a2a' : '#1a2040'} />
               <div class="chip-body">
-                <b>{c.name}</b>
+                <div class="chip-name">
+                  <b>{c.name}</b>
+                  {cover !== 'clean' && <i class={`cover-badge ${cover}`}>{cover === 'wanted' ? 'WANTED' : 'NOTICED'}</i>}
+                </div>
                 <small>
                   {JOB[job].name}
                   {live && live !== job && live !== 'rest' && <span class="now"> → {JOB[live].name}</span>}
@@ -168,7 +189,6 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
                   ))}
                 </div>
                 <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} title={`Energy ${Math.round(c.energy)}`} />
-                <Bar value={c.heat} color="#ff2d55" title={`Heat ${Math.round(c.heat)}`} />
               </div>
             </div>
           );
@@ -178,45 +198,158 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
   );
 }
 
+function maxStaffFor(s: GameState, def: JobDef): number {
+  if (def.spot) return MAX_PER_SPOT;
+  if (def.home) return Math.max(1, s.objects.filter((o) => def.home!.includes(o.type) && o.powered).length);
+  return Infinity;
+}
+
+function assignJob(s: GameState, crew: Crew[], c: Crew, shift: Shift, def: JobDef) {
+  if (jobOf(c, shift) === def.id) return;
+  const cap = maxStaffFor(s, def);
+  const current = crew.filter((x) => x !== c && jobOf(x, shift) === def.id).length;
+  if (current >= cap) {
+    toast(def.spot ? `${def.name} only fits ${cap} Bats at a time` : `Only ${cap} station${cap === 1 ? '' : 's'} available for ${def.name}`, 'bad');
+    audio.play('bad');
+    return;
+  }
+  setJob(c, shift, def.id);
+}
+
+const JOB_ICONS: Partial<Record<JobId, { in?: string; out: string[] }>> = {
+  fountain: { out: ['cash'] },
+  arcade: { out: ['cash'] },
+  busk: { out: ['cash'] },
+  doorbuster: { out: ['cash'] },
+  dumpster: { out: ['food', 'parts'] },
+  vending: { out: ['food', 'cash'] },
+  samples: { out: ['food'] },
+  radiohut: { out: ['parts', 'goods'] },
+  pallets: { out: ['parts'] },
+  stockroom: { out: ['parts', 'goods'] },
+  lostfound: { out: ['goods', 'cash', 'parts'] },
+  zalez: { out: ['cash', 'goods'] },
+  tinker: { in: 'parts', out: ['goods'] },
+  returns: { in: 'goods', out: ['cash'] },
+  kiosk: { in: 'goods', out: ['cash'] },
+  popup: { in: 'goods', out: ['cash'] },
+  listings: { in: 'goods', out: ['cash'] },
+  gary: { in: 'food', out: ['art.gary'] },
+  boundaries: { out: ['leisure'] },
+  rig: { out: ['power'] },
+  breakers: { out: ['power'] },
+};
+
+function JobBadges({ s, job }: { s: GameState; job: JobId }) {
+  if (job === 'score' && s.score) {
+    const out: string[] = [];
+    if (s.score.cash) out.push('cash');
+    if (s.score.goods) out.push('goods');
+    if (s.score.parts) out.push('parts');
+    return (
+      <span class="job-icons">
+        {out.map((ic) => (
+          <Icon name={ic} size={16} />
+        ))}
+      </span>
+    );
+  }
+  const spec = JOB_ICONS[job];
+  if (!spec) return null;
+  return (
+    <span class="job-icons">
+      {spec.in && (
+        <>
+          <Icon name={spec.in} size={15} />
+          <span class="job-arrow">→</span>
+        </>
+      )}
+      {spec.out.map((ic) => (
+        <Icon name={ic} size={16} />
+      ))}
+    </span>
+  );
+}
+
+function LimitLine({ s, job, text }: { s: GameState; job: JobId; text: string }) {
+  if (job === 'returns' || job === 'kiosk' || job === 'popup' || job === 'listings') {
+    return (
+      <div class="jc-limit">
+        <Icon name="goods" size={14} /> {Math.floor(s.goods)} goods in stash
+      </div>
+    );
+  }
+  if (job === 'tinker') {
+    return (
+      <div class="jc-limit">
+        <Icon name="parts" size={14} /> {Math.floor(s.parts)} parts in stash
+      </div>
+    );
+  }
+  return <div class="jc-limit">{text}</div>;
+}
+
 function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDef; crew: Crew[]; selected: Crew | null; shift: Shift }) {
   const [over, setOver] = useState(false);
   const staff = crew.filter((c) => jobOf(c, shift) === def.id);
+  const cap = maxStaffFor(s, def);
+  const atCap = staff.length >= cap;
   const preview = selected ?? staff[0] ?? crew[0];
   const e = preview ? jobEstimate(s, preview, def.id) : null;
   const blocked = preview ? jobBlocked(s, preview, def.id) : null;
-  const canAdd = selected && jobOf(selected, shift) !== def.id;
+  const canAdd = !!selected && jobOf(selected, shift) !== def.id && !atCap;
+  const isScore = def.id === 'score' && !!s.score;
+  const title = isScore ? s.score!.name : def.name;
+  const desc = isScore ? s.score!.desc : def.desc;
+  const statKey = isScore ? s.score!.stat : def.stat;
+  const art = (isScore && JOB_ART[s.score!.id]) || JOB_ART[def.id];
   return (
     <div
-      class={`staff-card risk-${def.risk} ${over ? 'over' : ''} ${blocked ? 'blocked' : ''} ${canAdd ? 'can-add' : ''} ${selected && staff.some((c) => c.id === selected.id) ? 'has-pick' : ''}`}
+      class={`staff-card risk-${def.risk} ${art ? 'has-art' : ''} ${over ? 'over' : ''} ${blocked ? 'blocked' : ''} ${canAdd ? 'can-add' : ''} ${selected && staff.some((c) => c.id === selected.id) ? 'has-pick' : ''}`}
       onDragOver={(ev) => (ev.preventDefault(), over || setOver(true))}
       onDragLeave={() => setOver(false)}
       onDrop={(ev) => {
         ev.preventDefault();
         setOver(false);
         const c = crew.find((x) => x.id === draggedCrew);
-        if (c) setJob(c, shift, def.id);
+        if (c) assignJob(s, crew, c, shift, def);
         draggedCrew = null;
       }}
-      onClick={() => selected && canAdd && setJob(selected, shift, def.id)}
-      title={def.desc}
+      onClick={() => selected && jobOf(selected, shift) !== def.id && assignJob(s, crew, selected, shift, def)}
+      title={desc}
     >
-      <div class="jc-head">
-        <b>{def.name}</b>
-        <i class={`risk ${def.risk}`}>{RISK_TEXT[def.risk]}</i>
-      </div>
-      {preview && e && (
-        <div class="jc-yield">
-          {e.yields}
-          {selected && <small> with {selected.name}</small>}
+      <div class="jc-top">
+        {art && (
+          <div class="jc-art" aria-hidden="true">
+            <img src={art} alt="" draggable={false} />
+          </div>
+        )}
+        <div class="jc-head">
+          <b>{title}</b>
+          <i class={`risk ${def.risk}`}>{RISK_TEXT[def.risk]}</i>
         </div>
-      )}
-      <div class="jc-meta">
-        <span>
-          USES {def.stat.toUpperCase()} {preview && <Dots n={preview[def.stat]} color={STAT_COLOR[def.stat]} />}
-        </span>
+        {preview && e && (
+          <div class="jc-yield">
+            <JobBadges s={s} job={def.id} />
+            <span>
+              {e.yields}
+              {selected && <small> with {selected.name}</small>}
+            </span>
+          </div>
+        )}
+        <div class="jc-meta">
+          <span>
+            USES {statKey.toUpperCase()} {preview && <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} />}
+          </span>
+          {Number.isFinite(cap) && (
+            <span>
+              {staff.length}/{cap}
+            </span>
+          )}
+        </div>
+        {e?.limit && <LimitLine s={s} job={def.id} text={e.limit} />}
+        {blocked && <div class="jc-blocked">Right now: {blocked}</div>}
       </div>
-      {e?.limit && <div class="jc-limit">{e.limit}</div>}
-      {blocked && <div class="jc-blocked">Right now: {blocked}</div>}
       <div class="slots">
         {staff.map((c) => (
           <button

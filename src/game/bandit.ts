@@ -8,7 +8,7 @@ const SCURRY_SPEED = 0.5;
 const WANDER_RADIUS = 6;
 const HEEL_RADIUS = 1.5;
 const NAP_CHANCE = 0.3;
-const SNACKS = ['half a soft pretzel', 'a sleeve of Bagel Bites', 'a single chicken nugget', 'a Cinnabon, mostly intact', 'a bag of Funyuns', 'three Sbarro garlic knots'];
+const SNACKS = ['half a soft pretzel', 'a sleeve of Bagel Bites', 'a single chicken nugget', 'a handful of NY Fries, mostly intact', 'a bag of Funyuns', 'three A&W onion rings'];
 
 const atHatch = (): Pet => ({
   name: 'Bandit',

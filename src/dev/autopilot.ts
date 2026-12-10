@@ -81,7 +81,7 @@ const NIGHT_JOBS: JobId[] = ['fountain', 'radiohut', 'arcade', 'pallets', 'stock
 const DAY_JOBS: JobId[] = ['busk', 'tinker', 'kiosk', 'popup', 'samples', 'busk', 'tinker', 'returns'];
 const RISKY_NIGHT: JobId[] = ['zalez', 'lostfound', 'arcade', 'radiohut', 'stockroom', 'fountain'];
 const RISKY_DAY: JobId[] = ['returns', 'busk', 'samples'];
-const ALL_JOBS: JobId[] = [...new Set([...NIGHT_JOBS, ...DAY_JOBS, ...RISKY_NIGHT, 'scrap', 'rig', 'listings', 'boundaries', 'rest'] as JobId[])];
+const ALL_JOBS: JobId[] = [...new Set([...NIGHT_JOBS, ...DAY_JOBS, ...RISKY_NIGHT, 'rig', 'listings', 'boundaries', 'rest'] as JobId[])];
 
 /** Answer every open modal the way this playstyle would. */
 export function resolveModals(s: GameState, style: Playstyle) {

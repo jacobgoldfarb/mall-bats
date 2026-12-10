@@ -70,6 +70,9 @@ export interface Crew extends Agent {
   hiding: boolean;
   camWait: number;
   replanAt: number;
+  xp: { stealth: number; charm: number; handy: number };
+  wish?: BuildId;
+  wishDone?: boolean;
 }
 
 export type NpcKind = 'shopper' | 'guard' | 'dayguard' | 'janitor' | 'inspector';
@@ -108,6 +111,7 @@ export interface Placed {
   luredBy?: number;
   beeping?: boolean;
   deterred?: number;
+  upgraded?: boolean;
 }
 
 export type InspectionKind = 'complaint' | 'power' | 'pest' | 'fire' | 'sweep';
@@ -136,6 +140,7 @@ export interface RoomState {
   lastWarn: number;
   strain: number;
   decoys: number;
+  tenant?: string;
 }
 
 export type LogKind = 'pa' | 'info' | 'good' | 'bad' | 'warn' | 'phone';
@@ -222,6 +227,33 @@ export interface GameStats {
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+export interface NightScore {
+  id: string;
+  name: string;
+  desc: string;
+  x: number;
+  y: number;
+  room: number;
+  stat: 'stealth' | 'charm' | 'handy';
+  cash: number;
+  goods: number;
+  parts: number;
+  usesLeft: number;
+  expiresDay: number;
+  needsRope?: boolean;
+}
+
+export interface Briefing {
+  day: number;
+  earned: number;
+  cleanStreak: number;
+  streakBonus: boolean;
+  susNotes: string[];
+  warnings: string[];
+  scoreLine?: string;
+  dismissed?: boolean;
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -268,6 +300,8 @@ export interface GameState {
   dailyIncome: number[];
   todayIncome: number;
   spottedTonight: boolean;
+  score: NightScore | null;
+  briefing: Briefing | null;
   over: GameOver | null;
 }
 

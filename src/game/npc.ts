@@ -1,6 +1,6 @@
 import { BUILD, JOB } from './defs';
 import { stat } from './needs';
-import { agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent, spottedHeat, startFlee } from './crew';
+import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent, spottedHeat, startFlee } from './crew';
 import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } from './layout';
 import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx } from './ops';
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
@@ -126,7 +126,12 @@ function nextShopperDest(s: GameState, n: Npc) {
 }
 
 function updateShopper(s: GameState, n: Npc, dt: number) {
-  const open = phaseAt(s.time) === 'open';
+  const phase = phaseAt(s.time);
+  if (phase === 'night') {
+    n.state = 'gone';
+    return;
+  }
+  const open = phase === 'open';
   if (!open && n.state !== 'leaving') {
     n.dests = [];
     nextShopperDest(s, n);
@@ -201,7 +206,7 @@ function guardHear(s: GameState, n: Npc, noise: Float32Array) {
 const SECURITY_DESK = { x: 33, y: 1 };
 const NAP_HURRY = 1.5;
 
-const garyNapping = (s: GameState) => (s.flags.garyNapFrom ?? 0) <= s.time && s.time < (s.flags.garyAsleepUntil ?? 0);
+const garyNapping = (s: GameState) => s.time < (s.flags.garyAsleepUntil ?? 0);
 
 function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
   const phase = phaseAt(s.time);
@@ -209,9 +214,15 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
     n.state = 'offduty';
     goTo(s, n, [nodeOf(0, 33, 1)], ACCESS_STAFF);
   }
-  if (n.kind === 'dayguard' && phase !== 'open' && n.state !== 'offduty') {
-    n.state = 'offduty';
-    goTo(s, n, [nodeOf(0, 33, 1)], ACCESS_STAFF);
+  if (n.kind === 'dayguard' && phase !== 'open') {
+    if (phase === 'night') {
+      n.state = 'gone';
+      return;
+    }
+    if (n.state !== 'offduty') {
+      n.state = 'offduty';
+      goTo(s, n, [nodeOf(0, 33, 1)], ACCESS_STAFF);
+    }
   }
   if (n.isGary && garyNapping(s) && (n.state === 'patrol' || n.state === 'wait')) {
     n.state = 'toNap';
@@ -225,7 +236,7 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
       if (moveAgent(n, n.speed * NAP_HURRY, dt)) n.state = 'asleep';
       return;
     case 'asleep':
-      moveAgent(n, n.speed, dt);
+      n.moving = false;
       n.bubble = { text: 'z z z', until: s.time + 3 };
       if ((s.flags.garyAsleepUntil ?? 0) <= s.time) {
         n.state = 'patrol';
@@ -277,6 +288,16 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
           crewCaught(s, target, n.name);
           return;
         }
+        const k = target.carrying;
+        const hadLoot = k.cash > 0 || k.food > 0 || k.parts > 0 || k.goods > 0;
+        if (hadLoot) {
+          k.cash = Math.floor(k.cash / 2);
+          k.food = Math.floor(k.food / 2);
+          k.parts = Math.floor(k.parts / 2);
+          k.goods = Math.floor(k.goods / 2);
+          log(s, `${n.name} nearly grabbed ${target.name}—half the haul hit the terrazzo.`, 'bad', { x: Math.floor(target.x), y: Math.floor(target.y), layer: 0 });
+        }
+        raiseSuspicion(s, 2, `${n.name} nearly grabbed someone`);
         target.bubble = { text: '!!', until: s.time + 8, tone: 'alert' };
       }
       const sees = d < 9 && lineOfSight(n.x, n.y, target.x, target.y);
@@ -304,7 +325,12 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
 }
 
 function updateJanitor(s: GameState, n: Npc, dt: number) {
-  if (phaseAt(s.time) !== 'closing' && n.state !== 'offduty') {
+  const phase = phaseAt(s.time);
+  if (phase === 'night') {
+    n.state = 'gone';
+    return;
+  }
+  if (phase !== 'closing' && n.state !== 'offduty') {
     n.state = 'offduty';
     goTo(s, n, [nodeOf(0, 7, 1)], ACCESS_STAFF);
   }
@@ -424,8 +450,7 @@ export function updateCrewDanger(s: GameState) {
   }
 }
 
-const SPOTTED_SUSPICION = 3;
-const CHARM_SENSOR = 1.2;
+const SPOTTED_SUSPICION = 4;
 const BAG_SPOT_RANGE = 2.5;
 
 function segmentDistance(px: number, py: number, a: Waypoint, b: Waypoint): number {
@@ -476,6 +501,52 @@ export function feedTamagotchi(s: GameState, o: Placed) {
   o.beeping = true;
   log(s, 'The Tamagotchi wants attention. BEEP. BEEP. BEEP.', 'info', { x: o.x, y: o.y, layer: 0 });
   sfx('huh');
+}
+
+const KNOCK_COOLDOWN = 20;
+const KNOCK_RANGE = 16;
+
+export function knockBlocked(s: GameState): string | null {
+  const p = phaseAt(s.time);
+  if (p !== 'night' && p !== 'closing') return 'Only works after hours';
+  if (!s.crew.some((c) => c.layer === 1 && c.state !== 'away')) return 'Nobody is upstairs to knock';
+  const left = Math.ceil((s.flags.knockCooldown ?? 0) - s.time);
+  if (left > 0) return `Wait ${left}m to knock again`;
+  return null;
+}
+
+export function knockCeiling(s: GameState, x: number, y: number): string | null {
+  const err = knockBlocked(s);
+  if (err) return err;
+  if (!inBounds(x, y)) return 'Out of bounds';
+  const onDeck = s.deck[idx(x, y)] === 1 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
+  if (!onDeck) return 'Knock from your plywood deck';
+  const ri = LAYOUT.roomAt[idx(x, y)];
+  if (ri < 0 || !LAYOUT.rooms[ri].ceiling) return 'No ceiling access here';
+  const pt = mallWalkable(idx(x, y)) ? { x, y } : nearestWalkableInRoom(ri, x, y);
+  s.flags.knockCooldown = s.time + KNOCK_COOLDOWN;
+  s.flags.knockX = x;
+  s.flags.knockY = y;
+  s.flags.knockUntil = s.time + 12;
+  if (!s.rooms[ri].vacant && !s.rooms[ri].popup) s.rooms[ri].complaint = Math.min(99, s.rooms[ri].complaint + 6);
+  sfx('huh');
+
+  const guards = s.npcs.filter(
+    (n) =>
+      n.kind === 'guard' &&
+      (n.state === 'patrol' || n.state === 'wait' || n.state === 'listen') &&
+      Math.hypot(n.x - (pt.x + 0.5), n.y - (pt.y + 0.5)) <= KNOCK_RANGE,
+  );
+  const nearest = guards.sort((a, b) => Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y))[0];
+  if (nearest && goTo(s, nearest, [nodeOf(0, pt.x, pt.y)], ACCESS_STAFF)) {
+    nearest.state = 'investigate';
+    nearest.lastSeen = { x: pt.x + 0.5, y: pt.y + 0.5, t: s.time };
+    nearest.bubble = { text: 'knock?', until: s.time + 10, tone: 'info' };
+    log(s, `Tap, tap. ${nearest.name} heard the ceiling knock and went to look.`, 'good', { x: pt.x, y: pt.y, layer: 0 });
+  } else {
+    log(s, 'Tap, tap. Nobody was close enough to hear it.', 'info');
+  }
+  return null;
 }
 
 function lureGuard(s: GameState, o: Placed) {
@@ -534,6 +605,9 @@ export function detection(s: GameState, dt: number) {
         if (backstage && (c.bubble?.until ?? 0) < s.time) {
           c.bubble = { text: '...', until: s.time + 6 };
           n.bubble = { text: 'Hey!', until: s.time + 6, tone: 'alert' };
+        } else if (!backstage && (n.bubble?.until ?? 0) < s.time) {
+          if (c.heat >= HEAT_WANTED && rand.chance(0.18 * dt)) n.bubble = { text: "Hey—don't I know you?", until: s.time + 8, tone: 'alert' };
+          else if (c.heat >= HEAT_NOTICED && rand.chance(0.06 * dt)) n.bubble = { text: "Haven't I seen you?", until: s.time + 7, tone: 'info' };
         }
       }
       c.detect = Math.max(0, c.detect - 0.2 * dt);
@@ -581,11 +655,12 @@ export function detection(s: GameState, dt: number) {
     }
     const ri = LAYOUT.roomAt[idx(Math.floor(c.x), Math.floor(c.y))];
     if (lvl >= 4 && c.moving && ri >= 0 && (LAYOUT.rooms[ri].kind === 'concourse' || LAYOUT.rooms[ri].kind === 'court')) rate += 0.25 * diff;
-    if (c.moving && !blackout && ri === charm && !s.rooms[charm].vacant) rate += CHARM_SENSOR * stealthMod;
+    const charmTrip = c.moving && !blackout && ri === charm && !s.rooms[charm].vacant;
 
     if (phase === 'closing') rate *= 0.4;
     c.spottedBy = bestSource ? bestSource.id : cameraHit >= 0 ? -2 : -1;
-    if (rate > 0) c.detect += rate * dt * 0.2;
+    if (charmTrip) c.detect = 1;
+    else if (rate > 0) c.detect += rate * dt * 0.2;
     else c.detect = Math.max(0, c.detect - 0.12 * dt);
 
     if (c.detect >= 1 && c.state !== 'fleeing') {
@@ -616,7 +691,7 @@ export function detection(s: GameState, dt: number) {
           guard.bubble = { text: '!?', until: s.time + 12, tone: 'alert' };
         }
       }
-      notify(`🚨 ${c.name} was spotted! Running for the ceiling...`, tile);
+      notify(`${c.name} was spotted! Running for the ceiling...`, tile);
       startFlee(s, c);
     }
   }

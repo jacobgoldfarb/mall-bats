@@ -74,7 +74,7 @@ function frame(now: number) {
     app.demo.over = null;
     renderer.cam.zoom = 1.15;
     renderer.centerOn(24 + Math.sin(titleT * 0.05) * 9, 8 + Math.cos(titleT * 0.04) * 3);
-    renderer.draw(app.demo, { ...app.view, layer: Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null, demolish: false, overlay: 'none', selectedCrew: null }, now / 33);
+    renderer.draw(app.demo, { ...app.view, layer: Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null, demolish: false, knock: false, overlay: 'none', selectedCrew: null }, now / 33);
     sfxQueue.length = 0;
     achievementQueue.length = 0;
     levelUpQueue.length = 0;
@@ -108,7 +108,7 @@ function frame(now: number) {
     }
     while (achievementQueue.length) {
       const id = achievementQueue.shift()!;
-      toast(`🏆 Achievement: ${ACHIEVEMENTS[id]?.name ?? id}`, 'achievement', 4500);
+      toast(`Achievement: ${ACHIEVEMENTS[id]?.name ?? id}`, 'achievement', 4500);
       window.desktop?.unlockAchievement(id);
     }
     const phase = phaseAt(s.time);

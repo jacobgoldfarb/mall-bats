@@ -17,7 +17,14 @@ export const INSPECTORS: Record<InspectionKind, { npc: string; who: string; labe
 
 export const DECOY_PRICES = [25, 40, 60, 90];
 
-export const decoyPrice = (s: GameState, room: number) => DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, room >= 0 ? s.rooms[room].decoys : 0)];
+export const decoyPrice = (s: GameState, room: number) => {
+  if (room >= 0 && LAYOUT.rooms[room].id === 'petpalace') return DECOY_PRICES[0];
+  return DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, room >= 0 ? s.rooms[room].decoys : 0)];
+};
+
+export function inPendingInspection(s: GameState, x: number, y: number): boolean {
+  return s.inspections.some((ins) => ins.state !== 'done' && inZone(ins, x, y));
+}
 
 export function nextMorning(s: GameState, hour = 7): number {
   const day = dayOf(s.time);
@@ -62,21 +69,12 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
 const MAX_PENDING_COMPLAINTS = 2;
 const ROUTINE_CHECK_SUSPICION = 20;
 
-export const inspectionChancePerDay = (s: GameState) => (0.15 + s.suspicion * 0.015) * pressure(s, 4, 6);
+export const inspectionChancePerDay = (s: GameState) => (s.suspicion < ROUTINE_CHECK_SUSPICION ? 0 : (0.06 + (s.suspicion - ROUTINE_CHECK_SUSPICION) * 0.008) * pressure(s, 4, 6));
 
 export function rollInspection(s: GameState) {
   if (s.inspections.filter((i) => i.kind === 'complaint' && i.state !== 'done').length >= MAX_PENDING_COMPLAINTS) return;
   if (!rand.chance(inspectionChancePerDay(s) / 24)) return;
-  const rooms = LAYOUT.rooms.map((r, ri) => (r.ceiling && !s.rooms[ri].vacant ? s.rooms[ri].complaint : 0));
-  const total = rooms.reduce((a, w) => a + w, 0);
-  if (total < 10) {
-    if (s.suspicion >= ROUTINE_CHECK_SUSPICION) scheduleNear(s, 'complaint', 'Routine ceiling check.', 1);
-    return;
-  }
-  let roll = rand.next() * total;
-  const ri = rooms.findIndex((w) => (roll -= w) <= 0);
-  const r = LAYOUT.rooms[ri];
-  scheduleInspection(s, ri, 'complaint', `Complaints about ${r.kind === 'service' || r.kind === 'concourse' ? 'creaking' : 'noises and smells'} overhead.`);
+  scheduleNear(s, 'complaint', 'Management ordered a routine ceiling check.', 1);
 }
 
 export function scheduleNear(s: GameState, kind: InspectionKind, reason: string, count: number) {
@@ -188,10 +186,11 @@ export function forecastLabel(f: InspectionForecast): string {
   return parts.join(' · ');
 }
 
-export const garyCanCover = (s: GameState) => s.gary.insider && !s.gary.replaced && s.gary.coverWeek !== weekOf(dayOf(s.time));
+export const garyCanCover = (s: GameState, ins?: Inspection) =>
+  s.gary.insider && !s.gary.replaced && s.gary.coverWeek !== weekOf(dayOf(s.time)) && (!ins || (ins.kind !== 'fire' && ins.kind !== 'sweep'));
 
 export function coverInspection(s: GameState, ins: Inspection) {
-  if (!garyCanCover(s) || ins.state !== 'scheduled') return;
+  if (!garyCanCover(s, ins) || ins.state !== 'scheduled') return;
   s.gary.coverWeek = weekOf(dayOf(s.time));
   ins.state = 'done';
   log(s, `Gary told ${INSPECTORS[ins.kind].who === 'Dale' ? 'Dale' : 'the front desk'} the ceiling above ${LAYOUT.rooms[ins.room].name} was already checked. He initialed the form himself.`, 'good', { x: ins.x, y: ins.y, layer: 1 });
@@ -225,14 +224,13 @@ export function revealInspection(s: GameState, ins: Inspection) {
   }
 
   if (forecast.verdict === 'raccoon') {
-    const again = rs.decoys > 0;
-    const nextPrice = DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, rs.decoys + 1)];
-    rs.decoys++;
+    const again = rs.decoys > 0 && room.id !== 'petpalace';
+    const nextPrice = room.id === 'petpalace' ? DECOY_PRICES[0] : DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, rs.decoys + 1)];
+    if (room.id !== 'petpalace') rs.decoys++;
     rs.complaint = 0;
     s.stats.raccoons++;
     s.objects = s.objects.filter((o) => o !== forecast.decoy);
     markDirty();
-    raiseSuspicion(s, -3, 'raccoon');
     unlock(s, 'RACCOONS');
     sfx('squeak');
     pa(s, `Maintenance update: the noises in ${room.name} were a RACCOON. Pest control has been notified. Carry on, shoppers.`);
@@ -265,11 +263,15 @@ export function revealInspection(s: GameState, ins: Inspection) {
     if (splits) log(s, 'The torn-out plywood cut home in two. Lay a new path back to the hatch.', 'warn', focus);
   } else if (!caught.length) {
     s.stats.inspectionsFoundNothing++;
-    rs.complaint = Math.max(0, rs.complaint - 20);
-    raiseSuspicion(s, -2, 'nothing found');
-    unlock(s, 'NOTHING');
-    log(s, `${who} poked a head into the ceiling above ${room.name}. "Nothing up here but dust. Must be the pipes."`, 'good', focus);
-    sfx('good');
+    if (ins.kind === 'sweep') {
+      log(s, `The police swept the ceiling above ${room.name} and came up empty. They left boot marks on the drywall.`, 'info', focus);
+    } else {
+      rs.complaint = Math.max(0, rs.complaint - 20);
+      raiseSuspicion(s, -2, 'nothing found');
+      unlock(s, 'NOTHING');
+      log(s, `${who} poked a head into the ceiling above ${room.name}. "Nothing up here but dust. Must be the pipes."`, 'good', focus);
+      sfx('good');
+    }
   }
   if (caught.length) {
     s.stats.spotted += caught.length;
