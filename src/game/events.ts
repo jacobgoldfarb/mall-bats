@@ -5,7 +5,7 @@ import { isOwner, resolveAuction, TENANT_RENT } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
 import { FOOD_PRICE, addMood } from './needs';
-import { auctionBid, earn, levelOf, log, pa, phone, pushModal, rand, sfx, unlock } from './ops';
+import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
 import { ACCESS_STAFF, getDerived, markDirty, nearestWalkableInRoom, nodeOf } from './world';
@@ -118,6 +118,7 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   pa(s, brokeLease ? `${r.name} has closed its doors. Management thanks them for their years at Northgate.` : (r.closingLine ?? `${r.name} has closed its doors.`));
   const why = brokeLease ? `${r.name} broke its lease. The manager blamed "the building."` : `${r.name} closed for good.`;
   const after = isOwner(s) ? `That's $${TENANT_RENT} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
+  moment('closed', `${r.name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
   log(s, `${why} Nobody below to hear you, and no power to steal. ${after}`, 'warn', {
     x: Math.floor((r.x0 + r.x1) / 2),
     y: Math.floor((r.y0 + r.y1) / 2),
@@ -191,6 +192,7 @@ const SCRIPT: Scripted[] = [
       const candy = Math.min(12, room);
       s.food += candy;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
+      moment('halloween', 'Halloween at Northgate', candy ? `The candy counts. +${candy} food.` : 'No room in the stash for candy.');
       log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed ${candy} food in candy${candy < 12 ? ' (stash full)' : ''}.`, 'good');
     },
   },
@@ -240,6 +242,7 @@ const SCRIPT: Scripted[] = [
     key: 'blackfriday',
     run: (s) => {
       pa(s, 'BLACK FRIDAY! Doors are OPEN! Doorbusters at Sears and Zellers! Please do not trample your fellow shoppers!');
+      moment('blackfriday', 'Black Friday', 'Nobody can hear you upstairs. Zellers shoppers will pay to skip the line.');
       log(s, 'Black Friday. The mall is deafening. Nobody will hear a thing upstairs, and Zellers shoppers will pay cash to skip the line.', 'good');
     },
   },
@@ -270,6 +273,7 @@ const SCRIPT: Scripted[] = [
     run: (s) => {
       s.flags.blackoutUntil = s.time + 8 * 60;
       pa(s, 'Attention: rolling blackout. Emergency lighting only. Cameras are offline until morning.');
+      moment('blackout', 'Blackout', 'Cameras and diamond sensors are down until morning.');
       log(s, "Blackout. The cameras are down tonight, nobody's meter is running, and Charm Diamond Centres' motion sensors are on the same grid.", 'good');
     },
   },
@@ -283,7 +287,7 @@ const SCRIPT: Scripted[] = [
       if (s.gary.recruited || s.gary.replaced) return;
       pushModal(s, {
         title: 'Gary, Alone on Christmas',
-        art: 'gary',
+        art: 'christmas',
         body: 'The mall is closed for Christmas. Through a loose ceiling tile you can see Gary in the Security Office, eating a microwave turkey dinner and watching A Christmas Story on a 9-inch TV.\n\nHe raises his fork to nobody. "Merry Christmas."',
         choices: [
           { label: 'Leave him a real Christmas dinner (5 food)', action: 'xmasgary', disabled: s.food < 5 ? 'Needs 5 food' : undefined },
@@ -671,6 +675,7 @@ export function resolveModal(s: GameState, modalId: number, action: string) {
       const c = s.crew.find((x) => x.id === Number(a));
       if (!c) return;
       s.crew = s.crew.filter((x) => x !== c);
+      moment('left', `${c.name} is gone`, 'Nobody mentions them again.', c);
       log(s, `${c.name} is gone. Nobody mentions them again.`, 'bad');
       return;
     }

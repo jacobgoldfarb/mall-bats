@@ -17,8 +17,8 @@ export const OBJECTIVES: Objective[] = [
   { text: 'Lay 6 plywood decks', hint: 'Build menu (B), Plywood Deck. Drag out from the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
   { text: 'Put down a Sleeping Bag', hint: 'Beds go on decks. Sleeping on bare plywood is miserable.', reward: 5, done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
   {
-    text: 'Work a night job and bring home the haul',
-    hint: "Open the Job Board (J) and send someone Fountain Fishing. Stay out of Gary's flashlight.",
+    text: 'Earn your first dollar after closing',
+    hint: "Open the Job Board (J). Pick Fountain Fishing on the night shift.",
     reward: 10,
     done: (s) => !!s.flags.firstHaul,
   },
@@ -42,7 +42,7 @@ export const OBJECTIVES: Objective[] = [
   },
   {
     text: 'Handle a ceiling inspection',
-    hint: 'When a red zone appears, clear your gear out, leave a Decoy Raccoon, or post an Asbestos Sign.',
+    hint: 'Open the inspection notice. Move or pack exposed gear. The Bats hide on their own.',
     reward: 25,
     done: (s) => s.stats.inspections > 0,
   },

@@ -3,13 +3,12 @@
 import { BUILD, BUILDS, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
 import { jobBlocked } from '../game/crew';
 import { recruitBlocked, resolveModal, showVisitor } from '../game/events';
-import { forecastInspection } from '../game/inspect';
+import { reactToInspections } from './inspectionPlan';
 import { N, W, idx, inBounds } from '../game/layout';
 import { levelOf, rand } from '../game/ops';
 import { buyFood, demolishAt, leaseKiosk, openPopup, placeObject, tick } from '../game/sim';
 import type { GameState } from '../game/state';
 import { dayOf, minuteOfDay } from '../game/time';
-import { getDerived } from '../game/world';
 
 export type Playstyle = 'good' | 'bad' | 'chaotic';
 
@@ -96,21 +95,6 @@ export function resolveModals(s: GameState, style: Playstyle) {
             (open.find((c) => c.action.startsWith('recruit:') || c.action.startsWith('wait:')) ?? open[open.length - 1])
           : pick(open.length ? open : m.choices);
     resolveModal(s, m.id, (choice ?? m.choices[0]).action);
-  }
-}
-
-function reactToInspections(s: GameState) {
-  const d = getDerived(s);
-  for (const ins of s.inspections) {
-    if (ins.state !== 'scheduled') continue;
-    const inZone = (x: number, y: number) => Math.max(Math.abs(x - ins.x), Math.abs(y - ins.y)) <= ins.radius;
-    if (!forecastInspection(s, ins).confiscated.length) continue;
-    if (levelOf(s) >= 5 && s.cash >= 45 && !s.objects.some((o) => o.type === 'raccoon' && inZone(o.x, o.y))) {
-      for (let y = ins.y - 1; y <= ins.y + 1; y++)
-        for (let x = ins.x - 1; x <= ins.x + 1; x++)
-          if (!s.objects.some((o) => o.type === 'raccoon' && inZone(o.x, o.y)) && s.deck[y * W + x] && !d.objAt.has(y * W + x)) placeObject(s, 'raccoon', x, y);
-    }
-    for (const o of forecastInspection(s, ins).confiscated) demolishAt(s, o.x, o.y);
   }
 }
 

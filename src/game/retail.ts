@@ -1,0 +1,276 @@
+import { agentNode, goTo, moveAgent } from './crew';
+import { LAYOUT, W, idx } from './layout';
+import { hash2 } from './rng';
+import type { GameState, Npc } from './state';
+import { dayOf, mallHours, minuteOfDay, type Phase } from './time';
+import { ACCESS_SHOPPER, ACCESS_STAFF } from './world';
+
+const dock = idx(47, 2);
+const west = idx(2, 13);
+const east = idx(45, 13);
+const south = idx(23, 23);
+
+function shift(id: string, entrance: number, post: number, customer: number, stock?: number) {
+  return { room: LAYOUT.roomIndex[id], entrance, post, customer, stock };
+}
+
+// In clock-in order. Food counters span a whole row, with access only from the service corridor.
+const shifts = [
+  shift('sbarrito', dock, idx(20, 4), idx(20, 6)),
+  shift('samgroovy', west, idx(8, 5), idx(8, 6), idx(9, 8)),
+  shift('teriyaki', dock, idx(22, 4), idx(22, 6)),
+  shift('blockbusted', south, idx(15, 21), idx(16, 21), idx(15, 18)),
+  shift('cinnabomb', dock, idx(26, 4), idx(26, 6)),
+  shift('radiohut', west, idx(15, 5), idx(15, 6), idx(16, 8)),
+  shift('jubilee', dock, idx(24, 4), idx(24, 6)),
+  shift('abercromp', west, idx(9, 22), idx(9, 21), idx(8, 19)),
+  shift('funzone', east, idx(34, 9), idx(34, 8), idx(34, 6)),
+  shift('boundaries', south, idx(13, 21), idx(12, 21), idx(12, 19)),
+  shift('ebgamez', dock, idx(29, 5), idx(29, 6), idx(29, 8)),
+  shift('kbtoyz', east, idx(34, 19), idx(35, 19), idx(34, 21)),
+  shift('hotspot', west, idx(12, 5), idx(12, 6), idx(11, 8)),
+  shift('bbw', south, idx(30, 21), idx(30, 20), idx(30, 17)),
+  shift('spenceleys', dock, idx(38, 5), idx(38, 6), idx(39, 9)),
+  shift('zalez', east, idx(39, 21), idx(39, 20), idx(39, 18)),
+  shift('petpalace', south, idx(26, 20), idx(27, 20), idx(26, 18)),
+  shift('searz', west, idx(3, 12), idx(4, 12), idx(2, 10)),
+  shift('dillmans', east, idx(44, 12), idx(43, 12), idx(44, 10)),
+  shift('claire', south, idx(20, 21), idx(21, 21), idx(20, 19)),
+];
+const byRoom = new Map(shifts.map((job) => [job.room, job]));
+const food = shifts.filter((job) => LAYOUT.rooms[job.room].kind === 'food');
+const tables = LAYOUT.fixtures.filter((f) => f.kind === 'table' && f.room === LAYOUT.roomIndex.foodcourt).map((f) => idx(f.x, f.y));
+const seats = tables.flatMap((i) => [i + 1, i - 1]);
+const rim = [idx(23, 15), idx(24, 15), idx(25, 14), idx(25, 13)];
+const audience = [idx(22, 15), idx(23, 16), idx(22, 17), idx(23, 17)];
+const busker = (s: GameState) => s.crew.find((c) => c.state === 'working' && c.activeJob === 'busk' && c.layer === 0);
+const trading = (s: GameState, room: number) => !s.rooms[room].vacant && !s.rooms[room].popup;
+
+// People on break from nearby stores join the regular shopping traffic.
+// Count diners as they approach so a long walk never causes a second wave of spawns.
+const breakRooms = ['hall', 'ebgamez', 'radiohut', 'funzone', 'hotspot', 'bbw', 'blockbusted', 'kbtoyz'].map((id) => LAYOUT.roomIndex[id]);
+
+export function lunchBreak(s: GameState, crowd: number) {
+  const minute = Math.floor(minuteOfDay(s.time));
+  const hours = mallHours(dayOf(s.time));
+  if (!hours || minute < hours.open || minute >= hours.close - 30) return;
+  const elapsed = minute - hours.open;
+  if (elapsed % (elapsed < 30 ? 3 : 5)) return;
+  const rush = (minute >= 630 && minute < 825) || (minute >= 975 && minute < 1140);
+  const target = Math.min(16, Math.round(5 + 6 * crowd + (rush ? 5 : 0)));
+  const visitors = s.npcs.filter((n) => n.foodTrip && n.state !== 'leaving');
+  if (visitors.length >= target || !food.some((j) => trading(s, j.room))) return;
+  const sources = breakRooms.filter((ri) => trading(s, ri));
+  if (!sources.length) return;
+  const source = sources[elapsed === 0 ? 0 : Math.floor(hash2(minute, s.seed, dayOf(s.time)) * sources.length)];
+  const shop = LAYOUT.rooms[source];
+  return { x: Math.floor((shop.x0 + shop.x1) / 2), y: shop.y0 === 4 ? shop.y1 : shop.y0 };
+}
+
+export function clockIn(s: GameState, hire: (x: number, y: number, room: number) => Npc) {
+  const day = dayOf(s.time);
+  const hours = mallHours(day);
+  if (!hours) return;
+  const start = hours.open < 360 ? hours.open - 60 : 360;
+  const now = minuteOfDay(s.time);
+  // Midday loads from older saves and the title demo skip the morning commute.
+  const alreadyOpen = now >= hours.open;
+  const present = new Set(s.npcs.filter((n) => n.kind === 'clerk').map((n) => n.route));
+  shifts.forEach(({ room, entrance, post }, i) => {
+    if (present.has(room) || !trading(s, room)) return;
+    const slot = i === 0 ? 0 : i + hash2(day, room, s.seed) * 0.65;
+    if (now < start + Math.floor(slot * (hours.open - start - 15) / shifts.length)) return;
+    const from = alreadyOpen ? post : entrance;
+    const n = hire(from % W, Math.floor(from / W), room);
+    n.state = goTo(s, n, [post], ACCESS_STAFF) ? 'commute' : 'gone';
+  });
+}
+
+function face(n: Npc, tile: number) {
+  n.facing = Math.atan2(Math.floor(tile / W) + 0.5 - n.y, tile % W + 0.5 - n.x);
+}
+
+export const isCooking = (n: Npc) =>
+  n.kind === 'clerk' && n.state === 'serving' && LAYOUT.rooms[n.route].kind === 'food' && n.timer < 14 && n.timer > 5;
+
+// Trigger once when a rendered frame crosses the matching point of the action.
+export function courtSound(n: Npc, elapsed: number) {
+  const crossed = (time: number) => n.timer <= time && n.timer + elapsed > time;
+  if (n.state === 'wishing' && crossed(5)) return 'splash';
+  if (n.state === 'eating' && crossed(42)) return 'clink';
+  if (n.state === 'serving' && LAYOUT.rooms[n.route].kind === 'food') {
+    if (crossed(14) && n.route !== LAYOUT.roomIndex.jubilee) return 'sizzle';
+    if (crossed(5)) return 'pickup';
+  }
+}
+
+export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
+  const job = byRoom.get(n.route);
+  if (!job || phase === 'night') {
+    n.state = 'gone';
+    return;
+  }
+  if (phase === 'closing' || !trading(s, job.room) || n.state === 'offduty') {
+    if (n.state !== 'offduty') {
+      if (phase === 'closing' && minuteOfDay(s.time) < mallHours(dayOf(s.time))!.close + n.route % 12) {
+        n.moving = false;
+        return;
+      }
+      n.state = 'offduty';
+      n.bubble = undefined;
+      if (!goTo(s, n, [dock, west, east, south], ACCESS_STAFF)) n.state = 'gone';
+    }
+    if (moveAgent(n, n.speed, dt)) n.state = 'gone';
+    return;
+  }
+  if (n.state === 'serving') {
+    n.timer -= dt;
+    if (LAYOUT.rooms[job.room].kind === 'food') face(n, isCooking(n) ? job.post + 1 : job.customer);
+    if (n.timer > 0) return;
+    n.state = 'tending';
+    n.timer = 32;
+  }
+  if (n.state === 'tending' || n.state === 'stocking') {
+    n.timer -= dt;
+    if (n.timer > 0) return;
+    const busy = s.npcs.some((a) => a.kind === 'shopper' && a.goal === job.customer);
+    if (n.state === 'tending' && !busy && job.stock !== undefined && goTo(s, n, [job.stock], ACCESS_STAFF)) {
+      n.state = 'walk';
+    } else if (n.state === 'stocking' && goTo(s, n, [job.post], ACCESS_STAFF)) {
+      n.state = 'walk';
+    } else {
+      n.timer = 16;
+      face(n, busy || Math.sin(s.time + n.route) > 0 ? job.customer : job.post + 1);
+    }
+    return;
+  }
+  if (!moveAgent(n, n.speed, dt)) return;
+  n.moving = false;
+  n.state = n.goal === job.post ? 'tending' : 'stocking';
+  n.timer = n.state === 'tending' ? 50 + n.route % 25 : 12;
+  face(n, n.state === 'tending' ? job.customer : job.post);
+}
+
+export function shoppingStop(s: GameState, shopper: Npc, tile: number) {
+  const ri = LAYOUT.roomAt[tile];
+  const free = (stop: number) => !s.npcs.some((n) => n.kind === 'shopper' && n !== shopper && n.goal === stop);
+  if (ri === LAYOUT.roomIndex.court) {
+    const spots = (busker(s) ? audience : rim).filter(free);
+    return spots.length ? spots[shopper.id % spots.length] : tile;
+  }
+  if (ri === LAYOUT.roomIndex.foodcourt) {
+    const counters = food.filter((job) => trading(s, job.room));
+    // Each two-tile counter has a register and one waiting spot.
+    for (const offset of [0, 1]) {
+      const spots = counters
+        .filter((job) => offset === 1 || !s.npcs.some((a) => a.state === 'queue' && a.goal === job.customer + 1))
+        .map((job) => job.customer + offset)
+        .filter((i) => free(i) && !s.crew.some((c) => c.layer === 0 && c.goal === i));
+      if (spots.length) return spots[Math.floor(hash2(shopper.id, tile, s.seed) * spots.length)];
+    }
+    return rim.find(free) ?? tile;
+  }
+  const job = byRoom.get(ri);
+  if (job && trading(s, ri) && free(job.customer) && hash2(shopper.id, tile) >= 0.25) return job.customer;
+  return tile;
+}
+
+const exchanges: Record<string, string[][]> = {
+  sbarrito: [['Root beer?', 'Two straws.'], ['Onion rings?', 'Biggest you got.']],
+  teriyaki: [['Free sample?', 'One more.'], ['Usual?', 'Extra sauce.']],
+  cinnabomb: [['Gravy?', 'Drown it.'], ['Fork?', 'Two, please.']],
+  jubilee: [['Dip it?', 'Chocolate.'], ['Small?', 'It’s payday.']],
+  samgroovy: [['Gift receipt?', 'It’s for me.']],
+  blockbusted: [['Late fees.', 'Again?']],
+  funzone: [['More tokens?', 'Last dollar.']],
+  petpalace: [['He talks.', 'What’d he say?']],
+  ebgamez: [['Preorder?', 'Already did.']],
+};
+const standard = [['Need a bag?', 'Please.'], ['Gift wrap?', 'Sure.'], ['Cash or card?', 'Debit.'], ['Last one.', 'I’ll take it.']];
+
+export function startVisit(s: GameState, shopper: Npc) {
+  const tile = agentNode(shopper);
+  if (rim.includes(tile)) {
+    shopper.state = 'wishing';
+    shopper.timer = 14;
+    shopper.facing = Math.atan2(14 - shopper.y, 24 - shopper.x);
+    return true;
+  }
+  if (audience.includes(tile)) {
+    const act = busker(s);
+    if (!act) return false;
+    shopper.state = 'listening';
+    shopper.timer = 24;
+    face(shopper, agentNode(act));
+    if (shopper.id % 3 === 0) shopper.bubble = { text: 'Play it again!', until: s.time + 9 };
+    return true;
+  }
+  const line = food.find((j) => j.customer + 1 === tile);
+  if (line && trading(s, line.room)) {
+    shopper.state = 'queue';
+    shopper.timer = 32;
+    face(shopper, line.post);
+    return true;
+  }
+  const job = shifts.find((j) => j.customer === tile);
+  if (!job || !trading(s, job.room)) return false;
+  const clerk = s.npcs.find((n) => n.kind === 'clerk' && n.route === job.room && n.state === 'tending');
+  if (!clerk) return false;
+  face(clerk, tile);
+  face(shopper, job.post);
+  const lines = (!s.rooms[job.room].tenant && exchanges[LAYOUT.rooms[job.room].id]) || standard;
+  const [ask, reply] = lines[Math.floor(hash2(shopper.id, job.room, s.seed) * lines.length)];
+  clerk.state = 'serving';
+  clerk.timer = 18;
+  clerk.bubble = { text: ask, until: s.time + 8 };
+  shopper.state = 'buying';
+  shopper.timer = 18;
+  shopper.purchase = { room: job.room, reply };
+  return true;
+}
+
+export function waitInLine(s: GameState, n: Npc, dt: number) {
+  n.timer -= dt;
+  const register = agentNode(n) - 1;
+  if (!s.npcs.some((a) => a.kind === 'shopper' && a.goal === register) && goTo(s, n, [register], ACCESS_SHOPPER)) {
+    n.state = 'walk';
+    return false;
+  }
+  return n.timer <= 0;
+}
+
+export function sitDown(s: GameState, n: Npc) {
+  n.state = 'eating';
+  const table = tables.includes(n.goal - 1) ? n.goal - 1 : n.goal + 1;
+  face(n, table);
+  n.timer = 46 + n.id % 27;
+  const friend = s.npcs.find((a) => a.state === 'eating' && a.goal === 2 * table - n.goal);
+  if (friend && friend.timer > 9) {
+    const lines = ['Try one.', 'You want these?', 'Trade you.', 'Five more minutes.', 'Still on break?'];
+    friend.bubble = { text: lines[n.id % lines.length], until: s.time + 8 };
+  }
+}
+
+// Returns true when the shopper is ready for their next destination.
+export function finishSale(s: GameState, n: Npc, dt: number) {
+  const { room, reply } = n.purchase!;
+  n.timer -= dt;
+  if (n.timer < 10 && n.timer + dt >= 10 && (n.bubble?.until ?? 0) <= s.time) {
+    n.bubble = { text: reply, until: s.time + 8 };
+  }
+  if (n.timer > 0) return false;
+  n.purchase = undefined;
+  if (!trading(s, room)) return true;
+  if (LAYOUT.rooms[room].kind !== 'food') {
+    n.bag = LAYOUT.rooms[room].accent;
+    return true;
+  }
+  const free = seats.filter((i) => !s.npcs.some((other) => other.goal === i));
+  if (!free.length) return true;
+  // Some diners take the first chair. Others carry their tray further into the court.
+  const goals = n.id % 2 ? free : [free[Math.floor(hash2(n.id, room) * free.length)]];
+  if (!goTo(s, n, goals, ACCESS_SHOPPER)) return true;
+  n.meal = room;
+  n.state = 'toTable';
+  return false;
+}

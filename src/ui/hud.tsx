@@ -1,25 +1,29 @@
-import { app, focusTile, refresh, selectBuild, selectObject, startMove, SPEEDS, toast, toggleXray } from '../app';
+import { app, buildLayer, followBat, focusTile, refresh, selectBuild, selectObject, startMove, SPEEDS, toast, toggleXray } from '../app';
+import { callOff, shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
 import { SUSPICION_LEVELS, BUILD, LEVELS, MAX_LEVEL, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
 import { dailyTenantRent, isOwner, tenants } from '../game/ending';
 import { resolveModal } from '../game/events';
-import { INSPECTORS, coverInspection, forecastInspection, forecastLabel, garyCanCover, signUsesLeft, type InspectionForecast } from '../game/inspect';
+import { HAUL_ENERGY, INSPECTORS, activeDale, canDecoy, isInspecting, searchHints, setLightsOut, coverInspection, forecastInspection, forecastLabel, garyCanCover, inspectionClear, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
 import { LOW_MOOD, MEAL_HOURS, mealNeed, moodTarget } from '../game/needs';
 import { feedBlocked, feedTamagotchi, knockBlocked } from '../game/npc';
-import { OBJECTIVES, objectiveProgress } from '../game/objectives';
+import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
 import { suspicionLevel, auctionBid, levelOf } from '../game/ops';
-import { buildCost, clearJam, demolishAt, noiseField, popupName, powerCap, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
+import { buildCost, clearJam, deckRemovalBlocked, demolishAt, removalCash, noiseField, popupName, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
 import type { Crew, GameState, Inspection, Placed } from '../game/state';
-import { AUCTION_DAY, dayOf, formatClock, formatDate, morningOf, phaseAt, phaseLabel } from '../game/time';
-import { getDerived } from '../game/world';
+import { AUCTION_DAY, CLOSING_SPAN, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt, phaseLabel } from '../game/time';
+import { getDerived, previewPower } from '../game/world';
 import { crewSprite } from '../render/renderer';
+import { Badge, jobArt, Scene, StoryArt } from './art';
 import { Icon } from './icons';
 import { Delta } from './delta';
 import { openJobs } from './jobs';
-import { Bar, BuildIcon, Portrait } from './widgets';
+import { Bar, BuildIcon, Portrait, PurchaseButton } from './widgets';
 import { peakHeat, rampGradient, type HeatKind } from '../render/heat';
-import { money } from './format';
+import { AuctionPlan } from './auction';
+import { money, shortfall } from './format';
+import { previewPlacement } from '../render/placement';
 
 export { BuildPanel } from './panels/BuildPanel';
 export { CrewPanel, allHome } from './panels/CrewPanel';
@@ -33,7 +37,7 @@ export function TopBar({ s }: { s: GameState }) {
   const lvl = suspicionLevel(s.suspicion);
   const bid = auctionBid(s);
   const daysLeft = AUCTION_DAY - day;
-  const gap = s.cash - bid;
+  const gap = Math.floor(s.cash) - bid;
   return (
     <div class="topbar panel">
       <div class="logo" onClick={() => ((app.menu = 'pause'), refresh())}>
@@ -51,7 +55,7 @@ export function TopBar({ s }: { s: GameState }) {
           <i class="glyph-pause" />
         </button>
         {SPEEDS.map((sp, i) => (
-          <button class={`btn ${!app.paused && app.speed === sp ? 'on' : 'ghost'}`} onClick={() => ((app.speed = sp), (app.paused = false), refresh())} title={`Speed ${sp}x (${i + 1})`}>
+          <button class={`btn ${!app.paused && !app.advancing && (app.slowUntil > performance.now() ? 1 : app.speed) === sp ? 'on' : 'ghost'}`} onClick={() => ((app.advancing = false), (app.slowUntil = 0), (app.speed = sp), (app.paused = false), refresh())} title={`Speed ${sp}x (${i + 1})`}>
             {SPEEDS.slice(0, i + 1).map(() => (
               <i class="glyph-play" />
             ))}
@@ -75,7 +79,7 @@ export function TopBar({ s }: { s: GameState }) {
       </div>
       <div class="divider" />
       <LevelMeter s={s} level={level} />
-      <div class={`meter alert lvl${lvl}`} title={suspicionTitle(lvl)}>
+      <div class={`meter alert lvl${lvl}`} title={suspicionTitle(s, lvl)}>
         <Icon name="alert" />
         <div style={{ flex: 1 }}>
           <div class="meter-head">
@@ -88,7 +92,7 @@ export function TopBar({ s }: { s: GameState }) {
             ))}
             <div class="alert-fill" style={{ width: `${s.suspicion}%` }} />
           </div>
-          {(s.spottedTonight || s.suspicion >= 2) && <span class="label">{s.spottedTonight ? 'SPOTTED TONIGHT' : 'COOLING OFF'}</span>}
+          {s.spottedTonight && <span class="label">SPOTTED TONIGHT</span>}
         </div>
       </div>
       {isOwner(s) ? (
@@ -103,16 +107,23 @@ export function TopBar({ s }: { s: GameState }) {
           </div>
         </div>
       ) : s.flags.auctionKnown ? (
-        <div class="meter auction" title="Auction at noon, New Year's Eve. Every store that closes lowers the bid.">
+        <>
+        <button class="meter auction auction-toggle" aria-expanded={app.auctionOpen} onClick={() => {
+          app.auctionOpen = !app.auctionOpen;
+          app.advancing = false;
+          refresh();
+        }} title="Auction at noon, New Year's Eve. Every store that closes lowers the bid. Click for the plan.">
           <Icon name="auction" />
           <div>
-            <span class="label">{`AUCTION · ${daysLeft > 0 ? `${daysLeft} DAYS` : 'TODAY'}`}</span>
+            <span class="label">{`AUCTION · ${daysLeft > 0 ? `${daysLeft} DAYS` : 'TODAY'} ▾`}</span>
             <div class="meter-head">
               <b>{money(bid)}</b>
             </div>
-            <span class={`verdict ${gap > 0 ? 'ahead' : ''}`}>{gap > 0 ? `AHEAD BY ${money(gap)}` : `SHORT ${money(-gap)}`}</span>
+            <span class={`verdict ${gap > 0 ? 'ahead' : ''}`}>{gap > 0 ? `AHEAD BY ${money(gap)}` : `SHORT ${money(1 - gap)}`}</span>
           </div>
-        </div>
+        </button>
+        {app.auctionOpen && <AuctionPlan s={s} />}
+        </>
       ) : null}
       <button class="btn small ghost menu-btn" onClick={() => ((app.menu = 'pause'), refresh())} title="Menu (Esc)">
         Menu<kbd>Esc</kbd>
@@ -129,7 +140,7 @@ function LevelMeter({ s, level }: { s: GameState; level: number }) {
       <Icon name="rank" />
       <div style={{ flex: 1 }}>
         <div class="meter-head">
-          <span class="label">LV {level}</span>
+          <span class="label">LV {level} {app.levelsOpen ? '▴' : '▾'}</span>
           <b>{here.title}</b>
         </div>
         {next ? <Bar value={((s.totalEarned - here.earned) / (next.earned - here.earned)) * 100} color="#dc348c" /> : <span class="label">MAX LEVEL</span>}
@@ -164,8 +175,10 @@ function LevelList({ s, level }: { s: GameState; level: number }) {
   );
 }
 
-function suspicionTitle(lvl: number): string {
-  return [`${SUSPICION_LEVELS[lvl].name}: ${SUSPICION_LEVELS[lvl].desc}`, 'Lie low and it fades. At 100%, the Bats are evicted.'].join('\n');
+function suspicionTitle(s: GameState, lvl: number): string {
+  const top = Object.entries(s.tally.suspicion).sort((a, b) => b[1].amount - a[1].amount)[0];
+  const cause = top && top[1].amount >= 0.5 ? [`+${Math.round(top[1].amount)} today · ${top[0]}`] : [];
+  return [...cause, `${SUSPICION_LEVELS[lvl].name}: ${SUSPICION_LEVELS[lvl].desc}`, 'Lie low and it fades. At 100%, the Bats are evicted.'].join('\n');
 }
 
 function FoodStat({ s, cap, fridge }: { s: GameState; cap: number; fridge: boolean }) {
@@ -178,7 +191,7 @@ function FoodStat({ s, cap, fridge }: { s: GameState; cap: number; fridge: boole
       <div>
         <b>{Math.floor(s.food)}</b>
         <Delta value={s.food} scope={s} />
-        <small>{hungry ? 'HUNGRY' : `-${appetite} / DAY`}</small>
+        <small>{hungry ? 'HUNGRY' : `-${appetite} / DAY`} ▾</small>
       </div>
     </div>
   );
@@ -219,34 +232,56 @@ function Resource({ icon, label, value, cap, title, vital, scope }: { icon: stri
 
 
 export function ObjectiveCard({ s }: { s: GameState }) {
+  // Later objectives still pay out, but the auction news ends the tutorial.
+  if (s.flags.auctionKnown || s.objective >= GUIDE_LEN) return null;
   const o = OBJECTIVES[s.objective];
-  if (!o) return null;
   const prog = objectiveProgress(s);
   const open = app.objectiveOpen;
+  const hours = mallHours(dayOf(s.time));
   return (
     <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.objectiveOpen = !open), refresh())} title={open ? 'Click to minimize' : 'Click for details'}>
+      {open && <Scene name={['deck', 'bed', 'fishing', 'lamp'][s.objective]} class="objective-art" />}
       <div class="obj-label">
         <span>
-          TO-DO · {s.objective + 1}/{OBJECTIVES.length}
+          TO-DO · {s.objective + 1}/{GUIDE_LEN}
         </span>
         <span>{open ? 'HIDE ▴' : 'HINT ▾'}</span>
       </div>
       <div class="obj-text">
         <i class="obj-check" /> {o.text} {prog && <b>{prog}</b>}
       </div>
-      {open && <div class="obj-hint">{o.hint}</div>}
+      {open && <div class="obj-hint">{s.objective === 2 && s.crew[0]?.nightJob === 'fountain'
+        ? (hours && phaseAt(s.time) === 'closing' ? `Fountain Fishing starts at ${formatClock(hours.close + CLOSING_SPAN)}.` : 'Cash goes straight into the stash. Food and gear travel home with the Bats.')
+        : o.hint}</div>}
     </div>
   );
 }
 
-const isClean = (f: InspectionForecast) => f.verdict !== 'search' || (!f.confiscated.length && !f.deckTiles.length);
-const whenText = (s: GameState, ins: Inspection) => (ins.state === 'scheduled' ? `${morningOf(dayOf(s.time), dayOf(ins.at)).replace(' morning', '')} ${formatClock(ins.at)}` : 'on the way now');
+const whenText = (s: GameState, ins: Inspection) => (ins.state === 'scheduled' ? `${morningOf(dayOf(s.time), dayOf(ins.at)).replace(' morning', '')} ${formatClock(ins.at)}` : ins.state === 'climbing' ? 'checking now' : 'on the way now');
 
 export function InspectionPanel({ s }: { s: GameState }) {
   const upcoming = s.inspections.filter((i) => i.state !== 'done').sort((a, b) => a.at - b.at);
-  if (!upcoming.length) return null;
+  if (!upcoming.length) {
+    const ri = s.rooms.reduce((best, r, i) => r.complaint >= 40 && (best < 0 || r.complaint > s.rooms[best].complaint) ? i : best, -1);
+    if (ri < 0) return null;
+    const room = s.rooms[ri];
+    const rate = Number((room.complaintRate ?? 0).toFixed(1));
+    return (
+      <button class="complaint-bar" onClick={() => {
+        const r = LAYOUT.rooms[ri];
+        if (room.hotW) focusTile(room.hotX, room.hotY, 1);
+        else focusTile(r.x0, r.y0, 1);
+        app.view.overlay = room.smellComplaint ? 'smell' : 'noise';
+        refresh();
+      }} title="Find the source upstairs">
+        <strong>{room.tenant ? TENANT_BY_ID[room.tenant]?.name : LAYOUT.rooms[ri].name}</strong>
+        <span>{room.culprit ?? 'Staff grumbling'}</span>
+        <b>Complaints {Math.floor(room.complaint)}/100 · {rate > 0 ? '+' : ''}{rate}/hr</b> ↗
+      </button>
+    );
+  }
   const forecasts = upcoming.map((ins) => forecastInspection(s, ins));
-  const risky = forecasts.filter((f) => !isClean(f)).length;
+  const risky = forecasts.filter((f) => !inspectionClear(f)).length;
   const open = app.inspectionsOpen;
   const next = upcoming[0];
   const toggle = () => ((app.inspectionsOpen = !open), audio.play('click'), refresh());
@@ -265,15 +300,43 @@ export function InspectionPanel({ s }: { s: GameState }) {
         <div class="insp-list">
           {upcoming.map((ins, k) => {
             const f = forecasts[k];
+            const dale = ins.kind === 'complaint';
+            const knock = dale && isInspecting(ins);
+            const err = knock ? knockBlocked(s) : null;
+            const focus = () => focusTile(ins.x, ins.y, 1);
             return (
-              <div class={`insp ${isClean(f) ? 'clean' : ''}`} onClick={() => (focusTile(ins.x, ins.y, 1), refresh())} title="Click to look">
+              <div class={`insp ${inspectionClear(f) ? 'clean' : ''}`} onClick={() => (focusTile(ins.x, ins.y, 1), refresh())} title="Click to look">
+                <Scene name={ins.kind} class="inspector-art" />
                 <div class="insp-head">
                   <b>
                     {INSPECTORS[ins.kind].label} · {LAYOUT.rooms[ins.room].name}
                   </b>
                   <span>{whenText(s, ins)}</span>
                 </div>
-                <div class={isClean(f) ? 'good' : 'bad'}>{forecastLabel(f)}</div>
+                <div class="insp-reason">{ins.reason}</div>
+                <div class={inspectionClear(f) ? 'good' : 'bad'}>{forecastLabel(f)}</div>
+                <div class="insp-hint">{ins.distracted ? 'Dale followed the knock. The Bats are hiding.' : searchHints[ins.kind]}</div>
+                {ins.pack && f.haulers.length > 0 && <div class="insp-hint">
+                  Packing · {s.crew.filter(c => f.haulers.includes(c.id)).map(c => c.name).join(', ')}
+                </div>}
+                <div class="insp-actions" onClick={e => e.stopPropagation()}>
+                  {ins.kind !== 'power' && <button class={`btn small ${ins.pack ? 'on' : 'ghost'}`} aria-pressed={!!ins.pack}
+                    title={`Each Bat home with ${HAUL_ENERGY} energy can carry one big item. Most valuable first. Splices and ropes stay put.`}
+                    onClick={() => { ins.pack = !ins.pack; focus(); refresh(); }}>
+                    {ins.pack ? '✓ ' : ''}Pack heavy gear · −{HAUL_ENERGY} energy each
+                  </button>}
+                  {dale && <button class={`btn small ${ins.lightsOut ? 'on' : 'ghost'}`} aria-pressed={!!ins.lightsOut}
+                    title="Cut home power during the visit. Dale sees just one tile ahead."
+                    onClick={() => { setLightsOut(ins, !ins.lightsOut); focus(); refresh(); }}>
+                    {ins.lightsOut ? '✓ ' : ''}Lights out
+                  </button>}
+                  {knock && <button class="btn small" disabled={!!err} title={err ?? 'Turn the beam once. Adds 6 complaints downstairs.'}
+                    onClick={() => { selectBuild(null); focus(); app.view.knock = true; refresh(); }}>
+                    {ins.distracted ? 'Dale turned' : 'Knock · K'}
+                  </button>}
+                  {canDecoy(ins.kind) && levelOf(s) >= BUILD.raccoon.level && <button class="btn small ghost"
+                    title="Place it in sight, closer than the gear. Single use."
+                    onClick={() => { focus(); selectBuild('raccoon'); }}>Place raccoon</button>}
                 {garyCanCover(s, ins) && ins.state === 'scheduled' && (
                   <button
                     class="btn small"
@@ -287,11 +350,42 @@ export function InspectionPanel({ s }: { s: GameState }) {
                     Ask Gary to lose this one
                   </button>
                 )}
+                </div>
               </div>
             );
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+export function NightWatch({ s }: { s: GameState }) {
+  const danger = s.crew.find(c => c.id === app.closeCall);
+  const first = s.objective === 2 && phaseAt(s.time) === 'night' && s.crew[0]?.layer === 0 ? s.crew[0] : null;
+  const bat = danger ?? s.crew.find(c => c.id === app.follow) ?? first;
+  if (!bat || bat.state === 'away' || app.view.knock || s.over) return null;
+  const following = app.follow === bat.id;
+  const knock = danger && !knockBlocked(s);
+  return (
+    <div class={`score-banner panel ${danger ? 'close-call' : ''}`}>
+      <div class="score-main" onClick={() => followBat(bat)}>
+        {danger && <div class="danger-art">
+          <Scene name="danger" class="beam" />
+          <Portrait look={bat.look} sprite={crewSprite(bat)} size={48} bg={null} />
+        </div>}
+        <span class="score-star">{danger ? (app.slowUntil > performance.now() ? 'CLOSE CALL · 1×' : 'CLOSE CALL') : bat.name}</span>
+        <b>{danger ? `${bat.name} · ${bat.thought}` : bat.thought}</b>
+      </div>
+      <button class="btn small" onClick={() => following ? (app.follow = null, refresh()) : followBat(bat)}>{following ? 'Stop following' : 'Follow'}</button>
+      {danger && bat.calledOff !== shiftKey(s) && bat.state !== 'toHome' &&
+        <button class="btn small" onClick={() => (callOff(s, bat), refresh())}>Call home</button>}
+      {knock && <button class="btn small" onClick={() => {
+        followBat(bat);
+        app.follow = null;
+        app.view.knock = true;
+        refresh();
+      }}>Knock<kbd>K</kbd></button>}
     </div>
   );
 }
@@ -302,6 +396,7 @@ export function ScoreBanner({ s }: { s: GameState }) {
   return (
     <div class="score-banner panel">
       <div class="score-main" onClick={() => (focusTile(sc.x, sc.y, 0), refresh())} title="Click to locate on mall floor">
+        <img class="scene tip-art" src={jobArt(sc.id) || jobArt('score')} alt="" draggable={false} />
         <span class="score-star">HOT TIP</span>
         <b>{sc.name}</b>
         <small>{sc.desc}</small>
@@ -351,18 +446,22 @@ export function BottomBar({ s }: { s: GameState }) {
     { id: 'power', label: 'Power' },
   ] as const;
   const phase = phaseAt(s.time);
-  const night = phase === 'night';
-  const afterHours = night || phase === 'closing';
+  const afterHours = phase === 'night' || phase === 'closing';
+  const dale = activeDale(s);
   const knockErr = knockBlocked(s);
+  const build = app.view.build;
+  const hover = app.view.hover;
+  const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? BUILD[build].cost : 0;
+  const preview = build && app.view.moving === null && shortfall(s, cost, BUILD[build].parts);
   const inMall = s.crew.filter((c) => c.layer === 0 && c.state !== 'away').length;
   return (
     <div class="bottombar panel">
       <div class="layer-switch" title="Switch view (Tab)">
-        <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`} onClick={() => ((app.view.layer = 1), audio.play('climb'), refresh())}>
-          Ceiling
+        <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`} onClick={() => ((app.follow = null), (app.view.layer = 1), audio.play('climb'), refresh())}>
+          Ceiling{app.view.layer === 0 && <kbd>Tab</kbd>}
         </button>
         <button class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`} onClick={() => ((app.view.layer = 0), audio.play('climb'), refresh())}>
-          Mall{' '}
+          Mall{app.view.layer === 1 && <kbd>Tab</kbd>}
           {inMall > 0 && (
             <i class="badge" title={`${inMall} Bat${inMall === 1 ? '' : 's'} down in the mall`}>
               {inMall}
@@ -383,7 +482,7 @@ export function BottomBar({ s }: { s: GameState }) {
       </div>
       <div class="overlays" title="Cycle overlays (O)">
         <span class="label">
-          VIEW<kbd>O</kbd>
+          OVERLAYS<kbd>O</kbd>
         </span>
         {overlays.map((o) => (
           <button
@@ -398,15 +497,16 @@ export function BottomBar({ s }: { s: GameState }) {
           </button>
         ))}
       </div>
-      {afterHours && (
+      {(afterHours || dale) && (
         <button
           class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
           disabled={!!knockErr && !app.view.knock}
-          title={knockErr ?? 'Tap your plywood to lure the nearest guard over (K)'}
+          title={knockErr ?? (dale ? 'Turn Dale toward the knock' : 'Tap your plywood to lure the nearest guard over (K)')}
           onClick={() => {
             if (app.view.knock) app.view.knock = false;
             else {
               selectBuild(null);
+              if (dale) app.view.layer = 1;
               app.view.knock = true;
             }
             audio.play('click');
@@ -414,21 +514,29 @@ export function BottomBar({ s }: { s: GameState }) {
           }}
         >
           Knock<kbd>K</kbd>
+          {knockErr && !app.view.knock && <small>{knockErr}</small>}
         </button>
       )}
       {(app.view.overlay === 'noise' || app.view.overlay === 'smell') && <HeatLegend s={s} kind={app.view.overlay} />}
       {app.view.knock ? (
         <div class="hint active">
-          Click any tile with plywood above to lure the nearest guard.
+          {dale ? 'Pick plywood within 3 tiles to turn Dale once. +6 complaints.' : 'Click any tile with plywood above to lure the nearest guard.'}
           <span>
             <kbd>RMB</kbd>/<kbd>Esc</kbd> stop
           </span>
         </div>
-      ) : app.view.build ? (
+      ) : build ? (
         <div class="hint active">
-          {app.view.moving !== null ? 'Moving' : 'Placing'} {BUILD[app.view.build].name}. {app.view.moving === null && (app.view.build === 'deck' || app.view.build === 'foam') ? 'Drag to lay many. ' : ''}
-          {app.view.build === 'raccoon' && app.view.hover && inBounds(app.view.hover.x, app.view.hover.y) && <PlacementPrice s={s} />}
-          {canRotate(app.view.build) && (
+          {app.view.layer !== buildLayer(build) ? (
+            <span><kbd>Tab</kbd>Back to the {BUILD[build].floor ? 'mall' : 'ceiling'} for {BUILD[build].name}</span>
+          ) : (
+            <span>
+              {app.view.moving !== null ? 'Moving' : preview ? 'Previewing' : 'Placing'} {BUILD[build].name}
+              {preview ? ` · ${preview}` : app.view.moving === null && (build === 'deck' || build === 'foam') ? ' · Drag to build' : ''}
+            </span>
+          )}
+          {app.view.moving === null && build === 'raccoon' && hover && inBounds(hover.x, hover.y) && <PlacementPrice s={s} />}
+          {canRotate(build) && (
             <span>
               <kbd>R</kbd>rotate
             </span>
@@ -438,8 +546,8 @@ export function BottomBar({ s }: { s: GameState }) {
           </span>
         </div>
       ) : app.view.demolish ? (
-        <div class="hint active">
-          Click or drag to remove (60% refund).
+        <div class="hint active removing">
+          Click or drag to remove. Gear refunds 60%, plywood $3.
           <span>
             <kbd>RMB</kbd>/<kbd>Esc</kbd> stop
           </span>
@@ -447,15 +555,11 @@ export function BottomBar({ s }: { s: GameState }) {
       ) : (
         <div class="hint">
           <span>
-            <kbd>Tab</kbd>view
-          </span>
-          <span>
             <kbd>RMB</kbd>pan
           </span>
           <span>
             <kbd>H</kbd>hatch
           </span>
-          {night && <span class="warn">Night: watch the flashlights</span>}
         </div>
       )}
     </div>
@@ -478,21 +582,38 @@ function PlacementPrice({ s }: { s: GameState }) {
 export function Tooltip({ s }: { s: GameState }) {
   const h = app.view.hover;
   const sc = app.hoverScreen;
-  if (!h || !sc || !inBounds(h.x, h.y) || app.view.dragStart) return null;
+  if (!h || !sc || !inBounds(h.x, h.y) || app.view.dragStart || app.view.knock) return null;
   const ri = LAYOUT.roomAt[idx(h.x, h.y)];
   if (ri < 0) return null;
   const r = LAYOUT.rooms[ri];
   const rs = s.rooms[ri];
   const d = getDerived(s);
-  const obj = d.objAt.get(idx(h.x, h.y));
+  const obj = (app.view.layer === 1 ? d.objAt : d.floorAt).get(idx(h.x, h.y));
   const ck = LAYOUT.ceilingKind[idx(h.x, h.y)];
   const pet = app.view.layer === 1 && s.flags.ferret && s.pet && Math.floor(s.pet.x) === h.x && Math.floor(s.pet.y) === h.y ? s.pet : null;
   const lines: string[] = [];
-  if (app.view.layer === 1) {
+  const type = app.view.build;
+  const placement = type && app.view.layer === buildLayer(type)
+    ? previewPlacement(s, type, h.x, h.y, app.view.moving) : null;
+  if (!placement && app.view.layer === 1) {
     if (ck === C_DUCT) lines.push('HVAC duct: cannot build');
     else if (ck === C_AC) lines.push('Rooftop AC unit: cannot build');
     else if (ck === C_SKYLIGHT) lines.push('Skylight: everyone below would see you');
     else if (ck === C_NONE) lines.push(r.kind === 'anchor' ? 'Anchor store firewall: no access' : 'No ceiling access');
+  }
+  if (!placement?.error && app.view.layer === 1 && app.view.build) {
+    const plan = previewPower(s, app.view.build, h.x, h.y, app.view.moving);
+    if (plan) {
+      if (!plan.candidate.powered) lines.push('Needs power here');
+      if (plan.disconnected.length) lines.push(`Cuts power to ${[...new Set(plan.disconnected.map(o => BUILD[o.type].name))].join(', ')}`);
+      const taps = new Set(plan.objects.filter(o => o.type === 'splice' && o.powered && o.supplyLoad).map(o => o.tapRoom));
+      for (const room of taps) {
+        const projected = powerProjected(s, room, plan.objects);
+        if (projected > powerCap(s, room) && projected > powerProjected(s, room)) {
+          lines.push(`${LAYOUT.rooms[room].name} would go over budget Monday`);
+        }
+      }
+    }
   }
   const cap = powerCap(s, ri);
   const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
@@ -508,8 +629,27 @@ export function Tooltip({ s }: { s: GameState }) {
   const showPower = ov === 'power' || powerRatio >= 0.85;
   const showManager = r.kind === 'store' && !rs.popup && rs.strain >= 1;
   const showGrid = r.ceiling && !rs.vacant && (ov !== 'none' || showComplaint || showPower || showManager);
+  const left = sc.x + 290 * app.uiScale + 18 > window.innerWidth;
+  const above = sc.y > window.innerHeight * 0.65;
   return (
-    <div class="tooltip" style={{ left: `${(sc.x + 18) / app.uiScale}px`, top: `${(sc.y + 18) / app.uiScale}px` }}>
+    <div class="tooltip" style={{
+      [left ? 'right' : 'left']: `${((left ? window.innerWidth - sc.x : sc.x) + 18) / app.uiScale}px`,
+      [above ? 'bottom' : 'top']: `${((above ? window.innerHeight - sc.y : sc.y) + 18) / app.uiScale}px`,
+    }}>
+      {app.view.demolish && (
+        <div class="tt-action invalid">
+          {obj ? `Remove ${BUILD[obj.type].name} · +${money(removalCash(obj.type))}` :
+            app.view.layer === 0 ? 'Nothing to remove' :
+            deckRemovalBlocked(s, h.x, h.y) ?? `Remove plywood · +${money(removalCash('deck'))}`}
+        </div>
+      )}
+      {placement && type && (
+        <div class={`tt-action ${placement.error ? 'invalid' : placement.short ? 'warn' : 'good'}`}>
+          {placement.error || (placement.short ? shortfall(s, placement.cost, placement.parts) :
+            app.view.moving !== null ? 'Move here' :
+            `Place for ${money(placement.cost)}${placement.parts ? ` + ${placement.parts} parts` : ''}`)}
+        </div>
+      )}
       <div class="tt-head">
         {app.view.layer === 1 ? 'Above ' : ''}
         <b>{rs.popup ? popupName(s) : tenant ? tenant.name : r.name}</b>
@@ -534,7 +674,9 @@ export function Tooltip({ s }: { s: GameState }) {
           )}
           {showComplaint && (
             <>
-              <span>Downstairs</span>
+              <span>Complaints</span>
+              <b>{Math.floor(rs.complaint)}/100 · {Number((rs.complaintRate ?? 0).toFixed(1))}/hr</b>
+              <span>{rs.culprit ?? 'Downstairs'}</span>
               <b class={rs.complaint >= 65 ? 'bad' : rs.complaint >= 35 ? 'warn' : ''}>
                 {rs.complaint >= 75 ? 'About to call Dale' : rs.complaint >= 45 ? 'Staff grumbling' : 'Heard something'}
               </b>
@@ -569,7 +711,7 @@ export function Tooltip({ s }: { s: GameState }) {
       {lines.map((l) => (
         <div class="tt-line warn">{l}</div>
       ))}
-      {obj && app.view.layer === 1 && (
+      {obj && !app.view.demolish && (
         <div class="tt-line">
           <b>
             {BUILD[obj.type].name}
@@ -618,6 +760,8 @@ export function SelectedObject({ s }: { s: GameState }) {
   const def = BUILD[o.type];
   const room = LAYOUT.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
   const layer = def.floor ? 0 : 1;
+  const upgrade = UPGRADES[o.type];
+  const feedError = o.type === 'tamagotchi' ? feedBlocked(s, o) : null;
   return (
     <div class="selobj panel">
       <div class="panel-head">
@@ -643,30 +787,26 @@ export function SelectedObject({ s }: { s: GameState }) {
             <div class="usage">{line}</div>
           ))}
           <div class="flavor">"{def.flavor}"</div>
-          {UPGRADES[o.type] &&
+          {upgrade &&
             (o.upgraded ? (
               <div class="good">
-                {UPGRADES[o.type]!.name}: {UPGRADES[o.type]!.desc}
+                {upgrade.name}: {upgrade.desc}
               </div>
             ) : (
-              <button
-                class="btn small"
-                disabled={s.cash < UPGRADES[o.type]!.cash || s.parts < UPGRADES[o.type]!.parts}
-                title={UPGRADES[o.type]!.desc}
+              <PurchaseButton small stock={s} cost={upgrade.cash} parts={upgrade.parts}
+                title={upgrade.desc}
                 onClick={() => {
                   const err = upgradeObject(s, o);
                   if (err) toast(err, 'bad');
                   refresh();
                 }}
               >
-                {UPGRADES[o.type]!.action} (${UPGRADES[o.type]!.cash} + {UPGRADES[o.type]!.parts}
+                {upgrade.action} (${upgrade.cash} + {upgrade.parts}
                 <Icon name="parts" size={14} />)
-              </button>
+              </PurchaseButton>
             ))}
           {o.jammed && (
-            <button
-              class="btn small"
-              disabled={s.parts < 5}
+            <PurchaseButton small stock={s} cost={0} parts={5}
               onClick={() => {
                 const err = clearJam(s, o);
                 if (err) toast(err, 'bad');
@@ -676,11 +816,11 @@ export function SelectedObject({ s }: { s: GameState }) {
             >
               Clear jam (5
               <Icon name="parts" size={14} />)
-            </button>
+            </PurchaseButton>
           )}
           {o.type === 'tamagotchi' && (
-            <button class="btn small" disabled={!!feedBlocked(s, o)} title={feedBlocked(s, o) ?? 'Starts the beeping. The nearest guard comes looking.'} onClick={() => (feedTamagotchi(s, o), refresh())}>
-              Feed it
+            <button class="btn small" disabled={!!feedError} title={feedError ?? 'Starts the beeping. The nearest guard comes looking.'} onClick={() => (feedTamagotchi(s, o), refresh())}>
+              Feed it{feedError && <small>{feedError}</small>}
             </button>
           )}
           {canRotate(o.type) && !def.floor && (
@@ -702,7 +842,7 @@ export function SelectedObject({ s }: { s: GameState }) {
               refresh();
             }}
           >
-            Remove (+${Math.floor(def.cost * 0.6)})
+            Remove (+${removalCash(o.type)})
           </button>
         </div>
       </div>
@@ -710,28 +850,19 @@ export function SelectedObject({ s }: { s: GameState }) {
   );
 }
 
-const ART = new Set(['intro', 'news', 'caught', 'gary', 'feast', 'wallet', 'mannequin', 'pretzel', 'ferret', 'psychic', 'mallwalkers', 'vent', 'hotdog', 'furby', 'glamour']);
-
 export function ModalView({ s }: { s: GameState }) {
   const m = s.modals[0];
   if (!m) return null;
-  const visitor = s.ladder.find((v) => v.id === m.data?.visitor)?.candidate;
   return (
     <div class="modal-wrap">
-      <div class="modal panel">
-        <div class={`modal-art art-${m.art ?? 'none'}`}>
-          {m.art === 'recruit' && visitor ? (
-            <Portrait look={visitor.look} sprite={crewSprite(visitor)} size={96} bg="#48298a" />
-          ) : (
-            <Icon name={`art.${ART.has(m.art ?? '') ? m.art : 'pager'}`} size={128} />
-          )}
-        </div>
+      <div class="modal panel story-modal" key={m.id}>
+        <StoryArt s={s} modal={m} />
         <h2>{m.title}</h2>
         <div class="modal-body">{m.body.split('\n').map((p) => (p ? <p>{p}</p> : <br />))}</div>
         <div class="modal-choices">
           {m.choices.map((c) => (
             <button
-              class="btn big"
+              class={`btn big${c.disabled && c.action.startsWith('bail:') ? ' underfunded' : ''}`}
               disabled={!!c.disabled}
               title={c.disabled ?? c.hint}
               onClick={() => {
@@ -766,8 +897,11 @@ export function LevelUpBanner() {
         <i class="levelup-spark" key={p.angle} style={{ '--angle': `${p.angle}deg`, '--reach': `${p.reach}px`, '--color': p.color }} />
       ))}
       <div class="levelup-card" onClick={() => ((app.levelUp = null), refresh())}>
-        <div class="levelup-kicker">LEVEL UP!</div>
-        <div class="levelup-level">{shown.level}</div>
+        <div class="levelup-room">
+          <Scene name={`level${shown.level}`} class="room-art" />
+          <div class="levelup-kicker">LEVEL UP!</div>
+          <div class="levelup-level">{shown.level}</div>
+        </div>
         <div class="levelup-title">{title}</div>
         <div class="levelup-theme">{theme}</div>
         {unlocks.length > 0 && (
@@ -787,11 +921,15 @@ export function Toasts() {
   const now = performance.now();
   app.toasts = app.toasts.filter((t) => t.until > now);
   return (
-    <div class="toasts">
+    <div class="toasts" role="status">
       {app.toasts.map((t) => (
-        <div class={`toast ${t.tone}`} key={t.id}>
-          {t.tone === 'achievement' && <Icon name="trophy" />}
-          {t.text}
+        <div class={`toast ${t.tone}${t.moment ? ' moment' : ''}`} key={t.id}>
+          {t.badge && <Badge id={t.badge} size={32} />}
+          {t.moment ? <>
+            <Scene class="moment-art" name={t.moment.art} />
+            {t.moment.bat && <Portrait look={t.moment.bat.look} sprite={crewSprite(t.moment.bat)} size={44} />}
+            <div><b>{t.text}</b>{t.moment.detail}</div>
+          </> : t.text}
         </div>
       ))}
     </div>

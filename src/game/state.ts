@@ -51,6 +51,9 @@ export interface Crew extends Agent {
   heat: number;
   dayJob: JobId;
   nightJob: JobId;
+  dayOrder?: { day: number; job: JobId };
+  nightOrder?: { day: number; job: JobId };
+  workedNight?: number;
   activeJob: JobId;
   jobCooldown: Partial<Record<JobId, number>>;
   state: CrewState;
@@ -75,7 +78,7 @@ export interface Crew extends Agent {
   wishDone?: boolean;
 }
 
-export type NpcKind = 'shopper' | 'guard' | 'dayguard' | 'janitor' | 'inspector';
+export type NpcKind = 'clerk' | 'shopper' | 'guard' | 'dayguard' | 'janitor' | 'inspector';
 
 export interface Npc extends Agent {
   kind: NpcKind;
@@ -93,6 +96,10 @@ export interface Npc extends Agent {
   isGary: boolean;
   hearCooldown: number;
   grabUntil?: number;
+  purchase?: { room: number; reply: string };
+  foodTrip?: boolean;
+  meal?: number;
+  bag?: string;
 }
 
 export interface Placed {
@@ -127,10 +134,17 @@ export interface Inspection {
   state: 'scheduled' | 'walking' | 'climbing' | 'done';
   npcId: number;
   reason: string;
+  facing?: number;
+  lightsOut?: boolean;
+  pack?: boolean;
+  distracted?: boolean;
 }
 
 export interface RoomState {
   complaint: number;
+  complaintRate?: number;
+  culprit?: string;
+  smellComplaint?: boolean;
   power: number;
   vacant: boolean;
   popup: boolean;
@@ -298,6 +312,7 @@ export interface GameState {
   ebayTimer: number;
   lastDay: number;
   dailyIncome: number[];
+  morningBalances?: number[];
   todayIncome: number;
   spottedTonight: boolean;
   score: NightScore | null;

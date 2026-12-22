@@ -1,3 +1,4 @@
+import { migrateAssignment } from './orders';
 import { ARCHETYPE_WISH } from './defs';
 import { addCrew, makeCandidate } from './crew';
 import { LAYOUT, N } from './layout';
@@ -234,6 +235,7 @@ export function loadGame(slot: number): GameState | null {
   if (s.version === 5) upgradeFromV5(s);
   if (s.version !== SAVE_VERSION) return null;
   for (const c of s.crew) {
+    migrateAssignment(s, c);
     if (c.awayUntil === null) c.awayUntil = Infinity;
     if ((c.dayJob as string) === 'lookout' || (c.dayJob as string) === 'scrap') c.dayJob = 'rest';
     if ((c.nightJob as string) === 'lookout' || (c.nightJob as string) === 'scrap') c.nightJob = 'rest';

@@ -1,5 +1,6 @@
 import { BUILD, type BuildCategory, type BuildId } from './game/defs';
-import type { GameState, Placed } from './game/state';
+import type { Moment } from './game/ops';
+import type { Crew, GameState, Placed } from './game/state';
 import type { Overlay, Renderer, ViewState } from './render/renderer';
 
 export type Screen = 'title' | 'game';
@@ -8,6 +9,8 @@ export interface Toast {
   id: number;
   text: string;
   tone: 'info' | 'bad' | 'good' | 'achievement';
+  badge?: string;
+  moment?: Moment;
   until: number;
 }
 
@@ -35,6 +38,12 @@ export interface AppState {
   inspectionsOpen: boolean;
   levelsOpen: boolean;
   crewExpanded: number | null;
+  follow: number | null;
+  closeCall: number | null;
+  autoSlow: boolean;
+  slowUntil: number;
+  auctionOpen: boolean;
+  advancing: boolean;
   autoPause: boolean;
   uiScale: number;
 }
@@ -75,6 +84,12 @@ export const app: AppState = {
   inspectionsOpen: false,
   levelsOpen: false,
   crewExpanded: null,
+  follow: null,
+  closeCall: null,
+  autoSlow: localStorage.getItem('dropceiling.slow') !== '0',
+  slowUntil: 0,
+  auctionOpen: false,
+  advancing: false,
   autoPause: localStorage.getItem('dropceiling.autopause') !== '0',
   uiScale: 1,
 };
@@ -94,8 +109,8 @@ export function subscribe(fn: () => void) {
   return () => listeners.delete(fn);
 }
 
-export function toast(text: string, tone: Toast['tone'] = 'info', ms = 2600) {
-  app.toasts.push({ id: toastId++, text, tone, until: performance.now() + ms });
+export function toast(text: string, tone: Toast['tone'] = 'info', ms = 2600, art?: Pick<Toast, 'badge' | 'moment'>) {
+  app.toasts.push({ id: toastId++, text, tone, ...art, until: performance.now() + ms });
   if (app.toasts.length > 4) app.toasts.shift();
   refresh();
 }
@@ -123,12 +138,20 @@ export const buildLayer = (id: BuildId): 0 | 1 => (BUILD[id].floor ? 0 : 1);
 
 export function selectBuild(id: BuildId | null) {
   focusPowerFor(id);
+  app.follow = null;
   app.view.build = id;
   app.view.moving = null;
   app.view.demolish = false;
   app.view.knock = false;
   app.view.dragStart = null;
   if (id) app.view.layer = buildLayer(id);
+  refresh();
+}
+
+export function toggleDemolish() {
+  const enable = !app.view.demolish;
+  selectBuild(null);
+  app.view.demolish = enable;
   refresh();
 }
 
@@ -140,6 +163,7 @@ export function startMove(o: Placed) {
 }
 
 export function focusTile(x: number, y: number, layer?: 0 | 1) {
+  app.follow = null;
   if (layer !== undefined) app.view.layer = layer;
   app.renderer?.centerOn(x + 0.5, y + 0.5);
 }
@@ -147,6 +171,7 @@ export function focusTile(x: number, y: number, layer?: 0 | 1) {
 let xrayPeek = false;
 
 export function toggleXray() {
+  app.follow = null;
   xrayPeek = false;
   if (app.view.layer === 0) {
     app.view.layer = 1;
@@ -166,6 +191,16 @@ export function setXrayPeek(on: boolean) {
     app.view.xray = false;
     xrayPeek = false;
   }
+}
+
+export function followBat(c: Crew) {
+  selectBuild(null);
+  selectObject(null);
+  app.follow = c.id;
+  app.view.selectedCrew = c.id;
+  app.view.layer = c.layer;
+  app.renderer?.centerOn(c.x, c.y);
+  refresh();
 }
 
 export const SPEEDS = [1, 3, 8];

@@ -1,12 +1,11 @@
 import { newGame } from '../src/game/create';
 import { recruitBlocked, resolveModal, showVisitor } from '../src/game/events';
 import { jobBlocked } from '../src/game/crew';
-import { forecastInspection } from '../src/game/inspect';
+import { reactToInspections } from '../src/dev/inspectionPlan';
 import { LAYOUT } from '../src/game/layout';
 import { auctionBid, levelOf } from '../src/game/ops';
-import { buyFood, demolishAt, leaseKiosk, openPopup, placeObject, tick } from '../src/game/sim';
+import { buyFood, leaseKiosk, openPopup, placeObject, tick } from '../src/game/sim';
 import { dayOf, formatDate, minuteOfDay } from '../src/game/time';
-import { getDerived } from '../src/game/world';
 import { BUILD, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../src/game/defs';
 import type { Difficulty } from '../src/game/state';
 
@@ -93,25 +92,9 @@ const objPlan: { type: BuildId; x: number; y: number; minCash: number }[] = [
 const nightJobs: JobId[] = ['fountain', 'radiohut', 'arcade', 'pallets', 'stockroom', 'dumpster', 'lostfound', 'gary'];
 const dayJobs: JobId[] = ['busk', 'tinker', 'kiosk', 'popup', 'samples', 'busk', 'tinker', 'returns'];
 
-function reactToInspections() {
-  const d = getDerived(s);
-  for (const ins of s.inspections) {
-    if (ins.state !== 'scheduled') continue;
-    const inZone = (x: number, y: number) => Math.max(Math.abs(x - ins.x), Math.abs(y - ins.y)) <= ins.radius;
-    if (!forecastInspection(s, ins).confiscated.length) continue;
-    if (levelOf(s) >= 5 && s.cash >= 45 && !s.objects.some((o) => o.type === 'raccoon' && inZone(o.x, o.y))) {
-      for (let y = ins.y - 1; y <= ins.y + 1; y++)
-        for (let x = ins.x - 1; x <= ins.x + 1; x++)
-          if (!s.objects.some((o) => o.type === 'raccoon' && inZone(o.x, o.y)) && s.deck[y * 48 + x] && !d.objAt.has(y * 48 + x)) placeObject(s, 'raccoon', x, y);
-    }
-    const f = forecastInspection(s, ins);
-    for (const o of f.confiscated) demolishAt(s, o.x, o.y);
-  }
-}
-
 function manage() {
   const r = levelOf(s);
-  reactToInspections();
+  reactToInspections(s);
   if (s.food < 8) buyFood(s, 10);
   const reserve = s.crew.length < 3 ? 60 : 20;
   for (const [x, y] of deckPlan) if (s.cash > reserve) placeObject(s, 'deck', x, y);

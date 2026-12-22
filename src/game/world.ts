@@ -63,6 +63,71 @@ export function storeHasPower(s: GameState, roomIdx: number): boolean {
   return !rs.vacant || rs.popup;
 }
 
+function allocatePower(s: GameState, objects: Placed[]) {
+  const lightsOut = s.inspections.some(i => i.lightsOut && (i.state === 'walking' || i.state === 'climbing'));
+  const sources = objects.filter((o) => BUILD[o.type].supply);
+  const remaining = new Map<number, number>();
+  for (const src of sources) {
+    src.supplyLoad = 0;
+    const room = LAYOUT.roomAt[idx(src.x, src.y)];
+    const live = !lightsOut && (BUILD[src.type].offGrid || storeHasPower(s, room));
+    src.powered = live;
+    src.tapRoom = BUILD[src.type].offGrid ? -1 : room;
+    remaining.set(src.id, live ? BUILD[src.type].supply! : 0);
+  }
+  const consumers = objects.filter((o) => BUILD[o.type].power);
+  consumers.sort((a, b) => BUILD[b.type].power! - BUILD[a.type].power!);
+  for (const o of consumers) {
+    const need = BUILD[o.type].power!;
+    let best: Placed | null = null;
+    let bestD = Infinity;
+    for (const src of sources) {
+      const def = BUILD[src.type];
+      const dist = Math.hypot(src.x - o.x, src.y - o.y);
+      if (dist <= def.radius! + 0.01 && (remaining.get(src.id) ?? 0) >= need && dist < bestD) {
+        best = src;
+        bestD = dist;
+      }
+    }
+    if (best) {
+      remaining.set(best.id, remaining.get(best.id)! - need);
+      best.supplyLoad += need;
+      o.powered = true;
+      o.tapRoom = best.tapRoom;
+    } else {
+      o.powered = false;
+      o.tapRoom = -1;
+    }
+  }
+  for (const o of objects) {
+    const def = BUILD[o.type];
+    if (!def.power && !def.supply) o.powered = true;
+  }
+}
+
+let lastPreview: { version: number; type: BuildId; x: number; y: number; moving: number | null;
+  result: { candidate: Placed; disconnected: Placed[]; objects: Placed[] } } | undefined;
+
+// Use the live priority and distance rules on copies. Never disturb the derived cache.
+export function previewPower(s: GameState, type: BuildId, x: number, y: number, moving: number | null) {
+  const def = BUILD[type];
+  if (!def.power && !def.supply) return null;
+  const { version } = getDerived(s);
+  if (lastPreview?.version === version && lastPreview.type === type && lastPreview.x === x && lastPreview.y === y && lastPreview.moving === moving) return lastPreview.result;
+  const previous = s.objects.find(o => o.id === moving);
+  if (canPlace(s, type, x, y, previous)) return null;
+  const objects = s.objects.map(o => ({ ...o }));
+  const candidate = objects.find(o => o.id === moving) ?? { id: -1, type, x, y, powered: false, supplyLoad: 0, tapRoom: -1, usedUntil: 0 };
+  candidate.x = x;
+  candidate.y = y;
+  if (!previous) objects.push(candidate);
+  allocatePower(s, objects);
+  const disconnected = s.objects.filter((o, i) => o.id !== moving && o.powered && !objects[i].powered);
+  const result = { candidate, disconnected, objects };
+  lastPreview = { version, type, x, y, moving, result };
+  return result;
+}
+
 function computeDerived(s: GameState): Derived {
   const objAt = new Map<number, Placed>();
   const drops = new Set<number>();
@@ -98,44 +163,7 @@ function computeDerived(s: GameState): Derived {
   for (const o of s.objects) (BUILD[o.type].floor ? d.floorAt : objAt).set(idx(o.x, o.y), o);
   markFloorAvoid(s);
 
-  const sources = s.objects.filter((o) => BUILD[o.type].supply);
-  const remaining = new Map<number, number>();
-  for (const src of sources) {
-    src.supplyLoad = 0;
-    const room = LAYOUT.roomAt[idx(src.x, src.y)];
-    const live = BUILD[src.type].offGrid || storeHasPower(s, room);
-    src.powered = live;
-    src.tapRoom = BUILD[src.type].offGrid ? -1 : room;
-    remaining.set(src.id, live ? BUILD[src.type].supply! : 0);
-  }
-  const consumers = s.objects.filter((o) => BUILD[o.type].power);
-  consumers.sort((a, b) => BUILD[b.type].power! - BUILD[a.type].power!);
-  for (const o of consumers) {
-    const need = BUILD[o.type].power!;
-    let best: Placed | null = null;
-    let bestD = Infinity;
-    for (const src of sources) {
-      const def = BUILD[src.type];
-      const dist = Math.hypot(src.x - o.x, src.y - o.y);
-      if (dist <= def.radius! + 0.01 && (remaining.get(src.id) ?? 0) >= need && dist < bestD) {
-        best = src;
-        bestD = dist;
-      }
-    }
-    if (best) {
-      remaining.set(best.id, remaining.get(best.id)! - need);
-      best.supplyLoad += need;
-      o.powered = true;
-      o.tapRoom = best.tapRoom;
-    } else {
-      o.powered = false;
-      o.tapRoom = -1;
-    }
-  }
-  for (const o of s.objects) {
-    const def = BUILD[o.type];
-    if (!def.power && !def.supply) o.powered = true;
-  }
+  allocatePower(s, s.objects);
 
   const cold = isCold(dayOf(s.time));
   const spencersRi = LAYOUT.roomIndex['spenceleys'];

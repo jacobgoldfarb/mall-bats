@@ -1,6 +1,8 @@
 import { app, refresh, toast } from '../../app';
 import { audio } from '../../audio/audio';
-import { assignedJob, callAllHome, callOff, coverState, currentJob, jobUnavailable, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
+import { assignedJob, callAllHome, callOff, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
+import { shiftStatus } from '../../game/jobs';
+import { scheduledJob } from '../../game/orders';
 import { BUILD, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { showVisitor } from '../../game/events';
 import { garyCanCover } from '../../game/inspect';
@@ -71,18 +73,16 @@ function GaryRow({ s }: { s: GameState }) {
 
 function JobSummary({ s, c }: { s: GameState; c: Crew }) {
   const live = shiftNow(s);
-  const working = currentJob(s, c);
   return (
     <div class="crew-jobs" onClick={(e) => e.stopPropagation()}>
       {(['day', 'night'] as const).map((shift) => {
-        const job = shift === 'day' ? c.dayJob : c.nightJob;
-        const fillingIn = live === shift && working !== job && working !== 'rest';
+        const job = live === shift ? assignedJob(s, c) : scheduledJob(s, c, shift);
+        const status = shiftStatus(s, c, shift);
         return (
           <button class={`job-summary ${shift} ${live === shift ? 'live' : ''}`} onClick={() => openJobs(c.id, shift)} title="Open the Job Board">
             <span>{shift === 'day' ? 'DAY' : 'NIGHT'}</span>
             <b>
-              <i class={live === shift && working === job && job !== 'rest' ? 'now' : job !== 'rest' && jobUnavailable(s, c, job) ? 'skip' : ''}>{JOB[job].name}</i>
-              {fillingIn && <i class="now"> → {JOB[working].name}</i>}
+              <i title={status ? JOB[job].name : undefined} class={status ? 'waiting' : live === shift && job !== 'rest' ? 'now' : ''}>{status ?? JOB[job].name}</i>
             </b>
           </button>
         );
@@ -92,7 +92,9 @@ function JobSummary({ s, c }: { s: GameState; c: Crew }) {
 }
 
 function coverTitle(c: Crew): string {
-  return coverState(c) === 'wanted'
+  const cover = coverState(c);
+  if (cover === 'clean') return 'Rest upstairs or work the kiosk to lower Heat.';
+  return cover === 'wanted'
     ? `Security has ${c.name}'s photo behind the desk. Lay low or wear a kiosk name tag before Officer Dana makes an arrest.`
     : `Officer Dana is starting to recognize ${c.name}'s face. A day upstairs or at the kiosk cools it off.`;
 }
@@ -116,13 +118,14 @@ function CostumeChip({ s, costume }: { s: GameState; costume: NonNullable<Crew['
 function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean }) {
   const away = c.state === 'away';
   const where = away ? awayText(s, c) : c.layer === 0 ? 'In the mall' : 'In the ceiling';
-  const job = currentJob(s, c);
   const selected = app.view.selectedCrew === c.id;
   const cover = coverState(c);
   return (
     <div
       class={`crew ${selected ? 'sel' : ''} ${away ? 'away' : ''} ${c.state === 'fleeing' ? 'fleeing' : ''}`}
       onClick={() => {
+        if (away) return;
+        app.follow = null;
         app.view.selectedCrew = c.id;
         app.crewExpanded = expanded ? null : c.id;
         refresh();
@@ -143,9 +146,10 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span> · {c.thought}
           </div>
           <div class="crew-bars">
-            <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="NRG" title="Energy. Rest refills it." />
+            <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title="Energy. Rest refills it." />
           </div>
         </div>
+        {!away && <span class="crew-toggle" aria-hidden="true">{expanded ? '▴' : '▾'}</span>}
         {c.detect > 0.05 && c.layer === 0 && <div class="detect" style={{ '--d': `${Math.min(1, c.detect) * 360}deg` } as Record<string, string>} />}
       </div>
       {!away && <JobSummary s={s} c={c} />}
@@ -153,7 +157,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
         <div class="crew-detail" onClick={(e) => e.stopPropagation()}>
           {c.heat >= 5 && (
             <div class="cover-bar">
-              <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label={cover === 'wanted' ? 'WANTED' : 'NOTICED'} title={coverTitle(c)} />
+              <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label="HEAT" title={coverTitle(c)} />
             </div>
           )}
           <div class="statline">
@@ -184,7 +188,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             </div>
           )}
           <div class="row">
-            <button class="btn small" onClick={() => ((app.view.layer = c.layer), app.renderer?.centerOn(c.x, c.y), refresh())}>
+            <button class="btn small" onClick={() => ((app.follow = null), (app.view.layer = c.layer), app.renderer?.centerOn(c.x, c.y), refresh())}>
               Find<kbd>F</kbd>
             </button>
             <button class="btn small" onClick={() => openJobs(c.id, shiftNow(s) ?? undefined)}>
@@ -195,9 +199,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
                 {c.layer === 0 ? 'Call home' : 'Off this shift'}
               </button>
             )}
-            <span class="muted">
-              Job: {JOB[job].name} · earned {money(c.earned)}
-            </span>
+            <span class="muted">Earned {money(c.earned)}</span>
           </div>
         </div>
       )}

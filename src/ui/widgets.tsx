@@ -1,12 +1,14 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { BuildId } from '../game/defs';
 import type { Look } from '../game/state';
 import { drawPerson } from '../render/draw';
 import { isoX, isoY } from '../render/iso';
 import { drawBuildable } from '../render/objects';
-import { characterSprite, drawPortrait } from '../render/sprites';
+import { characterSprite, drawCharacterFrame, drawPortrait } from '../render/sprites';
+import { shortfall } from './format';
 
-export function Portrait({ look, sprite, size = 44, bg = '#1a2040' }: { look?: Look; sprite?: string; size?: number; bg?: string }) {
+export function Portrait({ look, sprite, size = 44, bg = '#1a2040', full = false }: { look?: Look; sprite?: string; size?: number; bg?: string | null; full?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!;
@@ -15,22 +17,26 @@ export function Portrait({ look, sprite, size = 44, bg = '#1a2040' }: { look?: L
     c.height = size * dpr;
     const ctx = c.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const g = ctx.createLinearGradient(0, 0, 0, size);
-    g.addColorStop(0, bg);
-    g.addColorStop(1, '#0a0c1a');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, size, size);
+    if (bg) {
+      const g = ctx.createLinearGradient(0, 0, 0, size);
+      g.addColorStop(0, bg);
+      g.addColorStop(1, '#0a0c1a');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+    }
+    ctx.imageSmoothingEnabled = false;
     const s = sprite ? characterSprite(sprite) : null;
+    if (s && full) return drawCharacterFrame(ctx, s, size / 2, size * 0.95, 0, 0, size / s.frame);
     if (s) return drawPortrait(ctx, s, size);
     if (!look) return;
-    const scale = size / 26;
+    const scale = size / (full ? 40 : 26);
     ctx.save();
-    ctx.translate(size / 2, size * 1.25);
+    ctx.translate(size / 2, size * (full ? 0.95 : 1.25));
     ctx.scale(scale, scale);
     drawPerson(ctx, 0, 0, look, { walking: false, t: 0, facingScreen: 0.0001 });
     ctx.restore();
-  }, [look, sprite, size, bg]);
-  return <canvas ref={ref} class="portrait" style={{ width: `${size}px`, height: `${size}px` }} />;
+  }, [look, sprite, size, bg, full]);
+  return <canvas ref={ref} class="portrait" style={{ '--portrait-size': `${size}px` }} />;
 }
 
 export function BuildIcon({ type, size = 40 }: { type: BuildId; size?: number }) {
@@ -82,5 +88,27 @@ export function Dots({ n, color = '#2ad4c8', bonus = 0 }: { n: number; color?: s
         <i class={bonus > 0 && i === shown && i > n ? 'up' : bonus < 0 && i === n && i > shown ? 'down' : ''} style={{ background: i <= shown ? color : 'rgba(255,255,255,0.12)' }} />
       ))}
     </span>
+  );
+}
+
+export function LockedLevel({ level }: { level: number }) {
+  return <span class="locked-level"><i class="padlock" aria-hidden="true" />Locked · Level {level}</span>;
+}
+
+export function PurchaseButton({ stock, cost, parts, small, title, children, onClick }: {
+  stock: { cash: number; parts: number };
+  cost: number;
+  parts?: number;
+  small?: boolean;
+  title?: string;
+  children: ComponentChildren;
+  onClick: () => void;
+}) {
+  const missing = shortfall(stock, cost, parts);
+  return (
+    <button class={`btn ${small ? 'small' : ''} ${missing ? 'underfunded' : ''}`} disabled={!!missing} title={title} onClick={onClick}>
+      {children}
+      {missing && <small>{missing}</small>}
+    </button>
   );
 }

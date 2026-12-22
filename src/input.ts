@@ -1,12 +1,14 @@
-import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleXray, SPEEDS } from './app';
+import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleXray, SPEEDS } from './app';
 import { audio } from './audio/audio';
 import { shiftNow } from './game/crew';
 import { BUILD, canRotate } from './game/defs';
+import { activeDale } from './game/inspect';
 import { knockBlocked, knockCeiling } from './game/npc';
 import { openJobs } from './ui/jobs';
 import { allHome } from './ui/hud';
 import { LAYOUT, idx, inBounds } from './game/layout';
-import { demolishAt, moveObject, placeObject, rotateObject } from './game/sim';
+import { updateObjectives, demolishAt, moveObject, placeObject, rotateObject } from './game/sim';
+import { visitDrag } from './render/placement';
 import { getDerived } from './game/world';
 
 const keys = new Set<string>();
@@ -16,27 +18,18 @@ function placeRect(x0: number, y0: number, x1: number, y1: number) {
   const type = app.view.build!;
   const pending: [number, number][] = [];
   for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) pending.push([x, y]);
-  let placed = 0;
   let lastErr: string | null = null;
-  let progress = true;
-  while (progress && pending.length) {
-    progress = false;
-    for (let i = pending.length - 1; i >= 0; i--) {
-      const [x, y] = pending[i];
-      const err = placeObject(s, type, x, y);
-      if (!err) {
-        placed++;
-        pending.splice(i, 1);
-        progress = true;
-      } else lastErr = err;
-    }
-  }
+  const placed = visitDrag(pending, (x, y) => {
+    const err = placeObject(s, type, x, y);
+    if (err) lastErr = err;
+    return !err;
+  });
   if (placed) audio.play('build');
   else if (lastErr) {
     toast(lastErr, 'bad');
     audio.play('bad');
   }
-  if (placed && pending.length && lastErr === 'Not enough cash') toast('Ran out of cash', 'bad');
+  if (placed && placed < pending.length && lastErr === 'Not enough cash') toast('Ran out of cash', 'bad');
 }
 
 function pickCrew(sx: number, sy: number) {
@@ -45,7 +38,7 @@ function pickCrew(sx: number, sy: number) {
   let best: number | null = null;
   let bd = 22;
   for (const c of s.crew) {
-    if (c.layer !== app.view.layer || c.state === 'away') continue;
+    if (c.layer !== app.view.layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
     const p = r.worldToScreen(c.x, c.y, 14);
     const d = Math.hypot(p.x - sx, p.y - sy);
     if (d < bd) {
@@ -66,8 +59,12 @@ export function attachInput(canvas: HTMLCanvasElement) {
   canvas.addEventListener('mousedown', (e) => {
     audio.start();
     if (app.screen !== 'game' || !app.state) return;
+    app.follow = null;
+    app.auctionOpen = false;
+    app.advancing = false;
     last = { x: e.clientX, y: e.clientY };
     if (e.button === 1 || e.button === 2) {
+      canvas.style.cursor = 'grabbing';
       panning = true;
       panMoved = 0;
       return;
@@ -140,6 +137,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
 
   window.addEventListener('mouseup', (e) => {
     if (panning && (e.button === 1 || e.button === 2)) {
+      canvas.style.cursor = '';
       panning = false;
       if (e.button === 2 && panMoved < 5) {
         if (app.view.build || app.view.demolish || app.view.knock) {
@@ -196,6 +194,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
         audio.play('bad');
       }
     }
+    updateObjectives(app.state);
     refresh();
   });
 
@@ -204,6 +203,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     (e) => {
       e.preventDefault();
       if (!app.renderer) return;
+      app.follow = null;
       app.renderer.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
       app.renderer.clampCamera();
     },
@@ -215,6 +215,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     keys.add(e.key.toLowerCase());
     if (app.screen !== 'game' || !app.state) return;
     audio.start();
+    if (['Tab', 'Escape', 'h', 'f', 'x', 'o', '[', ']'].includes(e.key) || ['H','F','X','O'].includes(e.key)) app.follow = null;
     switch (e.key) {
       case 'Tab':
         e.preventDefault();
@@ -242,6 +243,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
           }
           break;
         }
+        app.advancing = false;
+        app.slowUntil = 0;
         app.speed = SPEEDS[Number(e.key) - 1];
         app.paused = false;
         break;
@@ -283,7 +286,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
         break;
       }
       case 'Escape':
-        if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);
+        if (app.auctionOpen) app.auctionOpen = false;
+        else if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);
         else if (app.view.selectedCrew !== null || app.selectedObj !== null) {
           app.view.selectedCrew = null;
           selectObject(null);
@@ -300,6 +304,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
               audio.play('bad');
             } else {
               selectBuild(null);
+              if (activeDale(app.state)) app.view.layer = 1;
               app.view.knock = true;
               audio.play('click');
             }
@@ -312,9 +317,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
         break;
       case 'x':
       case 'X':
-        app.view.build = null;
-        app.view.knock = false;
-        app.view.demolish = !app.view.demolish;
+        toggleDemolish();
         break;
       case 'o':
       case 'O': {
@@ -381,6 +384,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
     }
   });
   window.addEventListener('blur', () => {
+    panning = false;
+    canvas.style.cursor = '';
+    app.view.dragStart = null;
     keys.clear();
     setXrayPeek(false);
     refresh();
@@ -398,6 +404,7 @@ export function updateKeyboardPan(dt: number) {
   if (keys.has('a') || keys.has('arrowleft')) dx += speed;
   if (keys.has('d') || keys.has('arrowright')) dx -= speed;
   if (dx || dy) {
+    app.follow = null;
     r.cam.x += dx;
     r.cam.y += dy;
     r.clampCamera();

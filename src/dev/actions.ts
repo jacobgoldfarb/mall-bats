@@ -99,7 +99,7 @@ export function warpTo(s: GameState, t: number) {
   }
   if (skipped > 0) s.mallHealth = Math.max(0.1, s.mallHealth - 0.0035 * skipped);
   s.inspections = s.inspections.filter((i) => i.state !== 'scheduled' || i.at >= t);
-  s.npcs = s.npcs.filter((n) => n.kind !== 'shopper');
+  s.npcs = s.npcs.filter((n) => n.kind !== 'shopper' && n.kind !== 'clerk');
   homeAll(s);
   s.time = t;
   s.lastDay = dayOf(t - 360) - 1; // newDay() runs on the next tick: pools refill, the day gets planned

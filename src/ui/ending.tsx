@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { BUILD } from '../game/defs';
 import { audio } from '../audio/audio';
 import { ACHIEVEMENTS, type Sfx } from '../game/ops';
 import type { CutsceneArt, GameState } from '../game/state';
 import { dayOf } from '../game/time';
-import { Icon } from './icons';
+import { Badge, CrewPhoto } from './art';
 
 const urls = import.meta.glob('../assets/cutscene/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const ART = Object.fromEntries(Object.entries(urls).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url])) as Partial<Record<CutsceneArt, string>>;
@@ -176,6 +177,7 @@ function Results({ s, onKeepPlaying, onMenu, onNew, onReplay }: { s: GameState; 
     <div class={`modal panel gameover ${o.won ? 'won' : 'lost'}`} onClick={(e) => e.stopPropagation()}>
       <h1>{o.title}</h1>
       <WinGrade s={s} />
+      <CrewPhoto s={s} />
       <div class="modal-body">{o.text.split('\n').map((p) => (p ? <p>{p}</p> : <br />))}</div>
       <div class="chart">
         {s.dailyIncome.map((v) => (
@@ -187,6 +189,10 @@ function Results({ s, onKeepPlaying, onMenu, onNew, onReplay }: { s: GameState; 
         <b>{dayOf(s.time) + 1}</b>
         <span>Total earned</span>
         <b>{money(s.totalEarned)}</b>
+        {o.won && <><span>Crew wishes</span>
+          <b title={s.crew.filter(c => c.wishDone && c.wish).map(c => `${c.name} · ${BUILD[c.wish!].name}`).join('\n')}>
+            {s.crew.filter(c => c.wishDone).length}/{s.crew.filter(c => c.wish).length}
+          </b></>}
         <span>Peak crew</span>
         <b>{s.stats.peakCrew}</b>
         <span>Fountain wishes fished</span>
@@ -214,7 +220,7 @@ function Results({ s, onKeepPlaying, onMenu, onNew, onReplay }: { s: GameState; 
         <div class="achievements">
           {s.achievements.map((a) => (
             <i title={ACHIEVEMENTS[a]?.desc}>
-              <Icon name="trophy" size={16} /> {ACHIEVEMENTS[a]?.name}
+              <Badge id={a} /> {ACHIEVEMENTS[a]?.name}
             </i>
           ))}
         </div>

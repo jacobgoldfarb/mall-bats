@@ -90,8 +90,8 @@ export interface BuildDef {
 
 const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'deck', name: 'Plywood Deck', category: 'structure', cost: 6, level: 1, desc: 'Everything sits on plywood. Drag out from the hatch.', flavor: 'Ceiling tiles hold four pounds. Plywood holds you.' },
-  { id: 'sleeping_bag', name: 'Sleeping Bag', category: 'living', cost: 15, level: 1, portable: true, beds: 1, comfort: 1, desc: '1 bed. Better than the floor.', flavor: 'Smells like a sleepover from 1997.' },
-  { id: 'crate', name: 'Milk Crate Stash', category: 'living', cost: 12, level: 1, portable: true, partsCap: 75, goodsCap: 40, desc: '+75 parts, +40 goods storage.', flavor: 'Property of Northgate Dairy. Allegedly.' },
+  { id: 'sleeping_bag', name: 'Sleeping Bag', category: 'living', cost: 15, level: 1, portable: true, beds: 1, comfort: 1, desc: '1 bed, +1 comfort.', flavor: 'Smells like a sleepover from 1997.' },
+  { id: 'crate', name: 'Milk Crate Stash', category: 'living', cost: 12, level: 1, portable: true, partsCap: 75, goodsCap: 40, desc: '+75 parts, +40 goods storage. Blocks Dale’s flashlight.', flavor: 'Property of Northgate Dairy. Allegedly.' },
   { id: 'cooler', name: 'Igloo Cooler', category: 'food', cost: 18, level: 2, portable: true, foodCap: 20, desc: '+20 food storage. Food still spoils.', flavor: 'Refilled nightly with food court ice.' },
   { id: 'splice', name: 'Power Splice', category: 'structure', cost: 25, parts: 5, level: 1, walkable: true, supply: 120, radius: 5, desc: 'Steals 120W from the store below. They pay the bill, and they read it.', flavor: 'A wire nut and a prayer.' },
   { id: 'lamp', name: 'Clip Lamp', category: 'living', cost: 10, level: 1, portable: true, power: 5, comfort: 1, light: 3.2, lightColor: '255,214,150', desc: '+1 comfort.', flavor: 'Clamped to a sprinkler pipe. Probably fine.' },
@@ -106,15 +106,15 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'lava_lamp', name: 'Lava Lamp', category: 'living', cost: 30, parts: 5, level: 3, portable: true, power: 4, comfort: 2, light: 2.2, lightColor: '255,90,200', hangout: 'Staring at the lava lamp', desc: '+2 comfort.', flavor: "Spencer's floor model. It wasn't going to buy itself." },
 
   { id: 'workbench', name: 'Workbench', category: 'work', cost: 150, parts: 20, level: 4, power: 30, noise: 3.4, noiseWhen: 'use', light: 2, lightColor: '255,240,200', desc: 'Turns parts into goods. One Bat at a time, and loud.', flavor: 'Refurbished means it worked once.' },
-  { id: 'siphon', name: 'Coin Siphon', category: 'work', cost: 180, parts: 25, level: 7, power: 10, racket: true, desc: 'Skims the registers below while the mall is open. Jams sometimes.', flavor: 'Every till in Northgate comes up a little short. Nobody can prove why.' },
+  { id: 'siphon', name: 'Coin Siphon', category: 'work', cost: 180, parts: 25, level: 7, power: 10, racket: true, desc: 'Skims open registers below. Can jam.', flavor: 'Every till in Northgate comes up a little short. Nobody can prove why.' },
   { id: 'pc', name: 'Beige Box PC', category: 'work', cost: 260, parts: 30, level: 7, power: 50, unique: true, light: 1.6, lightColor: '140,255,190', desc: 'Sells goods on eBay while you sleep.', flavor: 'The fan sounds like a dial-up handshake.' },
-  { id: 'raccoon', name: 'Decoy Raccoon', category: 'stealth', cost: 25, level: 5, decoy: true, desc: 'Inspectors blame the raccoon and leave. Single use.', flavor: '"It was raccoons." The oldest excuse in the book.' },
-  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, deterRadius: 3, deterUses: 2, desc: 'Place on plywood. Inspectors see it and turn around. Good for two.', flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
+  { id: 'raccoon', name: 'Decoy Raccoon', category: 'stealth', cost: 25, level: 5, decoy: true, desc: 'Fools Dale or Pest Control. Put it in sight, closer than the gear. Single use.', flavor: '"It was raccoons." The oldest excuse in the book.' },
+  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, deterRadius: 3, deterUses: 2, desc: 'Place on plywood. Turns away Dale, Pest Control or the electrician twice.', flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
   { id: 'wet_floor', name: 'Wet Floor Sign', category: 'stealth', cost: 15, level: 5, floor: true, lastsDays: 3, desc: 'Guards and the janitor walk around it.', flavor: 'CUIDADO. PISO MOJADO. Nobody questions the yellow sign.' },
   { id: 'out_of_order', name: 'Out of Order Bag', category: 'stealth', cost: 20, level: 5, floor: true, desc: 'Blinds a camera. Eventually someone looks up.', flavor: 'OUT OF ORDER. SORRY FOR THE INCONVENIENCE. — Management' },
   { id: 'tamagotchi', name: 'Beeping Tamagotchi', category: 'stealth', cost: 30, level: 6, floor: true, desc: 'Feed it at night and it beeps until a guard comes looking.', flavor: 'It needs feeding. It always needs feeding.' },
   { id: 'periscope', name: 'Periscope', category: 'stealth', cost: 90, parts: 15, level: 5, portable: true, periscope: true, desc: 'Bats below are harder to spot at night.', flavor: 'Two mirrors and a paper towel tube.' },
-  { id: 'drip_bucket', name: 'Drip Bucket', category: 'stealth', cost: 45, parts: 10, level: 7, sabotage: true, noise: 1.0, noiseWhen: 'always', desc: 'Drips through the tiles onto the store below. Managers hate it.', flavor: 'A five-gallon pail from the janitor closet and a thumbtack.' },
+  { id: 'drip_bucket', name: 'Drip Bucket', category: 'stealth', cost: 45, parts: 10, level: 7, sabotage: true, noise: 1.0, noiseWhen: 'always', desc: 'Drips loudly into the store below. Managers hate it.', flavor: 'A five-gallon pail from the janitor closet and a thumbtack.' },
   { id: 'bunk', name: 'Bunk Bed', category: 'living', cost: 140, parts: 10, level: 6, beds: 2, comfort: 2, desc: '2 beds, +2 comfort.', flavor: 'Top bunk is a privilege.' },
   { id: 'xmas', name: 'String Lights', category: 'living', cost: 25, parts: 5, level: 4, portable: true, power: 6, comfort: 2, light: 2.8, lightColor: '255,120,120', desc: '+2 comfort.', flavor: 'Left up since December 2002. Most of the bulbs still work.' },
 
@@ -127,11 +127,11 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'arcade', name: 'Arcade Cabinet', category: 'living', cost: 180, parts: 70, level: 9, power: 60, comfort: 9, noise: 3, noiseWhen: 'use', light: 2.6, lightColor: '255,60,220', hangout: 'Going for the Galaga high score', desc: '+9 comfort. Sharpens Handy while hanging out. Loud.', flavor: 'Galaxy "lost" a Galaga.' },
   { id: 'bean_bag', name: 'Bean Bag', category: 'living', cost: 25, level: 2, seat: true, portable: true, comfort: 2, hangout: 'Sinking into the bean bag', desc: '+2 comfort.', flavor: 'Filled with mystery beads. Some of them are Skittles.' },
   { id: 'card_table', name: 'Card Table', category: 'living', cost: 20, level: 2, portable: true, comfort: 1, hangout: 'Playing Egyptian Ratscrew', desc: '+1 comfort.', flavor: 'One leg is a stack of Yellow Pages.' },
-  { id: 'dartboard', name: 'Dartboard', category: 'living', cost: 35, level: 4, comfort: 2, noise: 1.2, noiseWhen: 'use', hangout: "Throwing darts at the developer's headshot", desc: '+2 comfort. Thuddy.', flavor: "The developer's face is pinned to the bullseye." },
+  { id: 'dartboard', name: 'Dartboard', category: 'living', cost: 35, level: 4, comfort: 2, noise: 1.2, noiseWhen: 'use', hangout: "Throwing darts at the developer's headshot", desc: '+2 comfort. Noisy during games.', flavor: "The developer's face is pinned to the bullseye." },
   { id: 'disco_ball', name: 'Disco Ball', category: 'living', cost: 90, parts: 10, level: 6, power: 10, comfort: 4, light: 3, lightColor: '210,225,255', hangout: 'Practicing the Cha-Cha Slide', desc: '+4 comfort.', flavor: "Rescued from the Spencer's clearance bin. Still spins." },
   { id: 'ball_pit', name: 'Ball Pit', category: 'living', cost: 120, parts: 50, level: 9, seat: true, comfort: 7, noise: 1.5, noiseWhen: 'use', hangout: 'Swimming in the ball pit', desc: '+7 comfort. Helps Bats lay low. Rustles.', flavor: 'Galaxy condemned it. Galaxy was right.' },
   { id: 'throne', name: 'The Throne', category: 'living', cost: 450, parts: 80, level: 8, seat: true, power: 30, comfort: 16, unique: true, light: 3, lightColor: '255,215,90', hangout: 'Sitting on the throne', desc: '+16 comfort. Every Bat works sharper.', flavor: 'A Sharper Image massage chair. It hums.' },
-  { id: 'hot_tub', name: 'Hot Tub', category: 'living', cost: 220, parts: 85, level: 10, seat: true, power: 80, comfort: 10, noise: 1.2, noiseWhen: 'use', light: 2.4, lightColor: '43,255,240', hangout: 'Soaking in the hot tub', desc: '+10 comfort. Bubbles and steams.', flavor: "Sears' display model. Filled one bucket at a time from the janitor's sink." },
+  { id: 'hot_tub', name: 'Hot Tub', category: 'living', cost: 220, parts: 85, level: 10, seat: true, power: 80, comfort: 10, noise: 1.2, noiseWhen: 'use', light: 2.4, lightColor: '43,255,240', hangout: 'Soaking in the hot tub', desc: '+10 comfort. Noisy jets when in use.', flavor: "Sears' display model. Filled one bucket at a time from the janitor's sink." },
 
   { id: 'hotdog', name: 'The Hot Dog', category: 'living', cost: 0, level: 1, gift: true, unique: true, comfort: 3, desc: '+3 comfort. The crew salutes it before bed.', flavor: 'Six feet of foam from the Food Court dumpster. It watches over us.' },
 ];
@@ -382,8 +382,6 @@ export const ARCHETYPE_WISH: Record<string, BuildId> = {
   santa: 'hot_tub',
   gary: 'dartboard',
 };
-
-export const nooksUsing = (type: BuildId) => NOOKS.filter((n) => n.items.includes(type));
 
 export const NOOK_TINKER_SPEED = 1.3;
 export const NOOK_SLEEP_SPEED = 1.3;

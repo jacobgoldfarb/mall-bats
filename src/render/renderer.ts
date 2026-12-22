@@ -2,12 +2,15 @@ import { BUILD, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type JobId } fr
 import { C_AC, C_DUCT, C_OPEN, C_SKYLIGHT, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { flickering } from '../game/events';
-import { guardCone } from '../game/npc';
+import { isCooking } from '../game/retail';
+import { guardCone, knockTargetError } from '../game/npc';
+import { dust, fixtureEffects, npcDetails, tableMeals } from './ambience';
+import { previewDrag, previewPlacement } from './placement';
 import { drawHeatMap } from './heat';
 import type { Crew, GameState, Npc, Placed } from '../game/state';
 import { dayOf, formatClock, minuteOfDay, morningOf, phaseAt } from '../game/time';
-import { INSPECTORS, forecastInspection, forecastLabel } from '../game/inspect';
-import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, canPlace, getDerived, sightPolygon } from '../game/world';
+import { INSPECTORS, SEARCH_MINUTES, activeDale, bearing, forecastInspection, forecastLabel } from '../game/inspect';
+import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
 import { noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx, type WorkMotion } from './draw';
 import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
@@ -60,6 +63,14 @@ const WORK_MOTION: Partial<Record<JobId, WorkMotion>> = {
   doorbuster: 'sway',
   breakers: 'hammer',
   score: 'rummage',
+};
+const NPC_MOTION: Record<string, WorkMotion> = {
+  stocking: 'rummage',
+  serving: 'pitch',
+  buying: 'pitch',
+  eating: 'rummage',
+  listening: 'pitch',
+  wishing: 'pitch',
 };
 const OUTER_H = 46;
 const FRONT_H = 7;
@@ -607,10 +618,26 @@ export class Renderer {
 
   private collectFixtures(s: GameState, items: Drawable[], t: number, dark: boolean) {
     const ctx = this.ctx;
+    const powered = (s.flags.blackoutUntil ?? 0) <= s.time;
+    const kitchens = new Map<number, Npc>();
+    const diners = new Map<number, Npc>();
+    if (!dark) for (const n of s.npcs) {
+      if (n.kind === 'clerk' && LAYOUT.rooms[n.route].kind === 'food' && (n.state === 'tending' || n.state === 'serving')) kitchens.set(n.route, n);
+      if (n.state === 'eating') diners.set(n.goal, n);
+    }
     for (const f of LAYOUT.fixtures) {
       const rs = f.room >= 0 ? s.rooms[f.room] : null;
       const vacant = !!rs && rs.vacant && !rs.popup;
-      items.push({ depth: f.x + f.y + (f.w + f.d) / 2, order: 1, fn: () => drawFixture(ctx, f, t, dark, vacant) });
+      items.push({
+        depth: f.x + f.y + (f.w + f.d) / 2,
+        order: 1,
+        fn: () => {
+          drawFixture(ctx, f, t, dark, vacant);
+          if (f.kind === 'table' && f.room === LAYOUT.roomIndex.foodcourt && diners.size) tableMeals(ctx, f, diners, t);
+          if (!powered || vacant || rs?.popup || (dark && f.kind !== 'fountain')) return;
+          fixtureEffects(ctx, f, t, kitchens.get(f.room));
+        },
+      });
     }
     if (s.business.kiosk) {
       items.push({
@@ -650,7 +677,7 @@ export class Renderer {
       items.push({ depth: n.x + n.y, order: 3, fn: () => this.drawNpc(ctx, n, t, night) });
     }
     for (const c of s.crew) {
-      if (c.layer !== layer || c.state === 'away') continue;
+      if (c.layer !== layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
       items.push({ depth: c.x + c.y, order: 4, fn: () => this.drawCrew(ctx, s, c, t) });
     }
     const pet = s.pet;
@@ -664,9 +691,13 @@ export class Renderer {
   }
 
   private drawNpc(ctx: Ctx, n: Npc, t: number, night: boolean) {
-    const px = isoX(n.x, n.y);
-    const py = isoY(n.x, n.y);
+    const seated = n.state === 'eating';
+    const cooking = isCooking(n);
+    const shift = seated ? 0.34 * Math.cos(n.facing) : cooking ? 0.28 * Math.sin(Math.PI * (n.timer - 5) / 9) : 0;
+    const px = isoX(n.x + shift, n.y);
+    const py = isoY(n.x + shift, n.y);
     drawPerson(ctx, px, py, n.look, {
+      crouch: seated,
       walking: n.moving,
       t: t + n.id * 7,
       facingScreen: this.facingScreen(n),
@@ -678,7 +709,9 @@ export class Renderer {
       mop: n.kind === 'janitor',
       ladder: n.kind === 'inspector' && n.state === 'climb',
       sleeping: n.state === 'asleep',
+      work: cooking ? 'hammer' : NPC_MOTION[n.state],
     });
+    npcDetails(ctx, n, px, py, t);
   }
 
   private drawCrew(ctx: Ctx, s: GameState, c: Crew, t: number) {
@@ -712,10 +745,10 @@ export class Renderer {
     const ctx = this.ctx;
     for (const n of s.npcs) {
       if (n.layer !== layer || !n.bubble || n.bubble.until < s.time) continue;
-      bubble(ctx, isoX(n.x, n.y), isoY(n.x, n.y, 36), n.bubble.text, n.bubble.tone);
+      bubble(ctx, isoX(n.x, n.y), isoY(n.x, n.y, n.kind === 'shopper' || n.kind === 'clerk' ? 49 : 36), n.bubble.text, n.bubble.tone);
     }
     for (const c of s.crew) {
-      if (c.layer !== layer || c.state === 'away') continue;
+      if (c.layer !== layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
       const px = isoX(c.x, c.y);
       const py = isoY(c.x, c.y, c.state === 'sleeping' ? 14 : 36);
       if (c.detect > 0.02 && layer === 0) {
@@ -925,6 +958,7 @@ export class Renderer {
       ctx.lineTo(px - 10, py + 10);
       ctx.closePath();
       ctx.fill();
+      dust(ctx, px, py, t);
     }
     ctx.restore();
   }
@@ -1130,7 +1164,8 @@ export class Renderer {
     if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
     this.drawGhosts(s);
     this.drawRoomLabels(s, v);
-    this.drawInspectionZones(s, t);
+    this.drawInspectionZones(s, v, t);
+    this.drawKnockRipple(s, t);
     this.drawAgentHud(s, v, 1);
 
     if (v.overlay === 'power') this.drawPowerOverlay(s);
@@ -1196,14 +1231,14 @@ export class Renderer {
   }
 
   private drawCeilingLighting(s: GameState, _t: number, phase: string) {
-    const ambient = phase === 'open' ? 0.28 : phase === 'night' ? 0.5 : 0.38;
+    const ambient = activeDale(s)?.lightsOut ? 0.64 : phase === 'open' ? 0.28 : phase === 'night' ? 0.5 : 0.38;
     this.lightBegin(`rgba(4,3,10,${ambient})`);
     for (const o of s.objects) {
       const def = BUILD[o.type];
       if (def.light && o.powered) this.lightAt(o.x + 0.5, o.y + 0.5, def.light, 0.95);
     }
     this.lightAt(LAYOUT.hatch.x + 0.5, LAYOUT.hatch.y + 0.5, 2, 0.6);
-    for (const c of s.crew) if (c.layer === 1 && c.state !== 'away') this.lightAt(c.x, c.y, 1.3, 0.5);
+    for (const c of s.crew) if (c.layer === 1 && c.state !== 'away' && !c.hiding) this.lightAt(c.x, c.y, 1.3, 0.5);
     for (let y = 11; y <= 17; y++) for (let x = 20; x <= 27; x += 2) this.lightAt(x + 1, y + 0.5, 1.6, phase === 'open' ? 0.7 : 0.3);
     this.lightEnd();
 
@@ -1308,7 +1343,12 @@ export class Renderer {
     const ctx = this.ctx;
     const command = getDerived(s).nookSet.has('command');
     for (const n of s.npcs) {
-      if (n.kind === 'shopper') continue;
+      if (n.kind === 'shopper' || (n.kind === 'inspector' && n.state === 'climb')) continue;
+      if (n.kind === 'clerk') {
+        ctx.fillStyle = 'rgba(255,211,134,0.55)';
+        ctx.fillRect(isoX(n.x, n.y) - 2, isoY(n.x, n.y) - 1, 4, 3);
+        continue;
+      }
       const px = isoX(n.x, n.y);
       const py = isoY(n.x, n.y);
       if (n.kind === 'guard' || n.kind === 'dayguard' || n.kind === 'janitor') {
@@ -1416,44 +1456,97 @@ export class Renderer {
     });
   }
 
-  private drawInspectionZones(s: GameState, t: number) {
+  private drawInspectionZones(s: GameState, v: ViewState, t: number) {
     const ctx = this.ctx;
     for (const ins of s.inspections) {
-      const r = ins.radius;
-      const active = ins.state !== 'scheduled';
-      ctx.save();
-      ctx.strokeStyle = active ? '#ff2d55' : 'rgba(255,60,90,0.9)';
-      ctx.fillStyle = active ? `rgba(255,45,85,${0.18 + Math.sin(t * 0.3) * 0.08})` : 'rgba(255,45,85,0.12)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 5]);
-      ctx.lineDashOffset = -t * 0.5;
-      ctx.beginPath();
-      diamondPath(ctx, ins.x - r, ins.y - r, r * 2 + 1, r * 2 + 1, 3);
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
+      if (ins.state === 'done') continue;
+      const dale = ins.kind === 'complaint';
+      const hover = v.hover;
+      const preview = v.knock && hover && activeDale(s) === ins && !knockTargetError(s, hover.x, hover.y);
+      const look = preview ? { ...ins, facing: bearing(ins, hover) } : ins;
+      const f = forecastInspection(s, look);
+      const npc = s.npcs.find(n => n.id === ins.npcId);
+      const checking = ins.state === 'climbing';
+      const progress = checking && npc ? 1 - npc.timer / SEARCH_MINUTES : 0;
+      const angle = (look.facing ?? 0) + (progress - 0.5) * Math.PI / 2;
       const px = isoX(ins.x + 0.5, ins.y + 0.5);
-      const py = isoY(ins.x + 0.5, ins.y + 0.5, 40);
-      const label = active
-        ? ins.state === 'climbing'
-          ? 'INSPECTING NOW'
-          : 'INSPECTOR EN ROUTE'
-        : `${INSPECTORS[ins.kind].label.toUpperCase()} ${morningOf(dayOf(s.time), dayOf(ins.at)).toUpperCase()} ${formatClock(ins.at)}`;
+      const py = isoY(ins.x + 0.5, ins.y + 0.5, 3);
+      ctx.save();
+      for (const i of f.visible) {
+        const x = i % W, y = Math.floor(i / W);
+        const delta = Math.atan2(y - ins.y, x - ins.x) - angle;
+        const lit = checking && dale ? Math.pow(Math.max(0, Math.cos(delta)), 12) : 0;
+        const lost = f.deckTiles.includes(i) || f.confiscated.some(o => o.x === x && o.y === y);
+        const safe = f.stashed.some(o => o.x === x && o.y === y) || (f.decoy?.x === x && f.decoy.y === y);
+        const rgb = lost ? '255,62,89' : safe ? '84,242,192' : '255,211,106';
+        ctx.fillStyle = `rgba(${rgb},${(lost ? 0.32 : 0.12) + 0.36 * lit})`;
+        ctx.strokeStyle = `rgba(${rgb},${lost || safe ? 1 : 0.55})`;
+        ctx.lineWidth = lost || safe ? 2 : 0.8;
+        ctx.beginPath();
+        diamondPath(ctx, x, y, 1, 1, 3, 0.035);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (checking && dale) {
+        // Clip the moving beam to the exact tiles in the forecast, including
+        // the shadows cast by crates. The whole arc remains outlined.
+        ctx.save();
+        ctx.beginPath();
+        for (const i of f.visible) diamondPath(ctx, i % W, Math.floor(i / W), 1, 1, 3);
+        ctx.clip();
+        ctx.translate(px, py);
+        ctx.scale(1, 0.5);
+        ctx.rotate(angle + Math.PI / 4);
+        const reach = (ins.lightsOut ? 1.8 : ins.radius + 1.5) * TW / Math.SQRT2;
+        const beam = ctx.createLinearGradient(0, 0, reach, 0);
+        beam.addColorStop(0, 'rgba(255,255,228,0.86)');
+        beam.addColorStop(0.68, 'rgba(255,236,150,0.44)');
+        beam.addColorStop(1, 'rgba(255,207,91,0)');
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.lineTo(reach, -reach * 0.25);
+        ctx.lineTo(reach, reach * 0.25);
+        ctx.lineTo(0, 4);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (checking && npc) {
+        // Clip the inspector at the lip of the open ceiling tile.
+        ctx.fillStyle = '#19151f';
+        ctx.strokeStyle = '#ffe194';
+        ctx.beginPath();
+        ctx.ellipse(px, py, 15, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(px - 16, py - 35, 32, 39);
+        ctx.clip();
+        drawPerson(ctx, px, py + 15 + Math.max(0, 1 - progress * 7) * 18, npc.look,
+          { sprite: npcSprite(npc), t, walking: false, facing: angle, facingScreen: Math.cos(angle) - Math.sin(angle) });
+        ctx.restore();
+      }
+      const who = dale ? 'DALE' : INSPECTORS[ins.kind].label.toUpperCase();
+      const label = preview ? 'AFTER KNOCK' : checking ? `${who} · ${Math.ceil(npc?.timer ?? 0)}m` : ins.state === 'walking' ?
+        `${who} ON THE WAY` : `${who} · ${morningOf(dayOf(s.time), dayOf(ins.at)).toUpperCase()} ${formatClock(ins.at)}`;
       ctx.font = `600 11px ${BODY_FONT}`;
       ctx.textAlign = 'center';
-      const w = ctx.measureText(label).width + 12;
-      ctx.fillStyle = '#ff2d55';
-      roundRect(ctx, px - w / 2, py - 10, w, 16, 5);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, px, py - 2);
-      if (!active) {
-        ctx.font = `9px ${BODY_FONT}`;
-        ctx.fillStyle = '#ffb0c0';
-        ctx.fillText(forecastLabel(forecastInspection(s, ins)), px, py + 12);
+      const w = ctx.measureText(label).width + 14;
+      ctx.fillStyle = '#241b28';
+      roundRect(ctx, px - w / 2, py - 60, w, 17, 4);
+      ctx.fill();
+      ctx.fillStyle = '#ffe194';
+      ctx.fillText(label, px, py - 51);
+      if (preview) {
+        const width = ctx.measureText(forecastLabel(f)).width + 10;
+        ctx.fillStyle = '#241b28';
+        ctx.fillRect(px - width / 2, py - 43, width, 16);
+        ctx.fillStyle = f.confiscated.length ? '#ff96a7' : '#71ffce';
+        ctx.fillText(forecastLabel(f), px, py - 34);
       }
+      ctx.restore();
     }
   }
 
@@ -1479,13 +1572,13 @@ export class Renderer {
 
   private drawCursor(s: GameState, v: ViewState, t: number) {
     const ctx = this.ctx;
-    if (v.knock && v.layer === 0) {
+    if (v.knock && (v.layer === 0 || activeDale(s))) {
       ctx.save();
       ctx.fillStyle = 'rgba(92,207,194,0.12)';
       ctx.strokeStyle = 'rgba(92,207,194,0.28)';
       ctx.lineWidth = 0.8;
       for (let i = 0; i < N; i++) {
-        if (!s.deck[i]) continue;
+        if (knockTargetError(s, i % W, Math.floor(i / W))) continue;
         ctx.beginPath();
         diamondPath(ctx, i % W, Math.floor(i / W), 1, 1, 2);
         ctx.fill();
@@ -1497,7 +1590,7 @@ export class Renderer {
     const { x, y } = v.hover;
     if (!inBounds(x, y)) return;
     if (v.knock) {
-      const ok = s.deck[idx(x, y)] === 1 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
+      const ok = !knockTargetError(s, x, y);
       ctx.fillStyle = ok ? 'rgba(255,210,80,0.32)' : 'rgba(255,45,85,0.25)';
       ctx.strokeStyle = ok ? '#ffd250' : '#ff2d55';
       ctx.lineWidth = 1.8;
@@ -1508,32 +1601,37 @@ export class Renderer {
       ctx.font = `700 10px ${BODY_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = ok ? '#ffd250' : '#ff7a90';
-      ctx.fillText(ok ? 'KNOCK' : 'NEEDS PLYWOOD', isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, 18));
+      if (!activeDale(s)) ctx.fillText(ok ? 'KNOCK' : 'NEEDS PLYWOOD', isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, 18));
       return;
     }
     if (v.build && v.layer === (BUILD[v.build].floor ? 0 : 1)) {
       const tiles: [number, number][] = [];
-      if (v.dragStart && (v.build === 'deck' || v.build === 'foam')) {
+      if (v.dragStart && v.moving === null && (v.build === 'deck' || v.build === 'foam')) {
         const x0 = Math.min(v.dragStart.x, x);
         const x1 = Math.max(v.dragStart.x, x);
         const y0 = Math.min(v.dragStart.y, y);
         const y1 = Math.max(v.dragStart.y, y);
         for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) tiles.push([xx, yy]);
       } else tiles.push([x, y]);
-      let total = 0;
-      const moving = s.objects.find((o) => o.id === v.moving);
+      const drag = tiles.length > 1 && (v.build === 'deck' || v.build === 'foam') ? previewDrag(s, v.build, tiles) : null;
+      const single = drag ? null : previewPlacement(s, v.build, x, y, v.moving);
       for (const [tx, ty] of tiles) {
-        const err = v.build === 'deck' && v.dragStart ? dragDeckError(s, tx, ty) : canPlace(s, v.build, tx, ty, moving);
-        if (!err) total += BUILD[v.build].cost;
-        ctx.fillStyle = err ? 'rgba(255,45,85,0.35)' : 'rgba(42,212,200,0.35)';
+        const price = drag?.get(idx(tx, ty));
+        const invalid = single ? !!single.error : price === undefined;
+        const short = single ? single.short : (price ?? 0) > s.cash;
+        ctx.fillStyle = invalid ? 'rgba(255,45,85,0.35)' : short ? 'rgba(255,177,32,0.45)' : 'rgba(42,212,200,0.35)';
+        ctx.strokeStyle = invalid ? '#ff6b86' : short ? '#ffc93e' : '#5ccfc2';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         diamondPath(ctx, tx, ty, 1, 1, 2);
         ctx.fill();
+        ctx.stroke();
       }
       if (v.build !== 'deck') {
         ctx.save();
         ctx.globalAlpha = 0.7;
-        drawBuildable(ctx, v.build, x, y, t, { powered: true, inUse: false, alpha: 0.7, flip: v.flip && canRotate(v.build) });
+        const plan = previewPower(s, v.build, x, y, v.moving);
+        drawBuildable(ctx, v.build, x, y, t, { powered: plan?.candidate.powered ?? true, inUse: false, alpha: 0.7, flip: v.flip && canRotate(v.build) });
         ctx.restore();
         const def = BUILD[v.build];
         const rad = def.radius ?? def.insulationRadius ?? def.deterRadius ?? (def.periscope ? 6 : def.fanRadius);
@@ -1548,13 +1646,31 @@ export class Renderer {
           ctx.setLineDash([]);
         }
       }
-      if (tiles.length > 1) {
-        const p = tiles[tiles.length - 1];
-        ctx.fillStyle = '#fff';
+      if (drag) {
+        const total = drag.size * BUILD[v.build].cost;
+        const label = !total ? 'No valid tiles' : total > s.cash ? `$${total} · $${Math.ceil(total - s.cash)} short` : `$${total}`;
+        const px = isoX(x + 0.5, y + 0.5);
+        const py = isoY(x + 0.5, y + 0.5, 24);
         ctx.font = `600 12px ${BODY_FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText(`$${total}`, isoX(p[0] + 0.5, p[1] + 0.5), isoY(p[0] + 0.5, p[1] + 0.5, 20));
+        const width = ctx.measureText(label).width + 12;
+        ctx.fillStyle = '#1b1622';
+        ctx.fillRect(px - width / 2, py - 14, width, 19);
+        ctx.fillStyle = !total ? '#ff6b86' : total > s.cash ? '#ffc93e' : '#a9eedf';
+        ctx.fillText(label, px, py);
       }
+      return;
+    }
+    if (v.demolish && v.dragStart) {
+      const x0 = Math.min(x, v.dragStart.x);
+      const y0 = Math.min(y, v.dragStart.y);
+      ctx.fillStyle = 'rgba(255,45,85,0.22)';
+      ctx.strokeStyle = '#ff2d55';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      diamondPath(ctx, x0, y0, Math.abs(x - v.dragStart.x) + 1, Math.abs(y - v.dragStart.y) + 1, 2);
+      ctx.fill();
+      ctx.stroke();
       return;
     }
     ctx.strokeStyle = v.demolish ? '#ff2d55' : 'rgba(255,255,255,0.7)';
@@ -1565,18 +1681,16 @@ export class Renderer {
   }
 }
 
-export function dragDeckError(s: GameState, x: number, y: number): string | null {
-  const err = canPlace(s, 'deck', x, y);
-  if (err === 'Must connect to your territory') return null;
-  return err;
-}
-
 const bedUnder = (s: GameState, c: Crew) => s.objects.find((o) => o.id === c.bedId && o.x === Math.floor(c.x) && o.y === Math.floor(c.y));
 const sleepersIn = (s: GameState, bed: Placed) => s.crew.filter((c) => c.state === 'sleeping' && c.layer === 1 && bedUnder(s, c) === bed).length;
 
 export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) => (c.costume && COSTUMES[c.costume.id].sprite) || c.sprite || `char.crew.${c.archetype}`;
 
 function npcSprite(n: Npc): string {
+  if (n.kind === 'clerk') {
+    const uniforms = ['searz', 'theater', 'kiosk', 'techie', 'goth', 'drifter.f'];
+    return `char.crew.${uniforms[n.route % uniforms.length]}`;
+  }
   if (n.kind !== 'shopper') return `char.npc.${n.kind}`;
   const pool = characterIds('char.shopper.');
   return pool.length ? pool[n.id % pool.length] : '';

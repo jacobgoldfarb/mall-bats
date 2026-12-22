@@ -1,6 +1,6 @@
 import { LEVELS, SUSPICION_LEVELS, levelInfo, unlocksAt } from './defs';
 import { Rng } from './rng';
-import type { GameState, LogKind, Modal } from './state';
+import type { Crew, GameState, InspectionKind, LogKind, Modal } from './state';
 import { getDerived } from './world';
 
 export const rand = new Rng(1);
@@ -14,6 +14,21 @@ export const sfx = (name: Sfx) => {
 
 export const achievementQueue: string[] = [];
 export const levelUpQueue: number[] = [];
+
+// Illustrated updates never pause the simulation or interrupt fast-forward.
+export interface Moment {
+  art: 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | InspectionKind;
+  title: string;
+  detail: string;
+  bat?: Crew;
+}
+
+export const momentQueue: Moment[] = [];
+
+export function moment(art: Moment['art'], title: string, detail: string, bat?: Crew) {
+  momentQueue.push({ art, title, detail, bat });
+  if (momentQueue.length > 4) momentQueue.shift();
+}
 
 export interface Notice {
   text: string;
@@ -132,7 +147,7 @@ export function unlock(s: GameState, id: string) {
 }
 
 export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {
-  FIRST_NIGHT: { name: 'Home Sweet Plenum', desc: 'Bring home your first haul.' },
+  FIRST_NIGHT: { name: 'Home Sweet Plenum', desc: 'Earn cash on a night job downstairs.' },
   WISHING_WELL: { name: 'Every Wish Has a Price', desc: 'Fish $100 out of the fountain.' },
   RACCOONS: { name: 'It Was Raccoons', desc: 'Have an inspector blame your decoy raccoon.' },
   GARY: { name: "Gary's Friend", desc: "Earn Gary's trust." },

@@ -4,20 +4,27 @@ import { audio } from '../audio/audio';
 import { type SlotInfo, clearSave, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
 import { PLAYER_BODIES } from '../game/defs';
 import { keepPlaying } from '../game/ending';
-import { ACHIEVEMENTS } from '../game/ops';
+import { ACHIEVEMENTS, momentQueue } from '../game/ops';
 import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
+import { Badge } from './art';
 import { Ending } from './ending';
 import { Icon } from './icons';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
 import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
-import { BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, ScoreBanner, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
+import { NightWatch, BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, ScoreBanner, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
   app.state = s;
   app.slot = slot;
+  app.follow = app.closeCall = null;
+  app.slowUntil = 0;
+  app.auctionOpen = app.advancing = false;
+  app.inspectionsOpen = s.inspections.length > 0;
   app.levelUp = null;
+  app.toasts = [];
+  momentQueue.length = 0;
   app.screen = 'game';
   app.menu = 'none';
   app.paused = false;
@@ -58,8 +65,10 @@ export function App() {
     <div class="hud">
       <TopBar s={s} />
       <div class="center-stack">
+        {app.advancing && <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>32× · Stop<kbd>Space</kbd></button>}
         <ObjectiveCard s={s} />
         <InspectionPanel s={s} />
+        <NightWatch s={s} />
         <ScoreBanner s={s} />
         {app.paused && !s.modals.length && app.menu === 'none' && (
           <div class="paused-banner">
@@ -113,22 +122,20 @@ export function App() {
 function Title() {
   const latest = latestSlot();
   return (
-    <div class="title-screen">
+    <div class="title-screen" onClickCapture={() => audio.start()}>
       <div class="vapor-grid" />
       <div class="title-card">
-        <div class="title-sub">NORTHGATE MALL · FALL 2004</div>
         <h1 class="title-logo">
           MALL
           <br />
           BATS
         </h1>
-        <div class="title-tag">A mall squatter tycoon. Build a kingdom in the ceiling. Come out at night. Don't get caught.</div>
+        <div class="title-tag">Live in the ceiling. Buy the mall.</div>
         <div class="title-buttons">
           {latest && (
             <button
               class="btn big"
               onClick={() => {
-                audio.start();
                 const s = loadGame(latest.slot);
                 if (s) startGame(s, latest.slot);
                 else toast("That save couldn't be read.", 'bad', 3000);
@@ -141,7 +148,6 @@ function Title() {
             <button
               class="btn big"
               onClick={() => {
-                audio.start();
                 app.menu = 'load';
                 refresh();
               }}
@@ -152,7 +158,6 @@ function Title() {
           <button
             class="btn big"
             onClick={() => {
-              audio.start();
               app.menu = 'newgame';
               refresh();
             }}
@@ -209,7 +214,7 @@ function NewGame() {
         <div class="who">
           <div class="bodies">
             {PLAYER_BODIES.map((b) => (
-              <button class={`body ${body.id === b.id ? 'on' : ''}`} onClick={() => pickBody(b)} title={b.name}>
+              <button aria-pressed={body.id === b.id} class={`body ${body.id === b.id ? 'on' : ''}`} onClick={() => pickBody(b)} title={b.name}>
                 <Portrait sprite={b.sprite} size={58} bg={body.id === b.id ? '#8a2a6a' : '#2a1d3a'} />
               </button>
             ))}
@@ -221,7 +226,7 @@ function NewGame() {
         </div>
         <div class="diffs">
           {DIFFICULTIES.map((d) => (
-            <button class={`diff ${diff === d.id ? 'on' : ''}`} onClick={() => setDiff(d.id)}>
+            <button aria-pressed={diff === d.id} class={`diff ${diff === d.id ? 'on' : ''}`} onClick={() => setDiff(d.id)}>
               <b>{d.name}</b>
               <small>{d.desc}</small>
             </button>
@@ -238,7 +243,7 @@ function NewGame() {
         </div>
         <div class="modal-choices">
           <button
-            class="btn big"
+            class={taken ? 'btn big danger' : 'btn big'}
             onClick={() => {
               const s = newGame({ name: name.trim() || body.name, sprite: body.sprite }, diff);
               clearSave(slot);
@@ -246,7 +251,7 @@ function NewGame() {
               startGame(s, slot);
             }}
           >
-            Start
+            {taken ? 'Erase and start' : 'Start'}
           </button>
           <button class="btn big" onClick={() => ((app.menu = 'none'), refresh())}>
             Back
@@ -304,7 +309,7 @@ function PauseMenu({ s }: { s: GameState }) {
           <div class="achievements">
             {Object.entries(ACHIEVEMENTS).map(([id, a]) => (
               <i class={s.achievements.includes(id) ? '' : 'locked'} title={a.desc}>
-                <Icon name="trophy" size={16} /> {a.name}
+                <Badge id={id} /> {a.name}
               </i>
             ))}
           </div>
@@ -353,6 +358,15 @@ function Settings() {
           />
           <span>Auto-pause when an inspection is scheduled</span>
         </label>
+        <label class="field check">
+          <input type="checkbox" checked={app.autoSlow} onChange={(e) => {
+            app.autoSlow = (e.target as HTMLInputElement).checked;
+            app.slowUntil = 0;
+            localStorage.setItem('dropceiling.slow', app.autoSlow ? '1' : '0');
+            refresh();
+          }} />
+          <span>Slow down for Dale and the first close call each night</span>
+        </label>
         {window.desktop && (
           <button class="btn" onClick={() => window.desktop!.toggleFullscreen()}>
             Toggle fullscreen
@@ -384,7 +398,7 @@ function Help() {
           </section>
           <section>
             <h4>
-              <Icon name="leisure" /> What's Below Matters
+              <Icon name="leisure" /> Noise & Smell
             </h4>
             <p>
               Every store below hides some noise and some smell. A TV over Galaxy is fine. A TV over Coles is not. The <b>Noise</b> and <b>Smell</b> maps show what's leaking.
@@ -395,7 +409,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              Stores that hear or smell too much call maintenance right to that spot. The red zone shows where. Clear it out or fool them—Management only gets suspicious if they find your camp.
+              At 100 complaints the store calls for help. Click the warning to find the source. The Bats hide on their own and stash small gear if anyone’s home. Move big stuff before the visit or pack it for energy. Dale checks the gold tiles. Milk crates block his view. Cut the lights or knock on plywood to turn him. Only police tear up plywood.
             </p>
           </section>
           <section>
@@ -411,7 +425,7 @@ function Help() {
               <Icon name="rank" /> Levels
             </h4>
             <p>
-              The more the Bats bring home, the further the crew goes. Each level opens something new. Click the level meter to peek ahead.
+              Earn money to unlock new jobs and gear. Click the level meter to see what's next.
             </p>
           </section>
           <section>

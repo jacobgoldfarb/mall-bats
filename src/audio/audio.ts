@@ -1,22 +1,6 @@
 import type { Sfx } from '../game/ops';
-
-const PROGRESSIONS = [
-  [
-    [53, 57, 60, 64],
-    [50, 53, 57, 60],
-    [55, 58, 62, 65],
-    [48, 52, 55, 58],
-  ],
-  [
-    [58, 62, 65, 69],
-    [57, 60, 64, 67],
-    [55, 58, 62, 65],
-    [48, 52, 55, 58, 62],
-  ],
-];
-const PENTA = [0, 2, 4, 7, 9];
-
-const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
+import { Instruments, midi } from './instruments';
+import { BPM, PA_CHIME, TITLE, measure, scoreStep, type AudioScene, type Cue } from './score';
 
 export class AudioEngine {
   ctx: AudioContext | null = null;
@@ -27,13 +11,18 @@ export class AudioEngine {
   filter!: BiquadFilterNode;
   reverb!: ConvolverNode;
   wet!: GainNode;
+  private musicFader!: GainNode;
+  private instruments?: Instruments;
+  private scene = TITLE;
+  private bar = measure('title', 0);
+  private nextBar: Partial<Record<Cue, number>> = {};
+  private tune = 1;
+  private tempo = BPM.title;
+  private dangerUntil = 0;
   private nextBeat = 0;
   private beat = 0;
   private hum: AudioBufferSourceNode | null = null;
   volume = { master: 0.8, music: 0.55, sfx: 0.8 };
-  decay = 0;
-  inCeiling = false;
-  night = false;
   muted = false;
 
   start() {
@@ -44,19 +33,26 @@ export class AudioEngine {
     const ctx = new AudioContext();
     this.ctx = ctx;
     this.master = ctx.createGain();
+    this.master.gain.value = 0;
     this.master.connect(ctx.destination);
     this.filter = ctx.createBiquadFilter();
     this.filter.type = 'lowpass';
     this.filter.frequency.value = 6000;
     this.filter.Q.value = 0.6;
-    this.filter.connect(this.master);
+    this.musicFader = ctx.createGain();
+    this.musicFader.gain.value = this.volume.music;
+    this.filter.connect(this.musicFader).connect(this.master);
     this.music = ctx.createGain();
+    this.music.gain.value = 0.85;
     this.music.connect(this.filter);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.impulse(3.2);
     this.wet = ctx.createGain();
     this.wet.gain.value = 0.35;
-    this.music.connect(this.reverb);
+    const send = ctx.createBiquadFilter();
+    send.type = 'highpass';
+    send.frequency.value = 210;
+    this.music.connect(send).connect(this.reverb);
     this.reverb.connect(this.wet);
     this.wet.connect(this.filter);
     this.sfxBus = ctx.createGain();
@@ -66,6 +62,7 @@ export class AudioEngine {
     this.ambience.connect(this.master);
     this.startHum();
     this.applyVolume();
+    this.mix();
     this.nextBeat = ctx.currentTime + 0.1;
     window.setInterval(() => this.schedule(), 50);
   }
@@ -74,7 +71,19 @@ export class AudioEngine {
     if (!this.ctx) return;
     const m = this.muted ? 0 : this.volume.master;
     this.master.gain.setTargetAtTime(m, this.ctx.currentTime, 0.05);
+    this.setMusicVolume();
     this.sfxBus.gain.setTargetAtTime(this.volume.sfx, this.ctx.currentTime, 0.05);
+  }
+
+  // Make room for announcements and alarms. Moving the slider during a cue
+  // cancels the pending restore, including when the new setting is zero.
+  private setMusicVolume(duckSeconds = 0) {
+    if (!this.musicFader) return;
+    const t = this.ctx!.currentTime;
+    const gain = this.musicFader.gain;
+    gain.cancelScheduledValues(t);
+    if (duckSeconds) gain.setTargetAtTime(this.volume.music * 0.55, t, 0.025);
+    gain.setTargetAtTime(this.volume.music, t + duckSeconds, duckSeconds ? 0.26 : 0.04);
   }
 
   private impulse(seconds: number): AudioBuffer {
@@ -110,118 +119,59 @@ export class AudioEngine {
     this.hum = src;
   }
 
-  setScene(opts: { inCeiling: boolean; night: boolean; decay: number; open: boolean }) {
+  setScene(next: AudioScene) {
+    const prev = this.scene;
+    if (next.cue === prev.cue && next.inCeiling === prev.inCeiling && next.decay === prev.decay && next.danger === prev.danger && next.blackout === prev.blackout) return;
+    this.scene = next;
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this.inCeiling = opts.inCeiling;
-    this.night = opts.night;
-    this.decay = opts.decay;
-    this.filter.frequency.setTargetAtTime(opts.inCeiling ? 520 : 7000, t, 0.25);
-    this.wet.gain.setTargetAtTime(0.3 + opts.decay * 0.5, t, 0.5);
-    const musicLevel = opts.open ? (opts.inCeiling ? 0.95 : 0.55) : opts.night ? 0 : 0.22;
-    this.music.gain.setTargetAtTime(musicLevel * this.volume.music, t, 0.8);
-    this.ambience.gain.setTargetAtTime(opts.night ? (opts.inCeiling ? 0.12 : 0.07) : opts.inCeiling ? 0.05 : 0.02, t, 0.8);
-    if (this.hum) this.hum.playbackRate.setTargetAtTime(opts.inCeiling ? 0.8 : 1, t, 0.5);
+    if (prev.danger && !next.danger) this.dangerUntil = this.ctx.currentTime + 1.5;
+    if (next.cue === 'title' || next.cue === 'won' || next.cue === 'lost') this.dangerUntil = 0;
+    this.mix();
+  }
+
+  private mix() {
+    const t = this.ctx!.currentTime;
+    const { cue, inCeiling, decay, blackout } = this.scene;
+    const night = cue === 'night';
+    const open = cue === 'open' || cue === 'title' || cue === 'won';
+    const cutoff = blackout ? 480 : inCeiling ? 1100 : night ? 4200 : 8900;
+    this.filter.frequency.setTargetAtTime(cutoff * (1 - decay * 0.38), t, 0.18);
+    this.wet.gain.setTargetAtTime((open ? 0.32 : 0.54) + decay * 0.38, t, 0.5);
+    this.music.gain.setTargetAtTime(blackout ? 0.45 : open ? 0.97 : 0.74, t, 0.35);
+    this.ambience.gain.setTargetAtTime(night ? (inCeiling ? 0.085 : 0.045) : inCeiling ? 0.04 : 0.02, t, 0.8);
+    this.hum?.playbackRate.setTargetAtTime(inCeiling ? 0.8 : 1, t, 0.5);
   }
 
   private schedule() {
-    const ctx = this.ctx!;
-    const tempo = 78 - this.decay * 16;
-    const spb = 60 / tempo / 2;
-    while (this.nextBeat < ctx.currentTime + 0.25) {
-      this.playStep(this.beat, this.nextBeat, spb);
-      this.nextBeat += spb;
-      this.beat++;
+    const now = this.ctx!.currentTime;
+    // A throttled tab can miss many bars. Resume the phrase without replaying a burst.
+    if (this.nextBeat < now) this.nextBeat = now + 0.02;
+    while (this.nextBeat < now + 0.25) {
+      const target = BPM[this.scene.cue] - this.scene.decay * 16;
+      this.tempo += (target - this.tempo) * 0.15;
+      const eighth = 30 / this.tempo;
+      this.playStep(this.beat++, this.nextBeat, eighth);
+      this.nextBeat += eighth;
     }
   }
 
-  private detune() {
-    return Math.pow(2, (-this.decay * 1.6) / 12);
-  }
-
-  private playStep(step: number, time: number, spb: number) {
-    if (this.music.gain.value < 0.005) return;
-    const bar = Math.floor(step / 8);
-    const prog = PROGRESSIONS[Math.floor(bar / 4) % PROGRESSIONS.length];
-    const chord = prog[bar % 4];
+  private playStep(step: number, time: number, eighth: number) {
+    const { cue, decay, danger, blackout } = this.scene;
     const pos = step % 8;
-    const dt = this.detune();
-    if (pos === 0) chord.forEach((n, i) => this.ep(midi(n) * dt, time + i * 0.012, spb * 7.5, 0.05));
-    if (pos === 5 && Math.random() < 0.6) chord.slice(1).forEach((n) => this.ep(midi(n) * dt, time, spb * 2, 0.03));
-    if (pos === 0 || pos === 4 || (pos === 6 && Math.random() < 0.4)) {
-      const root = chord[0] - 12 + (pos === 4 ? 7 : 0);
-      this.bass(midi(root) * dt, time, spb * 1.8);
+    if (pos === 0) {
+      // Change charts only on the downbeat. Pick up at the next phrase on a
+      // return visit, so even at 8x speed players hear more than the intro.
+      let bar = this.nextBar[cue] ?? 0;
+      if (cue !== this.bar.cue) bar = cue === 'won' || cue === 'lost' || cue === 'title' ? 0 : Math.ceil(bar / 4) * 4;
+      this.bar = measure(cue, bar);
+      this.tune = Math.pow(2, (-decay * 1.6) / 12);
+      this.nextBar[cue] = bar + 1;
     }
-    if (pos % 2 === 1) this.shaker(time, pos === 3 || pos === 7 ? 0.035 : 0.018);
-    if (Math.random() < 0.28 && pos !== 0) {
-      const base = chord[0] + 12;
-      const n = base + PENTA[Math.floor(Math.random() * PENTA.length)] + (Math.random() < 0.3 ? 12 : 0);
-      this.vibe(midi(n) * dt, time, spb * 3);
+    if (this.muted || !this.volume.music || !this.volume.master) return;
+    this.instruments ??= new Instruments(this.ctx!, this.music, this.noise());
+    for (const note of scoreStep(this.bar, pos, danger || time < this.dangerUntil, blackout)) {
+      this.instruments.play(note, time, eighth, this.tune);
     }
-  }
-
-  private ep(freq: number, time: number, dur: number, gain: number) {
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator();
-    const o2 = ctx.createOscillator();
-    const mod = ctx.createGain();
-    const g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.value = freq;
-    o2.type = 'sine';
-    o2.frequency.value = freq * 2.001;
-    mod.gain.value = freq * 0.9;
-    o2.connect(mod);
-    mod.connect(o.frequency);
-    mod.gain.setValueAtTime(freq * 0.9, time);
-    mod.gain.exponentialRampToValueAtTime(freq * 0.05, time + 0.6);
-    g.gain.setValueAtTime(0, time);
-    g.gain.linearRampToValueAtTime(gain, time + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0008, time + dur);
-    o.connect(g);
-    g.connect(this.music);
-    o.start(time);
-    o2.start(time);
-    o.stop(time + dur + 0.05);
-    o2.stop(time + dur + 0.05);
-  }
-
-  private bass(freq: number, time: number, dur: number) {
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(0, time);
-    g.gain.linearRampToValueAtTime(0.09, time + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-    o.connect(g);
-    g.connect(this.music);
-    o.start(time);
-    o.stop(time + dur + 0.05);
-  }
-
-  private vibe(freq: number, time: number, dur: number) {
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    const trem = ctx.createOscillator();
-    const tg = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.value = freq;
-    trem.frequency.value = 5.5;
-    tg.gain.value = 0.012;
-    trem.connect(tg);
-    tg.connect(g.gain);
-    g.gain.setValueAtTime(0, time);
-    g.gain.linearRampToValueAtTime(0.035, time + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
-    o.connect(g);
-    g.connect(this.music);
-    o.start(time);
-    trem.start(time);
-    o.stop(time + dur + 0.05);
-    trem.stop(time + dur + 0.05);
   }
 
   private noiseBuf: AudioBuffer | null = null;
@@ -233,23 +183,6 @@ export class AudioEngine {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
     return buf;
-  }
-
-  private shaker(time: number, gain: number) {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise();
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 7000;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gain, time);
-    g.gain.exponentialRampToValueAtTime(0.0005, time + 0.06);
-    src.connect(hp);
-    hp.connect(g);
-    g.connect(this.music);
-    src.start(time);
-    src.stop(time + 0.08);
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, gain: number, delay = 0, slide?: number) {
@@ -288,13 +221,38 @@ export class AudioEngine {
     src.stop(t + dur + 0.05);
   }
 
+  private nextCourtSound = 0;
+
+  court(name: 'splash' | 'sizzle' | 'clink' | 'pickup', gain: number) {
+    if (!this.ctx || this.muted || !this.volume.sfx || gain <= 0 || this.ctx.currentTime < this.nextCourtSound) return;
+    this.nextCourtSound = this.ctx.currentTime + 0.48;
+    switch (name) {
+      case 'sizzle':
+        this.burst(0.48, 4200, 0.055 * gain);
+        this.burst(0.34, 5800, 0.035 * gain, 0.13);
+        break;
+      case 'clink':
+        this.burst(0.1, 700, 0.075 * gain);
+        this.tone(1180, 0.09, 'sine', 0.018 * gain, 0.06);
+        break;
+      case 'pickup':
+        this.tone(1318, 0.32, 'sine', 0.021 * gain);
+        this.tone(2672, 0.15, 'sine', 0.009 * gain);
+        break;
+      case 'splash':
+        this.burst(0.24, 2450, 0.05 * gain);
+        this.tone(440, 0.08, 'sine', 0.038 * gain, 0, 980);
+        this.tone(750, 0.07, 'sine', 0.019 * gain, 0.09, 1300);
+    }
+  }
+
   play(name: Sfx) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.volume.sfx) return;
+    if (name === 'chime' || name === 'caught' || name === 'levelup') this.setMusicVolume(1.1);
+    if (name === 'spotted' || name === 'alert') this.setMusicVolume(0.5);
     switch (name) {
       case 'chime':
-        this.tone(midi(76), 1.2, 'sine', 0.12);
-        this.tone(midi(72), 1.6, 'sine', 0.12, 0.38);
-        this.tone(midi(67), 1.8, 'sine', 0.1, 0.76);
+        PA_CHIME.forEach((n, i) => this.tone(midi(n), [1.2, 1.6, 1.8][i], 'sine', i === 2 ? 0.1 : 0.12, i * 0.38));
         break;
       case 'coin':
         this.tone(1568, 0.08, 'square', 0.04);

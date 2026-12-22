@@ -20,7 +20,7 @@ function savedLabel(at: number) {
 
 export function SlotCard({ slot, info, on, current, onClick, disabled }: { slot: number; info: SlotInfo | null; on?: boolean; current?: boolean; onClick: () => void; disabled?: boolean }) {
   return (
-    <button class={`slot ${on ? 'on' : ''} ${info ? '' : 'empty'}`} onClick={onClick} disabled={disabled}>
+    <button aria-pressed={on} class={`slot ${on ? 'on' : ''} ${info ? '' : 'empty'}`} onClick={onClick} disabled={disabled}>
       <span class="slot-num">
         Slot {slot}
         {current && <em>playing</em>}
@@ -42,7 +42,7 @@ export function SlotCard({ slot, info, on, current, onClick, disabled }: { slot:
       ) : (
         <span class="slot-body">
           <span class="slot-text">
-            <b>Empty</b>
+            <b>{disabled ? 'Empty' : '+ Empty slot'}</b>
           </span>
         </span>
       )}

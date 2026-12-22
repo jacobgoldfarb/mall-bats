@@ -4,7 +4,8 @@ import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob
 import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } from './layout';
 import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx } from './ops';
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
-import { dayOf, phaseAt } from './time';
+import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
+import { dayOf, minuteOfDay, phaseAt, type Phase } from './time';
 import {
   ACCESS_SHOPPER,
   ACCESS_STAFF,
@@ -22,7 +23,7 @@ import {
   nodeOf,
   roomTiles,
 } from './world';
-import { INSPECTORS, revealInspection } from './inspect';
+import { INSPECTORS, SEARCH_MINUTES, activeDale, bearing, inZone, revealInspection } from './inspect';
 
 export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extra: Partial<Npc> = {}): Npc {
   const look = makeLook(null);
@@ -76,12 +77,19 @@ export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extr
 }
 
 function randomStoreTile(s: GameState): number | null {
+  const hour = minuteOfDay(s.time) / 60;
+  const mealRush = (hour >= 11 && hour < 14) || (hour >= 17 && hour < 19);
+  const playing = s.crew.some((c) => c.state === 'working' && c.activeJob === 'busk');
   const opts: { ri: number; w: number }[] = [];
   LAYOUT.rooms.forEach((r, ri) => {
     if (r.traffic <= 0) return;
     const rs = s.rooms[ri];
     if ((rs.vacant && !rs.popup) || r.kind === 'food') return;
-    opts.push({ ri, w: r.traffic * (rs.popup ? 1.6 : 1) });
+    let w = r.traffic;
+    if (rs.popup) w *= 1.6;
+    if (r.kind === 'foodcourt') w *= mealRush ? 4 : 1.8;
+    if (r.kind === 'court') w *= playing ? 4 : 1.6;
+    opts.push({ ri, w });
   });
   const total = opts.reduce((a, o) => a + o.w, 0);
   let roll = rand.next() * total;
@@ -113,6 +121,15 @@ export function spawnShopper(s: GameState) {
   nextShopperDest(s, n);
 }
 
+export function spawnDiner(s: GameState, crowd: number) {
+  const source = lunchBreak(s, crowd);
+  if (!source) return;
+  const n = spawnNpc(s, 'shopper', source.x, source.y, { speed: 0.32, foodTrip: true });
+  n.dests.push(idx(24, 8));
+  if (n.id % 3 !== 0) n.dests.push(idx(24, 14));
+  nextShopperDest(s, n);
+}
+
 function nextShopperDest(s: GameState, n: Npc) {
   const next = n.dests.shift();
   if (next === undefined) {
@@ -121,20 +138,38 @@ function nextShopperDest(s: GameState, n: Npc) {
     if (!goTo(s, n, exits, ACCESS_SHOPPER)) n.state = 'gone';
     return;
   }
-  if (!goTo(s, n, [next], ACCESS_SHOPPER)) return nextShopperDest(s, n);
+  if (!goTo(s, n, [shoppingStop(s, n, next)], ACCESS_SHOPPER)) return nextShopperDest(s, n);
   n.state = 'walk';
 }
 
-function updateShopper(s: GameState, n: Npc, dt: number) {
-  const phase = phaseAt(s.time);
+function updateShopper(s: GameState, n: Npc, dt: number, phase: Phase) {
   if (phase === 'night') {
     n.state = 'gone';
     return;
   }
   const open = phase === 'open';
   if (!open && n.state !== 'leaving') {
+    n.purchase = undefined;
+    n.meal = undefined;
+    n.bubble = undefined;
     n.dests = [];
     nextShopperDest(s, n);
+  }
+  if (n.purchase) {
+    if (finishSale(s, n, dt)) nextShopperDest(s, n);
+    return;
+  }
+  if (n.state === 'queue') {
+    if (waitInLine(s, n, dt)) nextShopperDest(s, n);
+    return;
+  }
+  if (n.state === 'eating' || n.state === 'wishing' || n.state === 'listening') {
+    n.timer -= dt;
+    if (n.timer <= 0) {
+      n.meal = undefined;
+      nextShopperDest(s, n);
+    }
+    return;
   }
   if (n.state === 'browse') {
     n.timer -= dt;
@@ -144,8 +179,10 @@ function updateShopper(s: GameState, n: Npc, dt: number) {
   }
   const arrived = moveAgent(n, n.speed, dt);
   if (arrived) {
+    n.moving = false;
     if (n.state === 'leaving') n.state = 'gone';
-    else {
+    else if (n.state === 'toTable') sitDown(s, n);
+    else if (!startVisit(s, n)) {
       n.state = 'browse';
       n.timer = rand.range(15, 50);
     }
@@ -350,9 +387,9 @@ function updateInspector(s: GameState, n: Npc, dt: number) {
   if (n.state === 'walk') {
     if (moveAgent(n, n.speed, dt)) {
       n.state = 'climb';
-      n.timer = 25;
+      n.timer = SEARCH_MINUTES;
       ins.state = 'climbing';
-      n.bubble = { text: 'Hmm...', until: s.time + 25, tone: 'info' };
+      n.bubble = { text: 'Hmm...', until: s.time + SEARCH_MINUTES, tone: 'info' };
     }
   } else if (n.state === 'climb') {
     n.timer -= dt;
@@ -373,23 +410,28 @@ export function startInspector(s: GameState, insId: number) {
     inspectionId: ins.id,
     speed: 0.32,
   });
+  ins.npcId = n.id;
   const spot = nearestWalkableInRoom(ins.room, ins.x, ins.y);
   if (goTo(s, n, [nodeOf(0, spot.x, spot.y)], ACCESS_STAFF)) {
     n.state = 'walk';
     ins.state = 'walking';
-    ins.npcId = n.id;
   } else {
     n.state = 'climb';
-    n.timer = 25;
+    n.timer = SEARCH_MINUTES;
     ins.state = 'climbing';
   }
+  if (ins.lightsOut) markDirty();
 }
 
 export function updateNpcs(s: GameState, dt: number, noise: Float32Array) {
+  const phase = phaseAt(s.time);
   for (const n of s.npcs) {
     switch (n.kind) {
+      case 'clerk':
+        updateClerk(s, n, dt, phase);
+        break;
       case 'shopper':
-        updateShopper(s, n, dt);
+        updateShopper(s, n, dt, phase);
         break;
       case 'guard':
       case 'dayguard':
@@ -508,21 +550,31 @@ const KNOCK_RANGE = 16;
 
 export function knockBlocked(s: GameState): string | null {
   const p = phaseAt(s.time);
-  if (p !== 'night' && p !== 'closing') return 'Only works after hours';
+  const dale = activeDale(s);
+  if (dale?.distracted) return 'Dale already followed a knock';
+  if (!dale && p !== 'night' && p !== 'closing') return 'Knock after hours or when Dale arrives';
   if (!s.crew.some((c) => c.layer === 1 && c.state !== 'away')) return 'Nobody is upstairs to knock';
   const left = Math.ceil((s.flags.knockCooldown ?? 0) - s.time);
   if (left > 0) return `Wait ${left}m to knock again`;
   return null;
 }
 
-export function knockCeiling(s: GameState, x: number, y: number): string | null {
-  const err = knockBlocked(s);
-  if (err) return err;
+export function knockTargetError(s: GameState, x: number, y: number): string | null {
   if (!inBounds(x, y)) return 'Out of bounds';
+  const dale = activeDale(s);
+  if (dale && (!inZone(dale, x, y) || (x === dale.x && y === dale.y))) return 'Pick plywood beside the ladder, up to three tiles away';
   const onDeck = s.deck[idx(x, y)] === 1 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
   if (!onDeck) return 'Knock from your plywood deck';
   const ri = LAYOUT.roomAt[idx(x, y)];
   if (ri < 0 || !LAYOUT.rooms[ri].ceiling) return 'No ceiling access here';
+  return null;
+}
+
+export function knockCeiling(s: GameState, x: number, y: number): string | null {
+  const err = knockBlocked(s) ?? knockTargetError(s, x, y);
+  if (err) return err;
+  const dale = activeDale(s);
+  const ri = LAYOUT.roomAt[idx(x, y)];
   const pt = mallWalkable(idx(x, y)) ? { x, y } : nearestWalkableInRoom(ri, x, y);
   s.flags.knockCooldown = s.time + KNOCK_COOLDOWN;
   s.flags.knockX = x;
@@ -530,6 +582,14 @@ export function knockCeiling(s: GameState, x: number, y: number): string | null 
   s.flags.knockUntil = s.time + 12;
   if (!s.rooms[ri].vacant && !s.rooms[ri].popup) s.rooms[ri].complaint = Math.min(99, s.rooms[ri].complaint + 6);
   sfx('huh');
+  if (dale) {
+    dale.facing = bearing(dale, { x, y });
+    dale.distracted = true;
+    const npc = s.npcs.find(n => n.id === dale.npcId);
+    if (npc) npc.bubble = { text: 'Over there?', until: s.time + 12, tone: 'info' };
+    log(s, 'Tap, tap. Dale turned his flashlight toward the knock.', 'good', { x, y, layer: 1 });
+    return null;
+  }
 
   const guards = s.npcs.filter(
     (n) =>
@@ -718,6 +778,9 @@ export function staffDoorCheck(s: GameState, c: Crew, fromNode: number, toNode: 
 export function ensureStaff(s: GameState) {
   const phase = phaseAt(s.time);
   const lvl = suspicionLevel(s.suspicion);
+  if (phase === 'morning' || phase === 'open') {
+    clockIn(s, (x, y, room) => spawnNpc(s, 'clerk', x, y, { route: room, speed: 0.4 }));
+  }
   const guards = s.npcs.filter((n) => n.kind === 'guard' && n.state !== 'offduty');
   const nightShift = phase === 'night' || phase === 'closing';
   if (nightShift) {

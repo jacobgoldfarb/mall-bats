@@ -11,7 +11,7 @@ Read this before changing rules. `docs/VOICE.md` still owns copy.
 Each step, in order:
 
 1. Advance `s.time`.
-2. On a phase change, `onPhase` (PA at open, send the crew home at closing, mark the night worked).
+2. On a phase change, `onPhase` (PA at open, send the crew home at closing).
 3. On a new mall-day, `newDay`.
 4. On a new hour, `onHour` (mood, inspection roll, meals at 8:00 and 20:00, the scripted calendar, Monday's power bill at 8:00).
 5. On a new minute, `perMinute` (noise, smell, complaints, power stolen, eBay, staff, shoppers while the mall is open).
@@ -33,7 +33,9 @@ It caches until `markDirty()`. Call `markDirty()` after changing the deck, the o
 ## What a save keeps
 
 - `SAVE_VERSION` is `6` (v4 and v5 saves upgrade automatically on load).
-- `score` (active nightly opportunity) and `briefing` (6 AM daily receipt) live on `GameState` and survive reloads.
+- `score` stores the active nightly opportunity. The morning report goes into the log. `morningBalances` keeps up to eight morning cash totals for the Auction panel's seven-day net average.
+- `dayJob` and `nightJob` store the routine. Optional `dayOrder` and `nightOrder` carry a specific date and job. The board can book Black Friday three days ahead. The simulation keeps running the regular day job until that date. Hot Tips, the Charm heist and breaker trips expire at morning turnover. A finished special night order sends its workers home for the shift. Older saves with a special job in a routine slot fall back to Rest after that order.
+- `workedNight` on a Bat marks a completed night cycle downstairs. A return to the ceiling records the night in `flags.safeReturn`. At dawn a clean crew earns one credit or, if still out, waits for its first safe return. An assignment alone earns nothing.
 - Crew carry `xp` (`{ stealth, charm, handy }`) for organic stat level-ups and a personal `wish` (`BuildId`) + `wishDone`.
 - Placed objects support `upgraded?: boolean` (Workbench, Power Splice, Coin Siphon part-sink upgrades).
 - Room states support `tenant?: string` for Endless Mode custom tenants (`leaseTenant`), which override room noise/smell/sensitivity and daily rent.
@@ -57,18 +59,32 @@ These are not in the save, and they do not survive a reload:
 1. `away` — wait out `awayUntil` (bail, or `Infinity` until the modal resolves), then appear at the hatch.
 2. Energy. Sleeping restores it. Anything else drains it, faster while `toWork` or `working`, and faster still after a missed meal.
 3. `fleeing` — run for the ceiling. Climbing up counts as escaped.
-4. On the ceiling inside an active inspection, and not already `evacuating` or `toHome` — path out. That sets `evacuating`.
+4. During a visit, Bats upstairs enter `evacuating`. They run for cover on the ceiling, duck in place if the ladder arrives first, then call `decide` once the visit ends.
 5. On the mall floor, not mid-climb, once `detect` passes 0.22. A watcher within 4.5 tiles and `detect` at or under 0.75 is a duck. `detect` above 0.75, or a close watcher they fail to duck, sends them home. Otherwise they hold still. A duck already in progress skips this until `detect` passes 0.75.
-6. Travel states move along `path`: `toWork`, `toHome`, `toBed`, `toLeisure`, `toErrand`, `evacuating`, `ducking`. On the way they wait for a guard, a camera, or someone under the next ceiling tile. Arriving switches to the matching activity.
+6. Travel states move along `path`: `toWork`, `toHome`, `toBed`, `toLeisure`, `toErrand`, `ducking`. On the way they wait for a guard, a camera, or someone under the next ceiling tile. Arriving switches to the matching activity.
 7. Activity states spend `timer` or `workTimer`: `working`, `errand`, `eating`, `sleeping`, `leisure`, `idle`. `idle` calls `decide`, which picks the next state.
 
 `working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. Cash from work cycles hits `s.cash` immediately via `bankCash`; physical loot (food, parts, goods) rides in `c.carrying` until the Bat climbs home. Completing cycles also awards stat XP toward organic skill-ups. If the assigned job changed, or the cycle says stop, `decide` runs again.
 
 `jobBlocked` is the reason a job cannot be assigned. `jobUnavailable` adds exhaustion, "lying low" and cooldowns on top of it. `planJob` returns the shift's job, or rest when it's unavailable. A Bat whose `calledOff` matches `shiftKey(s)` rests until the shift changes. The HUD and the bot both call these. Change the text and update both.
 
+The stash reserves the food, parts and goods already carried by the crew. Single-output collectors come home once the remaining space is filled. Mixed-output jobs can keep going while they have a useful output. Cash goes straight into the stash. The first after-hours cash payment completes the night objective.
+
 Jobs with `home` run beside one of those objects in the ceiling. They skip "lying low", and a day job at home cools Heat as fast as Rest. Jobs with a `spot` take at most `MAX_PER_SPOT` Bats.
 
 States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `toErrand`, `errand`, `away`.
+
+## Inspections
+
+`forecastInspection` supplies the tiles and outcomes used by the HUD, the ceiling view and `revealInspection`. Scheduled forecasts use the current crew at home. The final check happens when the climb timer expires. A Bat’s position never causes a spotting, arrest or Heat gain from an inspection.
+
+Dale checks a 90-degree arc. A milk crate blocks tiles behind it. A knock during the visit turns him once. Lights out cuts power upstairs during his visit and shortens his reach. Invalidate the power cache after changing the active state or toggling lights during a visit. The electrician, pest control and fire marshal check specific items. Only police remove decks.
+
+One Bat at home can hide all eligible portable gear. Packing also lets each Bat with enough energy hide one heavy item, most valuable first. Only helpers who actually carry something spend energy. Splices and rope drops stay in place.
+
+## Optional time controls
+
+Camera follow, close-call slowdown and the December advance button live in the UI. The slowdown preference uses local storage. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, inspections, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
 
 ## Endings
 

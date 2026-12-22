@@ -70,6 +70,11 @@ export function resolveAuction(s: GameState) {
     const price = bid + 1;
     const wet = s.stats.fountainCash >= 50 ? ` ${money(s.stats.fountainCash)} of it is still wet.` : '';
     const one = s.crew.length === 1;
+    const wishes = s.crew.filter(c => c.wish);
+    const allHappy = wishes.length > 0 && wishes.every(c => c.wishDone);
+    const santa = wishes.find(c => c.wish === 'hot_tub' && c.wishDone);
+    const memory = santa ? `${santa.name} watches the fireworks from the hot tub. The bubbles drown out the PA.`
+      : allHappy ? 'Upstairs, every last wish on the back of the food court receipt is crossed out.' : null;
     const door = s.gary.insider && !s.gary.replaced ? 'Gary holds the door. He knew the whole time.' : `${guardName(s)} holds the door. He doesn't ask.`;
     s.over = {
       won: true,
@@ -87,13 +92,14 @@ export function resolveAuction(s: GameState) {
         { art: 'doors', label: '12:15 PM', text: `${crewNames(s)} ${one ? 'climbs' : 'climb'} down the ladder and ${one ? 'walks' : 'walk'} out the front doors in broad daylight.` },
         { art: 'doors', text: door },
         { art: 'midnight', label: 'SATURDAY, JANUARY 1, 2005 · 12:00 AM', text: 'At midnight the Bats own a whole mall: the fountain, the food court, and every ceiling tile.' },
+        ...(memory ? [{ art: 'midnight' as const, text: memory }] : []),
         { art: 'midnight', text: one ? 'You still sleep in the ceiling.' : 'Everyone still sleeps in the ceiling.' },
       ],
     };
     s.cash -= price;
   } else {
     const short = bid - cash + 1;
-    const shortLine = cash === bid ? 'You matched their bid, $1 short of beating them.' : `You were ${money(bid - cash)} short.`;
+    const shortLine = cash === bid ? 'You matched their bid, $1 short of beating them.' : `You were ${money(short)} short.`;
     s.over = {
       won: false,
       title: 'SOLD TO THE DEVELOPER',

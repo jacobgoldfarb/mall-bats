@@ -2,13 +2,16 @@ import { inject } from '@vercel/analytics';
 import { render } from 'preact';
 
 if (location.protocol === 'https:') inject();
-import { app, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
+import { app, followBat, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
 import { audio } from './audio/audio';
+import { TITLE, gameScene } from './audio/score';
 import { newGame, saveGame } from './game/create';
-import { ACHIEVEMENTS, achievementQueue, levelUpQueue, noticeQueue, sfxQueue } from './game/ops';
+import { auctionBid, ACHIEVEMENTS, achievementQueue, levelUpQueue, momentQueue, noticeQueue, sfxQueue } from './game/ops';
 import { placeObject, tick } from './game/sim';
-import { scheduleInspection } from './game/inspect';
-import { dayOf, phaseAt } from './game/time';
+import { courtSound } from './game/retail';
+import { activeDale, scheduleInspection } from './game/inspect';
+import type { GameState } from './game/state';
+import { AUCTION_DAY, dayOf, phaseAt } from './game/time';
 import { LAYOUT } from './game/layout';
 import { attachInput, updateKeyboardPan } from './input';
 import { BODY_FONT, DISPLAY_FONT } from './render/draw';
@@ -56,6 +59,24 @@ function makeDemo() {
   return s;
 }
 
+function watchNight(s: GameState, now: number) {
+  const night = phaseAt(s.time) === 'night';
+  const bat = s.crew[0];
+  if (night && bat?.layer === 0 && bat.state === 'toWork' && !s.flags.firstTrip && !s.flags.firstHaul) {
+    s.flags.firstTrip = 1;
+    if (s.objective === 2 && !s.flags.auctionKnown && !app.view.build && !app.view.dragStart && !app.view.demolish && !app.view.knock && app.selectedObj === null) followBat(bat);
+  }
+  const danger = night && s.crew.find(c => c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing' &&
+    (c.carrying.food || c.carrying.parts || c.carrying.goods) && (c.detect > 0.12 || (c.camWait > 0 && !c.moving)));
+  app.closeCall = danger ? danger.id : null;
+  const day = dayOf(s.time - 360);
+  if (!danger) app.slowUntil = 0;
+  else if (app.autoSlow && s.flags.slowNight !== day && !app.view.dragStart) {
+    s.flags.slowNight = day;
+    if (app.speed > 1) app.slowUntil = now + 4000;
+  }
+}
+
 let lastAutosaveDay = -1;
 let last = performance.now();
 let titleT = 0;
@@ -67,6 +88,7 @@ function frame(now: number) {
   updateKeyboardPan(dt);
 
   if (app.screen === 'title') {
+    audio.setScene(TITLE);
     if (!app.demo) app.demo = makeDemo();
     titleT += dt;
     tick(app.demo, dt * MINUTES_PER_SECOND * 2);
@@ -79,12 +101,70 @@ function frame(now: number) {
     achievementQueue.length = 0;
     levelUpQueue.length = 0;
     noticeQueue.length = 0;
+    momentQueue.length = 0;
   } else if (app.state) {
     const s = app.state;
     const running = !app.paused && app.menu === 'none' && !s.modals.length && !s.over;
+    if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
     if (running) {
-      tick(s, dt * MINUTES_PER_SECOND * app.speed);
+      const firstPay = s.flags.firstPay;
+      if (app.advancing) {
+        const tip = s.score;
+        const visitors = s.ladder.length;
+        const startDay = dayOf(s.time);
+        let left = dt * MINUTES_PER_SECOND * 32;
+        while (left > 0) {
+          const step = Math.min(left, 1);
+          tick(s, step);
+          left -= step;
+          watchNight(s, now);
+          if (s.over || s.modals.length || s.inspections.length || noticeQueue.length || app.closeCall !== null ||
+              (s.score && s.score !== tip) || s.ladder.length > visitors ||
+              Math.floor(s.cash) <= auctionBid(s) || s.crew.some(c => c.state === 'fleeing') || (dayOf(s.time) !== startDay && dayOf(s.time) === AUCTION_DAY)) {
+            app.advancing = false;
+            app.paused = !s.over && !s.modals.length;
+            refresh();
+            break;
+          }
+        }
+      } else {
+        const before = s.time;
+        const dale = activeDale(s);
+        tick(s, dt * MINUTES_PER_SECOND * (now < app.slowUntil || (app.autoSlow && dale) ? 1 : app.speed));
+        if (!dale && activeDale(s)) app.inspectionsOpen = true;
+        if (dale && !activeDale(s)) app.view.knock = false;
+        if (app.view.layer === 0 && phaseAt(s.time) === 'open' && !(s.flags.blackoutUntil > s.time)) {
+          for (const n of s.npcs) {
+            const sound = courtSound(n, s.time - before);
+            if (!sound) continue;
+            const p = renderer.worldToScreen(n.x, n.y);
+            const distance = Math.hypot(p.x / innerWidth - 0.5, p.y / innerHeight - 0.5);
+            audio.court(sound, Math.min(1, (0.6 - distance) * 2.5) * Math.min(1, renderer.cam.zoom));
+          }
+        }
+        watchNight(s, now);
+      }
+      if (!s.flags.wishTip && dayOf(s.time) >= AUCTION_DAY - 30 && s.flags.auctionKnown && !s.flags.owner && s.cash > auctionBid(s) && s.crew.some(c => !c.wishDone && c.wish)) {
+        s.flags.wishTip = 1;
+        toast('Ahead of the bid. Click Auction to see the crew’s wishes.', 'good', 6500);
+      }
+      if (!firstPay && s.flags.firstPay) {
+        const name = s.crew.find(c => c.id === s.flags.firstPayBat)?.name ?? s.playerName;
+        toast(`First night pay · ${name} put $${s.flags.firstPay} in the stash.`, 'good', 4200);
+      }
       animationClock += (dt * 1000) / 33;
+    }
+    if (app.follow !== null) {
+      const c = s.crew.find(b => b.id === app.follow);
+      if (!c || c.state === 'away' || c.layer === 1 || app.view.layer !== 0 || app.view.build) {
+        if (c?.layer === 1 && app.view.layer === 0) app.view.layer = 1;
+        app.follow = null;
+      } else {
+        const p = renderer.worldToScreen(c.x, c.y);
+        const smooth = 1 - Math.exp(-9 * dt);
+        renderer.cam.x += (innerWidth / 2 - p.x) * smooth;
+        renderer.cam.y += (innerHeight / 2 - p.y) * smooth;
+      }
     }
     renderer.clampCamera();
     renderer.draw(s, app.view, animationClock);
@@ -93,9 +173,11 @@ function frame(now: number) {
     while (noticeQueue.length) {
       const n = noticeQueue.shift()!;
       toast(n.text, 'bad', 4500);
+      if (n.pause && s.inspections.length) app.inspectionsOpen = true;
       if (n.pause && app.autoPause) {
         app.paused = true;
         if (n.focus) {
+          app.follow = null;
           app.view.layer = n.focus.layer;
           renderer.centerOn(n.focus.x + 0.5, n.focus.y + 0.5);
         }
@@ -106,13 +188,16 @@ function frame(now: number) {
       levelUpQueue.length = 0;
       refresh();
     }
-    while (achievementQueue.length) {
+    if (momentQueue.length && !s.over && !s.modals.length && app.menu === 'none' && !app.toasts.some(t => t.moment && t.until > now)) {
+      const m = momentQueue.shift()!;
+      toast(m.title, 'info', 4200, { moment: m });
+    }
+    while (achievementQueue.length && (!s.modals.length || s.over)) {
       const id = achievementQueue.shift()!;
-      toast(`Achievement: ${ACHIEVEMENTS[id]?.name ?? id}`, 'achievement', 4500);
+      toast(`Achievement: ${ACHIEVEMENTS[id]?.name ?? id}`, 'achievement', 4500, { badge: id });
       window.desktop?.unlockAchievement(id);
     }
-    const phase = phaseAt(s.time);
-    audio.setScene({ inCeiling: app.view.layer === 1, night: phase === 'night', open: phase === 'open', decay: Math.max(0, 0.9 - s.mallHealth) * 1.6 });
+    audio.setScene(gameScene(s, app.view.layer === 1));
     const day = dayOf(s.time - 360);
     if (day !== lastAutosaveDay && !s.over) {
       if (lastAutosaveDay >= 0 && !saveGame(s, app.slot)) toast("Couldn't autosave. Storage is full.", 'bad', 4500);

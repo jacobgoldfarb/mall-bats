@@ -1,6 +1,8 @@
-import { app, refresh, selectBuild, toast } from '../../app';
+import { useLayoutEffect } from 'preact/hooks';
+import { app, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
-import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, nooksUsing, POPUP_LEVEL, TENANTS, levelInfo, type BuildCategory } from '../../game/defs';
+import { freeSpace } from '../../game/crew';
+import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, levelInfo, type BuildCategory, type NookId } from '../../game/defs';
 import { isOwner, leaseTenant } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
@@ -9,7 +11,8 @@ import { KIOSK_COST, POPUP_COST, POPUP_RENT, buyFood, leaseKiosk, openPopup, pop
 import type { GameState } from '../../game/state';
 import { getDerived } from '../../game/world';
 import { Icon } from '../icons';
-import { BuildIcon } from '../widgets';
+import { shortfall } from '../format';
+import { BuildIcon, LockedLevel, PurchaseButton } from '../widgets';
 
 const CATS: { id: BuildCategory | 'sets'; label: string; short: string }[] = [
   { id: 'structure', label: 'Structure and power', short: 'Base' },
@@ -22,6 +25,9 @@ const CATS: { id: BuildCategory | 'sets'; label: string; short: string }[] = [
 
 export function BuildPanel({ s }: { s: GameState }) {
   const level = levelOf(s);
+  useLayoutEffect(() => {
+    if (app.view.build) document.querySelector('.buildpanel .item.on')?.scrollIntoView({ block: 'nearest' });
+  }, [app.view.build, app.buildOpen, app.buildCategory]);
   if (!app.buildOpen) {
     return (
       <div class="buildpanel panel collapsed">
@@ -41,8 +47,9 @@ export function BuildPanel({ s }: { s: GameState }) {
         <div class="tools">
           <button
             class={`btn small ${app.view.demolish ? 'danger' : 'ghost'}`}
-            onClick={() => ((app.view.demolish = !app.view.demolish), (app.view.build = null), refresh())}
-            title="Demolish (X): 60% refund"
+            aria-pressed={app.view.demolish}
+            onClick={toggleDemolish}
+            title="Remove gear for 60% or plywood for $3 (X)"
           >
             Remove<kbd>X</kbd>
           </button>
@@ -53,7 +60,7 @@ export function BuildPanel({ s }: { s: GameState }) {
       </div>
       <div class="cats">
         {CATS.map((c) => (
-          <button class={`cat ${app.buildCategory === c.id ? 'on' : ''}`} onClick={() => ((app.buildCategory = c.id), audio.play('click'), refresh())} title={c.label}>
+          <button aria-pressed={app.buildCategory === c.id} class={`cat ${app.buildCategory === c.id ? 'on' : ''}`} onClick={() => ((app.buildCategory = c.id), audio.play('click'), refresh())} title={c.label}>
             <Icon name={c.id} />
             <small>{c.short}</small>
           </button>
@@ -62,16 +69,21 @@ export function BuildPanel({ s }: { s: GameState }) {
       {app.buildCategory === 'sets' ? (
         <SetsPanel s={s} />
       ) : (
-        <div class={`items ${app.buildCategory === 'work' || app.buildCategory === 'food' ? 'business' : ''}`}>
+        <div key={app.buildCategory} class={`items ${app.buildCategory === 'work' || app.buildCategory === 'food' ? 'business' : ''}`}>
           {app.buildCategory === 'food' && <FoodCourtRun s={s} />}
           {items.map((b) => {
             const locked = level < b.level;
-            const cant = s.cash < b.cost || s.parts < (b.parts ?? 0);
             const on = app.view.build === b.id;
+            const moving = on && app.view.moving !== null;
+            const owned = b.unique && s.objects.some(o => o.type === b.id);
+            const missing = locked || moving || owned ? '' : shortfall(s, b.cost, b.parts);
             return (
               <button
-                class={`item ${on ? 'on' : ''} ${locked ? 'locked' : ''} ${cant ? 'cant' : ''}`}
-                disabled={locked}
+                key={b.id}
+                class={`item ${on ? 'on' : ''} ${locked ? 'locked' : ''} ${missing ? 'underfunded' : ''}`}
+                disabled={locked || (owned && !on)}
+                aria-pressed={on}
+                title={missing ? 'Select to preview placement' : undefined}
                 onClick={() => {
                   audio.play('click');
                   selectBuild(on ? null : b.id);
@@ -81,49 +93,27 @@ export function BuildPanel({ s }: { s: GameState }) {
                 <div class="item-body">
                   <div class="item-name">
                     {b.name}
-                    <b class={cant ? 'bad' : ''}>
-                      ${b.cost}
-                      {b.parts ? (
-                        <span class={`part-cost ${s.parts < b.parts ? 'short' : ''}`}>
-                          {' + '}
-                          {b.parts}
-                          <Icon name="parts" />
-                        </span>
-                      ) : null}
-                    </b>
+                    {moving || owned ? (
+                      <span class="ok-line">{moving ? 'Moving' : '✓ Built'}</span>
+                    ) : (
+                      <b>
+                        <span class={!locked && s.cash < b.cost ? 'short' : ''}>{b.id === 'raccoon' && 'From '}${b.cost}</span>
+                        {b.parts ? (
+                          <span class={`part-cost ${!locked && s.parts < b.parts ? 'short' : ''}`}>
+                            + {b.parts}<Icon name="parts" size={14} />
+                          </span>
+                        ) : null}
+                      </b>
+                    )}
                   </div>
-                  <div class="item-desc">{locked ? `Locked · Level ${b.level}: ${levelInfo(b.level).theme}` : b.desc}</div>
-                  {!locked && (
-                    <div class="item-tags">
-                      {b.power ? <i class="tag power">USES {b.power}W</i> : null}
-                      {b.supply ? <i class="tag supply">GIVES {b.supply}W</i> : null}
-                      {b.noise ? <i class="tag noise">{b.noise >= 2.2 ? 'LOUD' : b.noise >= 1 ? 'NOISY' : 'HUMS'}</i> : null}
-                      {b.smell ? <i class="tag smell">SMELLY</i> : null}
-                      {b.comfort ? <i class="tag comfort">COMFY +{b.comfort}</i> : null}
-                      {b.beds ? <i class="tag beds">BEDS {b.beds}</i> : null}
-                      {b.partsCap ? (
-                        <i class="tag stash">
-                          +{b.partsCap}
-                          <Icon name="parts" size={12} />
-                        </i>
-                      ) : null}
-                      {b.goodsCap ? (
-                        <i class="tag stash">
-                          +{b.goodsCap}
-                          <Icon name="goods" size={12} />
-                        </i>
-                      ) : null}
-                      {b.foodCap ? (
-                        <i class="tag stash">
-                          +{b.foodCap}
-                          <Icon name="food" size={12} />
-                        </i>
-                      ) : null}
-                      {nooksUsing(b.id).map((n) => (
-                        <i class="tag set">SET: {n.name.toUpperCase()}</i>
-                      ))}
-                    </div>
-                  )}
+                  <div class="item-desc">
+                    {locked ? (
+                      <><LockedLevel level={b.level} /> · {levelInfo(b.level).theme}</>
+                    ) : (
+                      b.power ? `${b.desc} Uses\u00a0${b.power}W.` : b.desc
+                    )}
+                  </div>
+                  {missing && <span class="tag shortage">{missing}</span>}
                 </div>
               </button>
             );
@@ -136,22 +126,31 @@ export function BuildPanel({ s }: { s: GameState }) {
   );
 }
 
+const buildArt = import.meta.glob<string>('../../assets/build/*.png', { eager: true, query: '?url', import: 'default' });
+
+function BuildArt({ id }: { id: NookId | 'food' | 'kiosk' | 'popup' | 'storefronts' }) {
+  return <img class="biz-art" src={buildArt[`../../assets/build/${id}.png`]} alt="" draggable={false} />;
+}
+
 function FoodCourtRun({ s }: { s: GameState }) {
   const { foodCap, fridge } = getDerived(s);
-  const full = s.food >= foodCap;
+  const space = freeSpace(s, 'food');
+  const incoming = foodCap - space - s.food;
+  const limit = Math.min(space, Math.floor(s.cash / FOOD_PRICE));
+  const quantities = [...new Set([5, 10, 25].map(n => Math.min(n, limit)))].filter(n => n > 0);
   return (
     <div class="biz">
-      <h4>
-        <Icon name="food" /> Food Court Run
-      </h4>
+      <BuildArt id="food" />
+      <h4>Food Court Run</h4>
       <p>
         ${FOOD_PRICE} a portion. The crew eats {mealNeed(s)} at 8 AM and 8 PM.
       </p>
       <div class="row">
-        {[5, 10, 25].map((n) => (
+        {!space ? <span class="muted">No room in the stash</span> :
+          !quantities.length && <span class="tag shortage">{shortfall(s, FOOD_PRICE)} for one portion</span>}
+        {quantities.map((n) => (
           <button
             class="btn small"
-            disabled={full}
             onClick={() => {
               const err = buyFood(s, n);
               if (err) toast(err, 'bad');
@@ -163,7 +162,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
           </button>
         ))}
       </div>
-      <div class="muted small">{full ? 'The stash is full.' : `${Math.floor(s.food)}/${foodCap} stashed${fridge ? '' : '. Spoils without a fridge.'}`}</div>
+      <div class="muted small">{incoming > 0 ? `${s.food}/${foodCap} stashed · ${incoming} on the way` : `${Math.floor(s.food)}/${foodCap} stashed${fridge ? '' : '. Spoils without a fridge.'}`}</div>
     </div>
   );
 }
@@ -176,12 +175,17 @@ function SetsPanel({ s }: { s: GameState }) {
       {NOOKS.map((n) => {
         const count = d.nooks.filter((x) => x.def.id === n.id).length;
         return (
-          <div class={`biz nook ${count ? 'formed' : ''}`}>
+          <div key={n.id} class={`biz nook ${count ? 'formed' : ''}`}>
+            <BuildArt id={n.id} />
             <h4>
               {n.name}
               {count ? <span class="ok-line"> ✓{count > 1 ? ` ×${count}` : ''}</span> : null}
             </h4>
-            <p>{n.items.map((t) => BUILD[t].name).join(' + ')}</p>
+            <p>
+              {n.items.map((t, i) => (
+                <span class="nook-piece" key={t}>{i > 0 && ' + '}{BUILD[t].name}</span>
+              ))}
+            </p>
             <div class="nook-bonus">{n.bonus}</div>
           </div>
         );
@@ -196,30 +200,28 @@ function BusinessCards({ s }: { s: GameState }) {
   return (
     <>
       <div class="biz">
-        <h4>
-          <Icon name="business" /> Phone Charmz Kiosk
-        </h4>
+        <BuildArt id="kiosk" />
+        <h4>Phone Charmz Kiosk</h4>
         <p>A concourse cart under a fake LLC. Sell goods by day and look like you belong. ${KIOSK_COST}, then $20/day.</p>
         {s.business.kiosk ? (
           <div class="ok-line">✓ Leased</div>
+        ) : level < KIOSK_LEVEL ? (
+          <LockedLevel level={KIOSK_LEVEL} />
         ) : (
-          <button
-            class="btn"
-            disabled={level < KIOSK_LEVEL || s.cash < KIOSK_COST}
+          <PurchaseButton stock={s} cost={KIOSK_COST}
             onClick={() => {
               const err = leaseKiosk(s);
               if (err) toast(err, 'bad');
               refresh();
             }}
           >
-            {level < KIOSK_LEVEL ? `Locked · Level ${KIOSK_LEVEL}` : `Lease for $${KIOSK_COST}`}
-          </button>
+            Lease for ${KIOSK_COST}
+          </PurchaseButton>
         )}
       </div>
       <div class="biz">
-        <h4>
-          <Icon name="goods" /> Seasonal Pop-Up
-        </h4>
+        <BuildArt id="popup" />
+        <h4>Seasonal Pop-Up</h4>
         <p>Open shop in a dead storefront. Holiday shoppers pay anything. ${POPUP_COST}, then ${POPUP_RENT}/day.</p>
         {level >= POPUP_LEVEL && (
           <p class={popupWalkIns(s) < POPUP_RENT ? 'bad' : 'good'}>
@@ -231,16 +233,12 @@ function BusinessCards({ s }: { s: GameState }) {
             ✓ {popupName(s)} in the old {LAYOUT.rooms[s.business.popupRoom].name}
           </div>
         ) : level < POPUP_LEVEL ? (
-          <button class="btn" disabled>
-            Locked · Level {POPUP_LEVEL}
-          </button>
+          <LockedLevel level={POPUP_LEVEL} />
         ) : vacant.length === 0 ? (
           <div class="muted">No vacant stores yet. Give it time. This mall is dying.</div>
         ) : (
           vacant.map(({ i }) => (
-            <button
-              class="btn"
-              disabled={s.cash < POPUP_COST}
+            <PurchaseButton stock={s} cost={POPUP_COST}
               onClick={() => {
                 const err = openPopup(s, i);
                 if (err) toast(err, 'bad');
@@ -248,24 +246,21 @@ function BusinessCards({ s }: { s: GameState }) {
               }}
             >
               Open in old {LAYOUT.rooms[i].name} (${POPUP_COST})
-            </button>
+            </PurchaseButton>
           ))
         )}
       </div>
       {isOwner(s) && vacant.length > 0 && (
         <div class="biz">
-          <h4>
-            <Icon name="mall" /> Lease Storefronts
-          </h4>
+          <BuildArt id="storefronts" />
+          <h4>Lease Storefronts</h4>
           <p>Fill a vacant storefront with a new tenant. Raises daily rent and changes what's below.</p>
           {vacant.slice(0, 3).map(({ i }) => (
             <div class="tenant-room">
               <div class="muted small">Old {LAYOUT.rooms[i].name}:</div>
               <div class="row">
                 {TENANTS.map((t) => (
-                  <button
-                    class="btn small"
-                    disabled={s.cash < t.cost}
+                  <PurchaseButton stock={s} cost={t.cost} small
                     title={t.desc}
                     onClick={() => {
                       const err = leaseTenant(s, i, t.id);
@@ -274,7 +269,7 @@ function BusinessCards({ s }: { s: GameState }) {
                     }}
                   >
                     {t.name} (${t.cost} · ${t.rent}/d)
-                  </button>
+                  </PurchaseButton>
                 ))}
               </div>
             </div>
