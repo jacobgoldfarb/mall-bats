@@ -1636,12 +1636,13 @@ button:focus-visible {
 
 .nook .biz-art {
   mask-image: linear-gradient(90deg, transparent 4%, #0003 25%, #000 55%);
-  opacity: 1;
+  opacity: 0.55;
   filter: grayscale(1);
-  transition: filter 0.35s ease;
+  transition: opacity 0.35s ease, filter 0.35s ease;
 }
 
 .nook.formed .biz-art {
+  opacity: 1;
   filter: none;
 }
 
