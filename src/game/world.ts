@@ -649,6 +649,10 @@ export function cameraWatching(s: GameState, x: number, y: number): boolean {
 }
 
 const TALL = new Set([
+  'photobooth',
+  'fridge',
+  'tvstack',
+  'pegbench',
   'fountain',
   'palm',
   'shelf',

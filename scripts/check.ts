@@ -1,16 +1,19 @@
+import { zellersStock } from '../src/render/departments';
+import { daylight } from '../src/render/daylight';
 import { previewDrag, previewPlacement } from '../src/render/placement';
 import { shortfall } from '../src/ui/format';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
 import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/game/create';
 import { scheduledJob, setAssignment, upcomingShift } from '../src/game/orders';
-import { previewPower, getDerived } from '../src/game/world';
+import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, findPath, mallWalkable, previewPower, getDerived, roomTiles } from '../src/game/world';
 import { shiftStatus, jobEstimate } from '../src/game/jobs';
 import { assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, updateCrew, callOff, coverState, jobBlocked, planJob } from '../src/game/crew';
 import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolveAuction, tenants } from '../src/game/ending';
 import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, resolveModal, rollNightScore, runScript, salvaging } from '../src/game/events';
 import { moodStatBonus, serveMeal } from '../src/game/needs';
 import { GUIDE_LEN } from '../src/game/objectives';
-import { courtSound, isCooking } from '../src/game/retail';
+import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
+import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
 import { ensureStaff, startInspector, knockCeiling, spawnNpc, updateNpcs } from '../src/game/npc';
 import { resolveHijinx } from '../src/game/hijinx';
 import { HAUL_ENERGY, revealInspection, setLightsOut, coverInspection, forecastInspection, garyCanCover, scheduleInspection } from '../src/game/inspect';
@@ -53,6 +56,49 @@ function game(seed = 1): GameState {
   const s = newGame({ name: 'Ada' }, 'normal', seed);
   s.modals = [];
   return s;
+}
+
+function departments() {
+  const s = game();
+  s.time = 12 * 60;
+  const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
+  const entrance = idx(23, 25);
+  for (const id of ['searz', 'dillmans', 'concourse', 'entrance', 'maint', 'janitor', 'stock', 'mech', 'security', 'dock']) {
+    const room = LAYOUT.roomIndex[id];
+    const staff = ['maint', 'janitor', 'stock', 'mech', 'security', 'dock'].includes(id);
+    const tiles = roomTiles(room).filter(mallWalkable);
+    check(`open floor in ${LAYOUT.rooms[room].name} stays reachable`, tiles.length > 0 &&
+      tiles.every(i => findPath(s, staff ? hatch : entrance, [i], staff ? ACCESS_STAFF : ACCESS_SHOPPER)));
+  }
+  for (const job of ['returns', 'doorbuster', 'pallets', 'stockroom'] as const) {
+    const { x, y } = LAYOUT.spots[job];
+    check(`crew can reach ${job} from the hatch`, !!findPath(s, hatch, [idx(x, y)], ACCESS_CREW));
+  }
+  check('both anchor stores keep an open cross-aisle', [0, 42].every(x =>
+    Array.from({ length: 6 }, (_, i) => mallWalkable(idx(x + i, 13))).every(Boolean)));
+  check('the Halloween pallet gives way to toys', zellersStock(30).seasonal === 'pumpkins' && zellersStock(31).seasonal === 'toybin');
+  check('Black Friday empties the front bin', zellersStock(55).clearance === 'clearance' && zellersStock(56).clearance === 'pickedover');
+  check('Zellers restocks in December', zellersStock(61).clearance === 'clearance' && zellersStock(61).giftspot === 'presents');
+  check('Boxing Day clears the tree display', zellersStock(85).seasonal === 'tree' && zellersStock(86).seasonal === 'pickedover');
+}
+
+function lighting() {
+  const morning = daylight(8 * 60);
+  const afternoon = daylight(16 * 60);
+  const twilight = daylight(19 * 60);
+  const evening = daylight(20 * 60);
+  const night = daylight(23 * 60);
+  const noon = daylight(12 * 60);
+  check('daytime sky and pavement reach full daylight', noon.skylight === 1 && noon.sunlight === 1);
+  check('the sky brightens before direct sunlight at dawn', daylight(6 * 60).skylight > daylight(6 * 60).sunlight);
+  check('outdoor daylight fades before night', afternoon.sunlight > twilight.sunlight && night.sunlight === 0 && night.skylight === 0);
+  check('skylight reverses across the court', morning.direction < 0 && afternoon.direction > 0 && afternoon.beam > 0);
+  check('twilight lights the parking lot before closing', twilight.lamps > afternoon.lamps && twilight.depth > afternoon.depth && twilight.power === 1);
+  check('indoor lights fade separately from the sky', evening.lamps === night.lamps && evening.power === 1 && daylight(22 * 60).power > night.power && night.power === 0);
+  check('December sunsets come earlier', daylight(81 * 1440 + 17 * 60).lamps > daylight(17 * 60).lamps);
+  const christmas = daylight(85 * 1440 + 12 * 60);
+  check('daylight still reaches the court and lot on a closed holiday', christmas.beam > 0 && christmas.sunlight === 1 && christmas.power === 0);
+  check('midnight leaves the light unchanged', JSON.stringify(daylight(0)) === JSON.stringify(daylight(1440)));
 }
 
 function soundtrack() {
@@ -665,6 +711,54 @@ function guide() {
   check('Day 4 brings the news to an unfinished guide', news(slow) === 1 && !!slow.flags.auctionKnown);
 }
 
+function foodCourtTalk() {
+  const s = game();
+  s.time = 14 * 60;
+  s.flags.ferret = 1;
+  s.food = 0;
+  updateBandit(s, 0.5);
+  s.pet!.napping = false;
+  const noise = new Float32Array(LAYOUT.roomAt.length);
+  const diner = spawnNpc(s, 'shopper', 25, 9, { state: 'eating', timer: 32.2, meal: LAYOUT.roomIndex.sbarrito });
+  const other = spawnNpc(s, 'shopper', 22, 9, { state: 'eating', timer: 32.2, meal: LAYOUT.roomIndex.jubilee });
+  updateNpcs(s, 0.5, noise);
+  check('one diner reacts to Bandit and the food is still in transit', !!diner.bubble && !other.bubble && visibleBandit(s)?.layer === 0 && s.food === 0);
+  saveGame(s, 1);
+  const loaded = loadGame(1)!;
+  clearSave(1);
+  check('the snack run survives a save', visibleBandit(loaded)?.layer === 0 && loaded.pet?.raid?.diner === diner.id);
+  loaded.time += 20;
+  const later = spawnNpc(loaded, 'shopper', 25, 9, { state: 'eating', timer: 32.2, meal: LAYOUT.roomIndex.teriyaki });
+  updateNpcs(loaded, 0.5, noise);
+  check('Bandit is back upstairs and leaves later trays alone', visibleBandit(loaded)?.layer === 1 && !later.bubble);
+  atSixAM(loaded);
+  check('the same snack arrives once at dawn', loaded.food === 1 && !loaded.pet?.raid && loaded.log.some(l => l.text.includes('an A&W onion ring')));
+
+  const home = game();
+  home.flags.ferret = 1;
+  updateBandit(home, 0.5);
+  home.pet!.napping = false;
+  Object.assign(home.crew[0], { state: 'idle', x: home.pet!.x, y: home.pet!.y, layer: 1 });
+  banditForage(home);
+  check('a Bat can greet Bandit after an unwitnessed trip', !!home.crew[0].bubble);
+
+  const tills = game();
+  tills.time = 780;
+  const register = (x: number, room: number) => {
+    const clerk = spawnNpc(tills, 'clerk', x, 4, { state: 'tending', route: room });
+    const buyer = spawnNpc(tills, 'shopper', x, 6);
+    startVisit(tills, buyer);
+    return { clerk, buyer };
+  };
+  const first = register(20, LAYOUT.roomIndex.sbarrito);
+  const next = register(22, LAYOUT.roomIndex.teriyaki);
+  check('adjacent tills still sell without talking over one another', !!first.clerk.bubble && !next.clerk.bubble && next.buyer.state === 'buying');
+  tills.time += 9;
+  finishSale(tills, first.buyer, 9);
+  finishSale(tills, next.buyer, 9);
+  check('only the audible question gets an answer', !!first.buyer.bubble && !next.buyer.bubble);
+}
+
 function foodCourtDay() {
   const s = game(2);
   s.time = 359;
@@ -905,6 +999,8 @@ function gameplayChecks() {
 
 gameplayChecks();
 illustratedEvents();
+departments();
+lighting();
 soundtrack();
 placement();
 placementFeedback();
@@ -922,6 +1018,7 @@ ending();
 guide();
 mallLife();
 foodCourtDay();
+foodCourtTalk();
 determinism();
 orchestration();
 newSystems();

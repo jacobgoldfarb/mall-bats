@@ -32,7 +32,7 @@ export function CrewPanel({ s }: { s: GameState }) {
     <div class="crewpanel panel">
       <div class="panel-head">
         <span>The Bats · {s.crew.length}</span>
-        <button class="btn small" onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded, shiftNow(s) ?? undefined)}>
+        <button class="btn small" onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded)}>
           Job Board<kbd>J</kbd>
         </button>
         <button class={`btn small ${out ? 'danger' : 'ghost'}`} disabled={!out} onClick={() => allHome(s)} title="Everyone in the mall drops what they're doing and comes home. They're off for the rest of the shift.">
@@ -191,7 +191,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             <button class="btn small" onClick={() => ((app.follow = null), (app.view.layer = c.layer), app.renderer?.centerOn(c.x, c.y), refresh())}>
               Find<kbd>F</kbd>
             </button>
-            <button class="btn small" onClick={() => openJobs(c.id, shiftNow(s) ?? undefined)}>
+            <button class="btn small" onClick={() => openJobs(c.id)}>
               Jobs<kbd>J</kbd>
             </button>
             {shiftNow(s) && c.calledOff !== shiftKey(s) && (c.layer === 0 || assignedJob(s, c) !== 'rest') && (

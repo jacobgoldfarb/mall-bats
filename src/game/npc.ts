@@ -1,3 +1,4 @@
+import { raidTray } from './bandit';
 import { BUILD, JOB } from './defs';
 import { stat } from './needs';
 import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent, spottedHeat, startFlee } from './crew';
@@ -164,6 +165,7 @@ function updateShopper(s: GameState, n: Npc, dt: number, phase: Phase) {
     return;
   }
   if (n.state === 'eating' || n.state === 'wishing' || n.state === 'listening') {
+    if (n.state === 'eating' && n.timer > 32 && n.timer - dt <= 32) raidTray(s, n);
     n.timer -= dt;
     if (n.timer <= 0) {
       n.meal = undefined;

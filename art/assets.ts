@@ -27,6 +27,7 @@ export interface CharacterSpec {
   template?: 'mannequin' | 'dog';
   walk?: boolean;
   sneak?: boolean;
+  sheet?: { footY: number; walk: number };
 }
 
 export interface IconSpec {
@@ -80,6 +81,35 @@ export const ASSETS: AssetSpec[] = [
   prop('airhockey', 'air hockey table with light blue playfield and red puck', 'one paddle missing', [64, 48], 50),
   prop('prize', 'arcade prize counter, long glass display case full of plush toys, rubber duckies and kazoos', 'a giant stuffed banana on top', [96, 96], 86),
   prop('tokens', 'arcade token change machine, yellow and pink', 'out of order sticker peeling', [32, 64], 28),
+  prop('fridge', 'white enamel showroom refrigerator', 'a yellow energy sticker', [48, 72], 43),
+  prop('washer', 'front load washer with glass door', 'a digital timer', [48, 56], 43),
+  prop('tvstack', 'stack of two gunmetal tube televisions', 'the same beach on every channel', [56, 80], 49, { base: 48 }),
+  prop('showsofa', 'honey beige showroom sofa', 'two teal throw pillows', [88, 72], 81, { base: 76 }),
+  prop('showlamp', 'brass floor lamp', 'pleated shade', [40, 64], 37, { base: 32 }),
+  prop('coffeetable', 'oak coffee table', 'a catalogue and coffee', [64, 48], 57),
+  prop('bluebed', 'display bed in a plaid comforter', 'a price tag at the foot', [88, 72], 86, { base: 80 }),
+  prop('rosebed', 'display bed in a plaid comforter', 'a price tag at the foot', [88, 72], 86, { base: 80 }),
+  prop('booth', 'red vinyl diner booth with cream piping', 'ketchup and mustard bottles', [80, 72], 77, { base: 74 }),
+  prop('piecase', 'red diner counter with glass pie case', 'a pot of burnt coffee', [80, 80], 73, { base: 68 }),
+  prop('checkout', 'discount store checkout lane with black belt', 'lane light on', [72, 88], 69, { base: 64 }),
+  prop('closedlane', 'discount store checkout lane with black belt', 'dark register', [72, 88], 69, { base: 64 }),
+  prop('carts', 'three nested wire shopping carts', 'scuffed red plastic handles', [64, 56], 60, { base: 52 }),
+  prop('clearance', 'red clearance bin with yellow price sign', 'a plush bear on top', [64, 80], 57, { base: 56 }),
+  prop('pickedover', 'red clearance bin with yellow price sign', 'only three toys left', [64, 80], 57, { base: 56 }),
+  prop('presents', 'display of wrapped gift boxes', 'a wreath on a pole', [56, 72], 55, { base: 54 }),
+  prop('tree', 'artificial Christmas tree', 'a crooked gold star and empty gift boxes', [48, 88], 47, { base: 40 }),
+  prop('pumpkins', 'pallet of plastic pumpkin buckets', 'toothy grins', [56, 40], 55),
+  prop('toolchest', 'red rolling tool chest with silver handles', 'a green thermos', [56, 64], 55, { base: 50 }),
+  prop('pegbench', 'workbench with a maple tool board and hanging spanners', 'a portable radio', [72, 96], 72, { base: 70 }),
+  prop('steps', 'folded yellow fiberglass stepladder', 'a red cap', [40, 72], 34, { base: 30 }),
+  prop('tiles', 'stack of speckled replacement ceiling tiles', 'bound with packing tape', [56, 48], 53),
+  prop('mopcart', 'yellow wheeled mop bucket with wringer', 'a wooden mop handle', [48, 64], 46, { base: 36 }),
+  prop('dolly', 'red hand truck with taped cartons', 'fragile parcel labels', [40, 56], 38, { base: 32 }),
+  prop('gumball', 'red coin operated gumball machine', 'rainbow candy', [48, 72], 43, { base: 32 }),
+  prop('photobooth', 'teal photo booth with magenta curtain', 'two strips of tiny portraits', [72, 96], 67),
+  prop('guides', 'free magazine stand', 'apartment guides in three colours', [40, 64], 39),
+  prop('files', 'filing cabinets and a corkboard of grainy security photographs', 'a pink box of doughnuts', [56, 80], 53, { base: 50 }),
+  prop('ventfan', 'industrial ventilation unit with exposed pipes', 'a red needle on a pressure gauge', [48, 72], 46, { base: 40 }),
   prop('rack', 'department store round clothing rack with mom jeans and pastel sweaters', 'a clearance tag dangling', [48, 48], 42),
   prop('rack.hotspot', 'goth mall store clothing rack with black band t-shirts and tripp pants with chains', 'one hot pink shirt among the black', [48, 48], 42),
   prop('rack.abercromp', 'preppy clothing store rack with polo shirts and distressed jeans', 'a perfume bottle left on the rail', [48, 48], 42),
@@ -240,7 +270,7 @@ export const ASSETS: AssetSpec[] = [
   char('npc.janitor', 'mall janitor in gray green coveralls holding a mop, earbuds in'),
   char('npc.inspector', 'fire code inspector in an orange safety vest and yellow hard hat, holding a clipboard'),
   char('npc.dog', 'german shepherd police k9 dog wearing a black vest', { template: 'dog' }),
-  char('npc.bandit', 'small cream and tan pet ferret with a dark brown mask, pink nose and a long low body', { template: 'dog' }),
+  char('npc.bandit', 'small cream and tan pet ferret with a dark brown mask, pink nose and a long low body', { sheet: { footY: 26, walk: 6 } }),
 
   char('shopper.teen', 'teen girl in a pink velour tracksuit, flip phone in hand, shopping bag'),
   char('shopper.dad', 'suburban dad in cargo shorts, tucked in polo, white sneakers, fanny pack'),

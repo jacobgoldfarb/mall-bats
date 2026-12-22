@@ -2,6 +2,7 @@ import { LAYOUT, idx, type Fixture } from '../game/layout';
 import { isCooking } from '../game/retail';
 import { hash2 } from '../game/rng';
 import type { Npc } from '../game/state';
+import { characterSprite, drawCharacterFrame } from './sprites';
 import type { Ctx } from './draw';
 import { isoX, isoY, shade } from './iso';
 
@@ -108,6 +109,28 @@ export function fixtureEffects(ctx: Ctx, f: Fixture, t: number, cook?: Npc) {
     case 'fountain':
       fountain(ctx, x, y, t);
       break;
+    case 'ventfan': {
+      // The motor sits in the dark opening, behind a fixed grille.
+      ctx.save();
+      ctx.translate(x - 9, y - 18);
+      ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = '#7e8a96';
+      for (let blade = 0; blade < 4; blade++) {
+        const a = t * 0.1 + blade * Math.PI / 2;
+        for (let r = 1; r < 7; r++)
+          ctx.fillRect(Math.round(Math.cos(a) * r) - 1, Math.round(Math.sin(a) * r) - 1, 3, 3);
+      }
+      ctx.fillStyle = '#262c38';
+      for (let line = -4; line <= 4; line += 4) ctx.fillRect(-7, line, 14, 1);
+      ctx.fillStyle = '#cbd3d8';
+      ctx.fillRect(-1, -1, 3, 3);
+      ctx.restore();
+      break;
+    }
+    case 'panel':
+      ctx.fillStyle = Math.sin(t * 0.12 + f.x) > 0.8 ? '#c4ed7c' : '#286a3b';
+      ctx.fillRect(x - 4, y - 42, 2, 2);
+      break;
     case 'case':
       glint(ctx, x + Math.round(20 * offset - 10), y - 26, (t * 0.011 + offset) % 1, '#fff27d');
       break;
@@ -124,17 +147,6 @@ export function fixtureEffects(ctx: Ctx, f: Fixture, t: number, cook?: Npc) {
       ctx.fillRect(x, py + 3, 2, 4);
     }
   }
-}
-
-export function dust(ctx: Ctx, x: number, y: number, t: number) {
-  ctx.save();
-  ctx.fillStyle = '#fff27d';
-  for (let i = 0; i < 12; i++) {
-    const a = (t * 0.003 + hash2(x, i)) % 1;
-    ctx.globalAlpha = 0.55 * Math.sin(a * Math.PI);
-    ctx.fillRect(Math.round(x + hash2(y, i) * 36 - 29 + 24 * a + 4 * Math.sin(i + a * 8)), Math.round(y - 200 + 190 * a), 2, 2);
-  }
-  ctx.restore();
 }
 
 function tossCoin(ctx: Ctx, x: number, y: number, n: Npc) {
@@ -280,5 +292,71 @@ export function tableMeals(ctx: Ctx, f: Fixture, diners: Map<number, Npc>, t: nu
       ctx.fillStyle = 'rgba(251,246,236,0.85)';
       ctx.fillRect(x + side * 7 - 4 + Math.round(Math.sin(a * 6) * 2), y - 23 + side * 4 - Math.round(a * 11), 2, 3);
     }
+  }
+}
+
+// Both tubes share one in-store feed. Draw in the plane of the glass so the
+// scan and the little sailboat stop at the bezel, even during a blackout.
+export function tvScreens(ctx: Ctx, f: Fixture, t: number, powered: boolean) {
+  const x = isoX(f.x + 0.5, f.y + 0.5);
+  const y = isoY(f.x + 0.5, f.y + 0.5);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.transform(1, -0.5, 0, 1, 0, 0);
+  const boat = Math.floor((t * 0.09) % 29) - 5;
+  for (const top of [-43, -19]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-1, top - 1, 22, 16);
+    ctx.clip();
+    if (powered) {
+      ctx.fillStyle = '#fbf6ec';
+      for (let i = 0; i < 5; i++) ctx.fillRect(boat - i, top + 5 + i, i + 1, 1);
+      ctx.fillStyle = '#841a2c';
+      ctx.fillRect(boat - 5, top + 10, 8, 2);
+      ctx.fillStyle = 'rgba(169,238,223,0.28)';
+      ctx.fillRect(0, top + Math.floor(t * 0.5) % 30, 20, 1);
+    } else {
+      ctx.fillStyle = '#262c38';
+      ctx.fillRect(-1, top - 1, 22, 16);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function treeLights(ctx: Ctx, f: Fixture, t: number) {
+  const x = isoX(f.x + 0.5, f.y + 0.5);
+  const y = isoY(f.x + 0.5, f.y + 0.5);
+  glint(ctx, x, y - 66, (t * 0.014 + f.x / 3) % 1, '#fff27d');
+  for (let i = 0; i < 7; i++) {
+    if (Math.sin(t * 0.09 + i * 5 + f.x) < 0) continue;
+    const dx = Math.round(Math.cos(i * 3) * (5 + i * 2));
+    ctx.fillStyle = i % 2 ? '#fff27d' : '#2bfff0';
+    ctx.fillRect(x + dx, y - 50 + i * 6, 2, 2);
+  }
+}
+
+// The lunch regular is part of the booth scene, with no collision or AI.
+export function lunchRegular(ctx: Ctx, f: Fixture, t: number) {
+  const regular = characterSprite('char.shopper.senior');
+  if (!regular) return;
+  const x = isoX(f.x + 0.5, f.y + 1);
+  const y = isoY(f.x + 0.5, f.y + 1);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.moveTo(-4, -65);
+  ctx.lineTo(32, -65);
+  ctx.lineTo(32, -19);
+  ctx.lineTo(-4, -31);
+  ctx.clip();
+  drawCharacterFrame(ctx, regular, 14, -10, 7, 0);
+  ctx.restore();
+  // Steam above the coffee as he reads the paper.
+  for (let i = 0; i < 3; i++) {
+    const age = (t * 0.018 + i / 3) % 1;
+    ctx.fillStyle = `rgba(251,246,236,${0.75 * (1 - age)})`;
+    ctx.fillRect(x + 10 + Math.round(Math.sin(8 * age)), y - 26 - Math.round(11 * age), 2, 2);
   }
 }

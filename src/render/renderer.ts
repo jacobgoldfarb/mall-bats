@@ -1,10 +1,14 @@
 import { BUILD, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type JobId } from '../game/defs';
-import { C_AC, C_DUCT, C_OPEN, C_SKYLIGHT, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
+import { C_AC, C_DUCT, C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { flickering } from '../game/events';
+import { RAID_DURATION, visibleBandit } from '../game/bandit';
 import { isCooking } from '../game/retail';
 import { guardCone, knockTargetError } from '../game/npc';
-import { dust, fixtureEffects, npcDetails, tableMeals } from './ambience';
+import { daylight, type Daylight } from './daylight';
+import { drawSky, LightMap, Skylight } from './lighting';
+import { zellersStock } from './departments';
+import { fixtureEffects, lunchRegular, npcDetails, tableMeals, treeLights, tvScreens } from './ambience';
 import { previewDrag, previewPlacement } from './placement';
 import { drawHeatMap } from './heat';
 import type { Crew, GameState, Npc, Placed } from '../game/state';
@@ -12,7 +16,7 @@ import { dayOf, formatClock, minuteOfDay, morningOf, phaseAt } from '../game/tim
 import { INSPECTORS, SEARCH_MINUTES, activeDale, bearing, forecastInspection, forecastLabel } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
 import { noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
-import { BODY_FONT, DISPLAY_FONT, bubble, box, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx, type WorkMotion } from './draw';
+import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx, type WorkMotion } from './draw';
 import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
 import { drawBuildable, drawFixture, drawFloorSleeper, sleeperSprite } from './objects';
 import { characterIds, drawPropSprite, texture, type Texture } from './sprites';
@@ -39,6 +43,7 @@ interface Drawable {
   fn: () => void;
 }
 
+const WORLD_PIXEL_BUDGET = 1_800_000;
 const WALL_H = 18;
 const WORK_MOTION: Partial<Record<JobId, WorkMotion>> = {
   fountain: 'rummage',
@@ -145,21 +150,34 @@ export class Renderer {
   dpr = 1;
   width = 0;
   height = 0;
+  private slowFrames = 0;
   private floorSig = '';
   private floor = new Map<string, Path2D>();
   private floorCanvas = document.createElement('canvas');
   private ceilingTiles = new Map<string, Path2D>();
   private ceilingCanvas: HTMLCanvasElement | null = null;
   private deckTiles: HTMLCanvasElement[] = [];
-  private light: HTMLCanvasElement;
-  private lctx: Ctx;
+  private light = new LightMap();
+  private skylight = new Skylight();
+  private interior = new Path2D();
   private signs: { room: number; x: number; y: number; dir: 'x' | 'y' }[] = [];
   private cones = new Map<string, { x: number; y: number }[]>();
 
   constructor(public canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext('2d')!;
-    this.light = document.createElement('canvas');
-    this.lctx = this.light.getContext('2d')!;
+    this.ctx = canvas.getContext('2d', { alpha: false })!;
+    // Dim only the building behind the ceiling, including its back walls.
+    for (const { kind, x0, y0, x1, y1 } of LAYOUT.rooms) {
+      if (kind === 'outside') continue;
+      const x = x1 + 1;
+      const y = y1 + 1;
+      this.interior.moveTo(isoX(x0, y0), isoY(x0, y0, OUTER_H));
+      this.interior.lineTo(isoX(x, y0), isoY(x, y0, OUTER_H));
+      this.interior.lineTo(isoX(x, y0), isoY(x, y0));
+      this.interior.lineTo(isoX(x, y), isoY(x, y));
+      this.interior.lineTo(isoX(x0, y), isoY(x0, y));
+      this.interior.lineTo(isoX(x0, y), isoY(x0, y, OUTER_H));
+      this.interior.closePath();
+    }
     this.computeSigns();
     this.buildCeilingTiles();
     this.resize();
@@ -167,15 +185,31 @@ export class Renderer {
   }
 
   resize() {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.slowFrames = 0;
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    this.canvas.width = Math.floor(this.width * this.dpr);
-    this.canvas.height = Math.floor(this.height * this.dpr);
+    this.setDensity(Math.min(2, window.devicePixelRatio || 1));
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
-    this.light.width = Math.floor(this.width * 0.5);
-    this.light.height = Math.floor(this.height * 0.5);
+    this.light.resize(this.width, this.height);
+  }
+
+  private setDensity(dpr: number) {
+    this.dpr = dpr;
+    this.canvas.width = Math.floor(this.width * dpr);
+    this.canvas.height = Math.floor(this.height * dpr);
+  }
+
+  // On slow high-DPI displays, limit the cost of full-screen blends. Keep
+  // CSS coordinates, picking and the DOM HUD intact. Retry native on resize.
+  trackFrame(seconds: number) {
+    if (this.dpr <= 1 || this.canvas.width * this.canvas.height <= WORLD_PIXEL_BUDGET) return;
+    if (document.hidden || seconds >= 0.1) {
+      this.slowFrames = 0;
+      return;
+    }
+    this.slowFrames = Math.max(0, this.slowFrames + (seconds > 1 / 45 ? 1 : -2));
+    if (this.slowFrames >= 60) this.setDensity(Math.max(1, Math.sqrt(WORLD_PIXEL_BUDGET / (this.width * this.height))));
   }
 
   centerOn(x: number, y: number) {
@@ -293,6 +327,10 @@ export class Renderer {
 
   private texturedFloor(r: RoomDef, x: number, y: number, vacant: boolean): FloorLook | null {
     if (vacant) return floorLook('floor.vacant', x, y) ?? floorLook('floor.concrete', x, y, '#58534b');
+    if (r.id === 'searz' && y >= 15 && x < 5)
+      return floorLook('floor.carpet', x, y, y < 18 && x < 4 ? '#7893aa' : '#b19c87');
+    if (r.id === 'dillmans' && y <= 6)
+      return floorLook('floor.tile', x, y, (x + y) % 2 ? '#a43737' : '#f4dfbc');
     const base = r.floorColor;
     switch (r.floor) {
       case 'court': {
@@ -316,6 +354,20 @@ export class Renderer {
 
   private floorOverlay(r: RoomDef, x: number, y: number, vacant: boolean) {
     if (vacant) return;
+    if (r.kind === 'anchor' && y === 13) {
+      for (const offset of [-0.45, 1.35]) diamondPath(this.add(this.floor, r.accent), x, y + offset, 1, 0.1);
+    }
+    if (r.id === 'searz' && x === 0 && y === 15) {
+      for (const inset of [0.12, 0.23]) {
+        const trim = this.add(this.floor, '#e6c48c');
+        for (const dy of [inset, 3 - inset]) diamondPath(trim, x + inset, y + dy, 4 - inset * 2, 0.04);
+        for (const dx of [inset, 4 - inset]) diamondPath(trim, x + dx, y + inset, 0.04, 3 - inset * 2);
+      }
+    }
+    if (r.kind === 'entrance' && y === 22) {
+      diamondPath(this.add(this.floor, '#3d4655'), x, y, 1, 1.7);
+      for (let i = 1; i < 13; i++) diamondPath(this.add(this.floor, '#5a6574'), x, y + i / 8, 1, 0.05);
+    }
     if (r.floor === 'asphalt' && y >= 25 && x % 3 === 0 && (x < 21 || x > 26)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
     if (r.floor === 'luxe' && (x === r.x0 || x === r.x1 || y === r.y0 || y === r.y1)) diamondPath(this.add(this.floor, '#c9a23a'), x, y, 1, 1, 0, 0.35);
     if (r.floor === 'dock' && (y === 3 || x === 42)) for (let k = 0; k < 3; k++) diamondPath(this.add(this.floor, '#e8c22a'), x + k * 0.33, y + 0.4, 0.16, 0.2);
@@ -466,19 +518,23 @@ export class Renderer {
     const ctx = this.ctx;
     const phase = phaseAt(s.time);
     const night = phase === 'night';
+    const sky = daylight(s.time);
+    const stutter = flickering(s) && Math.sin(t * 0.7) + Math.sin(t * 0.23) > 1.3;
+    const blackout = (s.flags.blackoutUntil ?? 0) > s.time || stutter;
     this.cones.clear();
     this.buildFloors(s);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = v.layer === 1 ? '#07060c' : night ? '#07080f' : '#14121e';
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    drawSky(ctx, sky, this.width, this.height, t);
     const z = this.cam.zoom * this.dpr;
     ctx.setTransform(z, 0, 0, z, this.cam.x * this.dpr, this.cam.y * this.dpr);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.floorCanvas, MAP_X, 0);
+    this.skylight.parkingLot(ctx, sky);
+    if (v.layer === 0) this.skylight.floor(ctx, sky);
 
     const items: Drawable[] = [];
     this.collectWalls(s, items, v.layer === 1);
-    this.collectFixtures(s, items, t, night || v.layer === 1);
+    this.collectFixtures(s, items, t, night || v.layer === 1, !blackout);
     if (v.layer === 0) {
       this.collectAgents(s, items, t, 0);
       for (const o of s.objects)
@@ -507,17 +563,24 @@ export class Renderer {
     for (const it of items) it.fn();
 
     if (v.layer === 0) {
+      this.drawLighting(s, sky, blackout, t);
       this.drawCones(s, t);
-      this.drawLighting(s, t, 0);
       if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay);
-      this.drawSigns(s, night, t);
+      this.drawSigns(s, night, t, blackout);
       this.drawMallOverlays(s, t);
       this.drawAgentHud(s, v, 0);
     } else {
-      this.drawCeiling(s, v, t);
+      this.drawCeiling(s, v, t, sky);
     }
     this.drawKnockRipple(s, t);
     this.drawCursor(s, v, t);
+  }
+
+  private visible(x: number, y: number, margin: number) {
+    const px = this.cam.x + isoX(x, y) * this.cam.zoom;
+    const py = this.cam.y + isoY(x, y) * this.cam.zoom;
+    const pad = margin * this.cam.zoom;
+    return px >= -pad && py >= -pad && px <= this.width + pad && py <= this.height + pad;
   }
 
   private collectWalls(s: GameState, items: Drawable[], dim: boolean) {
@@ -538,7 +601,7 @@ export class Renderer {
           if (e === E_OPEN) continue;
           const here = inb ? LAYOUT.roomAt[idx(x, y)] : -1;
           const other = dir === 'N' ? (y > 0 && x < W ? LAYOUT.roomAt[idx(x, y - 1)] : -1) : x > 0 && y < H ? LAYOUT.roomAt[idx(x - 1, y)] : -1;
-          if (here < 0 && other < 0) continue;
+          if ((here < 0 && other < 0) || !this.visible(x, y, 52)) continue;
           const hereRoom = here >= 0 ? LAYOUT.rooms[here] : null;
           const front = here < 0 || hereRoom!.kind === 'outside';
           const outer = other < 0 || LAYOUT.rooms[other].kind === 'outside';
@@ -558,7 +621,7 @@ export class Renderer {
               if (e === E_GATE) {
                 const vacant = gateRoom >= 0 && s.rooms[gateRoom].vacant && !s.rooms[gateRoom].popup;
                 const gr = gateRoom >= 0 ? LAYOUT.rooms[gateRoom] : null;
-                const accent = gr ? (vacant ? '#666' : gr.accent) : '#888';
+                const accent = gr && !vacant ? mix(gr.accent, '#837b72', 0.42) : '#666666';
                 faceQuad(ctx, x0, y0, x1, y1, 28, 34, shade(accent, dim ? -0.4 : 0));
                 const postW = 0.06;
                 if (dir === 'N') {
@@ -599,6 +662,18 @@ export class Renderer {
               faceQuad(ctx, x0, y0, x1, y1, 0, height, c);
               faceQuad(ctx, x0, y0, x1, y1, 0, 2, shade(c, -0.28));
               faceQuad(ctx, x0, y0, x1, y1, height - 1.4, height, shade(c, 0.18));
+              // Paint the plaque on the final wall segment so neighbouring panels
+              // don't overdraw its lettering.
+              if (!dim && hereRoom?.kind === 'anchor' && !s.rooms[here].vacant && !s.rooms[here].popup) {
+                if (dir === 'W' && x === 0) {
+                  const name = y === 6 ? 'APPLIANCES' : y === 12 ? 'CATALOGUE PICKUP' : y === 19 ? 'HOME FURNISHINGS' : null;
+                  if (name) departmentSign(ctx, name, x, y - 0.5, 31, 'y', 2.9, hereRoom.accent);
+                }
+                if (dir === 'N' && x === 46 && y === 4) {
+                  for (const post of [44.2, 46.8]) faceQuad(ctx, post, y, post + 0.08, y, height, 24, '#5a6574');
+                  departmentSign(ctx, 'FAMILY RESTAURANT', x - 0.5, y, 30, 'x', 3, hereRoom.accent);
+                }
+              }
               if (e === E_STAFF) {
                 const m = 0.2;
                 const ax = x0 + (x1 - x0) * m;
@@ -616,9 +691,11 @@ export class Renderer {
     }
   }
 
-  private collectFixtures(s: GameState, items: Drawable[], t: number, dark: boolean) {
+  private collectFixtures(s: GameState, items: Drawable[], t: number, dark: boolean, powered: boolean) {
     const ctx = this.ctx;
-    const powered = (s.flags.blackoutUntil ?? 0) <= s.time;
+    const stock = zellersStock(dayOf(s.time));
+    const minute = minuteOfDay(s.time);
+    const lunch = !dark && minute >= 11 * 60 && minute < 14 * 60 && phaseAt(s.time) === 'open';
     const kitchens = new Map<number, Npc>();
     const diners = new Map<number, Npc>();
     if (!dark) for (const n of s.npcs) {
@@ -626,16 +703,21 @@ export class Renderer {
       if (n.state === 'eating') diners.set(n.goal, n);
     }
     for (const f of LAYOUT.fixtures) {
+      if (!this.visible(f.x + f.w / 2, f.y + f.d / 2, 128)) continue;
       const rs = f.room >= 0 ? s.rooms[f.room] : null;
       const vacant = !!rs && rs.vacant && !rs.popup;
       items.push({
         depth: f.x + f.y + (f.w + f.d) / 2,
         order: 1,
         fn: () => {
-          drawFixture(ctx, f, t, dark, vacant);
+          drawFixture(ctx, f, t, dark, vacant, stock);
           if (f.kind === 'table' && f.room === LAYOUT.roomIndex.foodcourt && diners.size) tableMeals(ctx, f, diners, t);
-          if (!powered || vacant || rs?.popup || (dark && f.kind !== 'fountain')) return;
-          fixtureEffects(ctx, f, t, kitchens.get(f.room));
+          if (vacant || rs?.popup) return;
+          if (lunch && f.kind === 'booth' && f.x === 45) lunchRegular(ctx, f, t);
+          if (f.kind === 'tvstack') tvScreens(ctx, f, t, powered);
+          if (!powered) return;
+          if (f.kind === 'seasonal' && stock.seasonal === 'tree') treeLights(ctx, f, t);
+          if (!dark || f.kind === 'fountain' || f.kind === 'panel' || f.kind === 'ventfan') fixtureEffects(ctx, f, t, kitchens.get(f.room));
         },
       });
     }
@@ -643,7 +725,7 @@ export class Renderer {
       items.push({
         depth: 11 + 13 + 1,
         order: 1,
-        fn: () => drawFixture(ctx, { id: -1, kind: 'kiosk', x: 11, y: 13, w: 1, d: 1, room: -1, blocks: false, color: '#2aa6a0', color2: '#fff', seed: 3, label: 'PHONE CHARMZ' }, t, dark, false),
+        fn: () => drawFixture(ctx, { id: -1, kind: 'kiosk', x: 11, y: 13, w: 1, d: 1, room: -1, blocks: false, color: '#2aa6a0', color2: '#fff', seed: 3, label: 'PHONE CHARMZ' }, t, dark, false, stock),
       });
     }
     s.cameras.forEach((c, i) => {
@@ -672,16 +754,29 @@ export class Renderer {
   private collectAgents(s: GameState, items: Drawable[], t: number, layer: 0 | 1) {
     const ctx = this.ctx;
     const night = phaseAt(s.time) !== 'open' && phaseAt(s.time) !== 'morning';
+    const pet = visibleBandit(s);
+    const raid = pet?.layer === 0 ? pet.raid : undefined;
     for (const n of s.npcs) {
       if (n.layer !== layer) continue;
-      items.push({ depth: n.x + n.y, order: 3, fn: () => this.drawNpc(ctx, n, t, night) });
+      const reaction = raid?.diner === n.id ? s.time - raid.at : -1;
+      items.push({ depth: n.x + n.y, order: 3, fn: () => this.drawNpc(ctx, n, t, night, reaction) });
     }
     for (const c of s.crew) {
       if (c.layer !== layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
       items.push({ depth: c.x + c.y, order: 4, fn: () => this.drawCrew(ctx, s, c, t) });
     }
-    const pet = s.pet;
-    if (pet && s.flags.ferret && pet.layer === layer) items.push({ depth: pet.x + pet.y, order: 3, fn: () => drawPet(ctx, pet, isoX(pet.x, pet.y), isoY(pet.x, pet.y), t) });
+    if (pet && pet.layer === layer) {
+      items.push({
+        depth: pet.x + pet.y,
+        order: 3,
+        fn: () => {
+          ctx.save();
+          if (raid) ctx.globalAlpha = Math.min(1, s.time - raid.at, raid.at + RAID_DURATION - s.time);
+          drawPet(ctx, pet, isoX(pet.x, pet.y), isoY(pet.x, pet.y), t);
+          ctx.restore();
+        },
+      });
+    }
   }
 
   private facingScreen(a: { facing: number }) {
@@ -690,18 +785,19 @@ export class Renderer {
     return dx - dy;
   }
 
-  private drawNpc(ctx: Ctx, n: Npc, t: number, night: boolean) {
+  private drawNpc(ctx: Ctx, n: Npc, t: number, night: boolean, raidAge: number) {
     const seated = n.state === 'eating';
     const cooking = isCooking(n);
     const shift = seated ? 0.34 * Math.cos(n.facing) : cooking ? 0.28 * Math.sin(Math.PI * (n.timer - 5) / 9) : 0;
     const px = isoX(n.x + shift, n.y);
-    const py = isoY(n.x + shift, n.y);
+    const jump = raidAge >= 0 && raidAge < 2 ? 5 * Math.sin(raidAge * Math.PI / 2) : 0;
+    const py = isoY(n.x + shift, n.y, jump);
     drawPerson(ctx, px, py, n.look, {
       crouch: seated,
       walking: n.moving,
       t: t + n.id * 7,
       facingScreen: this.facingScreen(n),
-      facing: n.facing,
+      facing: raidAge >= 0 ? Math.PI / 4 : n.facing,
       sprite: npcSprite(n),
       segway: n.kind === 'dayguard',
       flash: n.kind === 'guard' && night,
@@ -709,7 +805,7 @@ export class Renderer {
       mop: n.kind === 'janitor',
       ladder: n.kind === 'inspector' && n.state === 'climb',
       sleeping: n.state === 'asleep',
-      work: cooking ? 'hammer' : NPC_MOTION[n.state],
+      work: raidAge >= 0 ? undefined : cooking ? 'hammer' : NPC_MOTION[n.state],
     });
     npcDetails(ctx, n, px, py, t);
   }
@@ -745,7 +841,10 @@ export class Renderer {
     const ctx = this.ctx;
     for (const n of s.npcs) {
       if (n.layer !== layer || !n.bubble || n.bubble.until < s.time) continue;
-      bubble(ctx, isoX(n.x, n.y), isoY(n.x, n.y, n.kind === 'shopper' || n.kind === 'clerk' ? 49 : 36), n.bubble.text, n.bubble.tone);
+      const seated = n.state === 'eating';
+      const x = seated ? n.x + 0.34 * Math.cos(n.facing) : n.x;
+      const height = seated ? 40 : n.kind === 'shopper' || n.kind === 'clerk' ? 49 : 36;
+      bubble(ctx, isoX(x, n.y), isoY(x, n.y, height), n.bubble.text, n.bubble.tone);
     }
     for (const c of s.crew) {
       if (c.layer !== layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
@@ -845,133 +944,97 @@ export class Renderer {
     ctx.restore();
   }
 
-  private lightBegin(darkness: string) {
-    const l = this.lctx;
-    l.setTransform(1, 0, 0, 1, 0, 0);
-    l.globalCompositeOperation = 'source-over';
-    l.clearRect(0, 0, this.light.width, this.light.height);
-    l.fillStyle = darkness;
-    l.fillRect(0, 0, this.light.width, this.light.height);
-    const z = this.cam.zoom * 0.5;
-    l.setTransform(z, 0, 0, z, this.cam.x * 0.5, this.cam.y * 0.5);
-    l.globalCompositeOperation = 'destination-out';
-  }
-
-  private lightAt(x: number, y: number, r: number, a = 1) {
-    const l = this.lctx;
-    const px = isoX(x, y);
-    const py = isoY(x, y);
-    const rad = r * TW * 0.5;
-    const g = l.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, `rgba(0,0,0,${a})`);
-    g.addColorStop(0.5, `rgba(0,0,0,${a * 0.6})`);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    l.fillStyle = g;
-    l.beginPath();
-    l.ellipse(px, py, rad, rad * 0.55, 0, 0, Math.PI * 2);
-    l.fill();
-  }
-
-  private lightEnd() {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.light, 0, 0, this.canvas.width, this.canvas.height);
-    ctx.restore();
-  }
-
-  private drawLighting(s: GameState, t: number, _layer: 0) {
-    const phase = phaseAt(s.time);
-    // The night before the blackout, the concourse lights stutter for an hour.
-    const stutter = flickering(s) && Math.sin(t * 0.7) + Math.sin(t * 0.23) > 1.3;
-    const blackout = (s.flags.blackoutUntil ?? 0) > s.time || stutter;
-    const m = minuteOfDay(s.time);
-    const outsideDark = m < 7 * 60 || m > 18.5 * 60;
-    let dark = phase === 'night' ? 0.8 : phase === 'closing' ? 0.38 : phase === 'morning' ? 0.2 : 0;
-    if (blackout && phase === 'night') dark = 0.9;
-    if (dark <= 0 && !outsideDark) {
-      this.drawSkylight(s, t);
-      return;
-    }
-    this.lightBegin(`rgba(6,8,22,${Math.max(dark, outsideDark ? 0.15 : 0)})`);
-    if (phase !== 'night') {
+  private drawLighting(s: GameState, sky: Daylight, blackout: boolean, t: number) {
+    const light = this.light;
+    const power = blackout ? 0 : sky.power;
+    const depth = blackout ? Math.min(0.91, sky.depth + 0.25) : sky.depth * (1 - 0.24 * power * sky.lamps);
+    light.begin(this.cam, sky, depth);
+    if (power > 0) {
       LAYOUT.rooms.forEach((r, ri) => {
-        if (r.kind === 'outside' || r.kind === 'dock') return;
+        if (r.kind === 'outside' || r.kind === 'dock' || r.kind === 'concourse') return;
         if (s.rooms[ri].vacant && !s.rooms[ri].popup) return;
-        this.lightAt((r.x0 + r.x1 + 1) / 2, (r.y0 + r.y1 + 1) / 2, Math.max(r.x1 - r.x0, r.y1 - r.y0) * 0.9 + 3, 0.85);
+        const radius = Math.min(8, Math.max(r.x1 - r.x0, r.y1 - r.y0) * 0.85 + 2);
+        light.pool((r.x0 + r.x1 + 1) / 2, (r.y0 + r.y1 + 1) / 2, radius, (0.32 + 0.32 * sky.lamps) * power);
       });
-    } else {
-      if (!blackout) {
-        for (const [x, y] of [
-          [22, 22],
-          [25, 22],
-          [18.5, 10.5],
-          [7, 12],
-          [40, 12],
-          [24, 11],
-        ])
-          this.lightAt(x, y, 2.2, 0.5);
-        for (const f of LAYOUT.fixtures) {
-          if (f.kind === 'cabinet' || f.kind === 'vending' || f.kind === 'tokens' || f.kind === 'monitors') this.lightAt(f.x + 0.5, f.y + 1, 1.8, 0.55);
-          if (f.kind === 'fountain') this.lightAt(f.x + 1, f.y + 1, 3, 0.6);
+    }
+    // Keep the pool of natural light even when the mall loses power.
+    light.pool(24, 14.5, 9, 0.18 * sky.beam + 0.13);
+    if (!blackout && sky.lamps) {
+      for (const [x, y] of [[22, 22], [25, 22], [18.5, 10.5], [7, 12], [40, 12], [24, 11]]) {
+        light.pool(x, y, 3.4, 0.48 * sky.lamps);
+        light.pool(x, y, 3, 0.17 * sky.lamps, '#ffcb80');
+      }
+      for (const sg of this.signs) {
+        const room = s.rooms[sg.room];
+        if ((room.vacant && !room.popup) || !this.visible(sg.x, sg.y, 160)) continue;
+        // Fluorescent light boxes cast a little warm white onto the shutters.
+        light.pool(sg.x, sg.y, 2.8, 0.24 * sky.lamps, undefined, 20);
+        light.pool(sg.x, sg.y, 2.4, 0.07 * sky.lamps, '#ffe6b9', 24);
+      }
+    }
+    if (sky.lamps) this.drawFixtureLights(s, sky.lamps, blackout);
+    const l = light.ctx;
+    for (const n of s.npcs) {
+      if (n.kind !== 'guard' || n.state === 'asleep' || n.state === 'offduty' || n.layer !== 0) continue;
+      const cone = guardCone(n, s);
+      const px = isoX(n.x, n.y);
+      const py = isoY(n.x, n.y);
+      const g = l.createRadialGradient(px, py, 0, px, py, cone.range * TW * 0.55);
+      g.addColorStop(0, 'rgba(0,0,0,0.95)');
+      g.addColorStop(1, 'rgba(0,0,0,0.2)');
+      l.globalCompositeOperation = 'destination-out';
+      l.globalAlpha = 1;
+      l.fillStyle = g;
+      l.beginPath();
+      this.conePath(l, n.x, n.y, n.facing, cone.fov, cone.range);
+      l.fill();
+      light.pool(n.x, n.y, 1.7, 0.7);
+    }
+    for (const c of s.crew) if (c.layer === 0 && c.state !== 'away') light.pool(c.x, c.y, 1.5, 0.65);
+    light.end(this.ctx, this.dpr);
+    this.skylight.shafts(this.ctx, sky, t);
+  }
+
+  private drawFixtureLights(s: GameState, strength: number, blackout: boolean) {
+    const light = this.light;
+    const stock = zellersStock(dayOf(s.time));
+    for (const f of LAYOUT.fixtures) {
+      const x = f.x + f.w / 2;
+      const y = f.y + f.d / 2;
+      if (f.kind === 'lamppost') {
+        light.pool(x, y, 5, 0.88 * strength);
+        light.pool(x, y, 5, 0.38 * strength, '#ffaf53');
+        light.pool(x, y, 1.6, 0.74 * strength, '#ffd580', 80, 1);
+        light.pool(x, y, 0.42, strength, '#fff6c6', 80, 1);
+      } else if (!blackout && !s.rooms[f.room]?.vacant) {
+        if (f.kind === 'fountain') {
+          light.pool(x, y, 4.8, 0.86 * strength, undefined, 16);
+          light.pool(x, y, 5.3, 0.32 * strength, '#2bfff0', 12);
+        } else if (f.kind === 'seasonal' && stock.seasonal === 'tree') {
+          light.pool(x, y, 2.3, 0.74 * strength, undefined, 30, 0.9);
+          light.pool(x, y, 2.1, 0.35 * strength, '#ffc93e', 28);
+        } else if (f.kind === 'tvstack') {
+          light.pool(x, y, 2.1, 0.68 * strength, undefined, 29, 0.85);
+          light.pool(x + 0.5, y, 2.7, 0.32 * strength, f.color2, 20);
+        } else if (f.kind === 'cabinet' || f.kind === 'vending' || f.kind === 'tokens' || f.kind === 'monitors' || f.kind === 'ddr') {
+          light.pool(x, y, 2.6, 0.74 * strength, undefined, 25, 0.8);
+          light.pool(x, y, 2.3, 0.32 * strength, f.color2, 30, 0.85);
         }
       }
-      for (const f of LAYOUT.fixtures) if (f.kind === 'lamppost') this.lightAt(f.x + 0.5, f.y + 0.5, 4, 0.7);
-      const l = this.lctx;
-      for (const n of s.npcs) {
-        if (n.kind !== 'guard' || n.state === 'asleep' || n.state === 'offduty') continue;
-        const cone = guardCone(n, s);
-        const px = isoX(n.x, n.y);
-        const py = isoY(n.x, n.y);
-        const g = l.createRadialGradient(px, py, 0, px, py, cone.range * TW * 0.55);
-        g.addColorStop(0, 'rgba(0,0,0,0.95)');
-        g.addColorStop(1, 'rgba(0,0,0,0.2)');
-        l.fillStyle = g;
-        l.beginPath();
-        this.conePath(l, n.x, n.y, n.facing, cone.fov, cone.range);
-        l.fill();
-        this.lightAt(n.x, n.y, 1.4, 0.6);
-      }
-      for (const c of s.crew) if (c.layer === 0 && c.state !== 'away') this.lightAt(c.x, c.y, 1.1, 0.55);
     }
-    this.lightEnd();
   }
 
-  private drawSkylight(_s: GameState, t: number) {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 4; i++) {
-      const x = 20.5 + i * 2;
-      const y = 11.5 + i * 1.5;
-      const px = isoX(x, y);
-      const py = isoY(x, y);
-      const g = ctx.createLinearGradient(px, py - 220, px, py);
-      const a = 0.05 + Math.sin(t * 0.01 + i) * 0.015;
-      g.addColorStop(0, `rgba(255,250,220,0)`);
-      g.addColorStop(1, `rgba(255,250,220,${a})`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(px - 30, py - 220);
-      ctx.lineTo(px + 10, py - 220);
-      ctx.lineTo(px + 40, py);
-      ctx.lineTo(px - 10, py + 10);
-      ctx.closePath();
-      ctx.fill();
-      dust(ctx, px, py, t);
-    }
-    ctx.restore();
-  }
-
-  private drawSigns(s: GameState, night: boolean, t: number) {
+  private drawSigns(s: GameState, night: boolean, t: number, blackout: boolean) {
     const ctx = this.ctx;
     for (const sg of this.signs) {
+      if (!this.visible(sg.x, sg.y, 128)) continue;
       const r = LAYOUT.rooms[sg.room];
       const rs = s.rooms[sg.room];
       const vacant = rs.vacant && !rs.popup;
       const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
       const name = rs.popup ? popupName(s) : tenantName ? tenantName : vacant ? 'SPACE AVAILABLE' : r.name;
-      const color = rs.popup ? '#ff9e1b' : tenantName ? '#5ccfc2' : vacant ? '#8a8a8a' : r.accent;
+      const accent = rs.popup ? '#ff9e1b' : tenantName ? '#5ccfc2' : r.accent;
+      const neon = r.kind === 'store' && r.floor === 'arcade' && !rs.popup && !tenantName && !vacant;
       const size = r.kind === 'anchor' ? 13 : r.kind === 'food' ? 6 : name.length > 12 ? 7 : 9;
       const z = r.kind === 'food' ? 31 : 44;
       const len = r.kind === 'food' ? 1.6 : Math.min(3.6, name.length * 0.24 + 0.6);
@@ -980,9 +1043,12 @@ export class Renderer {
       const bx = sg.dir === 'x' ? sg.x + len / 2 : sg.x;
       const by = sg.dir === 'x' ? sg.y : sg.y + len / 2;
       const powerFlicker = !vacant && !rs.popup && powerProjectRatio(s, sg.room) >= 0.9 && Math.sin(t * 2.4 + sg.room * 7) > 0.78;
-      faceQuad(ctx, ax, ay, bx, by, z - size * 0.9, z + size * 0.9, vacant ? '#2a2a2a' : '#15131c');
-      isoText(ctx, name.toUpperCase(), sg.x, sg.y, z, sg.dir, size, powerFlicker ? '#6a6370' : night && !vacant ? '#fff' : vacant ? '#aaa' : shade(color, 0.35), {
-        glow: vacant || powerFlicker ? undefined : color,
+      const panel = vacant ? '#2a2a2a' : mix('#181820', accent, 0.12);
+      const letters = powerFlicker ? '#6a6370' : blackout ? '#aba7c0' : vacant ? '#aaa'
+        : mix(accent, '#fff3d9', neon ? 0.45 : night ? 0.9 : 0.67);
+      faceQuad(ctx, ax, ay, bx, by, z - size * 0.9, z + size * 0.9, panel);
+      isoText(ctx, name.toUpperCase(), sg.x, sg.y, z, sg.dir, size, letters, {
+        glow: neon && !blackout && !powerFlicker ? accent : undefined,
         maxWidth: len * 40,
       });
     }
@@ -1013,13 +1079,12 @@ export class Renderer {
     }
   }
 
-  private drawCeiling(s: GameState, v: ViewState, t: number) {
+  private drawCeiling(s: GameState, v: ViewState, t: number, sky: Daylight) {
     const ctx = this.ctx;
     const phase = phaseAt(s.time);
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = v.xray ? 'rgba(6,5,12,0.25)' : 'rgba(6,5,12,0.55)';
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.fill(this.interior);
     ctx.restore();
 
     ctx.save();
@@ -1031,18 +1096,7 @@ export class Renderer {
     }
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(160,220,255,0.06)';
-    ctx.strokeStyle = 'rgba(180,220,255,0.35)';
-    ctx.lineWidth = 1;
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        if (LAYOUT.ceilingKind[idx(x, y)] !== C_SKYLIGHT) continue;
-        ctx.beginPath();
-        diamondPath(ctx, x, y);
-        ctx.fill();
-        ctx.stroke();
-      }
-
+    this.skylight.roof(ctx, sky);
     this.drawRoomOutlines(s);
 
     for (let i = 0; i < N; i++) {
@@ -1159,7 +1213,7 @@ export class Renderer {
     items.sort((a, b) => a.depth - b.depth || a.order - b.order);
     for (const it of items) it.fn();
 
-    this.drawCeilingLighting(s, t, phase);
+    this.drawCeilingLighting(s, sky);
     this.drawCeilingSignals(s, t, phase);
     if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
     this.drawGhosts(s);
@@ -1230,36 +1284,24 @@ export class Renderer {
     }
   }
 
-  private drawCeilingLighting(s: GameState, _t: number, phase: string) {
-    const ambient = activeDale(s)?.lightsOut ? 0.64 : phase === 'open' ? 0.28 : phase === 'night' ? 0.5 : 0.38;
-    this.lightBegin(`rgba(4,3,10,${ambient})`);
-    for (const o of s.objects) {
-      const def = BUILD[o.type];
-      if (def.light && o.powered) this.lightAt(o.x + 0.5, o.y + 0.5, def.light, 0.95);
-    }
-    this.lightAt(LAYOUT.hatch.x + 0.5, LAYOUT.hatch.y + 0.5, 2, 0.6);
-    for (const c of s.crew) if (c.layer === 1 && c.state !== 'away' && !c.hiding) this.lightAt(c.x, c.y, 1.3, 0.5);
-    for (let y = 11; y <= 17; y++) for (let x = 20; x <= 27; x += 2) this.lightAt(x + 1, y + 0.5, 1.6, phase === 'open' ? 0.7 : 0.3);
-    this.lightEnd();
-
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+  private drawCeilingLighting(s: GameState, sky: Daylight) {
+    const light = this.light;
+    const ambient = activeDale(s)?.lightsOut ? 0.69 : 0.21 + sky.depth * 0.46 - 0.08 * sky.power;
+    light.begin(this.cam, sky, ambient);
+    light.pool(24, 14.5, 10, 0.46 + sky.beam * 0.38);
+    light.pool(24, 14.5, 12, 0.14 * sky.lamps, '#5788ff');
+    light.pool(24, 14.5, 12, 0.17 * sky.beam, '#ffc067');
+    const { x, y } = LAYOUT.hatch;
+    light.pool(x + 0.5, y + 0.5, 3, 0.72);
+    light.pool(x + 0.5, y + 0.5, 2.8, 0.24, '#ffb359');
+    for (const c of s.crew) if (c.layer === 1 && c.state !== 'away' && !c.hiding) light.pool(c.x, c.y, 1.7, 0.58);
     for (const o of s.objects) {
       const def = BUILD[o.type];
       if (!def.light || !o.powered) continue;
-      const px = isoX(o.x + 0.5, o.y + 0.5);
-      const py = isoY(o.x + 0.5, o.y + 0.5);
-      const r = def.light * TW * 0.45;
-      const g = ctx.createRadialGradient(px, py, 0, px, py, r);
-      g.addColorStop(0, `rgba(${def.lightColor},0.22)`);
-      g.addColorStop(1, `rgba(${def.lightColor},0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(px, py, r, r * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
+      light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.3, 0.95);
+      light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.2, 0.34, `rgb(${def.lightColor})`, 8);
     }
-    ctx.restore();
+    light.end(this.ctx, this.dpr);
   }
 
   private drawCeilingSignals(s: GameState, t: number, phase: ReturnType<typeof phaseAt>) {

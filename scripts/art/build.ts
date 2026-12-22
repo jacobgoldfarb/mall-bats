@@ -89,6 +89,15 @@ function frames(dir: string, anim: string, direction: string, colors: RGB[]) {
 }
 
 function buildCharacter(spec: CharacterSpec) {
+  // Hand-pixelled sheets include extra poses after the walk cycle.
+  if (spec.sheet) {
+    const sheet = readImg(`art/raw/${spec.id}/sheet.png`);
+    const frame = sheet.height / DIRECTIONS.length;
+    const file = `${spec.id}.png`;
+    writeFileSync(`${OUT}/${file}`, encode(snapToPalette(sheet, palette)));
+    manifest.characters[spec.id] = { file, frame, dirs: DIRECTIONS, walk: spec.sheet.walk, sneak: 0, footY: spec.sheet.footY };
+    return;
+  }
   const sel = selection(spec.id) ?? (existsSync(`art/raw/${spec.id}/0/rotations`) ? { picks: [0], flip: false } : null);
   if (!sel) return;
   const dir = `art/raw/${spec.id}/${sel.picks[0]}`;

@@ -22,6 +22,7 @@ export function startGame(s: GameState, slot = app.slot) {
   app.slowUntil = 0;
   app.auctionOpen = app.advancing = false;
   app.inspectionsOpen = s.inspections.length > 0;
+  app.jobsShift = null;
   app.levelUp = null;
   app.toasts = [];
   momentQueue.length = 0;

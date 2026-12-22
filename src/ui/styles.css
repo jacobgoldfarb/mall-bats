@@ -1634,8 +1634,15 @@ button:focus-visible {
   mask-composite: intersect;
 }
 
-.nook.formed .biz-art {
+.nook .biz-art {
+  mask-image: linear-gradient(90deg, transparent 4%, #0003 25%, #000 55%);
   opacity: 1;
+  filter: grayscale(1);
+  transition: filter 0.35s ease;
+}
+
+.nook.formed .biz-art {
+  filter: none;
 }
 
 /* The warmer card background has less contrast with the illustrations. */

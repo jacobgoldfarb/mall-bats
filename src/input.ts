@@ -1,6 +1,5 @@
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleXray, SPEEDS } from './app';
 import { audio } from './audio/audio';
-import { shiftNow } from './game/crew';
 import { BUILD, canRotate } from './game/defs';
 import { activeDale } from './game/inspect';
 import { knockBlocked, knockCeiling } from './game/npc';
@@ -356,7 +355,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'j':
       case 'J':
         if (app.menu === 'jobs') app.menu = 'none';
-        else if (app.menu === 'none') openJobs(app.view.selectedCrew ?? app.crewExpanded, shiftNow(app.state) ?? undefined);
+        else if (app.menu === 'none') openJobs(app.view.selectedCrew ?? app.crewExpanded);
         break;
       case 'h':
       case 'H':

@@ -176,17 +176,46 @@ export function shoppingStop(s: GameState, shopper: Npc, tile: number) {
 }
 
 const exchanges: Record<string, string[][]> = {
-  sbarrito: [['Root beer?', 'Two straws.'], ['Onion rings?', 'Biggest you got.']],
-  teriyaki: [['Free sample?', 'One more.'], ['Usual?', 'Extra sauce.']],
-  cinnabomb: [['Gravy?', 'Drown it.'], ['Fork?', 'Two, please.']],
-  jubilee: [['Dip it?', 'Chocolate.'], ['Small?', 'It’s payday.']],
-  samgroovy: [['Gift receipt?', 'It’s for me.']],
-  blockbusted: [['Late fees.', 'Again?']],
-  funzone: [['More tokens?', 'Last dollar.']],
-  petpalace: [['He talks.', 'What’d he say?']],
-  ebgamez: [['Preorder?', 'Already did.']],
+  sbarrito: [
+    ['Root beer?', 'Two straws.'], ['Onion rings?', 'Biggest you got.'],
+    ['Frosted mug?', 'I’ve got time.'], ['For here?', 'Till my ride comes.'],
+  ],
+  teriyaki: [
+    ['Free sample?', 'One more.'], ['Usual?', 'Extra sauce.'],
+    ['Chopsticks?', 'Better give me a fork.'], ['How spicy?', 'I’ve got a shift.'],
+  ],
+  cinnabomb: [
+    ['Gravy?', 'Drown it.'], ['Fork?', 'Two, please.'],
+    ['Vinegar?', 'Pass the bottle.'], ['Sharing?', 'Absolutely not.'],
+  ],
+  jubilee: [
+    ['Dip it?', 'Chocolate.'], ['Small?', 'It’s payday.'],
+    ['Cone or cup?', 'Both. It melts.'], ['Extra spoon?', 'She said just a bite.'],
+  ],
+  samgroovy: [['Gift receipt?', 'It’s for me.'], ['Want the single?', 'I need the B-side.'], ['Heard this one?', 'It’s in my Discman.']],
+  blockbusted: [['Late fees.', 'Again?'], ['DVD or tape?', 'Tape. Grandma’s.'], ['Back by noon.', 'This time, yeah.']],
+  funzone: [['More tokens?', 'Last dollar.'], ['Cash these in?', 'Saving for the lamp.'], ['High score?', 'Those are my initials.']],
+  petpalace: [['He talks.', 'What’d he say?'], ['Want to hold him?', 'Can he bite?'], ['Just looking?', 'My mom said no.']],
+  ebgamez: [['Preorder?', 'Already did.'], ['Trade-in?', 'Don’t tell my brother.'], ['Memory card?', 'I learned my lesson.']],
+  radiohut: [['Double A?', 'Triple. I checked.'], ['Need a cable?', 'This end’s yellow.']],
+  boundaries: [['Bookmark?', 'I use the receipt.'], ['Found it?', 'Last copy.']],
+  claire: [['Both ears?', 'Just the left.'], ['Want a mirror?', 'Give me a second.']],
+  bbw: [['Try this one.', 'Cucumber melon?'], ['Another lotion?', 'Different purse.']],
+  zalez: [['Know the size?', 'I brought a ring.'], ['Big day?', 'If she says yes.']],
 };
-const standard = [['Need a bag?', 'Please.'], ['Gift wrap?', 'Sure.'], ['Cash or card?', 'Debit.'], ['Last one.', 'I’ll take it.']];
+const standard = [
+  ['Need a bag?', 'Please.'], ['Gift wrap?', 'Sure.'], ['Cash or card?', 'Debit.'], ['Last one.', 'I’ll take it.'],
+  ['Gift receipt?', 'Slip it in the bag.'], ['Exact change?', 'Somewhere in here.'], ['On hold?', 'Under my mom’s name.'],
+];
+
+// Leave room for the other half of an exchange, especially at adjacent tills.
+export function roomToTalk(s: GameState, speaker: Npc) {
+  return !s.npcs.some((n) => {
+    const replying = n.purchase?.reply && n.timer >= 10;
+    if (n.layer !== speaker.layer || (!replying && (n.bubble?.until ?? 0) <= s.time)) return false;
+    return (n.x - speaker.x) ** 2 + (n.y - speaker.y) ** 2 < 2.5 ** 2;
+  });
+}
 
 export function startVisit(s: GameState, shopper: Npc) {
   const tile = agentNode(shopper);
@@ -202,7 +231,10 @@ export function startVisit(s: GameState, shopper: Npc) {
     shopper.state = 'listening';
     shopper.timer = 24;
     face(shopper, agentNode(act));
-    if (shopper.id % 3 === 0) shopper.bubble = { text: 'Play it again!', until: s.time + 9 };
+    if (shopper.id % 3 === 0 && roomToTalk(s, shopper)) {
+      const cheers = ['Play it again!', 'I know this one!', 'Do you take requests?', 'One more song!'];
+      shopper.bubble = { text: cheers[Math.floor(hash2(shopper.id, s.seed) * cheers.length)], until: s.time + 9 };
+    }
     return true;
   }
   const line = food.find((j) => j.customer + 1 === tile);
@@ -222,10 +254,11 @@ export function startVisit(s: GameState, shopper: Npc) {
   const [ask, reply] = lines[Math.floor(hash2(shopper.id, job.room, s.seed) * lines.length)];
   clerk.state = 'serving';
   clerk.timer = 18;
-  clerk.bubble = { text: ask, until: s.time + 8 };
+  const speaking = roomToTalk(s, shopper);
+  if (speaking) clerk.bubble = { text: ask, until: s.time + 8 };
   shopper.state = 'buying';
   shopper.timer = 18;
-  shopper.purchase = { room: job.room, reply };
+  shopper.purchase = { room: job.room, reply: speaking ? reply : '' };
   return true;
 }
 
@@ -245,8 +278,8 @@ export function sitDown(s: GameState, n: Npc) {
   face(n, table);
   n.timer = 46 + n.id % 27;
   const friend = s.npcs.find((a) => a.state === 'eating' && a.goal === 2 * table - n.goal);
-  if (friend && friend.timer > 9) {
-    const lines = ['Try one.', 'You want these?', 'Trade you.', 'Five more minutes.', 'Still on break?'];
+  if (friend && friend.timer > 9 && roomToTalk(s, friend)) {
+    const lines = ['Try one.', 'You want these?', 'Trade you.', 'Five more minutes.', 'Still on break?', 'Save my seat.', 'Got a napkin?', 'Your straw’s in the bag.'];
     friend.bubble = { text: lines[n.id % lines.length], until: s.time + 8 };
   }
 }
@@ -255,7 +288,7 @@ export function sitDown(s: GameState, n: Npc) {
 export function finishSale(s: GameState, n: Npc, dt: number) {
   const { room, reply } = n.purchase!;
   n.timer -= dt;
-  if (n.timer < 10 && n.timer + dt >= 10 && (n.bubble?.until ?? 0) <= s.time) {
+  if (reply && n.timer < 10 && n.timer + dt >= 10 && (n.bubble?.until ?? 0) <= s.time) {
     n.bubble = { text: reply, until: s.time + 8 };
   }
   if (n.timer > 0) return false;

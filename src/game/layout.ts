@@ -79,6 +79,33 @@ export type FixtureKind =
   | 'airhockey'
   | 'prize'
   | 'tokens'
+  | 'fridge'
+  | 'washer'
+  | 'tvstack'
+  | 'showsofa'
+  | 'showlamp'
+  | 'coffeetable'
+  | 'bluebed'
+  | 'rosebed'
+  | 'booth'
+  | 'piecase'
+  | 'checkout'
+  | 'closedlane'
+  | 'carts'
+  | 'clearance'
+  | 'toolchest'
+  | 'pegbench'
+  | 'steps'
+  | 'tiles'
+  | 'mopcart'
+  | 'dolly'
+  | 'gumball'
+  | 'photobooth'
+  | 'guides'
+  | 'seasonal'
+  | 'giftspot'
+  | 'files'
+  | 'ventfan'
   | 'rack'
   | 'shelf'
   | 'counter'
@@ -591,33 +618,76 @@ function furnish(layout: Layout) {
     add('case', x, y, { color: '#d9d2c2', color2: '#c9a23a' });
   add('counter', 39, 22, { w: 2, color: '#2a2a2a', color2: '#c9a23a' });
 
-  for (const a of [R('searz'), R('dillmans')]) {
-    const frontX = a.id === 'searz' ? a.x1 : a.x0;
-    for (let y = a.y0 + 1; y <= a.y1 - 1; y += 2) {
-      for (let x = a.x0 + 1; x <= a.x1 - 1; x += 2) {
-        if (x === frontX || (y >= 11 && y <= 15 && Math.abs(x - frontX) <= 1)) continue;
-        if (a.id === 'searz' && y >= 11 && y <= 13 && x <= 4) continue;
-        add(rng.chance(0.5) ? 'rack' : 'shelf', x, y, { color: '#c8c8c8', color2: rng.pick(['#1c4fa0', '#8a1538', '#555', '#2fae66', '#c9a23a']) });
-      }
-    }
-  }
+  // Sears. Keep the centre cross-aisle clear from the returns desk to the gate.
+  for (const x of [1, 2]) add('fridge', x, 4);
+  for (const x of [3, 4]) add('washer', x, 4);
+  for (const y of [7, 8, 9]) add('tvstack', 0, y, { color2: '#4f8ae6' });
+  add('shelf', 4, 7);
+  add('shelf', 4, 8);
+  add('boxes', 1, 11);
+  add('desk', 2, 11);
   add('servicedesk', 3, 11, { w: 2, color: '#1c4fa0', color2: '#ffffff', label: 'CUSTOMER SERVICE' });
 
+  add('showlamp', 0, 15);
+  add('showsofa', 1, 15, { w: 2 });
+  add('coffeetable', 2, 16);
+  add('palm', 0, 17);
+  add('rack', 5, 16);
+  add('rack', 5, 18);
+  add('bluebed', 0, 19, { w: 2, d: 2 });
+  add('rosebed', 3, 19, { w: 2, d: 2 });
+  add('shelf', 1, 22);
+  add('shelf', 2, 22);
+
+  // Zellers. The restaurant and the seasonal endcap bookend the two tills.
+  add('piecase', 42, 4, { w: 2 });
+  for (const x of [45, 47]) add('booth', x, 5, { d: 2 });
+  for (const x of [43, 46]) {
+    add('shelf', x, 8);
+    add('shelf', x, 9);
+  }
+  add('checkout', 43, 11, { w: 2 });
+  add('closedlane', 46, 11, { w: 2 });
+  add('carts', 42, 15);
+  add('clearance', 44, 15);
+  add('toybin', 45, 15);
+  add('rack', 47, 15);
+  add('rack', 47, 17);
+  add('rack', 43, 18);
+  add('rack', 44, 18);
+  add('shelf', 46, 19);
+  add('seasonal', 43, 21);
+  add('giftspot', 44, 21);
+  add('toybin', 46, 21);
+
+  // Keep the front row of each service room open for staff.
   add('mopsink', 6, 0, { color: '#bbb', color2: '#6a8aa0' });
+  add('mopcart', 7, 0);
   add('shelf', 8, 0, { color: '#8a8a8a', color2: '#c84b3a' });
-  add('boxes', 12, 0, { color: '#b08b5a', color2: '#8a6a40' });
-  for (let x = 14; x <= 21; x += 2) add('boxes', x, 0, { color: '#b08b5a', color2: '#8a6a40' });
+  add('pegbench', 9, 0, { w: 2 });
+  add('toolchest', 11, 0);
+  add('steps', 12, 0);
+  add('tiles', 13, 0);
+  add('pallet', 14, 0);
+  add('dolly', 15, 0);
+  for (const x of [16, 18, 20]) add('boxes', x, 0, { color: '#b08b5a', color2: '#8a6a40' });
   add('desk', 22, 0, { color: '#7a6a5a', color2: '#ddd' });
   add('desk', 26, 0, { color: '#7a6a5a', color2: '#ddd' });
   add('boiler', 28, 0, { color: '#8a8f96', color2: '#c84b3a' });
+  add('ventfan', 29, 0);
   add('monitors', 30, 0, { color: '#2a2a2a', color2: '#7fd6ff' });
   add('desk', 31, 0, { color: '#4a4a4a', color2: '#7fd6ff' });
+  add('files', 33, 0);
   add('lostfound', 35, 0, { color: '#2a5aa0', color2: '#ffd000', label: 'LOST & FOUND' });
   for (let x = 37; x <= 41; x++) add('panel', x, 0, { color: '#9aa0a6', color2: '#ffd000' });
 
   for (const x of [7, 16, 27, 38]) if (free(x, 2)) add('boxes', x, 2, { color: '#b08b5a', color2: '#8a6a40' });
   add('ladder', layout.hatch.x, layout.hatch.y, { blocks: false, color: '#c9a23a', color2: '#7a6a3a' });
 
+  add('photobooth', 36, 13);
+  add('gumball', 35, 13);
+  add('guides', 22, 20);
+  add('dolly', 43, 1);
   add('dumpster', 44, 1, { color: '#2f6a3a', color2: '#1f4a2a' });
   add('dumpster', 46, 1, { color: '#2f6a3a', color2: '#1f4a2a' });
   add('pallet', 46, 3, { color: '#b08b5a', color2: '#5a8ac8' });

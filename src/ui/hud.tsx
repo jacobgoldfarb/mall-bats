@@ -1,4 +1,5 @@
 import { app, buildLayer, followBat, focusTile, refresh, selectBuild, selectObject, startMove, SPEEDS, toast, toggleXray } from '../app';
+import { visibleBandit } from '../game/bandit';
 import { callOff, shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
 import { SUSPICION_LEVELS, BUILD, LEVELS, MAX_LEVEL, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
@@ -590,7 +591,8 @@ export function Tooltip({ s }: { s: GameState }) {
   const d = getDerived(s);
   const obj = (app.view.layer === 1 ? d.objAt : d.floorAt).get(idx(h.x, h.y));
   const ck = LAYOUT.ceilingKind[idx(h.x, h.y)];
-  const pet = app.view.layer === 1 && s.flags.ferret && s.pet && Math.floor(s.pet.x) === h.x && Math.floor(s.pet.y) === h.y ? s.pet : null;
+  const bandit = visibleBandit(s);
+  const pet = bandit?.layer === app.view.layer && Math.floor(bandit.x) === h.x && Math.floor(bandit.y) === h.y ? bandit : null;
   const lines: string[] = [];
   const type = app.view.build;
   const placement = type && app.view.layer === buildLayer(type)
@@ -723,7 +725,7 @@ export function Tooltip({ s }: { s: GameState }) {
       )}
       {pet && (
         <div class="tt-line">
-          <b>Bandit</b> {pet.napping ? 'is asleep in a Pringles can.' : 'brings home a snack every morning.'}
+          <b>Bandit</b> {pet.layer === 0 ? 'is getting takeout.' : pet.napping ? 'is asleep in a Pringles can.' : 'brings home a snack every morning.'}
         </div>
       )}
     </div>

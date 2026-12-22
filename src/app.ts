@@ -24,7 +24,7 @@ export interface AppState {
   menu: 'none' | 'pause' | 'settings' | 'help' | 'newgame' | 'jobs' | 'load' | 'save';
   slot: number;
   jobsCrew: number | null;
-  jobsShift: 'day' | 'night';
+  jobsShift: 'day' | 'night' | null;
   buildCategory: BuildCategory | 'sets';
   buildOpen: boolean;
   selectedObj: number | null;
@@ -70,7 +70,7 @@ export const app: AppState = {
   menu: 'none',
   slot: 1,
   jobsCrew: null,
-  jobsShift: 'day',
+  jobsShift: null,
   buildCategory: 'structure',
   buildOpen: true,
   selectedObj: null,

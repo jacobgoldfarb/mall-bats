@@ -85,6 +85,7 @@ let animationClock = 0;
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  renderer.trackFrame(dt);
   updateKeyboardPan(dt);
 
   if (app.screen === 'title') {

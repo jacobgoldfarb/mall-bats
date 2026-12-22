@@ -132,6 +132,238 @@
     "base": 24
    }
   ],
+  "fixture.fridge": [
+   {
+    "file": "fixture.fridge.png",
+    "w": 43,
+    "h": 72,
+    "base": 43
+   }
+  ],
+  "fixture.washer": [
+   {
+    "file": "fixture.washer.png",
+    "w": 43,
+    "h": 53,
+    "base": 43
+   }
+  ],
+  "fixture.tvstack": [
+   {
+    "file": "fixture.tvstack.png",
+    "w": 49,
+    "h": 79,
+    "base": 48
+   }
+  ],
+  "fixture.showsofa": [
+   {
+    "file": "fixture.showsofa.png",
+    "w": 81,
+    "h": 66,
+    "base": 76
+   }
+  ],
+  "fixture.showlamp": [
+   {
+    "file": "fixture.showlamp.png",
+    "w": 37,
+    "h": 60,
+    "base": 32
+   }
+  ],
+  "fixture.coffeetable": [
+   {
+    "file": "fixture.coffeetable.png",
+    "w": 57,
+    "h": 41,
+    "base": 57
+   }
+  ],
+  "fixture.bluebed": [
+   {
+    "file": "fixture.bluebed.png",
+    "w": 86,
+    "h": 70,
+    "base": 80
+   }
+  ],
+  "fixture.rosebed": [
+   {
+    "file": "fixture.rosebed.png",
+    "w": 86,
+    "h": 70,
+    "base": 80
+   }
+  ],
+  "fixture.booth": [
+   {
+    "file": "fixture.booth.png",
+    "w": 77,
+    "h": 67,
+    "base": 74
+   }
+  ],
+  "fixture.piecase": [
+   {
+    "file": "fixture.piecase.png",
+    "w": 73,
+    "h": 75,
+    "base": 68
+   }
+  ],
+  "fixture.checkout": [
+   {
+    "file": "fixture.checkout.png",
+    "w": 69,
+    "h": 81,
+    "base": 64
+   }
+  ],
+  "fixture.closedlane": [
+   {
+    "file": "fixture.closedlane.png",
+    "w": 69,
+    "h": 81,
+    "base": 64
+   }
+  ],
+  "fixture.carts": [
+   {
+    "file": "fixture.carts.png",
+    "w": 60,
+    "h": 53,
+    "base": 52
+   }
+  ],
+  "fixture.clearance": [
+   {
+    "file": "fixture.clearance.png",
+    "w": 57,
+    "h": 79,
+    "base": 56
+   }
+  ],
+  "fixture.pickedover": [
+   {
+    "file": "fixture.pickedover.png",
+    "w": 57,
+    "h": 79,
+    "base": 56
+   }
+  ],
+  "fixture.presents": [
+   {
+    "file": "fixture.presents.png",
+    "w": 55,
+    "h": 71,
+    "base": 54
+   }
+  ],
+  "fixture.tree": [
+   {
+    "file": "fixture.tree.png",
+    "w": 47,
+    "h": 83,
+    "base": 40
+   }
+  ],
+  "fixture.pumpkins": [
+   {
+    "file": "fixture.pumpkins.png",
+    "w": 55,
+    "h": 40,
+    "base": 55
+   }
+  ],
+  "fixture.toolchest": [
+   {
+    "file": "fixture.toolchest.png",
+    "w": 55,
+    "h": 62,
+    "base": 50
+   }
+  ],
+  "fixture.pegbench": [
+   {
+    "file": "fixture.pegbench.png",
+    "w": 72,
+    "h": 90,
+    "base": 70
+   }
+  ],
+  "fixture.steps": [
+   {
+    "file": "fixture.steps.png",
+    "w": 34,
+    "h": 67,
+    "base": 30
+   }
+  ],
+  "fixture.tiles": [
+   {
+    "file": "fixture.tiles.png",
+    "w": 53,
+    "h": 44,
+    "base": 53
+   }
+  ],
+  "fixture.mopcart": [
+   {
+    "file": "fixture.mopcart.png",
+    "w": 46,
+    "h": 60,
+    "base": 36
+   }
+  ],
+  "fixture.dolly": [
+   {
+    "file": "fixture.dolly.png",
+    "w": 38,
+    "h": 56,
+    "base": 32
+   }
+  ],
+  "fixture.gumball": [
+   {
+    "file": "fixture.gumball.png",
+    "w": 43,
+    "h": 66,
+    "base": 32
+   }
+  ],
+  "fixture.photobooth": [
+   {
+    "file": "fixture.photobooth.png",
+    "w": 67,
+    "h": 94,
+    "base": 67
+   }
+  ],
+  "fixture.guides": [
+   {
+    "file": "fixture.guides.png",
+    "w": 39,
+    "h": 64,
+    "base": 39
+   }
+  ],
+  "fixture.files": [
+   {
+    "file": "fixture.files.png",
+    "w": 53,
+    "h": 79,
+    "base": 50
+   }
+  ],
+  "fixture.ventfan": [
+   {
+    "file": "fixture.ventfan.png",
+    "w": 46,
+    "h": 66,
+    "base": 40
+   }
+  ],
   "fixture.rack": [
    {
     "file": "fixture.rack.png",
@@ -1342,7 +1574,7 @@
   },
   "char.npc.bandit": {
    "file": "char.npc.bandit.png",
-   "frame": 48,
+   "frame": 36,
    "dirs": [
     "south",
     "south-east",
@@ -1355,7 +1587,7 @@
    ],
    "walk": 6,
    "sneak": 0,
-   "footY": 47
+   "footY": 26
   },
   "char.shopper.teen": {
    "file": "char.shopper.teen.png",

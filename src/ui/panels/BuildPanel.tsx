@@ -177,9 +177,9 @@ function SetsPanel({ s }: { s: GameState }) {
         return (
           <div key={n.id} class={`biz nook ${count ? 'formed' : ''}`}>
             <BuildArt id={n.id} />
-            <h4>
+            <h4 aria-label={count ? `${n.name}, ${count} formed` : undefined}>
               {n.name}
-              {count ? <span class="ok-line"> ✓{count > 1 ? ` ×${count}` : ''}</span> : null}
+              {count > 1 && <span class="ok-line">×{count}</span>}
             </h4>
             <p>
               {n.items.map((t, i) => (

@@ -194,10 +194,10 @@ function complaints(s: GameState, dt: number) {
       if (listener) {
         const line =
           what === 'a rope' ? 'Is that a rope?' : what === 'missing coins' ? 'Short again?' : what === 'a leak'
-            ? rand.pick(['Is it leaking?', 'Wet tile...'])
+            ? rand.pick(['Is it leaking?', 'Wet tile...', 'Get a bucket.', 'My sleeve’s wet.'])
             : what === 'a weird smell'
-              ? rand.pick(['Smell ramen?', "What's cooking?"])
-              : rand.pick(['Hear that?', 'Thumping overhead...', 'Pipes again?']);
+              ? rand.pick(['Smell ramen?', "What's cooking?", 'Burnt popcorn?', 'Who’s making toast?'])
+              : rand.pick(['Hear that?', 'Thumping overhead...', 'Pipes again?', 'Is someone up there?', 'There it goes again.']);
         listener.bubble = { text: line, until: s.time + 8, tone: 'info' };
       }
     }

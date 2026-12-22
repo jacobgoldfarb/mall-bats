@@ -199,14 +199,29 @@ function drawSpritePerson(ctx: Ctx, sprite: CharacterSprite, px: number, py: num
   }
 }
 
-const PET_SCALE = 0.5;
-
 export function drawPet(ctx: Ctx, pet: Pet, px: number, py: number, t: number) {
   const sprite = characterSprite('char.npc.bandit');
-  ellipse(ctx, px, py, 5, 2, 'rgba(0,0,0,0.25)');
   if (!sprite) return;
-  const col = pet.moving && sprite.walk ? 1 + (Math.floor(t * WALK_FPS * 1.5) % sprite.walk) : 0;
-  drawCharacterFrame(ctx, sprite, px, py, screenDirection(pet.facing), col, PET_SCALE);
+  const dir = screenDirection(pet.facing);
+  const side = dir === 2 || dir === 6;
+  ellipse(ctx, px, py, pet.napping ? 9 : side ? 10 : 7, side && !pet.napping ? 2.5 : 3.5, 'rgba(20,14,30,0.28)');
+  // Bandit's last two columns are a nose twitch with a blink and a curled nap.
+  let col = 0;
+  if (pet.napping) col = sprite.walk + 2;
+  else if (pet.moving) col = 1 + (Math.floor(t * WALK_FPS * 1.5) % sprite.walk);
+  else if (t % 108 >= 104) col = sprite.walk + 1;
+  drawCharacterFrame(ctx, sprite, px, py, dir, col);
+  if (pet.layer === 0 && pet.raid) {
+    // A golden morsel tucked under his nose on the way back to the vent.
+    const x = Math.round(px) + (dir === 1 ? 13 : -13);
+    const y = Math.round(py) - (pet.moving ? 3 : 4);
+    ctx.fillStyle = '#80532f';
+    ctx.fillRect(x - 2, y, 6, 4);
+    ctx.fillStyle = '#ffc93e';
+    ctx.fillRect(x - 1, y, 4, 3);
+    ctx.fillStyle = '#fff27d';
+    ctx.fillRect(x - 1, y, 2, 1);
+  }
   if (!pet.napping) return;
   const rise = (t * 0.015) % 1;
   ctx.save();
@@ -424,4 +439,12 @@ export function isoText(ctx: Ctx, text: string, x: number, y: number, z: number,
   ctx.fillStyle = color;
   ctx.fillText(text, 0, 0, opts.maxWidth);
   ctx.restore();
+}
+
+export function departmentSign(ctx: Ctx, text: string, x: number, y: number, z: number, dir: 'x' | 'y', length: number, color: string) {
+  const dx = dir === 'x' ? length / 2 : 0;
+  const dy = dir === 'y' ? length / 2 : 0;
+  faceQuad(ctx, x - dx, y - dy, x + dx, y + dy, z - 8, z + 8, color);
+  faceQuad(ctx, x - dx, y - dy, x + dx, y + dy, z - 8, z - 6, '#e6c48c');
+  isoText(ctx, text, x, y, z + 1, dir, 9, '#fbf6ec', { maxWidth: length * 29 });
 }

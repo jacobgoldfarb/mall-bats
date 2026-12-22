@@ -48,7 +48,7 @@ function setJob(s: GameState, c: Crew, shift: Shift, job: JobId) {
 
 export function openJobs(crewId: number | null, shift?: Shift) {
   app.jobsCrew = crewId;
-  app.jobsShift = shift ?? upcomingShift(app.state!);
+  app.jobsShift = shift ?? app.jobsShift ?? upcomingShift(app.state!);
   app.menu = 'jobs';
   refresh();
 }
@@ -73,7 +73,7 @@ export function JobsMenu({ s }: { s: GameState }) {
   const crew = s.crew.filter((c) => c.state !== 'away');
   const selected = crew.find((x) => x.id === app.jobsCrew) ?? null;
   const dragging = crew.find(c => c.id === draggedCrew);
-  const shift = app.jobsShift;
+  const shift = app.jobsShift!;
   const level = levelOf(s);
   const jobs = shiftJobs(s, shift);
   const unlocked = (j: JobDef) => level >= j.level || j.id === 'score';

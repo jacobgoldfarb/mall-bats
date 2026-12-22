@@ -1,7 +1,8 @@
 import { BUILD, type BuildId } from '../game/defs';
 import { LAYOUT, type Fixture } from '../game/layout';
+import type { Stock } from './departments';
 import { hash2 } from '../game/rng';
-import { box, centeredBox, diamondPath, ellipse, faceQuad, isoText, rectBox, type Ctx } from './draw';
+import { box, centeredBox, departmentSign, diamondPath, ellipse, faceQuad, isoText, rectBox, type Ctx } from './draw';
 import { isoX, isoY, rgba, shade } from './iso';
 import { drawPropSprite, hasProp } from './sprites';
 
@@ -26,7 +27,8 @@ const KIOSK_SPRITES: Record<string, string> = {
   'PHONE CHARMZ': 'fixture.kiosk.charmz',
 };
 
-function fixtureSprite(f: Fixture): string | null {
+function fixtureSprite(f: Fixture, stock: Stock): string | null {
+  if (f.kind === 'seasonal' || f.kind === 'clearance' || f.kind === 'giftspot') return 'fixture.' + stock[f.kind];
   const room = f.room >= 0 ? LAYOUT.rooms[f.room] : null;
   const options =
     f.kind === 'kiosk'
@@ -37,16 +39,16 @@ function fixtureSprite(f: Fixture): string | null {
   return options.find((id): id is string => !!id && hasProp(id)) ?? null;
 }
 
-export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vacant: boolean) {
+export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vacant: boolean, stock: Stock) {
   const { x, y } = f;
   const r = hash2(x, y, f.seed);
   if (vacant && !['ladder', 'car', 'lamppost', 'boxes'].includes(f.kind)) {
     if (r < 0.5 && !drawPropSprite(ctx, 'fixture.vacant', x, y, { seed: f.seed })) rectBox(ctx, x, y, 0.5, 0.5, 6, '#6a645a');
     return;
   }
-  const sprite = fixtureSprite(f);
+  const sprite = fixtureSprite(f, stock);
   if (sprite && drawPropSprite(ctx, sprite, x, y, { w: f.w, d: f.d, seed: f.seed })) {
-    if (f.kind === 'servicedesk' && f.label) isoText(ctx, f.label, x + f.w / 2, y + 0.4, 46, 'x', 7, '#fff', { glow: f.color });
+    if (f.kind === 'servicedesk' && f.label) departmentSign(ctx, f.label, x + f.w / 2, y + 0.4, 46, 'x', 2.2, f.color);
     return;
   }
   switch (f.kind) {

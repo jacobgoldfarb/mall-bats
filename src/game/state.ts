@@ -202,6 +202,7 @@ export interface Pet extends Mover {
   name: string;
   napping: boolean;
   timer: number;
+  raid?: { at: number; diner: number; x: number; y: number; snack: string };
 }
 
 export interface Visitor {

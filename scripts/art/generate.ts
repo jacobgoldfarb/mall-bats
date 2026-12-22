@@ -56,6 +56,7 @@ async function generateImage(spec: PropSpec | FloorSpec | IconSpec) {
 const walkTemplate = (spec: CharacterSpec) => (spec.template === 'dog' ? 'walk-6-frames' : 'walking-6-frames');
 
 async function generateCharacter(spec: CharacterSpec) {
+  if (spec.sheet) return;
   const style = STYLE.character;
   const id = await createCharacter({ description: promptFor(spec), size: 48, outline: style.outline!, detail: style.detail!, view: style.view!, template: spec.template });
   log(`${spec.id}: character ${id} created`);

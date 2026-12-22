@@ -1,0 +1,81 @@
+import { CLOSING_SPAN, dayOf, mallHours, minuteOfDay } from '../game/time';
+import { mix } from './iso';
+
+// Times are relative to sunrise or sunset. The two ends of the ambient
+// gradient describe the sunlit and shaded sides of the building.
+interface Sky {
+  sun: string;
+  shade: string;
+  glass: string;
+  depth: number;
+  beam: number;
+  lamps: number;
+}
+
+const midnight: Sky = { sun: '#0a1030', shade: '#0a1030', glass: '#709bff', depth: 0.82, beam: 0, lamps: 1 };
+const noon: Sky = { sun: '#fff5cb', shade: '#436ba0', glass: '#fff9d5', depth: 0.07, beam: 0.46, lamps: 0 };
+
+function blend(a: Sky, b: Sky, t: number): Sky {
+  return {
+    sun: mix(a.sun, b.sun, t),
+    shade: mix(a.shade, b.shade, t),
+    glass: mix(a.glass, b.glass, t),
+    depth: a.depth + (b.depth - a.depth) * t,
+    beam: a.beam + (b.beam - a.beam) * t,
+    lamps: a.lamps + (b.lamps - a.lamps) * t,
+  };
+}
+
+const dawn: [number, Sky][] = [
+  [-90, midnight],
+  [-35, { sun: '#774c96', shade: '#122659', glass: '#b899ff', depth: 0.62, beam: 0, lamps: 1 }],
+  [10, { sun: '#ff958e', shade: '#252d71', glass: '#ffb8a1', depth: 0.54, beam: 0.56, lamps: 0.58 }],
+  [70, { sun: '#ffcf92', shade: '#46629c', glass: '#ffe2ae', depth: 0.28, beam: 0.83, lamps: 0 }],
+  [230, noon],
+];
+const dusk: [number, Sky][] = [
+  [-300, noon],
+  [-115, { sun: '#ff971a', shade: '#562957', glass: '#ffb42f', depth: 0.43, beam: 0.94, lamps: 0 }],
+  [-35, { sun: '#fb5824', shade: '#3a175a', glass: '#ff912b', depth: 0.56, beam: 1, lamps: 0.25 }],
+  [5, { sun: '#bc3862', shade: '#322567', glass: '#ff857e', depth: 0.63, beam: 0.4, lamps: 0.68 }],
+  [47, { sun: '#552e83', shade: '#152661', glass: '#b498ff', depth: 0.71, beam: 0, lamps: 1 }],
+  [110, midnight],
+];
+
+function sample(keys: [number, Sky][], minute: number) {
+  if (minute <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [end, b] = keys[i];
+    if (minute > end) continue;
+    const [start, a] = keys[i - 1];
+    return blend(a, b, (minute - start) / (end - start));
+  }
+  return keys[keys.length - 1][1];
+}
+
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
+
+export function daylight(time: number) {
+  const day = dayOf(time);
+  const minute = minuteOfDay(time);
+  // An artistic seasonal arc, shortest near the December solstice.
+  const winter = Math.cos((day - 81) * Math.PI * 2 / 365);
+  const rise = 372 + winter * 102;
+  const set = 1128 - winter * 126;
+  const mid = (rise + set) / 2;
+  const sky = minute < mid ? sample(dawn, minute - rise) : sample(dusk, minute - set);
+  const direction = minute < rise ? -minute / rise : minute > set ? (1440 - minute) / (1440 - set) : (minute - mid) / ((set - rise) / 2);
+  // Broad daylight outside peaks when the angled beams indoors are weakest.
+  const altitude = Math.min(minute - rise, set - minute);
+  const sunlight = clamp((altitude + 12) / 95);
+  const skylight = clamp((altitude + 50) / 110);
+
+  // Fluorescents come up as staff arrive and wind down during closing.
+  // Late holiday shopping and an empty mall at noon have different lighting.
+  const hours = mallHours(day);
+  const start = hours && hours.open < 360 ? hours.open - 60 : 360;
+  const power = hours ? clamp((minute - start) / 55) * clamp(1 - (minute - hours.close) / CLOSING_SPAN) : 0;
+  return { ...sky, direction, power, sunlight, skylight };
+}
+
+export type Daylight = ReturnType<typeof daylight>;
