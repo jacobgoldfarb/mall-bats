@@ -1,4 +1,4 @@
-import type { JobId } from './defs';
+import { isTipJob, type JobId } from './defs';
 import type { Crew, GameState } from './state';
 import { dayOf, mallHours, md, phaseAt } from './time';
 
@@ -19,8 +19,12 @@ export function orderDay(s: GameState, job: JobId) {
       if (m === 11 && d === 26 && s.time < day * 1440 + mallHours(day)!.close) return day;
     }
   }
-  if (job === 'score' && s.score) return s.score.expiresDay - 1;
-  if (job === 'breakers' || job === 'zalez') return dayOf(s.time - 360);
+  if (isTipJob(job) && s.score && s.score.usesLeft > 0) {
+    // Charm uses its own work cycle and payout in place of the generic score.
+    const active = s.score.id === 'zalez' ? 'zalez' : 'score';
+    if (job === active) return s.score.expiresDay - 1;
+  }
+  if (job === 'breakers') return dayOf(s.time - 360);
   return null;
 }
 
@@ -33,7 +37,7 @@ export function scheduledJob(s: GameState, c: Crew, shift: Shift): JobId {
 export function setAssignment(s: GameState, c: Crew, shift: Shift, job: JobId) {
   const day = orderDay(s, job);
   const key = shift === 'day' ? 'dayOrder' : 'nightOrder';
-  if (day === null && (job === 'score' || job === 'doorbuster')) return;
+  if (day === null && (isTipJob(job) || job === 'doorbuster')) return;
   if (day !== null) c[key] = { day, job };
   else {
     delete c[key];
@@ -47,7 +51,7 @@ export function setAssignment(s: GameState, c: Crew, shift: Shift, job: JobId) {
 export function migrateAssignment(s: GameState, c: Crew) {
   for (const shift of ['day', 'night'] as const) {
     const job = routine(c, shift);
-    if (!['doorbuster', 'breakers', 'zalez', 'score'].includes(job)) continue;
+    if (!isTipJob(job) && job !== 'doorbuster' && job !== 'breakers') continue;
     setAssignment(s, c, shift, 'rest');
     if (orderDay(s, job) !== null) setAssignment(s, c, shift, job);
   }

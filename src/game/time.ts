@@ -63,15 +63,18 @@ export function mallHours(day: number): { open: number; close: number } | null {
 
 export const CLOSING_SPAN = 90;
 
+// Midnight starts a new calendar day's schedule, even after a late close.
+export const nightStart = (close: number) => Math.min(1440, close + CLOSING_SPAN);
+export const nightEnd = (open: number) => open < 360 ? open - 60 : 360;
+
 export function phaseAt(t: number): Phase {
   const day = dayOf(t);
   const m = minuteOfDay(t);
   const hours = mallHours(day);
   if (!hours) return 'night';
   if (m >= hours.open && m < hours.close) return 'open';
-  if (m >= hours.close && m < hours.close + CLOSING_SPAN) return 'closing';
-  if (m >= 360 && m < hours.open) return 'morning';
-  if (hours.open < 360 && m >= hours.open - 60 && m < hours.open) return 'morning';
+  if (m >= hours.close && m < nightStart(hours.close)) return 'closing';
+  if (m >= nightEnd(hours.open) && m < hours.open) return 'morning';
   return 'night';
 }
 

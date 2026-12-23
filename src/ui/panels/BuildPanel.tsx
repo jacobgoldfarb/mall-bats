@@ -7,11 +7,12 @@ import { isOwner, leaseTenant } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
 import { levelOf } from '../../game/ops';
-import { KIOSK_COST, POPUP_COST, POPUP_RENT, buyFood, leaseKiosk, openPopup, popupName, popupWalkIns } from '../../game/sim';
+import { KIOSK_COST, buyFood, leaseKiosk, openPopup, popupName, popupWalkIns, removalCash, startingCost } from '../../game/sim';
+import { storefront, tenantTerms } from '../../game/storefronts';
 import type { GameState } from '../../game/state';
 import { getDerived } from '../../game/world';
 import { Icon } from '../icons';
-import { shortfall } from '../format';
+import { money, shortfall } from '../format';
 import { BuildIcon, LockedLevel, PurchaseButton } from '../widgets';
 
 const CATS: { id: BuildCategory | 'sets'; label: string; short: string }[] = [
@@ -49,7 +50,7 @@ export function BuildPanel({ s }: { s: GameState }) {
             class={`btn small ${app.view.demolish ? 'danger' : 'ghost'}`}
             aria-pressed={app.view.demolish}
             onClick={toggleDemolish}
-            title="Remove gear or carpet for 60%, plywood for $3 (Delete or Backspace)"
+            title={`Remove gear for 60%, plywood for $${removalCash('deck')}, carpet for $${removalCash('carpet')} (Delete or Backspace)`}
           >
             Remove<kbd>Del</kbd>
           </button>
@@ -76,7 +77,8 @@ export function BuildPanel({ s }: { s: GameState }) {
             const on = app.view.build === b.id;
             const moving = on && app.view.moving !== null;
             const owned = b.unique && s.objects.some(o => o.type === b.id);
-            const missing = locked || moving || owned ? '' : shortfall(s, b.cost, b.parts);
+            const price = startingCost(s, b.id);
+            const missing = locked || moving || owned ? '' : shortfall(s, price, b.parts);
             return (
               <button
                 key={b.id}
@@ -97,7 +99,7 @@ export function BuildPanel({ s }: { s: GameState }) {
                       <span class="ok-line">{moving ? 'Moving' : '✓ Built'}</span>
                     ) : (
                       <b>
-                        <span class={!locked && s.cash < b.cost ? 'short' : ''}>{b.id === 'raccoon' && 'From '}${b.cost}</span>
+                        <span class={!locked && s.cash < price ? 'short' : ''}>{(b.id === 'raccoon' || price < b.cost) && 'From '}${price}</span>
                         {b.parts ? (
                           <span class={`part-cost ${!locked && s.parts < b.parts ? 'short' : ''}`}>
                             + {b.parts}<Icon name="parts" size={14} />
@@ -194,9 +196,34 @@ function SetsPanel({ s }: { s: GameState }) {
   );
 }
 
+function PopupLease({ s, i }: { s: GameState; i: number }) {
+  const { cost, rent, salesBonus } = storefront(i);
+  const walkIns = popupWalkIns(s, i);
+  if (s.business.popupRoom === i) return (
+    <>
+      <p class="ok-line">{popupName(s)} in the old {LAYOUT.rooms[i].name}</p>
+      <p>Rent ${rent}/day{salesBonus > 0 && ` · Sales +${salesBonus}%`}</p>
+      <p class={walkIns < rent ? 'bad' : 'good'}>About ${walkIns} from walk-ins today.</p>
+    </>
+  );
+  return (
+    <PurchaseButton stock={s} cost={cost} title={`About $${walkIns} from walk-ins today. Rent is $${rent} a day.`}
+      onClick={() => {
+        const err = openPopup(s, i);
+        if (err) toast(err, 'bad');
+        refresh();
+      }}
+    >
+      <span>{LAYOUT.rooms[i].name}<b>Open {money(cost)}</b></span>
+      <small>${rent}/day · ~${walkIns} walk-ins{salesBonus > 0 && ` · +${salesBonus}% sales`}</small>
+    </PurchaseButton>
+  );
+}
+
 function BusinessCards({ s }: { s: GameState }) {
   const level = levelOf(s);
   const vacant = s.rooms.map((r, i) => ({ r, i })).filter(({ r, i }) => r.vacant && !r.popup && LAYOUT.rooms[i].kind === 'store');
+  vacant.sort((a, b) => storefront(a.i).steps - storefront(b.i).steps);
   return (
     <>
       <div class={s.business.kiosk ? 'biz formed' : 'biz unowned'}>
@@ -222,32 +249,17 @@ function BusinessCards({ s }: { s: GameState }) {
       <div class={s.business.popupRoom >= 0 ? 'biz formed' : 'biz unowned'}>
         <BuildArt id="popup" />
         <h4>Seasonal Pop-Up</h4>
-        <p>Open shop in a dead storefront. Holiday shoppers pay anything. ${POPUP_COST}, then ${POPUP_RENT}/day.</p>
-        {level >= POPUP_LEVEL && (
-          <p class={popupWalkIns(s) < POPUP_RENT ? 'bad' : 'good'}>
-            Walk-ins today: about ${popupWalkIns(s)}.
-          </p>
-        )}
+        {s.business.popupRoom < 0 && <p>Open in a vacant store. Spots near the south doors cost more and bring in more customers.</p>}
         {s.business.popupRoom >= 0 ? (
-          <div class="ok-line">
-            ✓ {popupName(s)} in the old {LAYOUT.rooms[s.business.popupRoom].name}
-          </div>
+          <PopupLease s={s} i={s.business.popupRoom} />
         ) : level < POPUP_LEVEL ? (
           <LockedLevel level={POPUP_LEVEL} />
         ) : vacant.length === 0 ? (
           <div class="muted">No vacant stores yet. Give it time. This mall is dying.</div>
         ) : (
-          vacant.map(({ i }) => (
-            <PurchaseButton stock={s} cost={POPUP_COST}
-              onClick={() => {
-                const err = openPopup(s, i);
-                if (err) toast(err, 'bad');
-                refresh();
-              }}
-            >
-              Open in old {LAYOUT.rooms[i].name} (${POPUP_COST})
-            </PurchaseButton>
-          ))
+          <div class="popup-leases">
+            {vacant.map(({ i }) => <PopupLease key={i} s={s} i={i} />)}
+          </div>
         )}
       </div>
       {isOwner(s) && vacant.length > 0 && (
@@ -255,22 +267,25 @@ function BusinessCards({ s }: { s: GameState }) {
           <BuildArt id="storefronts" />
           <h4>Lease Storefronts</h4>
           <p>Fill a vacant storefront with a new tenant. Raises daily rent and changes what's below.</p>
-          {vacant.slice(0, 3).map(({ i }) => (
-            <div class="tenant-room">
+          {vacant.map(({ i }) => (
+            <div class="tenant-room" key={i}>
               <div class="muted small">Old {LAYOUT.rooms[i].name}:</div>
               <div class="row">
-                {TENANTS.map((t) => (
-                  <PurchaseButton stock={s} cost={t.cost} small
-                    title={t.desc}
-                    onClick={() => {
-                      const err = leaseTenant(s, i, t.id);
-                      if (err) toast(err, 'bad');
-                      refresh();
-                    }}
-                  >
-                    {t.name} (${t.cost} · ${t.rent}/d)
-                  </PurchaseButton>
-                ))}
+                {TENANTS.map((t) => {
+                  const { cost, rent } = tenantTerms(i, t);
+                  return (
+                    <PurchaseButton key={t.id} stock={s} cost={cost} small
+                      title={t.desc}
+                      onClick={() => {
+                        const err = leaseTenant(s, i, t.id);
+                        if (err) toast(err, 'bad');
+                        refresh();
+                      }}
+                    >
+                      {t.name} (${cost} · ${rent}/d)
+                    </PurchaseButton>
+                  );
+                })}
               </div>
             </div>
           ))}

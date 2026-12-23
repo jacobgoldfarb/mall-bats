@@ -124,8 +124,9 @@ for (let i = 0; i < 100; i++) {
   await sleep(150);
 }
 
+const film = opt.cut === 'one-more' || opt.cut === 'one-more-steam';
 if (opt.audio) {
-  const wav = await evaluate(`(async () => { const m = await import('/scripts/marketing/score.ts'); return m.renderScore(${JSON.stringify(opt.cut)}); })()`);
+  const wav = await evaluate(`(async () => { const m = await import('/scripts/marketing/${film ? 'one-more-score' : 'score'}.ts'); return m.renderScore(${JSON.stringify(opt.cut)}); })()`);
   writeFileSync(opt.audio, Buffer.from(wav, 'base64'));
   console.log(`wrote ${opt.audio}`);
   chrome.kill('SIGKILL');
@@ -134,7 +135,7 @@ if (opt.audio) {
 
 if (opt.poster) {
   if (opt.poster === 'logo') await send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
-  await evaluate(`(async () => { const d = await import('/scripts/marketing/director.ts'); d.poster(${JSON.stringify(opt.poster)}); await new Promise((r) => setTimeout(r, 300)); })()`);
+  await evaluate(`(async () => { const d = await import('/scripts/marketing/director.ts'); d.poster(${JSON.stringify(opt.poster)}, ${opt.clean}); await new Promise((r) => setTimeout(r, 300)); })()`);
   const shot = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(opt.out, Buffer.from(shot.data, 'base64'));
   console.log(`wrote ${opt.out}`);
@@ -143,7 +144,7 @@ if (opt.poster) {
 }
 
 const duration = await evaluate(`(async () => {
-  const d = await import('/scripts/marketing/director.ts');
+  const d = await import('/scripts/marketing/${film ? 'one-more' : 'director'}.ts');
   return d.install(${JSON.stringify({ cut: opt.cut, clean: opt.clean, fps: FPS })});
 })()`);
 

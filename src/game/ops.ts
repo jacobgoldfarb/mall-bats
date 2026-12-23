@@ -5,7 +5,7 @@ import { getDerived } from './world';
 
 export const rand = new Rng(1);
 
-export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'pagerClose' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'ladder';
+export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'pagerClose' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
 
 export const sfxQueue: Sfx[] = [];
 export const sfx = (name: Sfx) => {
@@ -129,6 +129,10 @@ export function suspicionDecay(s: GameState, cleanNight: boolean): number {
 
 const DIFF_SUSPICION = { easy: 0.7, normal: 1, hard: 1.3 };
 
+export function suspicionGain(amount: number) {
+  return amount > 0 && amount < 0.05 ? '<0.1' : '+' + Number(amount.toFixed(1));
+}
+
 export function raiseSuspicion(s: GameState, amount: number, reason: string) {
   const before = suspicionLevel(s.suspicion);
   let a = amount;
@@ -144,7 +148,7 @@ export function raiseSuspicion(s: GameState, amount: number, reason: string) {
   const entry = (s.tally.suspicion[reason] ??= { amount: 0, count: 0 });
   entry.amount += applied;
   entry.count++;
-  if (a >= 2) log(s, `Suspicion +${a.toFixed(0)}: ${reason}`, 'bad');
+  if (a >= 2 && applied > 0) log(s, `Suspicion ${suspicionGain(applied)} · ${reason}`, 'bad');
   const after = suspicionLevel(s.suspicion);
   if (after > before) {
     sfx('alert');
@@ -152,6 +156,7 @@ export function raiseSuspicion(s: GameState, amount: number, reason: string) {
     pa(s, `Security memo: threat level raised to ${lvl.name.toUpperCase()}. ${lvl.desc}`);
     updateCameras(s);
   }
+  return applied;
 }
 
 export function updateCameras(s: GameState) {

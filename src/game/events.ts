@@ -1,7 +1,8 @@
-import { ARCHETYPES, TRAITS, type JobId } from './defs';
+import { closeDays } from './lastShift';
+import { ARCHETYPES, JOB, TRAITS, type JobId } from './defs';
 import { BAIL_HOURS, addCrew, bedCapacity, freeSpace, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
-import { isOwner, resolveAuction, TENANT_RENT } from './ending';
+import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
 import { FOOD_PRICE, addMood, mealNeed, roommateEffect, roommateMood } from './needs';
@@ -126,7 +127,10 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   const ri = LAYOUT.roomIndex[id];
   const rs = s.rooms[ri];
   if (rs.vacant) return;
+  const lostRent = tenantRent(s, ri);
   rs.vacant = true;
+  if (s.score?.room === ri && s.score.id === 'zalez') s.score = null;
+  s.flags[`closedAt_${ri}`] = s.time;
   rs.tenant = undefined;
   rs.complaint = 0;
   rs.strain = 0;
@@ -136,7 +140,7 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   const r = LAYOUT.rooms[ri];
   pa(s, brokeLease ? `${r.name} has closed its doors. Management thanks them for their years at Northgate.` : (r.closingLine ?? `${r.name} has closed its doors.`));
   const why = brokeLease ? `${r.name} broke its lease. The manager blamed "the building."` : `${r.name} closed for good.`;
-  const after = isOwner(s) ? `That's $${TENANT_RENT} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
+  const after = isOwner(s) ? `That's $${lostRent} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
   moment('closed', `${r.name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
   log(s, `${why} Nobody below to hear you, and no power to steal. ${after}`, 'warn', {
     x: Math.floor((r.x0 + r.x1) / 2),
@@ -184,7 +188,7 @@ const SCRIPT: Scripted[] = [
       log(s, 'Tip: the night guard eats dinner alone in the Security Office. His name tag says GARY. He looks like a man who could use some fries.', 'info'),
   },
   { day: 9, hour: 15, key: 'recruit2', run: offerRecruit },
-  { day: 12, hour: 9, key: 'closeSam', run: (s) => closeStore(s, 'samgroovy') },
+  { day: closeDays.samgroovy, hour: 9, key: 'closeSam', run: (s) => closeStore(s, 'samgroovy') },
   { day: 16, hour: 20, key: 'recruit3', run: offerRecruit },
   {
     day: 21,
@@ -215,7 +219,7 @@ const SCRIPT: Scripted[] = [
     },
   },
   { day: 34, hour: 13, key: 'recruit4', run: offerRecruit },
-  { day: 38, hour: 9, key: 'closeBlock', run: (s) => closeStore(s, 'blockbusted') },
+  { day: closeDays.blockbusted, hour: 9, key: 'closeBlock', run: (s) => closeStore(s, 'blockbusted') },
   {
     day: 40,
     hour: 21,
@@ -264,10 +268,10 @@ const SCRIPT: Scripted[] = [
       log(s, 'Black Friday. The mall is deafening. Nobody will hear a thing upstairs, and Zellers shoppers will pay cash to skip the line.', 'good');
     },
   },
-  { day: 60, hour: 9, key: 'closeClaire', run: (s) => closeStore(s, 'claire') },
+  { day: closeDays.claire, hour: 9, key: 'closeClaire', run: (s) => closeStore(s, 'claire') },
   { day: 64, hour: 14, key: 'recruit6', run: offerRecruit },
   {
-    day: 70,
+    day: closeDays.kbtoyz,
     hour: 9,
     key: 'closeKB',
     run: (s) => {
@@ -295,7 +299,7 @@ const SCRIPT: Scripted[] = [
       log(s, "Blackout. The cameras are down tonight, nobody's meter is running, and Charm Diamond Centres' motion sensors are on the same grid.", 'good');
     },
   },
-  { day: 80, hour: 9, key: 'closeRadio', run: (s) => closeStore(s, 'radiohut') },
+  { day: closeDays.radiohut, hour: 9, key: 'closeRadio', run: (s) => closeStore(s, 'radiohut') },
   { day: 84, hour: 9, key: 'xmasEve', run: (s) => pa(s, 'Merry Christmas Eve from Northgate Mall! We close at 6 PM. Get home safe, everyone.') },
   {
     day: 85,
@@ -574,6 +578,20 @@ const SCORE_SPECS: ScoreSpec[] = [
     needsRope: true,
     when: (s) => levelOf(s) >= 4 && !s.rooms[LAYOUT.roomIndex['kbtoyz']].vacant,
   },
+  {
+    id: 'zalez',
+    name: JOB.zalez.name,
+    desc: JOB.zalez.desc,
+    stat: JOB.zalez.stat,
+    roomId: 'zalez',
+    spot: LAYOUT.spots.zalez,
+    cash: [0, 0], // The heist pays according to the assigned Bat's Stealth.
+    goods: 10,
+    parts: 0,
+    uses: 1,
+    needsRope: true,
+    when: (s) => levelOf(s) >= JOB.zalez.level && !s.rooms[LAYOUT.roomIndex.zalez].vacant && s.pools.zalez > 0,
+  },
 ];
 
 export function rollNightScore(s: GameState) {
@@ -607,7 +625,7 @@ export function rollNightScore(s: GameState) {
   };
   s.score = score;
   s.flags.lastScoreDay = day;
-  const ropeNote = pick.needsRope && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
+  const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
   score.pageId = phone(s, 'Hot Tip', `${score.name}. ${score.desc}${ropeNote}`, { x: score.x, y: score.y, layer: 0 });
 }
 
@@ -741,6 +759,7 @@ function applyChoice(s: GameState, action: string) {
       resolveHijinx(s, a, Number(b), Number(extra));
       return;
     case 'xmasgary':
+      s.flags.garyDinner = 1;
       s.food -= 5;
       s.gary.affinity = Math.min(100, s.gary.affinity + 40);
       log(s, 'Gary found a Christmas dinner outside his door. He stood there for a long time. Gary goodwill +40.', 'good');

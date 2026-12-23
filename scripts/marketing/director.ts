@@ -14,7 +14,7 @@ import { BEAT, CUTS, duration, type Caption, type Shot } from './timeline';
 type Pt = { x: number; y: number };
 type Cam = Pt & { z: number };
 
-interface Scene {
+export interface Scene {
   s: GameState;
   layer?: (t: number) => 0 | 1;
   xray?: boolean;
@@ -821,6 +821,12 @@ function stinger(reveal: boolean): Scene {
   };
 }
 
+// Reusable sets, actors and camera moves for standalone trailer cuts.
+export const stage = {
+  baseState, dayWorld, nightWorld, warm, deckOrder, put, populate, walkTo, bubble,
+  clearQueues, chase, drift, ease, easeOut, lerp, scene: (id: string) => SCENES[id](),
+};
+
 const CSS = `
 #cine { position: fixed; inset: 0; z-index: 1000; pointer-events: none; overflow: hidden; }
 body.cine-hud-none #ui { display: none; }
@@ -1128,6 +1134,7 @@ const POSTERS: Record<string, { scene: () => Scene; layout: Layout; zoom: number
 };
 
 const POSTER_CSS = `
+html.poster #devtools { display: none !important; }
 html.poster, html.poster body { background: transparent !important; }
 html.poster.only #world { display: none; }
 .cine-poster { position: absolute; inset: 0; display: flex; }
@@ -1139,7 +1146,7 @@ html.poster.only #world { display: none; }
 .cine-poster.only .title-logo { margin: 0; }
 `;
 
-export function poster(name: string) {
+export function poster(name: string, titleOnly = false) {
   const def = POSTERS[name];
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -1169,7 +1176,7 @@ export function poster(name: string) {
   const card = root.querySelector<HTMLElement>('.title-card')!;
   const fit = def.layout === 'only' ? Math.min(w / 640, h / 420) : def.layout === 'left' ? Math.min(h / 560, w / 1100) : Math.min(w / 640, h / 900);
   card.style.zoom = String(fit * def.zoom);
-  if (def.layout === 'only') {
+  if (titleOnly || def.layout === 'only') {
     card.querySelector<HTMLElement>('.title-sub')!.remove();
     card.querySelector<HTMLElement>('.title-tag')!.remove();
   }

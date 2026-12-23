@@ -89,6 +89,10 @@ let last = performance.now();
 let titleT = 0;
 let animationClock = 0;
 
+function isRunning(s: GameState) {
+  return !app.paused && app.menu === 'none' && !s.modals.length && !s.over;
+}
+
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -109,7 +113,7 @@ function frame(now: number) {
   } else if (app.state) {
     const s = app.state;
     const startDay = s.lastDay;
-    const running = !app.paused && app.menu === 'none' && !s.modals.length && !s.over;
+    const running = isRunning(s);
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
     if (running) {
       const firstPay = s.flags.firstPay;
@@ -217,10 +221,10 @@ function frame(now: number) {
       toast(`Achievement: ${ACHIEVEMENTS[id]?.name ?? id}`, 'achievement', 4500, { badge: id });
       window.desktop?.unlockAchievement(id);
     }
-    audio.setScene(gameScene(s, app.view.layer === 1));
-    const guard = app.view.layer === 0 && !app.paused && s.npcs.find(n => n.isGary && n.moving && n.state !== 'asleep');
-    const p = guard && renderer.worldToScreen(guard.x, guard.y);
-    audio.environment(s.time, s.seed, animationClock, p ? Math.max(0, 1 - 2 * Math.hypot(p.x / innerWidth - 0.5, p.y / innerHeight - 0.5)) : 0);
+    // A notice or story prompt may have paused the game during this tick.
+    const paused = !isRunning(s);
+    audio.setScene(gameScene(s, app.view.layer === 1), paused);
+    if (!paused) audio.environment(s, renderer, animationClock);
     if (s.lastDay !== startDay && !s.over && !saveGame(s, app.slot)) {
       toast("Couldn't autosave. Storage is full.", 'bad', 4500);
     }

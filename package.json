@@ -19,6 +19,7 @@
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:win": "npm run build && electron-builder --win",
     "dist": "npm run build && electron-builder --mac --win",
+    "steam:build": "cross-env NODE_ENV=production DEV_TOOLS=0 VERCEL_ENV=production npm run build && node scripts/steam/build.mjs",
     "check": "tsc -p scripts/tsconfig.json && bun scripts/check.ts",
     "balance": "bun scripts/bot.ts",
     "art:generate": "bun scripts/art/generate.ts",
@@ -37,12 +38,7 @@
       "electron/**",
       "package.json"
     ],
-    "extraFiles": [
-      {
-        "from": "steam/steam_appid.txt",
-        "to": "steam_appid.txt"
-      }
-    ],
+    "asarUnpack": ["node_modules/steamworks.js/dist/**"],
     "mac": {
       "category": "public.app-category.simulation-games",
       "target": [
@@ -63,6 +59,9 @@
       ]
     },
     "win": {
+      "extraFiles": [
+        { "from": "node_modules/steamworks.js/dist/win64/steam_api64.dll", "to": "steam_api64.dll" }
+      ],
       "target": [
         {
           "target": "nsis",

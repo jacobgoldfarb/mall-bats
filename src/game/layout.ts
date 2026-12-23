@@ -35,8 +35,7 @@ export type FloorStyle =
   | 'concrete'
   | 'asphalt'
   | 'luxe'
-  | 'office'
-  | 'dock';
+  | 'office';
 
 export interface RoomDef {
   id: string;
@@ -221,7 +220,7 @@ const ROOM_SPECS: RoomDef[] = [
   room({ id: 'security', kind: 'security', name: 'Security Office', x0: 30, y0: 0, x1: 35, y1: 1, floor: 'office', floorColor: '#4f5866', accent: '#22304a', noiseMask: 0, smellMask: 0, sensitivity: 2.2, blurb: 'Camera monitors, a Lost & Found bin, and a guard who is always here.' }),
   room({ id: 'electrical', kind: 'maint', name: 'Electrical Room', x0: 36, y0: 0, x1: 41, y1: 1, floor: 'concrete', floorColor: '#66625c', accent: '#7d7a74', noiseMask: 0.5, smellMask: 0.3, sensitivity: 0.3, powerCap: 30, blurb: 'The main panels hum. A generous place to splice.' }),
   room({ id: 'corridor', kind: 'service', name: 'Service Corridor', x0: 6, y0: 2, x1: 41, y1: 3, floor: 'concrete', floorColor: '#77736c', accent: '#8a867e', noiseMask: 0.3, smellMask: 0.35, sensitivity: 0.4, powerCap: 18, blurb: 'The utility hallway. Your ladder is here. Staff pass through all day.' }),
-  room({ id: 'dock', kind: 'dock', name: 'Loading Dock', x0: 42, y0: 0, x1: 47, y1: 3, floor: 'dock', floorColor: '#4a4844', accent: '#666', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false }),
+  room({ id: 'dock', kind: 'dock', name: 'Loading Dock', x0: 42, y0: 0, x1: 47, y1: 3, floor: 'asphalt', floorColor: '#2b2b33', accent: '#666', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false }),
 
   room({ id: 'samgroovy', kind: 'store', name: 'Sunrise Records', x0: 6, y0: 4, x1: 9, y1: 10, floor: 'tile', floorColor: '#e4dccb', accent: '#ff8c1a', noiseMask: 0.5, smellMask: 0.1, sensitivity: 0.8, traffic: 0.8, closable: true, blurb: 'CDs, cassingles, and a clerk who will judge your taste.', closingLine: 'Sunrise Records is closing. Apparently everyone has an iPod now.' }),
   room({ id: 'hotspot', kind: 'store', name: 'West 49', x0: 10, y0: 4, x1: 13, y1: 10, floor: 'black', floorColor: '#1c1a22', accent: '#f5c400', noiseMask: 0.75, smellMask: 0.25, sensitivity: 0.5, traffic: 1.1, blurb: 'Skate videos at volume 11, all day. Excellent noise cover.' }),
@@ -369,7 +368,8 @@ export function buildLayout(): Layout {
     }
     const counts: Record<string, number> = {};
     fronts.forEach((f) => (counts[f.dir] = (counts[f.dir] ?? 0) + 1));
-    const mainDir = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+    // EB Games' longer side faces the food court and is lined with shelves.
+    const mainDir = r.id === 'ebgamez' ? 's' : Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
     const main = fronts.filter((f) => f.dir === mainDir);
     main.forEach((f, i) => {
       const isEnd = (i === 0 || i === main.length - 1) && main.length >= 4;
@@ -707,3 +707,11 @@ function furnish(layout: Layout) {
 }
 
 export const LAYOUT = buildLayout();
+
+// A temporary lease reuses the tenant's blocked tiles. Put the till on the
+// existing counter, or repurpose a display if this shop didn't have one.
+export const popupFixtures = LAYOUT.rooms.map((room, ri) => {
+  if (room.kind !== 'store') return [];
+  const fixtures = LAYOUT.fixtures.filter(f => f.room === ri && f.blocks);
+  return fixtures.sort((a, b) => Number(b.kind === 'counter') - Number(a.kind === 'counter') || a.y - b.y || a.x - b.x);
+});

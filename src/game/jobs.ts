@@ -1,9 +1,20 @@
 import type { Shift } from './orders';
-import { jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
+import { LOST_FOUND, charmValue, jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
 import { JOB, LOT, type JobDef, type JobId } from './defs';
 import { comfortSalesMult, stat } from './needs';
 import type { Crew, GameState } from './state';
-import { dayOf, md, seasonFactor } from './time';
+import { dayOf, formatClock, mallHours, md, minuteOfDay, nightEnd, nightStart, seasonFactor } from './time';
+
+export function shiftHours(s: GameState, shift: Shift): string {
+  const day = dayOf(s.time);
+  const hours = mallHours(day);
+  if (!hours) return shift === 'day' ? 'Mall closed today' : 'Night shift all day';
+  if (shift === 'day') return `While the mall is open · ${formatClock(hours.open)}–${formatClock(hours.close)}`;
+  if (minuteOfDay(s.time) < nightEnd(hours.open)) return `Until ${formatClock(nightEnd(hours.open))} this morning`;
+  const next = mallHours(day + 1);
+  const start = formatClock(nightStart(hours.close));
+  return next ? `After closing · ${start}–${formatClock(nightEnd(next.open))}` : `From ${start} through tomorrow`;
+}
 
 export function shiftStatus(s: GameState, c: Crew, shift: Shift): string | null {
   if (shiftNow(s) !== shift) return null;
@@ -62,7 +73,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'stockroom':
       return `${per(4 * n)} parts + ${per(n)} goods/hr`;
     case 'lostfound':
-      return `$${per(22 * n)} + ${per(2 * n)} goods/hr`;
+      return `Chance of $${LOST_FOUND.minCash}–${LOST_FOUND.maxCash}, ${LOST_FOUND.goods} goods or ${LOST_FOUND.parts} parts`;
     case 'gary':
       return `+${6 + stat(s, c, 'charm') * 2} goodwill for 2 food per night`;
     case 'boundaries':
@@ -92,8 +103,11 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
       const base = (3 + stat(s, c, 'charm') * 2) * comfortSalesMult(s) * n;
       return `${range(base * 0.7, base * 1.3, cash)}/hr`;
     }
-    case 'zalez':
-      return `$${(1600 + stat(s, c, 'stealth') * 250).toLocaleString()} and 10 goods, once`;
+    case 'zalez': {
+      const value = charmValue(s, c);
+      const goods = Math.min(s.score?.goods ?? 0, freeSpace(s, 'goods'));
+      return `${range(value * 0.9, value * 1.1, cash)}${goods ? ' + ' + goods + ' goods' : ''}, once`;
+    }
     case 'breakers':
       return skill.blackout + ' min blackout (cameras & sensors off)';
     case 'score': {
@@ -123,7 +137,7 @@ function limitText(s: GameState, job: JobId): string | null {
     const left = Math.floor(remaining);
     if (job === 'samples' || job === 'pallets') {
       const space = freeSpace(s, job === 'samples' ? 'food' : 'parts');
-      if (space < remaining) return space ? `${space} fit at home` : null;
+      if (space < remaining) return space ? `${space} ${space === 1 ? 'fits' : 'fit'} at home` : null;
     }
     return job === 'fountain' || job === 'arcade' ? `$${left} left today` : `${left} left today`;
   }

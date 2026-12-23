@@ -34,7 +34,8 @@ It caches until `markDirty()`. Call `markDirty()` after changing the deck, the o
 
 - `SAVE_VERSION` is `6` (v4 and v5 saves upgrade automatically on load).
 - `score` stores the active nightly opportunity. The morning report goes into the log. `morningBalances` keeps up to eight morning cash totals for the Auction panel's seven-day net average.
-- `dayJob` and `nightJob` store the routine. Optional `dayOrder` and `nightOrder` carry a specific date and job. The board can book Black Friday three days ahead. The simulation keeps running the regular day job until that date. Hot Tips, the Charm heist and breaker trips expire at morning turnover. A finished special night order sends its workers home for the shift. Older saves with a special job in a routine slot fall back to Rest after that order.
+- `dayJob` and `nightJob` store the routine. Optional `dayOrder` and `nightOrder` carry a specific date and job. The board can book Black Friday three days ahead. The simulation keeps running the regular day job until that date. Hot Tips and breaker trips expire at morning turnover. A finished special night order sends its workers home for the shift. Older saves with a special job in a routine slot fall back to Rest after that order.
+- At level 9, The Charm Job joins the Hot Tip rotation while the store is open and its display case is full. A missed tip can return. The heist uses the `zalez` job for its longer work cycle and Stealth payout. It requires a Rope Drop even with Gary and a blackout to disable the sensors.
 - `workedNight` on a Bat marks a completed night cycle downstairs. A return to the ceiling records the night in `flags.safeReturn`. At dawn a clean crew earns one credit or, if still out, waits for its first safe return. An assignment alone earns nothing.
 - Crew carry `xp` (`{ stealth, charm, handy }`) for organic stat level-ups and a personal `wish` (`BuildId`) + `wishDone`.
 - Placed objects support `upgraded?: boolean` (Workbench, Power Splice, Coin Siphon part-sink upgrades).
@@ -56,7 +57,7 @@ These are not in the save, and they do not survive a reload:
 
 `updateCrew` is one function and the first thing it matches wins. An early return skips everything below it. Order:
 
-1. `away` — wait out `awayUntil` (bail, or `Infinity` until the modal resolves), then appear at the hatch.
+1. `away` — wait out `awayUntil` (`Infinity` until the modal resolves), then appear at the hatch. After bail or five days in county, both shifts return to Rest and any one-off orders are cleared.
 2. Energy. Sleeping restores it. Anything else drains it, faster while `toWork` or `working`, and faster still after a missed meal.
 3. `fleeing` — run for the ceiling. Climbing up counts as escaped.
 4. During a visit, Bats upstairs enter `evacuating`. They run for cover on the ceiling, duck in place if the ladder arrives first, then call `decide` once the visit ends.
@@ -73,6 +74,12 @@ The stash reserves the food, parts and goods already carried by the crew. Single
 Jobs with `home` run beside one of those objects in the ceiling. They skip "lying low", and a day job at home cools Heat as fast as Rest. Jobs with a `spot` take at most `MAX_PER_SPOT` Bats.
 
 States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `toErrand`, `errand`, `away`.
+
+## Storefronts
+
+`storefronts.ts` measures the shortest public walk from the south doors to each shop when the layout loads. Stores at least 26 steps away keep the $1,500 pop-up lease and $90 daily rent. Each threshold crossed at fewer than 26, 20 and 14 steps adds $75 up front, $5 a day, 8% of base walk-in traffic and 3% of base staffed sale value. The Work tab estimates a full day of hourly walk-ins at current mall health. Closed days still cost rent.
+
+Once the crew owns the mall, each tier adds 5% of the base cost to bring in a new tenant and 6% of base daily tenant rent. Location comes from the room, so existing saves use the same rates.
 
 ## Weather and closing time
 
@@ -113,6 +120,16 @@ Camera follow, close-call slowdown and the December advance button live in the U
 Winning the auction pays the developer's bid plus a dollar. The rest stays in cash. A win sets `over.endless`, and "Keep Playing" calls `keepPlaying`, which sets `flags.owner` and clears `over`. As owners:
 
 - The run goes past Dec 31. `TIME UP` only fires without `flags.owner`.
-- Each morning, after the day's income is recorded, every open store pays `TENANT_RENT` (or its custom tenant's rent if re-leased via `leaseTenant`) (`collectRent`). The developer's bid stops rising.
+- Each morning, after the day's income is recorded, `collectRent` collects location-adjusted rent from every open tenant. The developer's bid stops rising.
 - Suspicion still ends the run. At 100 it's `CONDEMNED` instead of `EVICTED`, with no endless option.
 - Choosing Main Menu from the results card of a win keeps the run as an endless save. Losing clears the save.
+
+## Small details and callbacks
+
+These use ordinary sim time and the existing log and speech bubbles. They don't pause play or roll extra random numbers. `scripts/check-encounters.ts`, `check-gary.ts`, `check-home.ts` and `check-mall.ts` run with the main checks.
+
+- `encounters.ts` remembers the wallet owner and schedules feedback when a parcel sells. The message reflects the crew on shipping day. A wheel left in the fountain comes out on the first fishing cycle after two days. The auction remembers a successful Voice of the Ceiling even after the offerings stop.
+- `gary.ts` shares his walk to work between sound and drawing. He learns the busker's tune on two separate evenings. His Tamagotchi stays with him if he joins. Returning taps and feeding happen on his usual route. His cookies and the auction cake are scenery.
+- `lastShift.ts` supplies scheduled closures to the calendar, clerks and lighting. The last clerk looks back before leaving and does not clock in the next morning. A farewell note stays for a week. Slush records actual foot traffic. The daytime mop and off-duty Gary cannot spot anyone.
+- A Wet Floor Sign stays past expiry while there's a Leaky Bucket directly above it. Each Bat remembers a seat by object ID for each type. An occupied favourite never blocks another choice. The last Bat home tiptoes when the others are asleep. Switching off the lamp changes its glow, leaving the power allocation alone.
+- `homeDetails.ts` tracks the first plywood date, Bandit's stash and the blackout clock. Furniture records the time of its last completed move. A month on the same carpet leaves a mark that fades over four days. Old saves use purchase time if available. They start tracking the first bare board and other unrecorded choices from the next qualifying event.

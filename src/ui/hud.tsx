@@ -3,18 +3,18 @@ import { visibleBandit } from '../game/bandit';
 import { callOff, shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
 import { SUSPICION_LEVELS, BUILD, CARPETS, LEVELS, MAX_LEVEL, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
-import { dailyTenantRent, isOwner, tenants } from '../game/ending';
+import { dailyTenantRent, isOwner, tenantRent, tenants } from '../game/ending';
 import { resolveModal } from '../game/events';
-import { takeCover, COVER_ENERGY, SEARCH_MINUTES, HAUL_ENERGY, INSPECTORS, activeDale, canDecoy, isInspecting, searchHints, setLightsOut, coverInspection, forecastInspection, forecastLabel, garyCanCover, inspectionClear, signUsesLeft } from '../game/inspect';
+import { sightingText, takeCover, COVER_ENERGY, SEARCH_MINUTES, HAUL_ENERGY, INSPECTORS, activeDale, canDecoy, isInspecting, searchHints, setLightsOut, coverInspection, forecastInspection, forecastLabel, garyCanCover, inspectionClear, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
 import { LOW_MOOD, MEAL_HOURS, mealNeed, moodTarget } from '../game/needs';
-import { feedBlocked, feedTamagotchi, knockBlocked } from '../game/npc';
+import { feedBlocked, feedTamagotchi, KNOCK_RANGE, knockBlocked } from '../game/npc';
 import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
-import { suspicionLevel, auctionBid, levelOf } from '../game/ops';
-import { buildCost, moveCost, clearJam, deckRemovalBlocked, demolishAt, removalCash, noiseField, popupName, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
+import { suspicionGain, suspicionLevel, auctionBid, levelOf } from '../game/ops';
+import { buildCost, startingCost, moveCost, clearJam, deckRemovalBlocked, demolishAt, removalCash, noiseCoverFactor, noiseField, popupName, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
 import type { Crew, GameState, Inspection, Placed } from '../game/state';
 import { weatherAt } from '../game/weather';
-import { AUCTION_DAY, CLOSING_SPAN, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt, phaseLabel } from '../game/time';
+import { AUCTION_DAY, nightStart, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt, phaseLabel } from '../game/time';
 import { getDerived, previewPower } from '../game/world';
 import { crewSprite } from '../render/renderer';
 import { Badge, Scene, StoryArt } from './art';
@@ -177,9 +177,15 @@ function LevelList({ s, level }: { s: GameState; level: number }) {
   );
 }
 
+function roomLabel(s: GameState, ri: number) {
+  const { popup, tenant } = s.rooms[ri];
+  if (popup) return popupName(s);
+  return (tenant && TENANT_BY_ID[tenant]?.name) || LAYOUT.rooms[ri].name;
+}
+
 function suspicionTitle(s: GameState, lvl: number): string {
   const top = Object.entries(s.tally.suspicion).sort((a, b) => b[1].amount - a[1].amount)[0];
-  const cause = top && top[1].amount >= 0.5 ? [`+${Math.round(top[1].amount)} today · ${top[0]}`] : [];
+  const cause = top && top[1].amount >= 0.5 ? [`${suspicionGain(top[1].amount)} today · ${top[0]}`] : [];
   return [...cause, `${SUSPICION_LEVELS[lvl].name}: ${SUSPICION_LEVELS[lvl].desc}`, 'Lie low and it fades. At 100%, the Bats are evicted.'].join('\n');
 }
 
@@ -253,7 +259,7 @@ export function ObjectiveCard({ s }: { s: GameState }) {
         <i class="obj-check" /> {o.text} {prog && <b>{prog}</b>}
       </div>
       {open && <div class="obj-hint">{s.objective === 2 && s.crew[0]?.nightJob === 'fountain'
-        ? (hours && phaseAt(s.time) === 'closing' ? `Fountain Fishing starts at ${formatClock(hours.close + CLOSING_SPAN)}.` : 'Cash goes straight into the stash. Food and gear travel home with the Bats.')
+        ? (hours && phaseAt(s.time) === 'closing' ? `Fountain Fishing starts at ${formatClock(nightStart(hours.close))}.` : 'Cash goes straight into the stash. Food and gear travel home with the Bats.')
         : o.hint}</div>}
     </div>
   );
@@ -276,7 +282,7 @@ export function InspectionPanel({ s }: { s: GameState }) {
         app.view.overlay = room.smellComplaint ? 'smell' : 'noise';
         refresh();
       }} title="Find the source upstairs">
-        <strong>{room.tenant ? TENANT_BY_ID[room.tenant]?.name : LAYOUT.rooms[ri].name}</strong>
+        <strong>{roomLabel(s, ri)}</strong>
         <span>{room.culprit ?? 'Staff grumbling'}</span>
         <b>Complaints {Math.floor(room.complaint)}/100 · {rate > 0 ? '+' : ''}{rate}/hr</b> ↗
       </button>
@@ -293,7 +299,7 @@ export function InspectionPanel({ s }: { s: GameState }) {
         <Icon name="alert" size={16} />
         <b>{upcoming.length === 1 ? 'Inspection' : `${upcoming.length} inspections`}</b>
         <span>
-          {LAYOUT.rooms[next.room].name}, {whenText(s, next)}
+          {roomLabel(s, next.room)}, {whenText(s, next)}
         </span>
         <i>{risky ? `${risky} at risk` : 'gear safe'}</i>
         <em>{open ? 'LESS ▴' : 'MORE ▾'}</em>
@@ -311,7 +317,7 @@ export function InspectionPanel({ s }: { s: GameState }) {
                 <Scene name={ins.kind} class="inspector-art" />
                 <div class="insp-head">
                   <b>
-                    {INSPECTORS[ins.kind].label} · {LAYOUT.rooms[ins.room].name}
+                    {INSPECTORS[ins.kind].label} · {roomLabel(s, ins.room)}
                   </b>
                   <span>{whenText(s, ins)}</span>
                 </div>
@@ -323,7 +329,7 @@ export function InspectionPanel({ s }: { s: GameState }) {
                 </div>}
                 {knock && ins.state === 'climbing' && <div class="insp-live">
                   <progress max={SEARCH_MINUTES} aria-label="Inspection progress" value={SEARCH_MINUTES - (s.npcs.find(n => n.id === ins.npcId)?.timer ?? SEARCH_MINUTES)} />
-                  {ins.seen?.length ? 'Dale saw movement · +2 Suspicion' : ins.cover ? 'Everyone ducked' : ins.lightsOut ? 'Too dark to see the Bats' :
+                  {ins.seen?.length ? sightingText(ins) : ins.cover ? 'Everyone ducked' : ins.lightsOut ? 'Too dark to see the Bats' :
                     Object.values(ins.exposure ?? {}).some(v => v > 0) ? 'In the beam! Take cover' : 'Dale is sweeping the ceiling'}
                 </div>}
                 <div class="insp-actions"  onClick={e => e.stopPropagation()}>
@@ -337,12 +343,12 @@ export function InspectionPanel({ s }: { s: GameState }) {
                     onClick={() => { setLightsOut(ins, !ins.lightsOut); focus(); refresh(); }}>
                     {ins.lightsOut ? '✓ ' : ''}Lights out
                   </button>}
-                  {knock && <button class="btn small" disabled={ins.cover} title="Duck under the ceiling grid. Costs each Bat upstairs 5 energy. Gear stays exposed."
+                  {knock && <button class="btn small" disabled={ins.cover} title={`Duck under the ceiling grid. Costs each Bat upstairs ${COVER_ENERGY} energy. Gear stays exposed.`}
                     onClick={() => {
                       takeCover(s, ins);
                       focus(); refresh();
                     }}>{ins.cover ? 'In cover' : 'Take cover · −' + COVER_ENERGY + ' energy'}</button>}
-                  {knock && <button class="btn small" disabled={!!err} title={err ?? 'Turn the beam once. Adds 6 complaints downstairs.'}
+                  {knock && <button class="btn small" disabled={!!err} title={err ?? 'Turn the beam once. Can add up to 6 complaints downstairs.'}
                     onClick={() => { selectBuild(null); focus(); app.view.knock = true; refresh(); }}>
                     {ins.distracted ? 'Dale turned' : 'Knock · K'}
                   </button>}
@@ -407,7 +413,7 @@ const HEAT_LEGEND: Record<HeatKind, { low: string; high: string; idle: string; h
     low: 'Quiet',
     high: 'Loud',
     idle: 'Nothing up here is making noise right now.',
-    how: 'Noise from your gear and footsteps leaks into the stores below. Stores with low noise cover complain first. Foam and the pod muffle it.',
+    how: 'Noise from your gear and footsteps leaks into the stores below. Crowds mask noise by day. Carpet, foam and pods help at night too.',
   },
   smell: {
     low: 'Faint',
@@ -444,7 +450,7 @@ export function BottomBar({ s }: { s: GameState }) {
   const knockErr = knockBlocked(s);
   const build = app.view.build;
   const hover = app.view.hover;
-  const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? BUILD[build].cost : 0;
+  const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? startingCost(s, build) : 0;
   const preview = build && app.view.moving === null && shortfall(s, cost, BUILD[build].parts);
   const inMall = s.crew.filter((c) => c.layer === 0 && c.state !== 'away').length;
   return (
@@ -494,7 +500,7 @@ export function BottomBar({ s }: { s: GameState }) {
         <button
           class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
           disabled={!!knockErr && !app.view.knock}
-          title={knockErr ?? (dale ? 'Turn Dale toward the knock' : 'Tap your plywood to lure the nearest guard over (K)')}
+          title={knockErr ?? (dale ? 'Turn Dale toward the knock' : `Knock on a deck or the hatch to lure a guard within ${KNOCK_RANGE} tiles (K)`)}
           onClick={() => {
             const err = toggleKnock(s);
             if (err) toast(err, 'bad');
@@ -509,7 +515,7 @@ export function BottomBar({ s }: { s: GameState }) {
       {(app.view.overlay === 'noise' || app.view.overlay === 'smell') && <HeatLegend s={s} kind={app.view.overlay} />}
       {app.view.knock ? (
         <div class="hint active">
-          {dale ? 'Pick plywood within 3 tiles to turn Dale once. +6 complaints.' : 'Click any tile with plywood above to lure the nearest guard.'}
+          {knockErr ?? (dale ? 'Turn Dale once. Pick a highlighted tile. Up to +6 complaints.' : 'Knock on a deck or the hatch to lure a nearby guard.')}
           <span>
             <kbd>RMB</kbd>/<kbd>Esc</kbd> stop
           </span>
@@ -537,7 +543,7 @@ export function BottomBar({ s }: { s: GameState }) {
         </div>
       ) : app.view.demolish ? (
         <div class="hint active removing">
-          Click or drag to remove. Gear refunds 60%, plywood $3.
+          Click or drag. Gear 60% · Plywood ${removalCash('deck')} · Carpet ${removalCash('carpet')}
           <span>
             <kbd>RMB</kbd>/<kbd>Esc</kbd> stop
           </span>
@@ -563,7 +569,7 @@ function PlacementPrice({ s }: { s: GameState }) {
   const price = buildCost(s, 'raccoon', x, y);
   return (
     <b class={price > BUILD.raccoon.cost ? 'warn' : ''}>
-      {money(price)} above {LAYOUT.rooms[ri].name}
+      {money(price)} above {roomLabel(s, ri)}
       {price > BUILD.raccoon.cost ? ". They've heard this one before." : '.'}{' '}
     </b>
   );
@@ -578,6 +584,7 @@ const activity: Record<string, string> = {
 };
 
 export function Tooltip({ s }: { s: GameState }) {
+  const scale = app.uiScale * app.hudSize / 100;
   const h = app.view.hover;
   const sc = app.view.hoverScreen;
   if (!h || !sc || app.view.dragStart || app.view.knock) return null;
@@ -589,7 +596,7 @@ export function Tooltip({ s }: { s: GameState }) {
     const end = n.kind === 'janitor' ? n.leaveAt : n.kind === 'guard' ? 360 : n.kind === 'dayguard' ? close :
       shop && close ? close + (shop.kind === 'food' ? 42 : 24) + n.route % 17 : undefined;
     const detail = activity[n.state] ?? (n.kind === 'shopper' ? 'Browsing' : 'On shift');
-    return <div class="tooltip" style={{ left: Math.max(0, Math.min(sc.x / app.uiScale + 22, innerWidth / app.uiScale - 294)) + 'px', top: Math.min(sc.y / app.uiScale + 16, innerHeight / app.uiScale - 90) + 'px' }}>
+    return <div class="tooltip" style={{ left: Math.max(0, Math.min(sc.x / scale + 22, innerWidth / scale - 294)) + 'px', top: Math.min(sc.y / scale + 16, innerHeight / scale - 90) + 'px' }}>
       <div class="tt-head"><b>{n.name || (shop ? shop.name : role)}</b>{n.name || shop ? ' · ' + role : ''}</div>
       <div class="tt-line">{detail}{end !== undefined && n.state !== 'offduty' ? ' · until ' + formatClock(end) : ''}</div>
     </div>;
@@ -623,37 +630,38 @@ export function Tooltip({ s }: { s: GameState }) {
       for (const room of taps) {
         const projected = powerProjected(s, room, plan.objects);
         if (projected > powerCap(s, room) && projected > powerProjected(s, room)) {
-          lines.push(`${LAYOUT.rooms[room].name} would go over budget Monday`);
+          lines.push(`${roomLabel(s, room)} would go over budget Monday`);
         }
       }
     }
   }
   const cap = powerCap(s, ri);
   const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
-  const noiseMask = tenant ? tenant.noiseMask : r.noiseMask;
+  const noiseMask = tenant?.noiseMask ?? r.noiseMask;
   const smellMask = tenant ? tenant.smellMask : r.smellMask;
   const sensitivity = tenant ? tenant.sensitivity : r.sensitivity;
-  const powerRatio = r.ceiling && !rs.vacant ? powerProjectRatio(s, ri) : 0;
+  const powerRatio = r.ceiling ? powerProjectRatio(s, ri) : 0;
   const ov = app.view.overlay;
   const vibe =
-    (noiseMask >= 0.7 ? 'Loud inside, hides noise.' : noiseMask <= 0.25 ? 'Dead quiet, hears everything.' : sensitivity >= 1.1 ? 'Alert staff downstairs.' : 'Normal mall chatter.') +
+    (noiseMask >= 0.7 ? 'Loud inside, hides noise.' : noiseMask <= 0.25 ? 'Very little noise cover.' : sensitivity >= 1.1 ? 'Alert staff downstairs.' : 'Normal mall chatter.') +
     (smellMask >= 0.75 ? ' Exhaust hides smells.' : '');
-  const showComplaint = rs.complaint >= 15;
+  const showComplaint = !rs.popup && rs.complaint >= 15;
   const showPower = ov === 'power' || powerRatio >= 0.85;
   const showManager = r.kind === 'store' && !rs.popup && rs.strain >= 1;
-  const showGrid = r.ceiling && !rs.vacant && (ov !== 'none' || showComplaint || showPower || showManager);
-  const left = sc.x + 290 * app.uiScale + 18 > window.innerWidth;
+  const showCover = !rs.vacant && (ov === 'noise' || ov === 'smell');
+  const showGrid = r.ceiling && (!rs.vacant || rs.popup) && (showCover || showComplaint || showPower || showManager);
+  const left = sc.x + 290 * scale + 18 > window.innerWidth;
   const above = sc.y > window.innerHeight * 0.65;
   return (
     <div class="tooltip" style={{
-      [left ? 'right' : 'left']: `${((left ? window.innerWidth - sc.x : sc.x) + 18) / app.uiScale}px`,
-      [above ? 'bottom' : 'top']: `${((above ? window.innerHeight - sc.y : sc.y) + 18) / app.uiScale}px`,
+      [left ? 'right' : 'left']: `${((left ? window.innerWidth - sc.x : sc.x) + 18) / scale}px`,
+      [above ? 'bottom' : 'top']: `${((above ? window.innerHeight - sc.y : sc.y) + 18) / scale}px`,
     }}>
       {app.view.demolish && (
         <div class="tt-action invalid">
           {obj?.haul ? 'Move in progress' : obj ? `Remove ${BUILD[obj.type].name} · +${money(removalCash(obj.type))}` :
             app.view.layer === 0 ? 'Nothing to remove' :
-            deckRemovalBlocked(s, h.x, h.y) ?? (s.deck[idx(h.x,h.y)] >= 2 ? 'Remove carpet · +$11' : 'Remove plywood · +$3')}
+            deckRemovalBlocked(s, h.x, h.y) ?? (s.deck[idx(h.x,h.y)] >= 2 ? `Remove carpet · +${money(removalCash('carpet'))}` : `Remove plywood · +${money(removalCash('deck'))}`)}
         </div>
       )}
       {placement && type && (
@@ -665,21 +673,21 @@ export function Tooltip({ s }: { s: GameState }) {
       )}
       <div class="tt-head">
         {app.view.layer === 1 ? 'Above ' : ''}
-        <b>{rs.popup ? popupName(s) : tenant ? tenant.name : r.name}</b>
+        <b>{roomLabel(s, ri)}</b>
         {rs.vacant && !rs.popup && <i class="muted"> · vacant</i>}
-        {tenant && <i class="good"> · ${tenant.rent}/day</i>}
+        {isOwner(s) && r.kind === 'store' && !rs.vacant && !rs.popup && <i class="good"> · ${tenantRent(s, ri)}/day</i>}
       </div>
-      {(tenant?.desc || r.blurb) && <div class="tt-blurb">{tenant?.desc ?? r.blurb}</div>}
-      {r.ceiling && !rs.vacant && <div class="tt-line muted">{vibe}</div>}
+      {!rs.popup && !rs.vacant && (tenant?.desc || r.blurb) && <div class="tt-blurb">{tenant?.desc ?? r.blurb}</div>}
+      {r.ceiling && !rs.vacant && !rs.popup && <div class="tt-line muted">{vibe}</div>}
       {showGrid && (
         <div class="tt-grid">
-          {ov === 'noise' && (
+          {showCover && ov === 'noise' && (
             <>
               <span>Noise cover</span>
-              <b>{Math.round(noiseMask * 100)}%</b>
+              <b>{Math.round(noiseMask * noiseCoverFactor(s) * 100)}%</b>
             </>
           )}
-          {ov === 'smell' && (
+          {showCover && ov === 'smell' && (
             <>
               <span>Smell cover</span>
               <b>{Math.round(smellMask * 100)}%</b>
@@ -698,8 +706,9 @@ export function Tooltip({ s }: { s: GameState }) {
           {showPower && (
             <>
               <span>Electric bill</span>
-              <b class={powerRatio >= 1 ? 'bad' : powerRatio >= 0.85 ? 'warn' : ''}>
-                {ov === 'power' ? `${rs.power.toFixed(1)} / ${cap.toFixed(0)} kWh` : powerRatio >= 1 ? 'Will flag Monday' : 'Running hot'}
+              {ov === 'power' && <><b>{rs.power.toFixed(1)} kWh</b><span>By Monday</span></>}
+              <b class={powerRatio > 1 ? 'bad' : powerRatio >= 0.85 ? 'warn' : ''}>
+                {ov === 'power' ? `${(powerRatio * cap).toFixed(1)} / ${Number(cap.toFixed(1))} kWh` : powerRatio > 1 ? 'Over Monday’s budget' : 'Running hot'}
               </b>
             </>
           )}
@@ -751,6 +760,7 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
     return [`Sleeps ${def.beds}. ${sleepers.length ? `Claimed by ${names(sleepers)}.` : 'Unclaimed.'}`];
   }
   if (o.type === 'workbench') {
+    if (!o.powered) return [];
     const user = s.crew.find((c) => c.useObj === o.id && c.state === 'working');
     return [user ? `${user.name} is tinkering.` : 'Free.'];
   }
@@ -765,8 +775,11 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
     return [status];
   }
   if (def.racket) {
+    const room = s.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
+    if (room.vacant || room.popup) return ['No registers to skim. Move it over another store.'];
     if (o.jammed) return ['Jammed. Earning nothing until cleared.'];
     if (!o.powered) return ['Unpowered. Earning nothing.'];
+    if (phaseAt(s.time) !== 'open') return ['Waiting for the mall to open.'];
     return [`Skimming ${roomName}'s registers. Busy stores pay more.`];
   }
   if (def.drop) return [`Drops into ${roomName}.`];
@@ -780,7 +793,9 @@ export function SelectedObject({ s }: { s: GameState }) {
   const o = s.objects.find((x) => x.id === app.selectedObj);
   if (!o) return null;
   const def = BUILD[o.type];
-  const room = LAYOUT.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
+  const ri = LAYOUT.roomAt[idx(o.x, o.y)];
+  const rs = s.rooms[ri];
+  const roomName = roomLabel(s, ri);
   const layer = def.floor ? 0 : 1;
   const upgrade = UPGRADES[o.type];
   const feedError = o.type === 'tamagotchi' ? feedBlocked(s, o) : null;
@@ -797,15 +812,15 @@ export function SelectedObject({ s }: { s: GameState }) {
         <div>
           <div>{def.desc}</div>
           <div class="muted">
-            {layer ? 'Above' : 'In'} {room.name}
+            {layer ? 'Above' : 'In'} {roomName}
           </div>
-          {def.power && <div class={o.powered ? 'good' : 'bad'}>{o.powered ? 'Powered' : 'No power. Needs a Splice or Battery nearby.'}</div>}
+          {def.power && <div class={o.powered ? 'good' : 'bad'}>{o.powered ? 'Powered' : 'No power. Check supply and range.'}</div>}
           {def.supply && (
             <div>
-              Load: {o.supplyLoad}/{def.supply}W {def.offGrid ? '· off-grid' : o.tapRoom >= 0 ? `· billed to ${LAYOUT.rooms[o.tapRoom].name}` : '· store closed'}
+              Load: {o.supplyLoad}/{def.supply}W {!o.powered ? (rs.vacant && !rs.popup && !def.offGrid ? '· store closed' : '· lights out') : def.offGrid ? '· off-grid' : `· billed to ${roomName}`}
             </div>
           )}
-          {objectUsage(s, o, room.name).map((line) => (
+          {objectUsage(s, o, roomName).map((line) => (
             <div class="usage">{line}</div>
           ))}
           <div class="flavor">"{def.flavor}"</div>
@@ -845,13 +860,13 @@ export function SelectedObject({ s }: { s: GameState }) {
               Feed it{feedError && <small>{feedError}</small>}
             </button>
           )}
-          {canRotate(o.type) && !def.floor && (
+          {canRotate(o.type) && (
             <button class="btn small" disabled={!!o.haul} onClick={() => (rotateObject(o), audio.play('click'), refresh())}>
               Rotate<kbd>R</kbd>
             </button>
           )}
           {!def.floor && (
-            <button class="btn small" disabled={!!o.haul} title="Portable items and corrections within 10 minutes move free. Otherwise a Bat spends 5 energy and 10% of the purchase price." onClick={() => (startMove(o), refresh())}>
+            <button class="btn small" disabled={!!o.haul} title="Portable gear moves free. After 10 minutes, moving heavy gear costs 5 energy and 10% of its base price, rounded up." onClick={() => (startMove(o), refresh())}>
               {o.haul ? 'Moving' : 'Move'}{!o.haul && moveCost(s, o) ? ' · ' + money(moveCost(s, o)) : ''}<kbd>M</kbd>
             </button>
           )}

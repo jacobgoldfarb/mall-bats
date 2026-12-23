@@ -75,12 +75,12 @@ export async function loadSprites() {
   }
 }
 
-export function propSprite(id: string, seed = 0): PropSprite | null {
+export function propSprite(id: string, seed = 0, dark = false): PropSprite | null {
   const variants = props[id];
   if (!variants?.length) return null;
   const entry = variants[Math.abs(Math.floor(seed)) % variants.length];
   const img = images.get(entry.file);
-  return img ? { ...entry, img } : null;
+  return img ? { ...entry, img: dark ? dim(entry, img) : img } : null;
 }
 
 export function hasProp(id: string) {
@@ -107,7 +107,7 @@ const propScale: Record<string, number> = {
 };
 
 export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number, opts: { w?: number; d?: number; seed?: number; dim?: boolean; z?: number } = {}): PropSprite | null {
-  const s = propSprite(id, opts.seed);
+  const s = propSprite(id, opts.seed, opts.dim);
   if (!s) return null;
   const w = opts.w ?? 1;
   const d = opts.d ?? 1;
@@ -130,8 +130,7 @@ export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number, opts:
     ctx.ellipse(cx, cy, radius, radius / 2, 0, 0, Math.PI * 2);
   }
   ctx.fill();
-  const img = opts.dim ? dim(s, s.img as HTMLImageElement) : s.img;
-  ctx.drawImage(img, Math.round(cx - width / 2), Math.round(cy + base / 4 - height), width, height);
+  ctx.drawImage(s.img, Math.round(cx - width / 2), Math.round(cy + base / 4 - height), width, height);
   return s;
 }
 

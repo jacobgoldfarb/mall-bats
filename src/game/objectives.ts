@@ -14,8 +14,8 @@ const deckCount = (s: GameState) => s.deck.reduce((a, b) => a + Number(!!b), 0);
 export const GUIDE_LEN = 4;
 
 export const OBJECTIVES: Objective[] = [
-  { text: 'Lay 6 plywood decks', hint: 'Build menu (B), Plywood Deck. Drag out from the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
-  { text: 'Put down a Sleeping Bag', hint: 'Beds go on decks. Sleeping on bare plywood is miserable.', reward: 5, done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
+  { text: 'Lay 6 deck tiles', hint: 'Build menu (B), Plywood Deck. Drag out from the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
+  { text: 'Set up a bed', hint: 'Place a Sleeping Bag on a deck. Any bed counts.', reward: 5, done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
   {
     text: 'Earn your first dollar after closing',
     hint: "Open the Job Board (J). Pick Fountain Fishing on the night shift.",
@@ -23,8 +23,8 @@ export const OBJECTIVES: Objective[] = [
     done: (s) => !!s.flags.firstHaul,
   },
   {
-    text: 'Power a Clip Lamp with a Power Splice',
-    hint: 'Splices steal power from the store below. That store gets the bill.',
+    text: 'Power a Clip Lamp',
+    hint: 'Build a Power Splice nearby. The room below gets the bill.',
     reward: 10,
     done: (s) => s.objects.some((o) => o.type === 'lamp' && o.powered),
   },

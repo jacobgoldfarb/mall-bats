@@ -1,3 +1,8 @@
+import { storefront } from './storefronts';
+import { bedtime, mailedParcel, mallEncounters, morningMail } from './encounters';
+import { homeMinute, markDeck, uncover } from './homeDetails';
+import { garyBreakfast } from './gary';
+import { trackSlush } from './slush';
 import { BUILD, CARPETS, LOT, NOOK_SMELL, TENANT_BY_ID, UPGRADES, canRotate, type BuildId } from './defs';
 import { agentNode, goTo, moveAgent, coolHeat, freeSpace, crewLeaves, crowdNow, idleBubble, noiseFromCrew, sendCrewHome, updateCrew } from './crew';
 import { collectRent, evict, isOwner } from './ending';
@@ -12,7 +17,7 @@ import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, s
 import { detection, ensureStaff, onPatrolRoute, spawnDiner, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems, updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
 import { AUCTION_DAY, dayOf, hourCurve, mallHours, md, minuteOfDay, phaseAt, seasonFactor, weekday, type Phase } from './time';
-import { addObject, canPlace, getDerived, markDirty, roomTiles } from './world';
+import { addObject, canPlace, getDerived, markDirty, roomTiles, storeHasPower } from './world';
 
 export const noiseField = new Float32Array(N);
 
@@ -123,9 +128,13 @@ function reportStore(s: GameState, ri: number, reason: string) {
   scheduleInspection(s, ri, 'complaint', reason);
 }
 
+export function noiseCoverFactor(s: GameState, phase = phaseAt(s.time)) {
+  return phase === 'open' ? 0.55 + 0.45 * Math.min(1, crowdNow(s)) : 0.3;
+}
+
 function complaints(s: GameState, dt: number) {
   const phase = phaseAt(s.time);
-  const crowd = crowdNow(s);
+  const cover = noiseCoverFactor(s, phase);
   const d = getDerived(s);
   const festival = isBlackFriday(s);
   for (let ri = 0; ri < LAYOUT.rooms.length; ri++) {
@@ -145,7 +154,7 @@ function complaints(s: GameState, dt: number) {
     const noiseMask = tenant ? tenant.noiseMask : r.noiseMask;
     const smellMask = tenant ? tenant.smellMask : r.smellMask;
     const sensitivity = tenant ? tenant.sensitivity : r.sensitivity;
-    const mask = phase === 'open' ? noiseMask * (0.55 + 0.45 * Math.min(1, crowd)) : noiseMask * 0.3;
+    const mask = noiseMask * cover;
     let noise = 0;
     let smell = 0;
     let drops = 0;
@@ -300,7 +309,7 @@ export const powerCap = (s: GameState, ri: number) => LAYOUT.rooms[ri].powerCap 
 
 export function powerProjected(s: GameState, ri: number, objects = s.objects): number {
   const rs = s.rooms[ri];
-  if (!LAYOUT.rooms[ri]?.ceiling || rs.vacant) return 0;
+  if (!LAYOUT.rooms[ri]?.ceiling || !storeHasPower(s, ri)) return 0;
   let liveKw = 0;
   for (const o of objects) {
     const def = BUILD[o.type];
@@ -376,6 +385,7 @@ function ebay(s: GameState, dt: number) {
   const price = Math.round(rand.range(30, 52) * (lot / LOT) * comfortSalesMult(s));
   earn(s, price);
   s.stats.ebaySold += lot;
+  mailedParcel(s);
   if (s.stats.ebaySold >= 50) unlock(s, 'POWERSELLER');
   log(s, `eBay: "VINTAGE ${rand.pick(['WALKMAN', 'TAMAGOTCHI', 'GAME BOY COLOR', 'DISCMAN', 'FURBY', 'PALM PILOT', 'ZIP DRIVE', 'BOOMBOX'])} L@@K!! RARE" (lot of ${lot}) sold for $${price}.`, 'good');
   sfx('cash');
@@ -443,7 +453,8 @@ function newDay(s: GameState) {
     }
   }
   if (s.business.popupRoom >= 0) {
-    if (s.cash >= POPUP_RENT) s.cash -= POPUP_RENT;
+    const rent = storefront(s.business.popupRoom).rent;
+    if (s.cash >= rent) s.cash -= rent;
     else {
       s.rooms[s.business.popupRoom].popup = false;
       s.business.popupRoom = -1;
@@ -466,6 +477,8 @@ function newDay(s: GameState) {
   s.todayIncome = 0;
   collectRent(s);
   dailyCandidates(s);
+  morningMail(s);
+  garyBreakfast(s);
   banditForage(s);
   ventOfferings(s);
   costumesWearOff(s);
@@ -567,12 +580,14 @@ function onHour(s: GameState) {
       'The person who left a lasagna on the number 7 bus can pick it up at Customer Service.',
       'A reminder to staff. The fountain is filled with water from the city. Please stop putting fish in it.',
     ];
-    pa(s, pages[Math.floor(day / 5) % pages.length]);
+    const index = Math.floor(day / 5) % pages.length;
+    if (index === 0) s.flags.sunfireAt = s.time;
+    pa(s, pages[index]);
   }
   if (hour === 8 && weekday(day) === 1) billReview(s);
   if (hour === 8 && weekday(day) === 5) billPreview(s);
   if (s.business.popupRoom >= 0 && phaseAt(s.time) === 'open') {
-    const amt = Math.round(POPUP_WALK_INS * crowdNow(s));
+    const amt = walkInIncome(s.business.popupRoom, crowdNow(s));
     if (amt > 0) earn(s, amt);
   }
   skimRackets(s);
@@ -594,7 +609,8 @@ function onPhase(s: GameState, next: Phase) {
     for (const c of s.crew) if (c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing') sendCrewHome(s, c, 'Shift over. Heading home');
   }
   if (next === 'night') {
-    log(s, 'The lights dim. Gary starts his rounds.', 'info');
+    const guard = s.gary.replaced ? 'Officer Kowalski' : 'Gary';
+    log(s, `The lights dim. ${guard} starts his rounds.`, 'info');
   }
 }
 
@@ -607,12 +623,15 @@ function perMinute(s: GameState) {
   ensureStaff(s);
   updateCrewDanger(s);
   updateMallItems(s);
+  homeMinute(s);
+  trackSlush(s);
   const m = Math.floor(s.time);
   const hours = mallHours(dayOf(m));
   if (hours && minuteOfDay(m) === hours.close - 30)
     pa(s, 'Attention shoppers. Northgate Mall will close in thirty minutes. Please bring your purchases to the register.');
   if (m % 5 === 0) inspectionHotspotUpdate(s, noiseField, s.smell);
   if (phaseAt(s.time) === 'open') {
+    mallEncounters(s);
     const crowd = crowdNow(s);
     spawnDiner(s, crowd);
     const target = Math.round(crowd * 34);
@@ -621,6 +640,7 @@ function perMinute(s: GameState) {
     if (shoppers < target - 8) spawnShopper(s);
   }
   for (const c of s.crew) idleBubble(s, c);
+  bedtime(s);
   updateObjectives(s);
 }
 
@@ -689,8 +709,12 @@ export function tick(s: GameState, minutes: number) {
   s.rng = rand.state;
 }
 
+const CARPET_UPGRADE = BUILD.carpet.cost - BUILD.deck.cost;
+export const startingCost = (s: GameState, type: BuildId) =>
+  type === 'carpet' && s.deck.includes(1) ? CARPET_UPGRADE : BUILD[type].cost;
+
 export const buildCost = (s: GameState, type: BuildId, x: number, y: number) =>
-  type === 'carpet' && inBounds(x, y) && s.deck[idx(x, y)] === 1 ? BUILD.carpet.cost - BUILD.deck.cost :
+  type === 'carpet' && inBounds(x, y) && s.deck[idx(x, y)] === 1 ? CARPET_UPGRADE :
   (type === 'raccoon' && inBounds(x, y) ? decoyPrice(s, LAYOUT.roomAt[idx(x, y)]) : BUILD[type].cost);
 
 export function placeObject(s: GameState, type: BuildId, x: number, y: number, flipped = false, swatch = 0): string | null {
@@ -705,6 +729,7 @@ export function placeObject(s: GameState, type: BuildId, x: number, y: number, f
   if (type === 'deck' || type === 'carpet') {
     markDirty();
     s.deck[idx(x, y)] = type === 'deck' ? 1 : 2 + swatch % CARPETS.length;
+    markDeck(s, idx(x, y));
     if (type === 'carpet' && s.deck.filter(v => v >= 2).length >= 100) unlock(s, 'SHOES_OFF');
     const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
     if (LAYOUT.ceilingKind.every((k, i) => k !== C_OPEN || i === hatch || !!s.deck[i])) unlock(s, 'WALL_TO_WALL');
@@ -785,7 +810,7 @@ export function moveBlocked(s: GameState, o: Placed, x: number, y: number): stri
   if (BUILD[o.type].floor) return 'Floor gear stays where it was set up';
   if (o.haul) return 'Move in progress';
   if (o.x === x && o.y === y) return null;
-  if (!BUILD[o.type].portable && inActiveInspection(s, o.x, o.y)) return 'The ladder’s up. Pack heavy gear in the inspection panel.';
+  if (!BUILD[o.type].portable && inActiveInspection(s, o.x, o.y)) return 'Wait until the inspection ends to move this.';
   const error = canPlace(s, o.type, x, y, o);
   if (error) return error;
   const fee = moveCost(s, o, x, y);
@@ -816,6 +841,7 @@ export function moveObject(s: GameState, o: Placed, x: number, y: number): strin
 
 function finishMove(s: GameState, o: Placed, x: number, y: number) {
   const nooksBefore = getDerived(s).nooks.length;
+  uncover(s, o);
   o.x = x;
   o.y = y;
   releaseUsers(s, o);
@@ -866,6 +892,7 @@ export function demolishAt(s: GameState, x: number, y: number, layer: 0 | 1 = 1)
   const obj = (layer === 0 ? d.floorAt : d.objAt).get(i);
   if (obj) {
     if (obj.haul) return 'Move in progress';
+    uncover(s, obj);
     s.objects = s.objects.filter((o) => o !== obj);
     s.cash += removalCash(obj.type);
     releaseUsers(s, obj);
@@ -890,16 +917,17 @@ export function deckCount(s: GameState) {
 }
 
 export const KIOSK_COST = 500;
-export const POPUP_COST = 1500;
-export const POPUP_RENT = 90;
-const POPUP_WALK_INS = 12;
+function walkInIncome(ri: number, crowd: number) {
+  return Math.round(12 * storefront(ri).traffic * crowd);
+}
 
-export function popupWalkIns(s: GameState): number {
+export function popupWalkIns(s: GameState, ri: number): number {
   const day = dayOf(s.time);
   const hours = mallHours(day);
   if (!hours) return 0;
   let total = 0;
-  for (let h = Math.ceil(hours.open / 60); h < hours.close / 60; h++) total += Math.round(POPUP_WALK_INS * seasonFactor(day) * hourCurve(h * 60) * (0.5 + 0.6 * s.mallHealth));
+  const traffic = seasonFactor(day) * (0.5 + 0.6 * s.mallHealth);
+  for (let h = Math.ceil(hours.open / 60); h < hours.close / 60; h++) total += walkInIncome(ri, traffic * hourCurve(h * 60));
   return total;
 }
 export function leaseKiosk(s: GameState): string | null {
@@ -914,15 +942,16 @@ export function leaseKiosk(s: GameState): string | null {
 
 export function popupName(s: GameState): string {
   const [m] = md(dayOf(s.time));
-  return m === 10 ? 'Haunt Hut' : 'Calendar Castle';
+  return m === 10 ? 'Haunt Hut' : "Santa's Surplus";
 }
 
 export function openPopup(s: GameState, roomIdx: number): string | null {
   const rs = s.rooms[roomIdx];
   if (s.business.popupRoom >= 0) return 'Already leased';
-  if (!rs?.vacant || rs.popup) return 'That store is not available';
-  if (s.cash < POPUP_COST) return 'Not enough cash';
-  s.cash -= POPUP_COST;
+  if (!rs?.vacant || rs.popup || LAYOUT.rooms[roomIdx].kind !== 'store') return 'That store is not available';
+  const { cost } = storefront(roomIdx);
+  if (s.cash < cost) return 'Not enough cash';
+  s.cash -= cost;
   rs.popup = true;
   s.business.popupRoom = roomIdx;
   markDirty();

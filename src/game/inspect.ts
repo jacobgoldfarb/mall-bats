@@ -1,6 +1,6 @@
 import { BUILD, type BuildId } from './defs';
 import { C_AC, LAYOUT, N, W, idx, inBounds } from './layout';
-import { log, moment, notify, pa, phone, pressure, rand, raiseSuspicion, sfx, unlock } from './ops';
+import { log, moment, notify, pa, phone, pressure, rand, raiseSuspicion, suspicionGain, sfx, unlock } from './ops';
 import type { GameState, Inspection, InspectionKind, Placed } from './state';
 import { dayOf, minuteOfDay, morningOf, weekOf } from './time';
 import { getDerived, markDirty, roomTiles } from './world';
@@ -179,6 +179,10 @@ export function takeCover(s: GameState, ins: Inspection) {
 export const beamAngle = (ins: Inspection, remaining: number) =>
   (ins.facing ?? 0) + (0.5 - remaining / SEARCH_MINUTES) * Math.PI / 2;
 
+export function sightingText(ins: Inspection) {
+  return ins.sightingGain == null ? 'Dale saw movement' : `Dale saw movement · ${suspicionGain(ins.sightingGain)} Suspicion`;
+}
+
 // A passing beam is harmless. Give the player a brief window to duck,
 // cut the lights or turn Dale before he gets a clear look.
 export function sweepCrew(s: GameState, ins: Inspection, remaining: number, dt: number) {
@@ -199,8 +203,8 @@ export function sweepCrew(s: GameState, ins: Inspection, remaining: number, dt: 
       exposure[c.id] = 0;
       c.bubble = { text: '!', until: s.time + 12, tone: 'alert' };
       if (seen.length === 1) {
-        raiseSuspicion(s, 2, 'Dale saw movement');
-        log(s, 'Dale saw a shadow move. +2 Suspicion.', 'warn', { x, y, layer: 1 });
+        ins.sightingGain = raiseSuspicion(s, 2, 'Dale saw movement');
+        log(s, sightingText(ins), 'warn', { x, y, layer: 1 });
       }
     }
   }
@@ -213,9 +217,9 @@ export const bearing = (from: Tile, to: Tile) => Math.atan2(to.y - from.y, to.x 
 export const searchHints: Record<InspectionKind, string> = {
   complaint: 'Crates block the beam. Knock once when Dale arrives to turn him.',
   power: 'The electrician follows the wiring. Move your splices before the visit.',
-  pest: 'Pest control checks food and cooking gear. A visible raccoon will do.',
+  pest: 'Pest control checks food and cooking gear. Put a decoy raccoon closer than the gear.',
   fire: 'The marshal checks splices, heaters, hot tubs and hot plates. Signs and raccoons won’t help.',
-  sweep: 'Police pull up plywood and take exposed gear. Signs and raccoons won’t help.',
+  sweep: 'Police pull up deck tiles and take exposed gear. Signs and raccoons won’t help.',
 };
 
 export function setLightsOut(ins: Inspection, off: boolean) {
@@ -339,7 +343,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
     const detail = forecast.verdict === 'sign' ? 'The sign worked.' : forecast.verdict === 'raccoon' ? 'They blamed the raccoon.' : 'Nothing found.';
     const hidden = homeCrew(s).length - (ins.seen?.length ?? 0);
     moment(ins.kind === 'complaint' ? 'clear' : ins.kind, `${room.name} · inspection over`,
-      ins.seen?.length ? 'Dale saw movement. +2 Suspicion.' : detail + (hidden > 0 ? ' ' + count(hidden, 'Bat') + ' hid.' : ''));
+      ins.seen?.length ? sightingText(ins) : detail + (hidden > 0 ? ' ' + count(hidden, 'Bat') + ' hid.' : ''));
   }
 
   if (forecast.verdict === 'sign') {
@@ -364,6 +368,8 @@ export function revealInspection(s: GameState, ins: Inspection) {
   }
 
   if (forecast.verdict === 'raccoon') {
+    const pair = s.objects.some(o => o.type === 'raccoon' && o !== forecast.decoy &&
+      forecast.visible.has(idx(o.x, o.y)) && distance(o, forecast.decoy!) <= Math.SQRT2);
     const again = rs.decoys > 0 && room.id !== 'petpalace';
     const nextPrice = room.id === 'petpalace' ? DECOY_PRICES[0] : DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, rs.decoys + 1)];
     if (room.id !== 'petpalace') rs.decoys++;
@@ -373,7 +379,8 @@ export function revealInspection(s: GameState, ins: Inspection) {
     markDirty();
     unlock(s, 'RACCOONS');
     sfx('squeak');
-    pa(s, `Maintenance update: the noises in ${room.name} were a RACCOON. Pest control has been notified. Carry on, shoppers.`);
+    pa(s, pair ? `Pest Control reports a breeding pair of raccoons above ${room.name}. Please do not feed them.` :
+      `Maintenance update: the noises in ${room.name} were a RACCOON. Pest control has been notified. Carry on, shoppers.`);
     log(
       s,
       again
@@ -398,11 +405,11 @@ export function revealInspection(s: GameState, ins: Inspection) {
     s.objects = s.objects.filter((o) => !lost.has(o));
     markDirty();
     const raid = ins.kind === 'sweep';
-    raiseSuspicion(s, raid ? Math.min(13, 4 + confiscated.length * 1.1 + decks * 0.08) : 4, `Evidence above ${room.name}`);
+    const gain = raiseSuspicion(s, raid ? Math.min(13, 4 + confiscated.length * 1.1 + decks * 0.08) : 4, `Evidence above ${room.name}`);
     rs.complaint = 0;
     sfx('bad');
     moment(ins.kind, who + ' found evidence', (raid ? count(decks, 'deck') + ' and ' + count(confiscated.length, 'item') : BUILD[confiscated[0].type].name) +
-      ' lost · $' + value + ' · +' + (raid ? Math.min(13, 4 + confiscated.length * 1.1 + decks * 0.08).toFixed(1) : 4) + ' Suspicion');
+      ' lost · $' + value + ' · ' + suspicionGain(gain) + ' Suspicion');
     if (raid) {
       pa(s, `Attention staff. Evidence of trespassers found above ${room.name}.`);
       log(s, `Police tore out ${count(decks, 'deck')} and took ${count(confiscated.length, 'item')} worth $${value} in all.`, 'bad', focus);
@@ -417,7 +424,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
       }
       log(s, `${who} took the ${BUILD[o.type].name} from above ${room.name} ($${value}).${quote}`, 'bad', focus);
     }
-    if (splits) log(s, 'The torn-out plywood cut home in two. Lay a new path back to the hatch.', 'warn', focus);
+    if (splits) log(s, 'The missing deck tiles cut home in two. Lay a new path back to the hatch.', 'warn', focus);
   } else if (ins.seen?.length) {
     log(s, 'Dale left without taking anything. “Pipes don’t move like that.”', 'warn', focus);
   } else {

@@ -1,30 +1,37 @@
+import { checkHomeDetails } from './check-home';
+import { checkGary } from './check-gary';
+import { checkMallDetails } from './check-mall';
+import { checkEncounters } from './check-encounters';
 import { zellersStock } from '../src/render/departments';
 import { weatherAt } from '../src/game/weather';
 import { ARCHETYPES } from '../src/game/defs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { daylight, moonPhase } from '../src/render/daylight';
-import { previewDrag, previewPlacement } from '../src/render/placement';
+import { previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
 import { shortfall } from '../src/ui/format';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
+import { soundField } from '../src/audio/world';
+import { isoX, isoY } from '../src/render/iso';
 import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/game/create';
-import { scheduledJob, setAssignment, upcomingShift } from '../src/game/orders';
-import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, findPath, mallWalkable, previewPower, getDerived, roomTiles } from '../src/game/world';
-import { shiftStatus, jobEstimate } from '../src/game/jobs';
-import { moveAgent, assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, updateCrew, callOff, coverState, jobBlocked, planJob } from '../src/game/crew';
+import { orderDay, scheduledJob, setAssignment, upcomingShift } from '../src/game/orders';
+import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, findPath, mallWalkable, markDirty, previewPower, getDerived, roomTiles } from '../src/game/world';
+import { shiftHours, shiftStatus, jobEstimate } from '../src/game/jobs';
+import { moveAgent, assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, updateCrew, callOff, coverState, jobBlocked, jobTarget, planJob } from '../src/game/crew';
 import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolveAuction, tenants } from '../src/game/ending';
 import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, dailyCandidates, planDay, resolveModal, rollNightScore, runScript, salvaging } from '../src/game/events';
 import { roommateMood, moodStatBonus, serveMeal } from '../src/game/needs';
 import { GUIDE_LEN } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
-import { ensureStaff, startInspector, knockCeiling, spawnNpc, updateNpcs } from '../src/game/npc';
+import { ensureStaff, startInspector, knockCeiling, knockTargetError, spawnNpc, updateNpcs } from '../src/game/npc';
 import { resolveHijinx } from '../src/game/hijinx';
-import { takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLightsOut, coverInspection, forecastInspection, garyCanCover, scheduleInspection } from '../src/game/inspect';
+import { sightingText, takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLightsOut, coverInspection, forecastInspection, garyCanCover, scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx, W, N, C_OPEN } from '../src/game/layout';
+import { storefront } from '../src/game/storefronts';
 import { auctionBid, log, phone, momentQueue, noticeQueue, suspicionDecay } from '../src/game/ops';
-import { moveCost, buildCost, demolishAt, moveObject, placeObject, tick, upgradeObject } from '../src/game/sim';
+import { moveCost, buildCost, startingCost, removalCash, powerProjected, noiseCoverFactor, demolishAt, moveObject, openPopup, popupWalkIns, placeObject, tick, upgradeObject } from '../src/game/sim';
 import type { GameState, Inspection } from '../src/game/state';
-import { mallHours, AUCTION_DAY, dayOf } from '../src/game/time';
+import { mallHours, AUCTION_DAY, dayOf, phaseAt } from '../src/game/time';
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -61,6 +68,86 @@ function game(seed = 1): GameState {
   return s;
 }
 
+function storefrontPricing() {
+  const far = LAYOUT.roomIndex.samgroovy;
+  const middle = LAYOUT.roomIndex.blockbusted;
+  const front = LAYOUT.roomIndex.claire;
+  const s = game();
+  const c = s.crew[0];
+  s.time = 75 * 1440 + 720;
+  const net = (i: number) => popupWalkIns(s, i) - storefront(i).rent;
+  check('a shorter walk buys higher holiday walk-in income after rent',
+    storefront(front).cost > storefront(middle).cost && storefront(middle).cost > storefront(far).cost &&
+    net(front) > net(middle) && net(middle) > net(far));
+  const base = saleTerms(s, c, 'popup', 1);
+  const kiosk = saleTerms(s, c, 'kiosk', 1);
+  s.rooms[front].vacant = true;
+  s.cash = storefront(front).cost - 1;
+  check('a dollar short leaves the premium storefront vacant', !!openPopup(s, front) &&
+    s.business.popupRoom < 0 && s.cash === storefront(front).cost - 1);
+  s.cash += 1 + storefront(front).rent;
+  check('opening a front shop charges the quoted lease', openPopup(s, front) === null && s.cash === storefront(front).rent);
+  check('location boosts staffed sales only at the pop-up', saleTerms(s, c, 'popup', 1).multiplier > base.multiplier &&
+    saleTerms(s, c, 'kiosk', 1).multiplier === kiosk.multiplier);
+  s.time = 76 * 1440 + 359.9;
+  s.lastDay = dayOf(s.time - 360);
+  tick(s, 0.2);
+  check('exact rent keeps the front shop open at dawn', s.cash === 0 && s.business.popupRoom === front);
+  const forecast = popupWalkIns(s, front);
+  const hours = mallHours(76)!;
+  for (let minute = hours.open; minute < hours.close; minute += 60) {
+    s.time = 76 * 1440 + minute - 0.5;
+    s.modals = [];
+    tick(s, 0.5);
+  }
+  check('hourly walk-ins at a front shop pay the full-day estimate', s.cash === forecast, `got ${s.cash}, expected ${forecast}`);
+  s.time = 85 * 1440;
+  check('the location bonus cannot create walk-ins on Christmas', popupWalkIns(s, front) === 0);
+
+  const owner = game();
+  owner.flags.owner = 1;
+  owner.rooms[front].vacant = true;
+  owner.cash = 2000;
+  const before = dailyTenantRent(owner);
+  check('premium sites cost more to re-lease and bring the owner more rent',
+    leaseTenant(owner, front, 'lasertag') === null && owner.cash === 965 && dailyTenantRent(owner) === before + 71);
+}
+
+function popupStaff() {
+  const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
+  for (const [ri, room] of LAYOUT.rooms.entries()) {
+    if (room.kind !== 'store') continue;
+    const s = game();
+    s.time = 74 * 1440 + 13 * 60;
+    s.cash = 2000;
+    s.goods = 10;
+    s.totalEarned = 30000;
+    s.level = 10;
+    s.rooms[ri].vacant = true;
+    const opened = openPopup(s, ri) === null;
+    const steps = Math.min(...LAYOUT.shopperEntrances.map(p =>
+      (findPath(s, idx(p.x, p.y), roomTiles(ri), ACCESS_SHOPPER)?.length ?? Infinity) - 1));
+    check(`lease distance matches the shopper route to ${room.name}`, Number.isFinite(steps) && steps === storefront(ri).steps);
+    const seller = s.crew[0];
+    const helper = addCrew(s, makeCandidate(s, 'goth'));
+    const first = jobTarget(s, seller, 'popup')?.[0] ?? -1;
+    seller.activeJob = seller.dayJob = 'popup';
+    seller.state = 'toWork';
+    seller.goal = first;
+    const second = jobTarget(s, helper, 'popup')?.[0] ?? -1;
+    check(`pop-up sellers can reach separate spots in ${room.name}`, opened && first !== second &&
+      [first, second].every(i => i >= 0 && LAYOUT.roomAt[i] === ri && mallWalkable(i) && !!findPath(s, hatch, [i], ACCESS_CREW)));
+    if (room.id === 'samgroovy') {
+      seller.x = first % W + 0.5;
+      seller.y = Math.floor(first / W) + 0.5;
+      seller.layer = 0;
+      spawnNpc(s, 'shopper', 9, 6);
+      updateCrew(s, seller, 0.1);
+      check('the pop-up seller pitches to a nearby customer without spending stock', !!seller.bubble?.text && s.goods === 10);
+    }
+  }
+}
+
 function departments() {
   const s = game();
   s.time = 12 * 60;
@@ -80,7 +167,7 @@ function departments() {
     check(`open floor in ${LAYOUT.rooms[room].name} stays reachable`, tiles.length > 0 &&
       tiles.every(i => findPath(s, staff ? hatch : entrance, [i], staff ? ACCESS_STAFF : ACCESS_SHOPPER)));
   }
-  for (const job of ['returns', 'doorbuster', 'pallets', 'stockroom'] as const) {
+  for (const job of ['returns', 'doorbuster', 'dumpster', 'pallets', 'stockroom'] as const) {
     const { x, y } = LAYOUT.spots[job];
     check(`crew can reach ${job} from the hatch`, !!findPath(s, hatch, [idx(x, y)], ACCESS_CREW));
   }
@@ -120,6 +207,38 @@ function lighting() {
     const error = Math.abs(moonPhase(day * 1440 + hour * 60 + minute) - ((i + 3) % 4) / 4);
     return Math.min(error, 1 - error) < 1 / 360;
   }));
+}
+
+function mallAudio() {
+  const s = game();
+  s.time = 720;
+  s.npcs = [];
+  const listen = (x: number, y: number, ceiling = false, zoom = 1) =>
+    soundField(s, { cam: { x: 600 - isoX(x, y) * zoom, y: 400 - isoY(x, y) * zoom, zoom }, width: 1200, height: 800 }, ceiling);
+  const court = listen(24, 14);
+  check('fountain falls away with distance and zoom', court.water.gain === 1 && listen(24, 14, false, 0.5).water.gain < 1 && listen(7, 7).water.gain === 0);
+  check('passing the fountain pans it across the listener', listen(21, 14).water.pan > 0 && listen(27, 14).water.pan < 0);
+  check('roof motors stay on the roof and the mechanical fan is audible downstairs', !listen(8, 8).hvac.gain && listen(8, 8, true).hvac.gain === 1 && listen(29.5, 0.5).hvac.gain === 1);
+  spawnNpc(s, 'shopper', 23, 14);
+  check('a lone shopper does not sound like a crowd', listen(24, 14).crowd.gain === 0);
+  for (let i = 0; i < 9; i++) spawnNpc(s, 'shopper', 23 + i % 3, 13 + Math.floor(i / 3));
+  const busy = listen(24, 14).crowd.gain;
+  check('crowd sound follows customers and softens upstairs', busy > 0.5 && listen(24, 14, true).crowd.gain < busy && !listen(2, 13).crowd.gain);
+  const cook = spawnNpc(s, 'clerk', 20, 4, { state: 'serving', timer: 9, route: LAYOUT.roomIndex.sbarrito });
+  check('hot griddle follows the cook', listen(21, 5).grill.gain > 0.9 && !listen(21, 5, true).grill.gain);
+  cook.route = LAYOUT.roomIndex.jubilee;
+  check('ice cream stays quiet', !listen(24, 5).grill.gain && !listen(24, 5).fryer.gain);
+  cook.route = LAYOUT.roomIndex.cinnabomb;
+  const cooking = listen(27, 5).fryer.gain;
+  cook.timer = 4;
+  check('the fryer stops with the order', cooking > 0.9 && !listen(27, 5).fryer.gain);
+  cook.timer = 9;
+  s.flags.blackoutUntil = s.time + 5;
+  check('a blackout stops machines while shoppers are still audible', !listen(27, 5).fryer.gain && !listen(24, 14).water.gain && !listen(8, 8, true).hvac.gain && listen(24, 14).crowd.gain === busy);
+  s.time = 1270;
+  const closing = listen(24, 14).crowd.gain;
+  s.time = 1400;
+  check('the crowd winds down at closing and goes silent at night', closing > 0 && closing < busy && !listen(24, 14).crowd.gain);
 }
 
 function soundtrack() {
@@ -165,7 +284,7 @@ function placementFeedback() {
   check('drag prices follow connected decks in purchase order', prices.get(idx(10, 3)) === 6 &&
     prices.get(idx(11, 3)) === 12 && prices.get(idx(12, 3)) === 18 && !prices.has(idx(14, 3)));
   check('drag preview leaves cash and plywood alone', s.cash === 12 && !s.deck[idx(10, 3)]);
-  check('a bad tile gives the placement reason', previewPlacement(s, 'splice', 10, 3, null).error === 'Needs a plywood deck');
+  check('a bad tile gives the placement reason', previewPlacement(s, 'splice', 10, 3, null).error === 'Needs a deck (plywood or carpet)');
   placeObject(s, 'deck', 10, 3);
   placeObject(s, 'deck', 11, 3);
   s.cash = 25;
@@ -181,11 +300,80 @@ function placementFeedback() {
   check('preview uses this room’s repeat decoy price', decoy.short && decoy.cost === buildCost(s, 'raccoon', 11, 3));
 }
 
+function playerFeedback() {
+  const s = game();
+  s.totalEarned = 200;
+  check('carpet starts at the full price without plywood', startingCost(s, 'carpet') === 19);
+  placeObject(s, 'deck', 10, 3);
+  s.cash = 13;
+  const tiles: [number, number][] = [[10, 3], [11, 3]];
+  const mixed = previewDrag(s, 'carpet', tiles);
+  check('an affordable upgrade stays highlighted after skipping a full-price tile',
+    startingCost(s, 'carpet') === 13 && mixed.get(idx(10, 3)) === 13 && mixed.get(idx(11, 3)) === 32);
+  visitDrag(tiles, (x, y) => !placeObject(s, 'carpet', x, y));
+  check('the mixed drag only buys the highlighted upgrade', !s.cash && s.deck[idx(10, 3)] === 2 && !s.deck[idx(11, 3)]);
+  s.cash = 1000;
+  check('all carpet swatches support furniture and knocks', [0, 1, 2].every((swatch) => {
+    const x = 11 + swatch;
+    return !placeObject(s, 'carpet', x, 3, false, swatch) && !placeObject(s, 'crate', x, 3) && !knockTargetError(s, x, 3);
+  }));
+  check('knock accepts the hatch and distinguishes bare ceiling from outdoors',
+    !knockTargetError(s, 9, 3) && knockTargetError(s, 14, 3) === 'Knock on a deck or the hatch' &&
+    knockTargetError(s, 45, 2) === 'No ceiling access here');
+  const balance = s.cash;
+  check('carpet removal gives the advertised refund', !demolishAt(s, 13, 3) && !demolishAt(s, 13, 3) &&
+    s.cash - balance === removalCash('crate') + removalCash('carpet') && removalCash('carpet') === 11);
+  const shop = game();
+  const room = LAYOUT.roomIndex.hotspot;
+  shop.rooms[room].vacant = true;
+  shop.rooms[room].power = 4;
+  check('vacant premises have no projected bill', powerProjected(shop, room) === 0);
+  shop.rooms[room].popup = true;
+  check('a working pop-up shows its electric bill', powerProjected(shop, room) === 4);
+
+  shop.time = 13 * 60;
+  const midday = noiseCoverFactor(shop);
+  shop.time = 23 * 60;
+  check('the noise overlay uses the same reduced cover after hours as complaints', midday > 0.55 && noiseCoverFactor(shop) === 0.3);
+
+  const search = game();
+  search.difficulty = 'hard';
+  search.crew[0].x = 10.5;
+  const dale = { ...inspectionAt('complaint'), radius: 3 };
+  sweepCrew(search, dale, 21, 8);
+  check('the sighting and report use the difficulty-adjusted penalty', sightingText(dale).includes('+2.6') && search.suspicion === 2.6);
+  revealInspection(search, dale);
+  check('the inspection result keeps the actual sighting penalty', momentQueue.at(-1)?.detail.includes('+2.6') === true);
+  search.suspicion = 99;
+  placeObject(search, 'carpet', 10, 3);
+  revealInspection(search, inspectionAt('sweep'));
+  check('a sweep counts carpet and caps the reported penalty at 100', search.suspicion === 100 &&
+    !!momentQueue.at(-1)?.detail.includes('$19 · +1 Suspicion'));
+  momentQueue.length = 0;
+
+  const jobs = game();
+  jobs.totalEarned = 30000;
+  const bat = jobs.crew[0];
+  jobs.time = 56 * 1440 + 180;
+  check('Black Friday night work ends before the early opening', shiftHours(jobs, 'night').includes('4:00 AM') &&
+    phaseAt(jobs.time) === 'night' && phaseAt(jobs.time + 60) === 'morning');
+  jobs.time += 20 * 60;
+  check('late closing rolls into the next calendar day at midnight', shiftHours(jobs, 'night').includes('12:00 AM') &&
+    phaseAt(jobs.time + 59) === 'closing' && phaseAt(jobs.time + 60) === 'night');
+  jobs.business.popupRoom = room;
+  jobs.goods = jobs.parts = 0;
+  check('holiday pop-up names both ways to supply it', jobBlocked(jobs, bat, 'popup') === 'Needs goods or 10 parts');
+  jobs.parts = 10;
+  check('ten parts are enough without goods', !jobBlocked(jobs, bat, 'popup'));
+  check('lost and found shows possible hauls instead of guaranteed hourly income',
+    jobEstimate(jobs, bat, 'lostfound').yields.includes('or 10 parts'));
+}
+
 function placement() {
   const s = game();
   const start = s.cash;
   check('deck must touch territory', placeObject(s, 'deck', 12, 3) === 'Must connect to your territory');
-  check('bag needs a deck', placeObject(s, 'sleeping_bag', 10, 3) === 'Needs a plywood deck');
+  check('bag needs a deck', placeObject(s, 'sleeping_bag', 10, 3) === 'Needs a deck (plywood or carpet)');
   check('deck beside the hatch', placeObject(s, 'deck', 10, 3) === null);
   check('bag on that deck', placeObject(s, 'sleeping_bag', 10, 3) === null);
   near('cash after deck and bag', s.cash, start - 6 - 15);
@@ -481,7 +669,7 @@ function moving() {
   const bag = s.objects[0];
   const cash = s.cash;
   check('moving a bag is free', moveObject(s, bag, 11, 3) === null && bag.x === 11 && s.cash === cash);
-  check('moving onto bare ceiling fails', moveObject(s, bag, 20, 3) === 'Needs a plywood deck');
+  check('moving onto bare ceiling fails', moveObject(s, bag, 20, 3) === 'Needs a deck (plywood or carpet)');
   const c = s.crew[0];
   Object.assign(c, { bedId: bag.id, state: 'toBed', moving: true, path: [N + idx(11, 3)] });
   demolishAt(s, 11, 3);
@@ -493,6 +681,27 @@ function moving() {
   placeObject(s, 'futon', 10, 3);
   s.time += 11;
   check('an old negative climb timer still permits hauling', s.objects.length === 1 && !moveObject(s, s.objects[0], 11, 3));
+}
+
+function returnFromCounty() {
+  for (const choice of [0, 1]) {
+    const s = game();
+    const [bat] = s.crew;
+    s.cash = 500;
+    bat.dayJob = 'samples';
+    bat.nightJob = bat.activeJob = 'fountain';
+    bat.dayOrder = { day: 56, job: 'doorbuster' };
+    bat.nightOrder = { day: 0, job: 'breakers' };
+    crewCaught(s, bat, 'Gary');
+    const m = s.modals[0];
+    resolveModal(s, m.id, m.choices[choice].action);
+    s.time = bat.awayUntil;
+    updateCrew(s, bat, 1);
+    const returned = s.crew[0];
+    check(`return after ${choice === 0 ? 'bail' : 'five days'} clears both shifts and one-off orders`,
+      returned.state === 'idle' && returned.dayJob === 'rest' && returned.nightJob === 'rest' &&
+      returned.activeJob === 'rest' && !returned.dayOrder && !returned.nightOrder);
+  }
 }
 
 function simultaneousArrests() {
@@ -1180,6 +1389,58 @@ function orchestration() {
   check('an empty stash points at free food once', hungry.log.filter((l) => l.text.includes('Tan Tan Wok')).length === 1);
 }
 
+function charmTipChecks() {
+  // The same draw picks Charm when it's eligible.
+  function roll(earned: number, stock = 1, vacant = false) {
+    const s = game(2);
+    s.time = 6 * 1440 + 360;
+    s.totalEarned = earned;
+    s.rooms[LAYOUT.roomIndex.zalez].vacant = vacant;
+    s.pools.zalez = stock;
+    rollNightScore(s);
+    return s;
+  }
+  check('Charm stays out of the tip pool before level 9, after closure or once looted',
+    [roll(20999), roll(21000, 1, true), roll(21000, 0)].every(s => s.score?.id !== 'zalez' && orderDay(s, 'zalez') === null));
+  const s = roll(21000);
+  const c = s.crew[0];
+  c.nightJob = 'fountain';
+  check('Charm fills a single Hot Tip slot and pages the rope and breaker requirements',
+    s.score?.id === 'zalez' && s.score.usesLeft === 1 && orderDay(s, 'score') === null &&
+    !!s.pager?.some(p => p.id === s.score?.pageId && p.from === 'Hot Tip' && p.text.includes('Rope Drop') && p.text.includes('breakers')));
+  setAssignment(s, c, 'night', 'zalez');
+  saveGame(s, 1);
+  const missed = loadGame(1)!;
+  clearSave(1);
+  check('the Charm tip survives reload', scheduledJob(missed, missed.crew[0], 'night') === 'zalez');
+  missed.time += 1440;
+  rollNightScore(missed);
+  setAssignment(missed, missed.crew[0], 'night', 'zalez');
+  check('a missed Charm tip leaves the case intact and restores the routine at dawn',
+    !missed.score && missed.pools.zalez === 1 && scheduledJob(missed, missed.crew[0], 'night') === 'fountain');
+
+  s.time += 17 * 60;
+  s.gary.recruited = true;
+  check('Gary cannot bypass the Charm rope', !!jobBlocked(s, c, 'zalez')?.includes('Rope Drop'));
+  const { x, y } = LAYOUT.spots.zalez;
+  for (let i = 0; i < N; i++) if (LAYOUT.ceilingKind[i] === C_OPEN) s.deck[i] = 1;
+  markDirty();
+  s.cash = 1000;
+  check('the marked Charm tile accepts a Rope Drop', placeObject(s, 'rope', x, y) === null);
+  check('the Charm tip waits for a blackout', !!jobBlocked(s, c, 'zalez')?.includes('blackout'));
+  s.flags.blackoutUntil = s.time + 200;
+  s.goods = getDerived(s).goodsCap;
+  check('the Charm preview never promises goods with a full stash', !jobEstimate(s, c, 'zalez').yields.includes('goods'));
+  s.goods = 0;
+  const cash = s.cash;
+  while (s.score && s.time < s.flags.blackoutUntil) {
+    s.time += 0.5;
+    updateCrew(s, c, 0.5);
+  }
+  check('the heist pays out once, ends the tip and triggers the aftermath',
+    s.cash > cash + 1500 && s.pools.zalez === 0 && s.flags.zalezHit === 1 && !s.score && !c.nightOrder && c.nightJob === 'fountain');
+}
+
 function gameplayChecks() {
   const s = game();
   const c = s.crew[0];
@@ -1225,7 +1486,7 @@ function gameplayChecks() {
   check('day deliveries do not complete a night objective', !samples.flags.firstHaul);
   samples.food = 9;
   bat.carrying.food = 2;
-  check('incoming hauls count against capacity', freeSpace(samples, 'food') === 1 && jobEstimate(samples, bat, 'samples').limit === '1 fit at home');
+  check('incoming hauls count against capacity', freeSpace(samples, 'food') === 1 && jobEstimate(samples, bat, 'samples').limit === '1 fits at home');
   bat.carrying.food++;
   check('a full incoming haul blocks another trip', !!jobBlocked(samples, bat, 'samples'));
   samples.food--;
@@ -1267,13 +1528,18 @@ function gameplayChecks() {
   check('placement matches the power forecast', !getDerived(grid).fridge);
 }
 
+charmTipChecks();
 gameplayChecks();
 illustratedEvents();
 departments();
+popupStaff();
+storefrontPricing();
 lighting();
 soundtrack();
+mallAudio();
 placement();
 placementFeedback();
+playerFeedback();
 jobs();
 suspicion();
 inspections();
@@ -1283,6 +1549,7 @@ shifts();
 stores();
 moving();
 workshop();
+returnFromCounty();
 simultaneousArrests();
 playtest();
 saves();
@@ -1295,6 +1562,10 @@ foodCourtTalk();
 determinism();
 orchestration();
 newSystems();
+checkHomeDetails();
+checkGary();
+checkMallDetails();
+checkEncounters();
 
 if (failed) {
   console.error(`${failed} failed`);

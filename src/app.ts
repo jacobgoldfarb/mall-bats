@@ -50,6 +50,7 @@ export interface AppState {
   advancing: boolean;
   autoPause: boolean;
   uiScale: number;
+  hudSize: number;
 }
 
 function freshView(): ViewState {
@@ -69,6 +70,9 @@ function freshView(): ViewState {
     flip: false,
   };
 }
+
+export const HUD_SIZE = { min: 85, max: 130, step: 5, default: 100 };
+const savedHudSize = Number(localStorage.getItem('dropceiling.hudSize'));
 
 export const app: AppState = {
   screen: 'title',
@@ -104,6 +108,8 @@ export const app: AppState = {
   advancing: false,
   autoPause: localStorage.getItem('dropceiling.autopause') !== '0',
   uiScale: 1,
+  hudSize: savedHudSize >= HUD_SIZE.min && savedHudSize <= HUD_SIZE.max && savedHudSize % HUD_SIZE.step === 0
+    ? savedHudSize : HUD_SIZE.default,
 };
 
 export const LEVEL_UP_MS = 5200;

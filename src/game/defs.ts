@@ -90,12 +90,12 @@ export interface BuildDef {
 }
 
 const BUILDS_AS_WRITTEN: BuildDef[] = [
-  { id: 'carpet', name: 'Carpeted Deck', category: 'structure', cost: 19, level: 2, desc: '35% quieter here. $13 over plywood. R changes colour.', flavor: 'The cinema had three rolls left.' },
-  { id: 'deck', name: 'Plywood Deck', category: 'structure', cost: 6, level: 1, desc: 'Everything sits on plywood. Drag out from the hatch.', flavor: 'Ceiling tiles hold four pounds. Plywood holds you.' },
+  { id: 'carpet', name: 'Carpeted Deck', category: 'structure', cost: 19, level: 2, desc: '35% quieter. $19 new, $13 over plywood. R changes colour.', flavor: 'The cinema had three rolls left.' },
+  { id: 'deck', name: 'Plywood Deck', category: 'structure', cost: 6, level: 1, desc: 'Supports gear and gives Bats a path. Drag from the hatch.', flavor: 'Ceiling tiles hold four pounds. Plywood holds you.' },
   { id: 'sleeping_bag', name: 'Sleeping Bag', category: 'living', cost: 15, level: 1, portable: true, beds: 1, comfort: 1, desc: '1 bed, +1 comfort.', flavor: 'Smells like a sleepover from 1997.' },
   { id: 'crate', name: 'Milk Crate Stash', category: 'living', cost: 12, level: 1, portable: true, partsCap: 75, goodsCap: 40, desc: '+75 parts, +40 goods storage. Blocks Dale’s flashlight.', flavor: 'Property of Northgate Dairy. Allegedly.' },
   { id: 'cooler', name: 'Igloo Cooler', category: 'food', cost: 18, level: 2, portable: true, foodCap: 20, desc: '+20 food storage. Food still spoils.', flavor: 'Refilled nightly with food court ice.' },
-  { id: 'splice', name: 'Power Splice', category: 'structure', cost: 25, parts: 5, level: 1, walkable: true, supply: 120, radius: 5, desc: 'Steals 120W from the store below. They pay the bill, and they read it.', flavor: 'A wire nut and a prayer.' },
+  { id: 'splice', name: 'Power Splice', category: 'structure', cost: 25, parts: 5, level: 1, walkable: true, supply: 120, radius: 5, desc: 'Steal up to 120W. The room below gets the bill.', flavor: 'A wire nut and a prayer.' },
   { id: 'lamp', name: 'Clip Lamp', category: 'living', cost: 10, level: 1, portable: true, power: 5, comfort: 1, light: 3.2, lightColor: '255,214,150', desc: '+1 comfort.', flavor: 'Clamped to a sprinkler pipe. Probably fine.' },
   { id: 'hot_plate', name: 'Hot Plate', category: 'food', cost: 35, parts: 5, level: 3, portable: true, power: 40, smell: 5, noiseWhen: 'use', desc: "Hot meals lift mood. Cooking smells, so mind what's below.", flavor: 'Ramen tonight. Ramen every night.' },
 
@@ -111,7 +111,7 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'siphon', name: 'Coin Siphon', category: 'work', cost: 180, parts: 25, level: 7, power: 10, racket: true, desc: 'Skims open registers below. Can jam.', flavor: 'Every till in Northgate comes up a little short. Nobody can prove why.' },
   { id: 'pc', name: 'Beige Box PC', category: 'work', cost: 260, parts: 30, level: 7, power: 50, unique: true, light: 1.6, lightColor: '140,255,190', desc: 'Sells goods on eBay while you sleep.', flavor: 'The fan sounds like a dial-up handshake.' },
   { id: 'raccoon', name: 'Decoy Raccoon', category: 'stealth', cost: 25, level: 5, decoy: true, desc: 'Fools Dale or Pest Control. Put it in sight, closer than the gear. Single use.', flavor: '"It was raccoons." The oldest excuse in the book.' },
-  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, deterRadius: 3, deterUses: 2, desc: 'Place on plywood. Turns away Dale, Pest Control or the electrician twice.', flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
+  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, deterRadius: 3, deterUses: 2, desc: 'Turns away Dale, Pest Control or the electrician twice.', flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
   { id: 'wet_floor', name: 'Wet Floor Sign', category: 'stealth', cost: 15, level: 5, floor: true, lastsDays: 3, desc: 'Guards and the janitor walk around it.', flavor: 'CUIDADO. PISO MOJADO. Nobody questions the yellow sign.' },
   { id: 'out_of_order', name: 'Out of Order Bag', category: 'stealth', cost: 20, level: 5, floor: true, desc: 'Blinds a camera. Eventually someone looks up.', flavor: 'OUT OF ORDER. SORRY FOR THE INCONVENIENCE. — Management' },
   { id: 'tamagotchi', name: 'Beeping Tamagotchi', category: 'stealth', cost: 30, level: 6, floor: true, desc: 'Feed it at night and it beeps until a guard comes looking.', flavor: 'It needs feeding. It always needs feeding.' },
@@ -209,7 +209,7 @@ export const JOBS: JobDef[] = [
   { id: 'stockroom', name: 'Stockroom Pilfer', shift: 'night', spot: 'stockroom', level: 2, stat: 'stealth', cycle: 25, sketch: 0, desc: 'Back-of-house overflow boxes. Busted electronics nobody will miss... much.', yields: 'Parts, sometimes goods', risk: 'low' },
   { id: 'pallets', name: 'Dock Pallets', shift: 'night', spot: 'pallets', level: 4, stat: 'handy', cycle: 25, sketch: 0, desc: 'Return-to-vendor pallets from Zellers. Nobody inventories broken stuff.', yields: 'Parts', risk: 'low' },
   { id: 'lostfound', name: 'Lost & Found Raid', shift: 'night', spot: 'lostfound', level: 7, stat: 'stealth', cycle: 45, sketch: 0, desc: 'Inside the Security Office. While Gary is out on patrol.', yields: 'Goods, $, parts', risk: 'high' },
-  { id: 'zalez', name: 'The Charm Job', shift: 'night', spot: 'zalez', level: 9, stat: 'stealth', cycle: 60, sketch: 0, desc: 'Rope down into Charm Diamond Centres and empty one display case.', yields: '$$$$, once', risk: 'high' },
+  { id: 'zalez', name: 'The Charm Job', shift: 'night', spot: 'zalez', level: 9, stat: 'stealth', cycle: 60, sketch: 0, desc: 'The diamonds are still in the display case. Trip the breakers and use a Rope Drop into Charm.', yields: '$$$$, once', risk: 'high' },
   { id: 'breakers', name: 'Trip the Breakers', shift: 'night', spot: 'breakers', level: 8, stat: 'handy', cycle: 45, sketch: 0, desc: 'Kill the main sub-panel in Electrical. Higher Handy keeps the cameras and sensors off longer.', yields: 'Blackout', risk: 'high' },
   { id: 'score', name: "Tonight's Score", shift: 'night', level: 3, stat: 'stealth', cycle: 35, sketch: 0, desc: 'A one-night opportunity on the mall floor. Gone by 6 AM.', yields: 'Hot tip haul', risk: 'high' },
   { id: 'doorbuster', name: 'Hold a Spot in Line', shift: 'day', spot: 'doorbuster', only: [11, 26], level: 1, stat: 'charm', cycle: 20, sketch: 0, desc: 'Shoppers pay cash to skip the Zellers doorbuster line.', yields: '$$', risk: 'low' },
@@ -219,6 +219,7 @@ export const JOBS: JobDef[] = [
 ];
 
 export const isHomeJob = (job: JobId) => !!JOB[job].home;
+export const isTipJob = (job: JobId) => job === 'score' || job === 'zalez';
 
 export const JOB: Record<JobId, JobDef> = Object.fromEntries(JOBS.map((j) => [j.id, j])) as Record<JobId, JobDef>;
 
@@ -373,10 +374,10 @@ export interface TenantDef {
 }
 
 export const TENANTS: TenantDef[] = [
-  { id: 'lancafe', name: 'Frag Shack LAN', cost: 600, rent: 45, noiseMask: 0.75, smellMask: 0.4, sensitivity: 0.4, desc: 'Counter-Strike and Bawls till 2 AM. $45/day.' },
-  { id: 'lasertag', name: 'Laser Quest', cost: 900, rent: 60, noiseMask: 0.9, smellMask: 0.35, sensitivity: 0.3, desc: 'Fog machines and birthday parties. $60/day.' },
-  { id: 'mattress', name: 'Sleep Kingdom', cost: 400, rent: 35, noiseMask: 0.25, smellMask: 0.2, sensitivity: 0.45, desc: 'Nobody ever shops here. Pays cash on time. $35/day.' },
-  { id: 'donuts', name: '24h Donut Hut', cost: 750, rent: 50, noiseMask: 0.55, smellMask: 0.95, sensitivity: 0.45, desc: 'Fryer oil round the clock. $50/day.' },
+  { id: 'lancafe', name: 'Frag Shack LAN', cost: 600, rent: 45, noiseMask: 0.75, smellMask: 0.4, sensitivity: 0.4, desc: 'Counter-Strike and Bawls till 2 AM.' },
+  { id: 'lasertag', name: 'Laser Quest', cost: 900, rent: 60, noiseMask: 0.9, smellMask: 0.35, sensitivity: 0.3, desc: 'Fog machines and birthday parties.' },
+  { id: 'mattress', name: 'Sleep Kingdom', cost: 400, rent: 35, noiseMask: 0.25, smellMask: 0.2, sensitivity: 0.45, desc: 'Nobody ever shops here. Pays cash on time.' },
+  { id: 'donuts', name: '24h Donut Hut', cost: 750, rent: 50, noiseMask: 0.55, smellMask: 0.95, sensitivity: 0.45, desc: 'Fryer oil round the clock.' },
 ];
 
 export const TENANT_BY_ID: Record<string, TenantDef> = Object.fromEntries(TENANTS.map((t) => [t.id, t]));
@@ -426,7 +427,11 @@ export function unlocksAt(level: number): string[] {
     ...BUILDS.filter((b) => b.level === level && !b.gift).map((b) => b.name),
     ...(level === KIOSK_LEVEL ? ['Kiosk lease'] : []),
     ...(level === POPUP_LEVEL ? ['Pop-up lease'] : []),
-    ...JOBS.filter((j) => j.level === level && j.id !== 'rest' && !j.only).map((j) => `${j.name} job`),
+    ...JOBS.filter((j) => j.level === level && j.id !== 'rest' && !j.only).map((j) => {
+      if (j.id === 'score') return 'Hot Tips';
+      if (j.id === 'zalez') return `${j.name} (Hot Tip)`;
+      return `${j.name} job`;
+    }),
   ];
 }
 

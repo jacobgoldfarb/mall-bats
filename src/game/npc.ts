@@ -1,5 +1,7 @@
+import { storefront } from './storefronts';
 import { raidTray } from './bandit';
 import { BUILD, JOB } from './defs';
+import { garyPatrol, knockBack, offDutyGary, rememberBusker } from './gary';
 import { stat } from './needs';
 import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent, spottedHeat, startFlee } from './crew';
 import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } from './layout';
@@ -86,8 +88,8 @@ function randomStoreTile(s: GameState): number | null {
     if (r.traffic <= 0) return;
     const rs = s.rooms[ri];
     if ((rs.vacant && !rs.popup) || r.kind === 'food') return;
-    let w = r.traffic;
-    if (rs.popup) w *= 1.6;
+    // A pop-up draws its own crowd, independent of the former tenant.
+    let w = rs.popup ? 1.2 * storefront(ri).traffic : r.traffic;
     if (r.kind === 'foodcourt') w *= mealRush ? 4 : 1.8;
     if (r.kind === 'court') w *= playing ? 4 : 1.6;
     opts.push({ ri, w });
@@ -149,6 +151,15 @@ function updateShopper(s: GameState, n: Npc, dt: number, phase: Phase) {
     return;
   }
   const open = phase === 'open';
+  if (open && (n.id === s.flags.photographer && s.time - s.flags.photoAt < 6 ||
+      n.id === s.flags.santaKid && s.time - s.flags.shushAt < 9)) {
+    const subject = s.crew.find(c => c.layer === 0 && (n.id === s.flags.photographer ? c.id === s.flags.mascot : c.archetype === 'santa'));
+    if (subject) {
+      n.moving = false;
+      n.facing = Math.atan2(subject.y - n.y, subject.x - n.x);
+      return;
+    }
+  }
   if (!open && n.state !== 'leaving') {
     n.purchase = undefined;
     n.meal = undefined;
@@ -360,6 +371,7 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
       if (n.state !== 'patrol' && n.state !== 'wait') n.state = 'patrol';
       patrolStep(s, n, dt);
       if (n.kind === 'guard') guardHear(s, n, noise);
+      if (n.isGary) garyPatrol(s, n);
   }
 }
 
@@ -522,6 +534,13 @@ export function updateMallItems(s: GameState) {
   for (const o of [...s.objects]) {
     if (!o.delivered) continue;
     if (o.expires !== undefined && o.expires <= s.time) {
+      if (o.type === 'wet_floor' && getDerived(s).objAt.get(idx(o.x, o.y))?.type === 'drip_bucket') {
+        if (!s.flags.wetFloorLeak) {
+          s.flags.wetFloorLeak = 1;
+          log(s, 'The janitor checked under the Wet Floor Sign. The floor was wet. He left it there.', 'info', { x: o.x, y: o.y, layer: 0 });
+        }
+        continue;
+      }
       removeFloorItem(s, o, `The janitor folded up your ${BUILD[o.type].name}.`);
       continue;
     }
@@ -554,7 +573,7 @@ export function feedTamagotchi(s: GameState, o: Placed) {
 }
 
 const KNOCK_COOLDOWN = 20;
-const KNOCK_RANGE = 16;
+export const KNOCK_RANGE = 16;
 
 export function knockBlocked(s: GameState): string | null {
   const p = phaseAt(s.time);
@@ -570,11 +589,12 @@ export function knockBlocked(s: GameState): string | null {
 export function knockTargetError(s: GameState, x: number, y: number): string | null {
   if (!inBounds(x, y)) return 'Out of bounds';
   const dale = activeDale(s);
-  if (dale && (!inZone(dale, x, y) || (x === dale.x && y === dale.y))) return 'Pick plywood beside the ladder, up to three tiles away';
+  if (dale && x === dale.x && y === dale.y) return 'Pick a tile away from the ladder';
+  if (dale && !inZone(dale, x, y)) return 'Pick a highlighted tile near the ladder';
   const onDeck = s.deck[idx(x, y)] > 0 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
-  if (!onDeck) return 'Knock from your plywood deck';
   const ri = LAYOUT.roomAt[idx(x, y)];
   if (ri < 0 || !LAYOUT.rooms[ri].ceiling) return 'No ceiling access here';
+  if (!onDeck) return 'Knock on a deck or the hatch';
   return null;
 }
 
@@ -609,6 +629,7 @@ export function knockCeiling(s: GameState, x: number, y: number): string | null 
   if (nearest && goTo(s, nearest, [nodeOf(0, pt.x, pt.y)], ACCESS_STAFF)) {
     nearest.state = 'investigate';
     nearest.lastSeen = { x: pt.x + 0.5, y: pt.y + 0.5, t: s.time };
+    if (knockBack(s, nearest, x, y)) return null;
     nearest.bubble = { text: 'knock?', until: s.time + 10, tone: 'info' };
     log(s, `Tap, tap. ${nearest.name} heard the ceiling knock and went to look.`, 'good', { x: pt.x, y: pt.y, layer: 0 });
   } else {
@@ -620,8 +641,10 @@ export function knockCeiling(s: GameState, x: number, y: number): string | null 
 function lureGuard(s: GameState, o: Placed) {
   const lured = s.npcs.find((n) => n.id === o.luredBy);
   if (lured && (lured.state === 'investigate' || lured.state === 'search')) {
-    if (Math.hypot(lured.x - o.x - 0.5, lured.y - o.y - 0.5) < DECOY_REACH)
+    if (Math.hypot(lured.x - o.x - 0.5, lured.y - o.y - 0.5) < DECOY_REACH) {
+      if (lured.isGary) s.flags.garyPetAt ??= s.time;
       removeFloorItem(s, o, `${lured.name} found the Tamagotchi and pocketed it. He's going to raise it.`, 'good');
+    }
     return;
   }
   const guards = s.npcs.filter((n) => n.kind === 'guard' && (n.state === 'patrol' || n.state === 'wait'));
@@ -785,6 +808,8 @@ export function staffDoorCheck(s: GameState, c: Crew, fromNode: number, toNode: 
 
 export function ensureStaff(s: GameState) {
   const phase = phaseAt(s.time);
+  if (phase === 'open') rememberBusker(s);
+  if (s.gary.recruited) offDutyGary(s);
   const lvl = suspicionLevel(s.suspicion);
   if (phase === 'morning' || phase === 'open') {
     clockIn(s, (x, y, room) => spawnNpc(s, 'clerk', x, y, { route: room, speed: 0.4 }));

@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { updateBandit } from '../src/game/bandit';
+import { newGame } from '../src/game/create';
+import { CARPET_FADE, clockReset, homeMinute, screenSaver } from '../src/game/homeDetails';
+import { idx } from '../src/game/layout';
+import { moveObject, placeObject } from '../src/game/sim';
+
+export function checkHomeDetails() {
+  const s = newGame({ name: 'Pat' }, 'normal', 25);
+  s.level = 10;
+  s.parts = 100;
+  s.cash = 1000;
+  assert.equal(placeObject(s, 'deck', 10, 3), null);
+  for (let x = 11; x <= 13; x++) assert.equal(placeObject(s, 'carpet', x, 3), null);
+  assert.equal(s.flags.firstBoard, idx(10, 3));
+  assert.equal(s.flags.boardDay, 0);
+  assert.equal(placeObject(s, 'crate', 11, 3), null);
+  const crate = s.objects[0];
+  s.flags.ferret = 1;
+  updateBandit(s, 0.5);
+  homeMinute(s);
+  assert.equal(s.flags.stashBehind, crate.id);
+  assert.equal(s.flags.stashTile, undefined);
+  s.time += 30 * 1440;
+  assert.equal(moveObject(s, crate, 12, 3), null);
+  assert.equal(s.flags.stashTile, idx(11, 3));
+  assert.equal(s.carpetMarks?.[idx(11, 3)], s.time + CARPET_FADE);
+  assert.equal(moveObject(s, crate, 13, 3), null);
+  assert.equal(s.flags.stashTile, idx(11, 3));
+  assert.equal(s.carpetMarks?.[idx(12, 3)], undefined);
+  s.time = Math.ceil((s.time + CARPET_FADE) / 60) * 60;
+  homeMinute(s);
+  assert.equal(s.carpetMarks, undefined);
+
+  assert.equal(placeObject(s, 'splice', 10, 3), null);
+  assert.equal(placeObject(s, 'pc', 11, 3), null);
+  const pc = s.objects.find(o => o.type === 'pc')!;
+  const c = s.crew[0];
+  c.state = 'leisure';
+  const start = s.time;
+  while (!screenSaver(s, pc).corner && s.time < start + 1440) s.time++;
+  const corner = screenSaver(s, pc);
+  assert.ok(corner.corner && (corner.x === 0 || corner.x === 1) && (corner.y === 0 || corner.y === 1));
+  homeMinute(s);
+  assert.equal(c.bubble?.tone, 'happy');
+  s.flags.blackoutUntil = s.time + 180;
+  homeMinute(s);
+  assert.equal(s.flags.outageStart, s.time);
+  s.time = s.flags.blackoutUntil;
+  assert.ok(clockReset(s, pc));
+  pc.usedUntil = s.time + 2;
+  s.time += 10;
+  assert.ok(!clockReset(s, pc));
+}

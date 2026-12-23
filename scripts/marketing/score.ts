@@ -18,7 +18,7 @@ interface Engine {
   play(name: Sfx): void;
 }
 
-function wireEngine(ctx: BaseAudioContext, out: AudioNode, clock: { now: number }): Engine {
+export function wireEngine(ctx: BaseAudioContext, out: AudioNode, clock: { now: number }): Engine {
   const e = new AudioEngine() as unknown as Engine;
   e.ctx = new Proxy(ctx, {
     get(target, key) {
@@ -586,7 +586,7 @@ export async function renderScore(cut: string): Promise<string> {
   return wavBase64(rendered);
 }
 
-function wavBase64(buf: AudioBuffer): string {
+export function wavBase64(buf: AudioBuffer): string {
   const ch = buf.numberOfChannels;
   const len = buf.length;
   const data = new DataView(new ArrayBuffer(44 + len * ch * 2));

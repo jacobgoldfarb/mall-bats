@@ -1,4 +1,4 @@
-import { H, W } from '../game/layout';
+import { H, LAYOUT, W } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { dayOf, minuteOfDay } from '../game/time';
 import { stormClock, type Weather } from '../game/weather';
@@ -7,6 +7,7 @@ import { drawPropSprite, propSprite } from './sprites';
 import { diamondPath, type Ctx } from './draw';
 import { isoX, isoY, mix, rgba } from './iso';
 
+const dock = LAYOUT.rooms[LAYOUT.roomIndex.dock];
 export const vergeExtent = { rear: 6.55, side: 2 };
 
 export function asphaltTint(sky: Daylight) {
@@ -76,6 +77,8 @@ function roads(ctx: Ctx, surface: CanvasPattern | string, sky: Daylight) {
   ctx.beginPath();
   diamondPath(ctx, -2, -5.88, W + 4, 2.28);
   diamondPath(ctx, -0.88, -3.63, W + 1.76, 3.05);
+  // Break the curb where the loading apron meets the rear lot.
+  diamondPath(ctx, dock.x0, -0.6, dock.x1 + 1 - dock.x0, 0.76);
   diamondPath(ctx, -2, H + 1.65, W + 4, 2.8);
   ctx.fillStyle = surface;
   ctx.fill();
@@ -137,9 +140,9 @@ export function verge(ctx: Ctx, time: number, w: Weather, t: number, surface: Ca
   const grass = mix(day > 32 ? '#948861' : '#799356', '#dee6e9', snow);
   const { rear, side } = vergeExtent;
   patch(ctx, grass, -side, -rear, W + 2 * side, H + rear + side);
+  patch(ctx, '#aba599', -0.16, -0.16, W + 0.32, H + 0.32);
   roads(ctx, surface, sky);
   rearLot(ctx, grass);
-  patch(ctx, '#aba599', -0.16, -0.16, W + 0.32, H + 0.32);
   patch(ctx, grass, -0.16, -0.16, 6, 4);
   for (const x of [0.4, 1.45, 3.8, 5.2]) spruce(ctx, x, 1.8 + hash2(x, 0) * 1.6, snow);
   for (let x = -1; x < W + 2; x += 2) {
@@ -211,6 +214,7 @@ export function precipitation(ctx: Ctx, w: Weather, t: number) {
   diamondPath(ctx, 0, 0, W, 23);
   diamondPath(ctx, 22, 23, 4, 1);
   diamondPath(ctx, 0, 0, 6, 4);
+  diamondPath(ctx, dock.x0, dock.y0, dock.x1 + 1 - dock.x0, dock.y1 + 1 - dock.y0);
   ctx.clip('evenodd');
 
   const rain = w.rain > w.snow;

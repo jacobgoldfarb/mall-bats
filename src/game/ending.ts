@@ -1,10 +1,11 @@
+import { storefront, tenantTerms } from './storefronts';
 import { TENANT_BY_ID } from './defs';
 import { LAYOUT } from './layout';
 import { auctionBid, earn, log, pa, sfx, unlock } from './ops';
 import type { GameState, Scene } from './state';
 import { markDirty } from './world';
 
-/** Each open store pays this much rent every morning once the Bats own the mall. */
+/** Base daily rent at the far end of the mall. */
 export const TENANT_RENT = 25;
 
 export const isOwner = (s: GameState) => !!s.flags.owner;
@@ -25,12 +26,17 @@ function crewNames(s: GameState): string {
 
 export const tenants = (s: GameState) => LAYOUT.rooms.filter((r, i) => r.kind === 'store' && !s.rooms[i].vacant && !s.rooms[i].popup).length;
 
+export function tenantRent(s: GameState, ri: number): number {
+  const id = s.rooms[ri].tenant;
+  const tenant = id && TENANT_BY_ID[id];
+  return tenant ? tenantTerms(ri, tenant).rent : Math.round(TENANT_RENT * storefront(ri).tenantRate);
+}
+
 export function dailyTenantRent(s: GameState): number {
   let total = 0;
   LAYOUT.rooms.forEach((r, i) => {
     if (r.kind !== 'store' || s.rooms[i].vacant || s.rooms[i].popup) return;
-    const custom = s.rooms[i].tenant ? TENANT_BY_ID[s.rooms[i].tenant!] : null;
-    total += custom ? custom.rent : TENANT_RENT;
+    total += tenantRent(s, i);
   });
   return total;
 }
@@ -42,8 +48,9 @@ export function leaseTenant(s: GameState, roomIdx: number, tenantId: string): st
   const rs = s.rooms[roomIdx];
   const r = LAYOUT.rooms[roomIdx];
   if (!r || r.kind !== 'store' || !rs.vacant || rs.popup) return 'That storefront is not available';
-  if (s.cash < def.cost) return `Needs $${def.cost}`;
-  s.cash -= def.cost;
+  const { cost, rent } = tenantTerms(roomIdx, def);
+  if (s.cash < cost) return `Needs $${cost}`;
+  s.cash -= cost;
   rs.vacant = false;
   rs.tenant = def.id;
   rs.complaint = 0;
@@ -51,7 +58,7 @@ export function leaseTenant(s: GameState, roomIdx: number, tenantId: string): st
   s.mallHealth = Math.min(1, s.mallHealth + 0.04);
   markDirty();
   pa(s, `Welcome ${def.name} to Northgate Mall, now open in the old ${r.name}!`);
-  log(s, `You secretly leased the old ${r.name} to ${def.name} for $${def.rent}/day in rent.`, 'good', { x: Math.floor((r.x0 + r.x1) / 2), y: Math.floor((r.y0 + r.y1) / 2), layer: 0 });
+  log(s, `You secretly leased the old ${r.name} to ${def.name} for $${rent}/day in rent.`, 'good', { x: Math.floor((r.x0 + r.x1) / 2), y: Math.floor((r.y0 + r.y1) / 2), layer: 0 });
   sfx('cash');
   return null;
 }
@@ -88,6 +95,8 @@ export function resolveAuction(s: GameState) {
         { art: 'shoebox', text: 'A ceiling tile slides aside. A shoebox comes down on an extension cord.' },
         { art: 'count', text: `The auctioneer counts it twice. ${money(cash)}.${wet}` },
         { art: 'sold', text: `"Sold, for ${money(price)}, to..." The auctioneer looks up. "...the ceiling?"` },
+        ...(s.flags.ceilingVoice || s.flags.ventOfferingsUntil !== undefined
+          ? [{ art: 'sold' as const, text: 'A kid in the crowd looks up. “I told you.”' }] : []),
         { art: 'sold', text: 'Prestige Lifestyle Developers leaves the cake.' },
         { art: 'doors', label: '12:15 PM', text: `${crewNames(s)} ${one ? 'climbs' : 'climb'} down the ladder and ${one ? 'walks' : 'walk'} out the front doors in broad daylight.` },
         { art: 'doors', text: door },
@@ -140,6 +149,7 @@ export function keepPlaying(s: GameState) {
   s.flags.owner = 1;
   s.over = null;
   pa(s, 'Attention shoppers: Northgate Mall is under new ownership. The new owners are very private people.');
+  log(s, 'Someone scraped “CONGRATULATIONS” off the cake. There were paper plates in the box.', 'info', { ...LAYOUT.hatch, layer: 1 });
   log(s, 'Northgate is yours. Open stores pay daily rent, and you can lease out vacant storefronts in the Work tab.', 'good');
   sfx('good');
 }

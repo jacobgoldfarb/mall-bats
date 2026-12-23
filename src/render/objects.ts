@@ -1,4 +1,6 @@
 import { BUILD, type BuildId } from '../game/defs';
+import type { GameState, Placed } from '../game/state';
+import { appliance } from './homeDetails';
 import { LAYOUT, type Fixture } from '../game/layout';
 import type { Stock } from './departments';
 import { hash2 } from '../game/rng';
@@ -449,7 +451,7 @@ export function drawBuildable(
   x: number,
   y: number,
   t: number,
-  opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number; upgraded?: boolean },
+  opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number; upgraded?: boolean; home?: { s: GameState; o: Placed } },
 ) {
   if (opts.flip) {
     ctx.save();
@@ -459,7 +461,9 @@ export function drawBuildable(
     ctx.restore();
     return;
   }
-  const { powered, inUse } = opts;
+  const { home, inUse } = opts;
+  const outage = home && home.s.flags.blackoutUntil > home.s.time && (type === 'tv' || type === 'pc' || type === 'lava_lamp');
+  const powered = opts.powered && !outage;
   const glow: Glow = (c, z, r = 8, dx = 0) => {
     if (!powered) return;
     ctx.save();
@@ -488,6 +492,7 @@ export function drawBuildable(
   const sprite = sleeperSprite(type, opts.sleepers ?? 0) ?? `build.${type}`;
   if (type !== 'deck' && drawPropSprite(ctx, sprite, x, y, { seed: Math.floor(hash2(x, y) * 4), dim: !!BUILD[type].power && !powered })) {
     buildableEffects(ctx, type, x, y, t, powered, inUse, glow, !!opts.alert);
+    if (home) appliance(ctx, home.s, home.o, t);
     drawUpgradeStar();
     return;
   }

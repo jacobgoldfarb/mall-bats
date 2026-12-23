@@ -63,6 +63,7 @@ export interface Crew extends Agent {
   carrying: Carry;
   detect: number;
   bedId: number;
+  favouriteSeats?: Partial<Record<BuildId, number>>;
   awayUntil: number;
   joinedDay: number;
   earned: number;
@@ -121,6 +122,7 @@ export interface Placed {
   deterred?: number;
   upgraded?: boolean;
   placedAt?: number;
+  movedAt?: number;
   haul?: { bat: number; x: number; y: number; fee: number; lifting: boolean };
 }
 
@@ -143,6 +145,7 @@ export interface Inspection {
   distracted?: boolean;
   cover?: boolean;
   seen?: number[];
+  sightingGain?: number;
   exposure?: Record<number, number>;
 }
 
@@ -297,6 +300,7 @@ export interface GameState {
   mallHealth: number;
   deck: number[]; // 0 bare, 1 plywood, 2+ carpet swatch
   objects: Placed[];
+  carpetMarks?: Record<number, number>;
   crew: Crew[];
   pet?: Pet;
   npcs: Npc[];

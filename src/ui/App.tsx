@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { app, refresh, resetView, subscribe, toast } from '../app';
+import soundCredits from '../audio/credits.txt?raw';
+import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import { type SlotInfo, clearSave, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
 import { PLAYER_BODIES } from '../game/defs';
@@ -69,27 +70,29 @@ export function App() {
   if (app.screen === 'title') return <Title />;
   const s = app.state!;
   return (
-    <div class="hud">
-      <TopBar s={s} />
-      <div class="center-stack">
-        {app.advancing && <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>32× · Stop<kbd>Space</kbd></button>}
-        <ObjectiveCard s={s} />
-        <InspectionPanel s={s} />
-        <NightWatch s={s} />
-        {app.paused && !s.modals.length && app.menu === 'none' && (
-          <div class="paused-banner">
-            PAUSED<kbd>Space</kbd>
-          </div>
-        )}
+    <>
+      <div class="hud" style={{ zoom: app.hudSize / 100 }}>
+        <TopBar s={s} />
+        <div class="center-stack">
+          {app.advancing && <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>32× · Stop<kbd>Space</kbd></button>}
+          <ObjectiveCard s={s} />
+          <InspectionPanel s={s} />
+          <NightWatch s={s} />
+          {app.paused && !s.modals.length && app.menu === 'none' && (
+            <div class="paused-banner">
+              PAUSED<kbd>Space</kbd>
+            </div>
+          )}
+        </div>
+        <BuildPanel s={s} />
+        <CrewPanel s={s} />
+        <LogPanel s={s} />
+        <BottomBar s={s} />
+        <SelectedObject s={s} />
+        {!app.view.dragStart && app.menu === 'none' && !s.modals.length && <Tooltip s={s} />}
+        <Toasts />
+        <LevelUpBanner />
       </div>
-      <BuildPanel s={s} />
-      <CrewPanel s={s} />
-      <LogPanel s={s} />
-      <BottomBar s={s} />
-      <SelectedObject s={s} />
-      {!app.view.dragStart && app.menu === 'none' && !s.modals.length && <Tooltip s={s} />}
-      <Toasts />
-      <LevelUpBanner />
       {!s.over && <ModalView s={s} />}
       {s.over && (
         <Ending
@@ -119,7 +122,7 @@ export function App() {
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
       {app.menu === 'save' && <SlotMenu mode="save" s={s} />}
-    </div>
+    </>
   );
 }
 
@@ -326,6 +329,12 @@ function PauseMenu({ s }: { s: GameState }) {
   );
 }
 
+function setHudSize(size: number) {
+  app.hudSize = size;
+  localStorage.setItem('dropceiling.hudSize', String(size));
+  refresh();
+}
+
 function Settings() {
   const v = audio.volume;
   const slider = (label: string, key: keyof typeof v) => (
@@ -350,9 +359,22 @@ function Settings() {
     <div class="modal-wrap">
       <div class="modal panel settings">
         <h2>Settings</h2>
+        <div class="hud-size">
+          <label class="field">
+            <span>HUD size <b>{app.hudSize}%</b></span>
+            <input type="range" aria-label="HUD size" aria-valuetext={app.hudSize + '%'}
+              min={HUD_SIZE.min} max={HUD_SIZE.max} step={HUD_SIZE.step} value={app.hudSize}
+              onInput={e => setHudSize(e.currentTarget.valueAsNumber)} />
+          </label>
+          <button class="btn small ghost" disabled={app.hudSize === HUD_SIZE.default} onClick={() => setHudSize(HUD_SIZE.default)}>Reset</button>
+        </div>
         {slider('Master volume', 'master')}
         {slider('Muzak', 'music')}
         {slider('Sound effects', 'sfx')}
+        <details class="sound-credits">
+          <summary>Sound credits</summary>
+          <div tabIndex={0}>{soundCredits}</div>
+        </details>
         <label class="field check">
           <input
             type="checkbox"
@@ -408,10 +430,10 @@ function Help() {
               <Icon name="leisure" /> Noise & Smell
             </h4>
             <p>
-              Carpet costs $19 a tile or $13 over plywood. Press R to change colour. Moving heavy gear costs 10% and 5 energy after the first ten minutes. Portable gear moves free.
+              Carpet costs $19 a tile or $13 over plywood. Press R to change colour. After ten minutes, moving heavy gear costs 5 energy and 10% of its base price, rounded up. Portable gear moves free.
             </p>
             <p>
-              Every store below hides some noise and some smell. A TV over Galaxy is fine. A TV over Coles is not. The <b>Noise</b> and <b>Smell</b> maps show what's leaking.
+              Some rooms mask more noise and smell than others. A TV over Galaxy is fine. A TV over Coles is not. The <b>Noise</b> and <b>Smell</b> maps show what's leaking.
             </p>
           </section>
           <section>
@@ -419,7 +441,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              At 100 complaints the store calls for help. Click the warning to find the source. Bats head for cover and can stash small gear. Move heavy items early or spend energy to pack them. Dale checks the gold tiles. Milk crates block his beam. Knock to turn him, cut the lights, or use <b>Take cover</b> to keep everyone still. Eight minutes in the beam adds 2 Suspicion. Only police tear up plywood.
+              At 100 complaints the store calls for help. Click the warning to find the source. Bats head for cover and can stash small gear. Move heavy items early or spend energy to pack them. Dale checks the gold tiles. Milk crates block his beam. Knock to turn him, cut the lights, or use <b>Take cover</b> to keep everyone still. Suspicion rises after eight minutes in the beam. Only police tear up decks.
             </p>
           </section>
           <section>
@@ -459,7 +481,7 @@ function Help() {
               <Icon name="power" /> Power Bills
             </h4>
             <p>
-              Splices steal power from the store below, and that store pays the bill. Bills get reviewed every Monday. Don't get greedy.
+              Each Power Splice runs up the bill downstairs. Every Monday the electrician checks the worst overage.
             </p>
           </section>
           <section>
@@ -483,7 +505,7 @@ function Help() {
               <Icon name="cash" /> The Goal
             </h4>
             <p>
-              Northgate Mall goes to auction on <b>Dec 31, 2004</b>. Have more <b>cash</b> than the developer bids. As stores close, the mall dies and the bid drops.
+              Northgate Mall goes to auction at noon on <b>Dec 31, 2004</b>. Have more <b>cash</b> than the developer bids. As stores close, the mall dies and the bid drops.
             </p>
           </section>
           <section>

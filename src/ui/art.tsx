@@ -21,12 +21,29 @@ export function Badge({ id, size = 24 }: { id: string; size?: number }) {
 
 const HIJINX = new Set(['wallet', 'mannequin', 'pretzel', 'ferret', 'psychic', 'mallwalkers', 'vent', 'hotdog', 'furby', 'glamour']);
 
+export function DogPhoto({ size }: { size: number }) {
+  return <svg viewBox="0 0 24 28" width={size} height={size * 7 / 6} role="img" aria-label="A Polaroid of a dog with one brown ear"
+    style={{ transform: 'rotate(9deg)', flexShrink: 0, alignSelf: 'center' }} shape-rendering="crispEdges">
+    <path fill="#fff6de" d="M0 0h24v28H0z" />
+    <path fill="#78c5c4" d="M2 2h20v20H2z" />
+    <path fill="#638553" d="M2 16h20v6H2z" />
+    <path fill="#532e36" d="M4 6h5V5h7v1h4v9h-3v7H7v-7H4z" />
+    <path fill="#fff3d6" d="M5 7h4V6h6v1h3v7h-2v2h-1v2H9v-2H8v-2H5zM8 20h8v2H8z" />
+    <path fill="#b86a37" d="M14 7h5v7h-2v-1h-4V9h1z" />
+    <path fill="#302035" d="M8 10h2v2H8zM14 10h2v2h-2zM10 13h4v2h-4zM11 15h2v1h-2z" />
+    <path fill="#ff6376" d="M11 16h2v2h-2zM8 18h8v2H8z" />
+    <path fill="#e8a837" d="M11 20h2v2h-2z" />
+    <path fill="#564156" d="M8 24h7v1H8zM16 24h1v1h-1z" />
+  </svg>;
+}
+
 export function StoryArt({ s, modal }: { s: GameState; modal: Modal }) {
   const { data, choices } = modal;
   // Existing saves may still share the ladder and Gary art between two scenes.
   const action = choices[0]?.action;
   const art = action === 'laststand' ? 'laststand' : action === 'xmasgary' ? 'christmas' : modal.art;
   const src = images[`../assets/stories/${art}.png`];
+  if (art === 'wallet') return <div class="modal-art"><Icon name="art.wallet" size={128} /><DogPhoto size={66} /></div>;
   if (!src) return <div class="modal-art"><Icon name={`art.${art && HIJINX.has(art) ? art : 'pager'}`} size={128} /></div>;
 
   // Saves from before mugshots still carry the Bat's ID in the bail action.

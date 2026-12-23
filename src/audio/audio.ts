@@ -1,4 +1,7 @@
-import { stormClock, weatherAt } from '../game/weather';
+import type { GameState } from '../game/state';
+import type { Recordings } from './recordings';
+import { soundField, type Listener } from './world';
+import { weatherAt } from '../game/weather';
 import type { Sfx } from '../game/ops';
 import { Instruments, midi } from './instruments';
 import { BPM, PA_CHIME, TITLE, measure, scoreStep, type AudioScene, type Cue } from './score';
@@ -9,6 +12,9 @@ export class AudioEngine {
   music!: GainNode;
   sfxBus!: GainNode;
   ambience!: GainNode;
+  private ambientSfx!: GainNode;
+  private recordings?: Recordings;
+  private paused = false;
   filter!: BiquadFilterNode;
   reverb!: ConvolverNode;
   wet!: GainNode;
@@ -58,9 +64,18 @@ export class AudioEngine {
     this.wet.connect(this.filter);
     this.sfxBus = ctx.createGain();
     this.sfxBus.connect(this.master);
+    // Keep weather and incidental sounds separate from buttons and alerts.
+    this.ambientSfx = ctx.createGain();
+    this.ambientSfx.gain.value = 0;
+    this.ambientSfx.connect(this.sfxBus);
+    // Load the sample player after the first audio gesture. A failed download
+    // still leaves the music, alerts and synthesized weather working.
+    void import('./recordings').then(({ Recordings }) => {
+      this.recordings = new Recordings(ctx, this.ambientSfx);
+    }).catch(error => console.warn('Could not load ambient audio', error));
     this.ambience = ctx.createGain();
     this.ambience.gain.value = 0;
-    this.ambience.connect(this.master);
+    this.ambience.connect(this.sfxBus);
     this.startHum();
     this.applyVolume();
     this.mix();
@@ -120,14 +135,19 @@ export class AudioEngine {
     this.hum = src;
   }
 
-  setScene(next: AudioScene) {
+  setScene(next: AudioScene, paused = false) {
     const prev = this.scene;
-    if (next.cue === prev.cue && next.inCeiling === prev.inCeiling && next.decay === prev.decay && next.danger === prev.danger && next.blackout === prev.blackout) return;
+    if (paused === this.paused && next.cue === prev.cue && next.inCeiling === prev.inCeiling && next.decay === prev.decay && next.danger === prev.danger && next.blackout === prev.blackout) return;
     this.scene = next;
-    if (next.cue === 'title' && this.ctx) this.air?.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+    if (paused !== this.paused) {
+      this.paused = paused;
+      this.nextWeather = 0;
+    }
     if (!this.ctx) return;
     if (prev.danger && !next.danger) this.dangerUntil = this.ctx.currentTime + 1.5;
-    if (next.cue === 'title' || next.cue === 'won' || next.cue === 'lost') this.dangerUntil = 0;
+    const finished = next.cue === 'title' || next.cue === 'won' || next.cue === 'lost';
+    if (finished) this.dangerUntil = 0;
+    if (finished || paused) this.recordings?.stop();
     this.mix();
   }
 
@@ -140,7 +160,9 @@ export class AudioEngine {
     this.filter.frequency.setTargetAtTime(cutoff * (1 - decay * 0.38), t, 0.18);
     this.wet.gain.setTargetAtTime((open ? 0.32 : 0.54) + decay * 0.38, t, 0.5);
     this.music.gain.setTargetAtTime(blackout ? 0.45 : open ? 0.97 : 0.74, t, 0.35);
-    this.ambience.gain.setTargetAtTime(night ? (inCeiling ? 0.085 : 0.045) : inCeiling ? 0.04 : 0.02, t, 0.8);
+    const hum = night ? (inCeiling ? 0.085 : 0.045) : inCeiling ? 0.04 : 0.02;
+    this.ambience.gain.setTargetAtTime(this.paused ? 0 : hum, t, this.paused ? 0.01 : 0.8);
+    this.ambientSfx.gain.setTargetAtTime(this.paused || cue === 'title' ? 0 : 1, t, this.paused ? 0.01 : 0.06);
     this.hum?.playbackRate.setTargetAtTime(inCeiling ? 0.8 : 1, t, 0.5);
   }
 
@@ -187,7 +209,7 @@ export class AudioEngine {
     return buf;
   }
 
-  private tone(freq: number, dur: number, type: OscillatorType, gain: number, delay = 0, slide?: number) {
+  private tone(freq: number, dur: number, type: OscillatorType, gain: number, delay = 0, slide?: number, output = this.sfxBus) {
     const ctx = this.ctx!;
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator();
@@ -199,12 +221,12 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(gain, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
     o.connect(g);
-    g.connect(this.sfxBus);
+    g.connect(output);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
 
-  private burst(dur: number, freq: number, gain: number, delay = 0) {
+  private burst(dur: number, freq: number, gain: number, delay = 0, output = this.sfxBus) {
     const ctx = this.ctx!;
     const t = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
@@ -218,19 +240,23 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
     src.connect(bp);
     bp.connect(g);
-    g.connect(this.sfxBus);
+    g.connect(output);
     src.start(t);
     src.stop(t + dur + 0.05);
   }
 
   private nextWeather = 0;
   private nextKeys = 0;
-  private nextThunder = 0;
+  private nextReplacementKeys = 0;
+  private lastBusker = -Infinity;
+  private nextArcade = 0;
+  private heardWhistle?: number;
+  private heardPet?: number;
   private air?: { gain: GainNode; filter: BiquadFilterNode };
 
-  environment(time: number, seed: number, t: number, keys: number) {
+  environment(s: GameState, view: Listener, t: number) {
     const ctx = this.ctx;
-    if (!ctx || ctx.currentTime < this.nextWeather) return;
+    if (!ctx || this.paused || ctx.currentTime < this.nextWeather) return;
     const now = ctx.currentTime;
     this.nextWeather = now + 0.2;
     if (!this.air) {
@@ -244,51 +270,101 @@ export class AudioEngine {
       filter.type = 'lowpass';
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      src.connect(filter).connect(gain).connect(this.sfxBus);
+      src.connect(filter).connect(gain).connect(this.ambientSfx);
       src.start();
       this.air = { gain, filter };
     }
-    const { rain, wind, snow, storm } = weatherAt(time, seed);
+    const weather = weatherAt(s.time, s.seed);
+    const { wind, snow } = weather;
     const roof = this.scene.inCeiling;
     const gust = 0.72 + 0.2 * Math.sin(t / 71) + 0.08 * Math.sin(t / 16);
-    this.air.filter.frequency.setTargetAtTime(240 + wind * 420 * gust + rain * (roof ? 1950 : 820), now, 0.5);
-    this.air.gain.gain.setTargetAtTime((0.04 * wind * gust + 0.022 * rain + 0.01 * snow) * (roof ? 1 : 0.55), now, 0.35);
-    if (this.muted || !this.volume.sfx) return;
-    if (rain > 0.1 && Math.random() < 0.74) {
-      this.burst(0.08, 950 + Math.random() * 1500, rain * (roof ? 0.04 : 0.012), Math.random() * 0.18);
+    this.air.filter.frequency.setTargetAtTime(240 + wind * 420 * gust, now, 0.5);
+    this.air.gain.gain.setTargetAtTime((0.04 * wind * gust + 0.01 * snow) * (roof ? 1 : 0.55), now, 0.35);
+    if (this.muted || !this.volume.sfx || !this.volume.master) {
+      this.recordings?.stop();
+      return;
     }
-    if (storm > 0.45 && stormClock(t) < 10 && now > this.nextThunder) {
-      this.nextThunder = now + 12;
-      for (let i = 0; i < 7; i++) this.burst(0.46, 150 - i * 13, storm * (0.7 - i * 0.08), 0.45 + i * 0.19);
-    }
+    const field = soundField(s, view, roof);
+    this.recordings?.mix(field, weather, roof, t);
+    const { keys, replacementKeys, gary, busker, arcade } = field;
     if (keys > 0 && now > this.nextKeys) {
       this.nextKeys = now + 3.7 + Math.random() * 2;
-      [2970, 4070, 3610].forEach((f, i) => this.tone(f, 0.09, 'sine', keys * 0.009, i * 0.045));
+      [2970, 4070, 3610].forEach((f, i) => this.tone(f, 0.09, 'sine', keys * 0.009, i * 0.045, undefined, this.ambientSfx));
+    }
+    if (replacementKeys > 0.05 && now > this.nextReplacementKeys) {
+      this.nextReplacementKeys = now + 4.5;
+      [2160, 2900, 2200, 3300].forEach((f, i) => this.tone(f, 0.12, 'sine', replacementKeys * 0.009, i * 0.025, undefined, this.ambientSfx));
+    }
+    if (gary > 0.05 && s.flags.garyFeedingUntil > s.time && this.heardPet !== s.flags.garyFedAt) {
+      this.heardPet = s.flags.garyFedAt;
+      this.tone(1570, 0.09, 'square', 0.013 * gary, 0, undefined, this.ambientSfx);
+      this.tone(2090, 0.17, 'square', 0.013 * gary, 0.1, undefined, this.ambientSfx);
+    }
+    // Play the hook as Gary stops to listen unless it has just sounded.
+    if (busker > 0.1 && now - this.lastBusker > (field.listening ? 4 : 17)) {
+      this.lastBusker = now;
+      this.courtTune(busker, false);
+    }
+    if (gary > 0.05 && s.time - s.flags.garyWhistledAt < 8 && this.heardWhistle !== s.flags.garyWhistledAt) {
+      this.heardWhistle = s.flags.garyWhistledAt;
+      this.courtTune(gary, true);
+    }
+    if (arcade > 0.1 && now > this.nextArcade) {
+      this.nextArcade = now + 23;
+      // Both machines finish together. The one through the tile is softer.
+      [72, 76, 79, 84].forEach((pitch, i) => {
+        this.tone(midi(pitch), 0.21, 'square', arcade * (roof ? 0.013 : 0.004), i * 0.1, undefined, this.ambientSfx);
+        this.tone(midi(pitch + 7), 0.24, 'triangle', arcade * (roof ? 0.009 : 0.025), i * 0.1, undefined, this.ambientSfx);
+      });
+    }
+  }
+
+  // One short phrase, picked on the guitar or whistled an octave higher.
+  private courtTune(gain: number, whistle: boolean) {
+    const ctx = this.ctx!;
+    for (const [beat, pitch, length] of [[0, 67, 1], [1, 69, 1], [2, 74, 2], [5, 72, 2]]) {
+      const delay = beat * 0.19;
+      if (!whistle) {
+        this.tone(midi(pitch), 0.48, 'triangle', gain * 0.045, delay, undefined, this.ambientSfx);
+        this.tone(midi(pitch + 12), 0.13, 'sine', gain * 0.016, delay, undefined, this.ambientSfx);
+        continue;
+      }
+      const start = ctx.currentTime + delay;
+      const end = start + 0.18 * length;
+      const voice = ctx.createOscillator();
+      const envelope = ctx.createGain();
+      const hz = midi(pitch + 12);
+      voice.frequency.setValueAtTime(hz * 0.93, start);
+      voice.frequency.linearRampToValueAtTime(hz, start + 0.055);
+      voice.frequency.linearRampToValueAtTime(hz * 0.99, end);
+      envelope.gain.setValueAtTime(0, start);
+      envelope.gain.linearRampToValueAtTime(gain * 0.025, start + 0.035);
+      envelope.gain.linearRampToValueAtTime(gain * 0.017, end - 0.04);
+      envelope.gain.linearRampToValueAtTime(0, end);
+      voice.connect(envelope).connect(this.ambientSfx);
+      voice.start(start);
+      voice.stop(end);
     }
   }
 
   private nextCourtSound = 0;
 
-  court(name: 'splash' | 'sizzle' | 'clink' | 'pickup', gain: number) {
-    if (!this.ctx || this.muted || !this.volume.sfx || gain <= 0 || this.ctx.currentTime < this.nextCourtSound) return;
+  court(name: 'splash' | 'clink' | 'pickup', gain: number) {
+    if (!this.ctx || this.paused || this.muted || !this.volume.sfx || gain <= 0 || this.ctx.currentTime < this.nextCourtSound) return;
     this.nextCourtSound = this.ctx.currentTime + 0.48;
     switch (name) {
-      case 'sizzle':
-        this.burst(0.48, 4200, 0.055 * gain);
-        this.burst(0.34, 5800, 0.035 * gain, 0.13);
-        break;
       case 'clink':
-        this.burst(0.1, 700, 0.075 * gain);
-        this.tone(1180, 0.09, 'sine', 0.018 * gain, 0.06);
+        this.burst(0.1, 700, 0.075 * gain, 0, this.ambientSfx);
+        this.tone(1180, 0.09, 'sine', 0.018 * gain, 0.06, undefined, this.ambientSfx);
         break;
       case 'pickup':
-        this.tone(1318, 0.32, 'sine', 0.021 * gain);
-        this.tone(2672, 0.15, 'sine', 0.009 * gain);
+        this.tone(1318, 0.32, 'sine', 0.021 * gain, 0, undefined, this.ambientSfx);
+        this.tone(2672, 0.15, 'sine', 0.009 * gain, 0, undefined, this.ambientSfx);
         break;
       case 'splash':
-        this.burst(0.24, 2450, 0.05 * gain);
-        this.tone(440, 0.08, 'sine', 0.038 * gain, 0, 980);
-        this.tone(750, 0.07, 'sine', 0.019 * gain, 0.09, 1300);
+        this.burst(0.24, 2450, 0.05 * gain, 0, this.ambientSfx);
+        this.tone(440, 0.08, 'sine', 0.038 * gain, 0, 980, this.ambientSfx);
+        this.tone(750, 0.07, 'sine', 0.019 * gain, 0.09, 1300, this.ambientSfx);
     }
   }
 
@@ -297,6 +373,12 @@ export class AudioEngine {
     if (name === 'chime' || name === 'caught' || name === 'levelup') this.setMusicVolume(1.1);
     if (name === 'spotted' || name === 'alert') this.setMusicVolume(0.5);
     switch (name) {
+      case 'knockBack':
+        for (const delay of [0.48, 0.66]) {
+          this.burst(0.065, 650, 0.14, delay);
+          this.tone(245, 0.12, 'triangle', 0.16, delay, 105);
+        }
+        break;
       case 'ladder':
         for (let i = 0; i < 3; i++) {
           this.burst(0.12, 740, 0.14, i * 0.18);

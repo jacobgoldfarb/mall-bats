@@ -21,6 +21,7 @@ npm run dev          # http://localhost:5173
 | `npm run check` | Deterministic checks for placement, jobs, suspicion, inspections, and saves ([Bun](https://bun.sh)) |
 | `npm run desktop` | Build and open the Electron app |
 | `npm run dist:mac` / `dist:win` | Package desktop builds into `release/` |
+| `npm run steam:build -- --win --mac` | Build Windows x64 and universal macOS [Steam depots](scripts/steam/README.md) on a Mac |
 | `npm run balance -- normal <seed>` | Play a full game with the balance bot ([Bun](https://bun.sh) required) |
 
 ## Layout

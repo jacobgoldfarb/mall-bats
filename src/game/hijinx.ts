@@ -122,6 +122,7 @@ const HIJINX: Hijinx[] = [
       {
         label: () => 'Turn it in to Lost & Found',
         run: (s) => {
+          if (!s.flags.dogCard) s.flags.walletThanks ??= dayOf(s.time) + 3;
           raiseSuspicion(s, -3, 'good deed');
           addMood(s, 4);
           if (s.gary.replaced) return good(s, 'Turned in the wallet. Officer Kowalski logged it without looking up. Things feel a bit lighter anyway.');
@@ -187,6 +188,7 @@ const HIJINX: Hijinx[] = [
             gain(s, { food: 8 });
             good(s, `${c.name} caught the cart by the axle, one-handed. The vendor wept and paid them in pretzels.`);
           } else {
+            s.flags.pretzelWheel = s.time;
             const coins = rand.int(8, 20);
             earn(s, coins);
             c.energy = Math.max(0, c.energy - 30);
@@ -197,6 +199,7 @@ const HIJINX: Hijinx[] = [
       {
         label: () => 'Loot the wreckage',
         run: (s) => {
+          s.flags.pretzelWheel = s.time;
           gain(s, { food: 5 });
           pa(s, 'Will the owner of a pretzel cart please come to the fountain. Your cart is in the fountain.');
           good(s, 'The crew ate pretzels out of a fountain. They were only a little wet.');
@@ -321,6 +324,7 @@ const HIJINX: Hijinx[] = [
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
             gain(s, { food: OFFERING_FOOD });
+            s.flags.ceilingVoice = 1;
             s.flags.ventOfferingsUntil = dayOf(s.time) + OFFERING_DAYS;
             good(s, 'The kids of EB Games now leave offerings of Bagel Bites under the vent. The Voice of the Ceiling is pleased.');
           } else {
@@ -333,6 +337,7 @@ const HIJINX: Hijinx[] = [
       {
         label: () => 'Whisper him the cheat codes',
         run: (s) => {
+          s.flags.ventKid = s.time;
           addMood(s, 3);
           good(s, "The kid beat the level. He looked up, nodded once, and told nobody. That's a good kid.");
         },
@@ -365,7 +370,7 @@ const HIJINX: Hijinx[] = [
       },
       {
         label: () => 'Hang it in the ceiling',
-        disabled: (s) => (s.objects.some((o) => o.type === 'hotdog') ? 'One hot dog is enough' : !hotdogSpot(s) ? 'No free plywood' : undefined),
+        disabled: (s) => (s.objects.some((o) => o.type === 'hotdog') ? 'One hot dog is enough' : !hotdogSpot(s) ? 'No free deck space' : undefined),
         run: (s) => {
           const at = hangHotdog(s)!;
           good(s, 'The hot dog hangs from the rafters now. It watches over the crew. They salute it before bed.', at);

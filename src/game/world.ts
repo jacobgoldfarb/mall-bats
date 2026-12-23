@@ -273,7 +273,7 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
     if (!adj) return 'Must connect to your territory';
     return null;
   }
-  if (!s.deck[i]) return 'Needs a plywood deck';
+  if (!s.deck[i]) return 'Needs a deck (plywood or carpet)';
   if (s.objects.some(o => o.haul?.x === x && o.haul.y === y && o !== moving)) return 'Reserved for a move';
   const here = getDerived(s).objAt.get(i);
   if (here && here !== moving) return 'Something is already here';

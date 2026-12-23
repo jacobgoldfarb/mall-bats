@@ -5,6 +5,7 @@ import { showVisitor } from '../../game/events';
 import { dayOf, formatClock, formatDate } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs';
+import { DogPhoto } from '../art';
 
 const unread = (s: GameState, page: LogEntry) =>
   page.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(page.id);
@@ -149,6 +150,7 @@ function Entry({ s, entry: l }: { s: GameState; entry: LogEntry }) {
     <time>{dayOf(l.t) !== dayOf(s.time) ? 'D' + (dayOf(l.t) + 1) + ' ' : ''}{formatClock(l.t)}</time>
     {l.kind === 'pa' && <b class="pa">PA</b>}
     {message && <b class="phone">{l.from}</b>}
+    {l.id === s.flags.dogCard && <DogPhoto size={32} />}
     <span>{l.text}</span>
     {(message || l.focus) && <i class="go">{message ? 'Read' : 'Look'}</i>}
   </>;

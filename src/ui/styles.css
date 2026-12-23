@@ -85,6 +85,12 @@ body {
   zoom: var(--ui-scale, 1);
 }
 
+.hud {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
 .hud > *,
 .title-screen,
 .modal-wrap {
@@ -590,6 +596,7 @@ button:focus-visible {
 }
 
 .meter {
+  min-width: min-content;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -602,6 +609,7 @@ button:focus-visible {
 }
 
 .meter-head {
+  white-space: nowrap;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -691,7 +699,7 @@ button:focus-visible {
   top: 54px;
   left: -10px;
   width: 340px;
-  max-height: 70vh;
+  max-height: 70cqh;
   overflow-y: auto;
   padding: 8px 10px;
   z-index: 40;
@@ -3610,6 +3618,22 @@ button:focus-visible {
   opacity: 0.85;
 }
 
+.hud-size {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hud-size .field {
+  flex: 1;
+}
+
+.hud-size b {
+  color: var(--teal-3);
+  margin-left: 6px;
+  font-weight: normal;
+}
+
 .newgame .field,
 .settings .field {
   display: flex;
@@ -3942,34 +3966,38 @@ button:focus-visible {
   gap: 8px !important;
 }
 
-@media (max-width: 1500px) {
-  .rank {
-    width: 120px;
-  }
-  .alert {
-    width: 150px;
-  }
-  .stats {
-    gap: 6px;
-  }
-  .topbar {
-    gap: 10px;
-  }
+/* Use the space left after both automatic scaling and the player's HUD zoom. */
+@container (max-width: 1700px) {
+  .topbar { gap: 8px; }
+  .clock, .auction { white-space: nowrap; flex-shrink: 0; }
+  .stats { gap: 8px; flex-shrink: 0; }
+  .auction { min-width: min-content; }
 }
 
-@media (max-width: 1400px) {
-  .logpanel {
-    width: 380px;
-  }
-  .bottombar {
-    left: 400px;
-  }
-  .objective {
-    width: 360px;
-  }
-  .auction {
-    min-width: 120px;
-  }
+@container (max-width: 1540px) {
+  .topbar .divider, .topbar .meter > .icon { display: none; }
+  .stat { min-width: 0; }
+  .stat .icon { width: 24px; height: 24px; }
+  .alert, .meter.rank { width: 160px; }
+  .logpanel { width: 380px; }
+  .bottombar { left: 400px; }
+  .objective { width: 360px; }
+}
+
+@container (max-width: 1410px) {
+  .topbar .logo, .menu-btn kbd { display: none; }
+  .speeds .btn { width: 29px; }
+  .stat.cash b { font-size: 26px; }
+  .clock { padding-inline: 5px; }
+}
+
+@container (max-width: 1290px) {
+  .topbar { gap: 6px; padding-inline: 6px; }
+  .stat .icon { width: 20px; height: 20px; }
+  .stat.cash .icon { display: none; }
+  .stats { gap: 5px; }
+  .stat { gap: 2px; }
+  .meter-head { gap: 4px; }
 }
 
 .part-cost {
@@ -4113,6 +4141,26 @@ button:focus-visible {
   margin: 4px 0 6px;
 }
 
+.popup-leases {
+  display: grid;
+  gap: 3px;
+}
+
+.popup-leases .btn {
+  text-align: left;
+  padding: 7px 8px 9px;
+}
+
+.popup-leases .btn span {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.popup-leases .btn b {
+  white-space: nowrap;
+}
+
 .tenant-room {
   margin-top: 6px;
 }
@@ -4196,7 +4244,7 @@ button:focus-visible {
   top: 66px;
   right: 8px;
   width: 344px;
-  max-height: 78vh;
+  max-height: 78cqh;
   overflow-y: auto;
 }
 .auction-art {
@@ -4270,4 +4318,24 @@ button:focus-visible {
 .speeds:has(:disabled)::after {
   content: 'AUTO 1×'; color: var(--gold); background: var(--plum-0);
   position: absolute; right: 0; bottom: -14px; padding: 0 5px; font: 13px var(--label);
+}
+
+.sound-credits {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.sound-credits summary {
+  cursor: pointer;
+}
+
+.sound-credits div {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.5;
+  margin-top: 8px;
 }

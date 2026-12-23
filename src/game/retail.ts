@@ -1,5 +1,6 @@
 import { agentNode, goTo, moveAgent } from './crew';
 import { LAYOUT, W, idx } from './layout';
+import { cleanupMinutes, lastLook, lightsOutForGood } from './lastShift';
 import { hash2 } from './rng';
 import type { GameState, Npc } from './state';
 import { dayOf, mallHours, minuteOfDay, type Phase } from './time';
@@ -77,7 +78,7 @@ export function clockIn(s: GameState, hire: (x: number, y: number, room: number)
   const alreadyOpen = now >= hours.open;
   const present = new Set(s.npcs.filter((n) => n.kind === 'clerk').map((n) => n.route));
   shifts.forEach(({ room, entrance, post }, i) => {
-    if (present.has(room) || !trading(s, room)) return;
+    if (present.has(room) || !trading(s, room) || lightsOutForGood(s, room)) return;
     const slot = i === 0 ? 0 : i + hash2(day, room, s.seed) * 0.65;
     if (now < start + Math.floor(slot * (hours.open - start - 15) / shifts.length)) return;
     const from = alreadyOpen ? post : entrance;
@@ -98,10 +99,7 @@ export function courtSound(n: Npc, elapsed: number) {
   const crossed = (time: number) => n.timer <= time && n.timer + elapsed > time;
   if (n.state === 'wishing' && crossed(5)) return 'splash';
   if (n.state === 'eating' && crossed(42)) return 'clink';
-  if (n.state === 'serving' && LAYOUT.rooms[n.route].kind === 'food') {
-    if (crossed(14) && n.route !== LAYOUT.roomIndex.jubilee) return 'sizzle';
-    if (crossed(5)) return 'pickup';
-  }
+  if (n.state === 'serving' && LAYOUT.rooms[n.route].kind === 'food' && crossed(5)) return 'pickup';
 }
 
 export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
@@ -113,8 +111,15 @@ export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
   if (phase === 'closing' || phase === 'night' || !trading(s, job.room) || n.state === 'offduty') {
     if (n.state !== 'offduty') {
       const elapsed = minuteOfDay(s.time) - (mallHours(dayOf(s.time))?.close ?? 0);
-      const food = LAYOUT.rooms[n.route].kind === 'food';
-      if (phase === 'closing' && trading(s, job.room) && elapsed < (food ? 42 : 24) + n.route % 17) {
+      const look = lastLook(s, job.room, elapsed);
+      if (look >= 0 && look < 10 && LAYOUT.roomAt[agentNode(n)] === job.room) {
+        n.moving = false;
+        n.bubble = undefined;
+        if (look < 8) n.facing = look < 4 ? Math.PI : 0;
+        else face(n, job.post);
+        return;
+      }
+      if (phase === 'closing' && trading(s, job.room) && elapsed < cleanupMinutes(n.route)) {
         if (n.state !== 'closingUp') {
           n.state = 'closingUp';
           n.bubble = undefined;

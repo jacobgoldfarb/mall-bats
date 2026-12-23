@@ -31,13 +31,23 @@ export function visitDrag(tiles: [number, number][], place: (x: number, y: numbe
 export function previewDrag(s: GameState, type: 'deck' | 'carpet' | 'foam', tiles: [number, number][]) {
   const plan = type !== 'foam' ? { ...s, deck: s.deck.slice() } : s;
   const prices = new Map<number, number>();
+  const skipped: [number, number][] = [];
   let total = 0;
   visitDrag(tiles, (x, y) => {
     if (canPlace(plan, type, x, y)) return false;
-    total += buildCost(plan, type, x, y);
-    prices.set(idx(x, y), total);
+    const cost = buildCost(plan, type, x, y);
+    // Release skips unaffordable tiles. A later carpet upgrade may still fit.
+    if (total + cost <= s.cash) {
+      total += cost;
+      prices.set(idx(x, y), total);
+    } else skipped.push([idx(x, y), cost]);
     if (type !== 'foam') plan.deck[idx(x, y)] = type === 'deck' ? 1 : 2;
     return true;
   });
+  // Keep the full quote, with every skipped tile priced above the budget.
+  for (const [i, cost] of skipped) {
+    total += cost;
+    prices.set(i, total);
+  }
   return prices;
 }

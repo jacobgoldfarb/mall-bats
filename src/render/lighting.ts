@@ -10,7 +10,7 @@ const court = LAYOUT.rooms[LAYOUT.roomIndex.court];
 const cx = isoX((court.x0 + court.x1 + 1) / 2, (court.y0 + court.y1 + 1) / 2);
 const cy = isoY((court.x0 + court.x1 + 1) / 2, (court.y0 + court.y1 + 1) / 2);
 const shadowCasters = LAYOUT.fixtures.filter(f => f.kind === 'palm' || f.kind === 'fountain');
-const lotFixtures = LAYOUT.fixtures.filter(f => f.kind === 'lamppost' || f.kind === 'car');
+const lotFixtures = LAYOUT.fixtures.filter(f => f.room === LAYOUT.roomIndex.outside || f.room === LAYOUT.roomIndex.dock);
 const LIGHT_SCALE = 0.25;
 
 // A pixel disc. The terminator follows an ellipse, with the right limb
@@ -206,6 +206,8 @@ export class Skylight {
   constructor() {
     const lot = LAYOUT.rooms[LAYOUT.roomIndex.outside];
     const entrance = LAYOUT.rooms[LAYOUT.roomIndex.entrance];
+    const dock = LAYOUT.rooms[LAYOUT.roomIndex.dock];
+    diamondPath(this.asphalt, dock.x0, dock.y0, dock.x1 - dock.x0 + 1, dock.y1 - dock.y0 + 1);
     diamondPath(this.asphalt, lot.x0, lot.y0, lot.x1 - lot.x0 + 1, lot.y1 - lot.y0 + 1);
     diamondPath(this.asphalt, entrance.x0, lot.y0, entrance.x1 - entrance.x0 + 1, entrance.y1 + 1 - lot.y0);
     const { x0, x1, y0, y1 } = court;

@@ -1,27 +1,34 @@
+import { hotDogAd, lampAsleep, shopperRole, tiptoeing } from '../game/encounters';
+import { flyingPillow, hotDogPoster, shush, snapshot, thankYouCard } from './encounters';
+import { garyCommute, drawGaryCookies, drawTamagotchi } from './gary';
+import { drawHomeFloor, drawCakePlate } from './homeDetails';
+import { borrowedCabinet, farewellNote, lightsOutForGood, mallDetails, mallFixtureDetails } from './mallDetails';
 import { BUILD, CARPETS, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type JobId } from '../game/defs';
 import { C_AC, C_DUCT, C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { flickering } from '../game/events';
 import { RAID_DURATION, visibleBandit } from '../game/bandit';
 import { isCooking } from '../game/retail';
-import { guardCone, knockTargetError } from '../game/npc';
+import { guardCone, knockBlocked, knockTargetError } from '../game/npc';
 import { weatherAt } from '../game/weather';
 import { cloudCover, pavement, precipitation, roadsideTrees, verge } from './exterior';
 import { daylight, type Daylight } from './daylight';
 import { drawSky, LightMap, Skylight } from './lighting';
 import { zellersStock } from './departments';
+import { popupDisplay, popupGarland, popupPalette, popupRug, popupSign, type PopupPalette } from './popup';
 import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails, tableMeals, treeLights, tvScreens } from './ambience';
 import { previewDrag, previewPlacement } from './placement';
+import { drawDolly, haulPose } from './haul';
 import { drawHeatMap } from './heat';
 import type { Crew, GameState, Npc, Placed } from '../game/state';
 import { dayOf, formatClock, minuteOfDay, morningOf, phaseAt } from '../game/time';
 import { INSPECTORS, SEARCH_MINUTES, activeDale, beamAngle, bearing, forecastInspection, forecastLabel } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
-import { noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
+import { noiseCoverFactor, noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx, type WorkMotion } from './draw';
 import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
 import { drawBuildable, drawFixture, drawFloorSleeper, sleeperSprite } from './objects';
-import { characterIds, drawPropSprite, texture, type Texture } from './sprites';
+import { drawPropSprite, texture, type Texture } from './sprites';
 
 export type Overlay = 'none' | 'noise' | 'smell' | 'power';
 
@@ -173,7 +180,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     // Dim only the building behind the ceiling, including its back walls.
     for (const { kind, x0, y0, x1, y1 } of LAYOUT.rooms) {
-      if (kind === 'outside') continue;
+      if (kind === 'outside' || kind === 'dock') continue;
       const x = x1 + 1;
       const y = y1 + 1;
       this.interior.moveTo(isoX(x0, y0), isoY(x0, y0, OUTER_H));
@@ -357,8 +364,6 @@ export class Renderer {
       }
       case 'checker':
         return floorLook('floor.tile', x, y, (x + y) % 2 ? base : '#2aa6a0');
-      case 'dock':
-        return floorLook('floor.concrete', x, y, base);
       case 'asphalt':
         return floorLook('floor.asphalt', x, y) ?? floorLook('floor.concrete', x, y, base);
       case 'terrazzo':
@@ -388,7 +393,6 @@ export class Renderer {
     }
     if (r.floor === 'asphalt' && y >= 25 && x > 0 && x % 3 === 0 && (x <= 21 || x >= 27)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
     if (r.floor === 'luxe' && (x === r.x0 || x === r.x1 || y === r.y0 || y === r.y1)) diamondPath(this.add(this.floor, '#c9a23a'), x, y, 1, 1, 0, 0.35);
-    if (r.floor === 'dock' && (y === 3 || x === 42)) for (let k = 0; k < 3; k++) diamondPath(this.add(this.floor, '#e8c22a'), x + k * 0.33, y + 0.4, 0.16, 0.2);
   }
 
   private floorTile(r: RoomDef, x: number, y: number, vacant: boolean) {
@@ -478,10 +482,6 @@ export class Renderer {
       case 'office':
         tile((x + y) % 2 ? base : shade(base, -0.06));
         break;
-      case 'dock':
-        tile(base);
-        if (y === 3 || x === 42) for (let k = 0; k < 3; k++) diamondPath(this.add(this.floor, '#e8c22a'), x + k * 0.33, y + 0.4, 0.16, 0.2);
-        break;
     }
   }
 
@@ -561,13 +561,21 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     verge(ctx, s.time, weather, t, this.lotSurface, sky);
     ctx.drawImage(this.floorCanvas, MAP_X, 0);
+    const popup = s.business.popupRoom;
+    const sale = popup >= 0 ? popupPalette(popupName(s)) : null;
+    if (sale) popupRug(ctx, LAYOUT.rooms[popup], sale);
     pavement(ctx, weather, t);
     this.skylight.parkingLot(ctx, sky);
     if (v.layer === 0) this.skylight.floor(ctx, sky);
 
     const items: Drawable[] = [];
-    this.collectWalls(s, items, v.layer === 1);
-    this.collectFixtures(s, items, t, night || v.layer === 1, !blackout);
+    if (v.layer === 0) {
+      mallDetails(ctx, s, items, t, weather);
+      garyCommute(ctx, s, items, t);
+      items.push({ depth: hotDogAd.x + hotDogAd.y, order: 2, fn: () => hotDogPoster(ctx) });
+    }
+    this.collectWalls(s, items, v.layer === 1, sale);
+    this.collectFixtures(s, items, t, night || v.layer === 1, !blackout, sale);
     if (v.layer === 0) {
       this.collectAgents(s, items, t, 0);
       for (const o of s.objects)
@@ -578,7 +586,7 @@ export class Renderer {
             fn: () => {
               ctx.save();
               ctx.globalAlpha = o.delivered ? 1 : 0.45;
-              drawBuildable(ctx, o.type, o.x, o.y, t, { powered: true, inUse: false });
+              drawBuildable(ctx, o.type, o.x, o.y, t, { powered: true, inUse: false, flip: o.flipped });
               ctx.restore();
               if (!o.delivered) {
                 const carried = s.crew.some((c) => c.useObj === o.id && (c.state === 'toErrand' || c.state === 'errand'));
@@ -618,7 +626,7 @@ export class Renderer {
     return px >= -pad && py >= -pad && px <= this.width + pad && py <= this.height + pad;
   }
 
-  private collectWalls(s: GameState, items: Drawable[], dim: boolean) {
+  private collectWalls(s: GameState, items: Drawable[], dim: boolean, sale: PopupPalette | null) {
     const ctx = this.ctx;
     const open = phaseAt(s.time) === 'open';
     for (let y = 0; y <= H; y++) {
@@ -640,7 +648,8 @@ export class Renderer {
           const hereRoom = here >= 0 ? LAYOUT.rooms[here] : null;
           const front = here < 0 || hereRoom!.kind === 'outside';
           const outer = other < 0 || LAYOUT.rooms[other].kind === 'outside';
-          if (front && outer) continue;
+          // The dock opens onto the truck lane. Keep the cutaway walls along the mall.
+          if ((front || here === LAYOUT.roomIndex.dock) && (outer || other === LAYOUT.roomIndex.dock)) continue;
           const height = front || (outer && hereRoom?.kind === 'entrance') ? FRONT_H : outer ? OUTER_H : WALL_H;
           const x0 = x;
           const y0 = y;
@@ -702,6 +711,9 @@ export class Renderer {
               faceQuad(ctx, x0, y0, x1, y1, 0, height, c);
               faceQuad(ctx, x0, y0, x1, y1, 0, 2, shade(c, -0.28));
               faceQuad(ctx, x0, y0, x1, y1, height - 1.4, height, shade(c, 0.18));
+              if (sale && here === s.business.popupRoom && e !== E_STAFF) {
+                popupGarland(ctx, x, y, dir, sale);
+              }
               // Paint the plaque on the final wall segment so neighbouring panels
               // don't overdraw its lettering.
               if (!dim && hereRoom?.kind === 'anchor' && !s.rooms[here].vacant && !s.rooms[here].popup) {
@@ -731,7 +743,7 @@ export class Renderer {
     }
   }
 
-  private collectFixtures(s: GameState, items: Drawable[], t: number, dark: boolean, powered: boolean) {
+  private collectFixtures(s: GameState, items: Drawable[], t: number, dark: boolean, powered: boolean, sale: PopupPalette | null) {
     const ctx = this.ctx;
     const stock = zellersStock(dayOf(s.time));
     const minute = minuteOfDay(s.time);
@@ -750,9 +762,13 @@ export class Renderer {
         depth: f.x + f.y + (f.w + f.d) / 2,
         order: 1,
         fn: () => {
+          if (sale && rs?.popup) return popupDisplay(ctx, f, sale, t, powered && !dark);
+          if (borrowedCabinet(s, f)) return;
           drawFixture(ctx, f, t, dark, vacant, stock);
+          mallFixtureDetails(ctx, s, f, t);
+          if (f.kind === 'lostfound' && s.flags.dogCard) thankYouCard(ctx, f.x + 0.5, f.y + 0.5);
           if (f.kind === 'table' && f.room === LAYOUT.roomIndex.foodcourt && diners.size) tableMeals(ctx, f, diners, t);
-          if (vacant || rs?.popup) return;
+          if (vacant) return;
           if (lunch && f.kind === 'booth' && f.x === 45) lunchRegular(ctx, f, t);
           if (f.kind === 'tvstack') tvScreens(ctx, f, t, powered);
           if (!powered) return;
@@ -799,7 +815,11 @@ export class Renderer {
     for (const n of s.npcs) {
       if (n.layer !== layer) continue;
       const reaction = raid?.diner === n.id ? s.time - raid.at : -1;
-      items.push({ depth: n.x + n.y, order: 3, fn: () => this.drawNpc(ctx, n, t, night, reaction) });
+      items.push({ depth: n.x + n.y, order: 3, fn: () => {
+        this.drawNpc(ctx, n, t, night, reaction);
+        snapshot(ctx, s, n);
+        drawTamagotchi(ctx, s, n, t);
+      } });
     }
     for (const c of s.crew) {
       if (c.layer !== layer || c.state === 'away') continue;
@@ -860,8 +880,11 @@ export class Renderer {
   }
 
   private drawCrew(ctx: Ctx, s: GameState, c: Crew, t: number) {
-    const px = isoX(c.x, c.y);
-    const py = isoY(c.x, c.y);
+    const haul = haulPose(s, c);
+    const pos = haul ?? c;
+    if (haul) drawDolly(ctx, haul, t);
+    const px = isoX(pos.x, pos.y);
+    const py = isoY(pos.x, pos.y);
     ctx.strokeStyle = c.state === 'fleeing' ? '#ff2d55' : '#2ad4c8';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -872,28 +895,30 @@ export class Renderer {
       const bed = bedUnder(s, c);
       if (bed ? sleeperSprite(bed.type, sleepersIn(s, bed)) : drawFloorSleeper(ctx, c.x, c.y)) return;
     }
-    drawPerson(ctx, px, py, c.look, {
+    const shushing = c.archetype === 'santa' && c.layer === 0 && s.time - s.flags.shushAt < 12;
+    const posing = c.id === s.flags.mascot && s.time - s.flags.photoAt < 6;
+    const facingScreen = this.facingScreen(c);
+    if (haul) {
+      // Rise from the upstairs crouch and lean into the weight, feet anchored.
+      ctx.save();
+      ctx.transform(1, 0, -0.055 * facingScreen * haul.lift, 0.82 + 0.18 * haul.lift, Math.round(px), Math.round(py));
+    }
+    drawPerson(ctx, haul ? 0 : px, haul ? 0 : py, c.look, {
       walking: c.moving,
-      t: t + c.id * 5,
-      facingScreen: this.facingScreen(c),
-      facing: c.facing,
+      t: (haul ? t * 0.7 : t) + c.id * 5,
+      facingScreen,
+      facing: shushing || posing ? Math.PI / 4 : c.facing,
       sprite: crewSprite(c),
-      crouch: c.hiding || (c.layer === 1 && !c.moving && !sleeping),
+      crouch: c.hiding || tiptoeing(s, c) || posing || (c.layer === 1 && !c.moving && !sleeping && !haul),
       sleeping,
       alpha: c.hiding ? 0.65 : 1,
       carry: c.carrying.cash + c.carrying.food + c.carrying.parts + c.carrying.goods > 0 && c.layer === 0,
       work: c.state === 'working' ? WORK_MOTION[c.activeJob] : undefined,
     });
-    if (c.state === 'hauling') {
-      const item = s.objects.find(o => o.haul?.bat === c.id && o.haul.lifting);
-      if (item) {
-        ctx.save();
-        ctx.translate(px, py - 32);
-        ctx.scale(0.56, 0.56);
-        drawBuildable(ctx, item.type, -0.5, -0.5, t, { powered: false, inUse: false, flip: item.flipped });
-        ctx.restore();
-      }
-    }
+    if (haul) ctx.restore();
+    drawCakePlate(ctx, s, c, px, py, facingScreen, t);
+    shush(ctx, s, c, px, py);
+    drawTamagotchi(ctx, s, c, t);
   }
 
   private drawAgentHud(s: GameState, v: ViewState, layer: 0 | 1) {
@@ -907,8 +932,9 @@ export class Renderer {
     }
     for (const c of s.crew) {
       if (c.layer !== layer || c.state === 'away') continue;
-      const px = isoX(c.x, c.y);
-      const py = isoY(c.x, c.y, c.state === 'sleeping' ? 14 : 36);
+      const pos = haulPose(s, c) ?? c;
+      const px = isoX(pos.x, pos.y);
+      const py = isoY(pos.x, pos.y, c.state === 'sleeping' ? 14 : 36);
       const lit = layer === 1 && s.inspections.some(i => i.state === 'climbing' && (i.exposure?.[c.id] ?? 0) > 0);
       if (lit || (layer === 0 && c.detect <= 0.02 && (!c.bubble || c.bubble.until <= s.time))) {
         ctx.save();
@@ -950,10 +976,10 @@ export class Renderer {
         const label = c.name;
         const w = ctx.measureText(label).width + 6;
         ctx.fillStyle = v.selectedCrew === c.id ? 'rgba(42,212,200,0.95)' : 'rgba(10,10,20,0.7)';
-        roundRect(ctx, px - w / 2, isoY(c.x, c.y) + 6, w, 12, 4);
+        roundRect(ctx, px - w / 2, isoY(pos.x, pos.y) + 6, w, 12, 4);
         ctx.fill();
         ctx.fillStyle = v.selectedCrew === c.id ? '#06141a' : '#fff';
-        ctx.fillText(label, px, isoY(c.x, c.y) + 15);
+        ctx.fillText(label, px, isoY(pos.x, pos.y) + 15);
       }
     }
   }
@@ -1028,7 +1054,7 @@ export class Renderer {
     if (power > 0) {
       LAYOUT.rooms.forEach((r, ri) => {
         if (r.kind === 'outside' || r.kind === 'dock' || r.kind === 'concourse') return;
-        if (s.rooms[ri].vacant && !s.rooms[ri].popup) return;
+        if ((s.rooms[ri].vacant && !s.rooms[ri].popup) || lightsOutForGood(s, ri)) return;
         const radius = Math.min(8, Math.max(r.x1 - r.x0, r.y1 - r.y0) * 0.85 + 2);
         light.pool((r.x0 + r.x1 + 1) / 2, (r.y0 + r.y1 + 1) / 2, radius, (0.32 + 0.32 * sky.lamps) * power);
       });
@@ -1036,13 +1062,13 @@ export class Renderer {
     // Keep the pool of natural light even when the mall loses power.
     light.pool(24, 14.5, 9, 0.18 * sky.beam + 0.13);
     if (!blackout && sky.lamps) {
-      for (const [x, y] of [[22, 22], [25, 22], [18.5, 10.5], [7, 12], [40, 12], [24, 11]]) {
+      for (const [x, y] of [[22, 22], [25, 22], [18.5, 10.5], [7, 12], [40, 12], [24, 11], [43, 2.5]]) {
         light.pool(x, y, 3.4, 0.48 * sky.lamps);
         light.pool(x, y, 3, 0.17 * sky.lamps, '#ffcb80');
       }
       for (const sg of this.signs) {
         const room = s.rooms[sg.room];
-        if ((room.vacant && !room.popup) || !this.visible(sg.x, sg.y, 160)) continue;
+        if ((room.vacant && !room.popup) || lightsOutForGood(s, sg.room) || !this.visible(sg.x, sg.y, 160)) continue;
         // Fluorescent light boxes cast a little warm white onto the shutters.
         light.pool(sg.x, sg.y, 2.8, 0.24 * sky.lamps, undefined, 20);
         light.pool(sg.x, sg.y, 2.4, 0.07 * sky.lamps, '#ffe6b9', 24);
@@ -1077,6 +1103,7 @@ export class Renderer {
     for (const f of LAYOUT.fixtures) {
       const x = f.x + f.w / 2;
       const y = f.y + f.d / 2;
+      if (borrowedCabinet(s, f) || (f.room >= 0 && lightsOutForGood(s, f.room))) continue;
       if (f.kind === 'lamppost') {
         light.pool(x, y, 5, 0.88 * strength);
         light.pool(x, y, 5, 0.38 * strength, '#ffaf53');
@@ -1106,11 +1133,17 @@ export class Renderer {
       if (!this.visible(sg.x, sg.y, 128)) continue;
       const r = LAYOUT.rooms[sg.room];
       const rs = s.rooms[sg.room];
-      const vacant = rs.vacant && !rs.popup;
+      if (rs.popup) {
+        const span = sg.dir === 'x' ? r.x1 - r.x0 + 1 : r.y1 - r.y0 + 1;
+        popupSign(ctx, popupName(s), sg.x, sg.y, sg.dir, Math.min(3.6, span - 0.12), t, !night && !blackout);
+        continue;
+      }
+      const vacant = rs.vacant;
+      if (vacant) farewellNote(ctx, s, sg);
       const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
-      const name = rs.popup ? popupName(s) : tenantName ? tenantName : vacant ? 'SPACE AVAILABLE' : r.name;
-      const accent = rs.popup ? '#ff9e1b' : tenantName ? '#5ccfc2' : r.accent;
-      const neon = r.kind === 'store' && r.floor === 'arcade' && !rs.popup && !tenantName && !vacant;
+      const name = tenantName ? tenantName : vacant ? 'SPACE AVAILABLE' : r.name;
+      const accent = tenantName ? '#5ccfc2' : r.accent;
+      const neon = r.kind === 'store' && r.floor === 'arcade' && !tenantName && !vacant;
       const size = r.kind === 'anchor' ? 13 : r.kind === 'food' ? 6 : name.length > 12 ? 7 : 9;
       const z = r.kind === 'food' ? 31 : 44;
       const len = r.kind === 'food' ? 1.6 : Math.min(3.6, name.length * 0.24 + 0.6);
@@ -1118,7 +1151,7 @@ export class Renderer {
       const ay = sg.dir === 'x' ? sg.y : sg.y - len / 2;
       const bx = sg.dir === 'x' ? sg.x + len / 2 : sg.x;
       const by = sg.dir === 'x' ? sg.y : sg.y + len / 2;
-      const powerFlicker = !vacant && !rs.popup && powerProjectRatio(s, sg.room) >= 0.9 && Math.sin(t * 2.4 + sg.room * 7) > 0.78;
+      const powerFlicker = lightsOutForGood(s, sg.room) || !vacant && powerProjectRatio(s, sg.room) >= 0.9 && Math.sin(t * 2.4 + sg.room * 7) > 0.78;
       const panel = vacant ? '#2a2a2a' : mix('#181820', accent, 0.12);
       const letters = powerFlicker ? '#6a6370' : blackout ? '#aba7c0' : vacant ? '#aaa'
         : mix(accent, '#fff3d9', neon ? 0.45 : night ? 0.9 : 0.67);
@@ -1206,6 +1239,7 @@ export class Renderer {
         ctx.fillRect(isoX(x + fx, y + fy) - 0.6, isoY(x + fx, y + fy, 1) - 0.4, 1.2, 0.8);
     }
 
+    drawHomeFloor(ctx, s);
     const hx = LAYOUT.hatch.x;
     const hy = LAYOUT.hatch.y;
     ctx.fillStyle = '#80532f';
@@ -1228,6 +1262,7 @@ export class Renderer {
       ctx.lineTo(isoX(hx + 0.64, hy + ry), isoY(hx + 0.64, hy + ry, 1));
     }
     ctx.stroke();
+    drawGaryCookies(ctx, s);
 
     const items: Drawable[] = [];
     for (let i = 0; i < N; i++) {
@@ -1284,21 +1319,24 @@ export class Renderer {
       if (BUILD[o.type].floor) continue;
       const target = o.haul;
       if (target) {
-        items.push({ depth: target.x + target.y + 1, order: 2, fn: () => {
+        const mover = target.lifting && s.crew.find(c => c.id === target.bat);
+        const distance = mover ? Math.hypot(mover.x - target.x - 0.5, mover.y - target.y - 0.5) : 2;
+        if (distance > 1) items.push({ depth: target.x + target.y + 1, order: 2, fn: () => {
           ctx.save();
-          ctx.globalAlpha = 0.42;
+          ctx.globalAlpha = 0.42 * Math.min(1, distance - 1);
           drawBuildable(ctx, o.type, target.x, target.y, t, { powered: o.powered, inUse: false, flip: o.flipped });
           ctx.restore();
         } });
         if (target.lifting) continue;
       }
       const inUse = o.usedUntil > s.time;
-      items.push({ depth: o.x + o.y + 1, order: 2, fn: () => drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered, inUse, flip: o.flipped, alert: o.jammed, sleepers: sleepersIn(s, o), upgraded: o.upgraded }) });
+      items.push({ depth: o.x + o.y + 1, order: 2, fn: () => drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered && !lampAsleep(s, o), inUse, flip: o.flipped, alert: o.jammed, sleepers: sleepersIn(s, o), upgraded: o.upgraded, home: { s, o } }) });
     }
     this.collectAgents(s, items, t, 1);
     items.sort((a, b) => a.depth - b.depth || a.order - b.order);
     for (const it of items) it.fn();
 
+    flyingPillow(ctx, s);
     this.drawCeilingLighting(s, sky);
     this.drawCeilingSignals(s, t, phase);
     if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
@@ -1382,7 +1420,8 @@ export class Renderer {
     for (const c of s.crew) if (c.layer === 1 && c.state !== 'away' && !c.hiding) light.pool(c.x, c.y, 1.7, 0.58);
     for (const o of s.objects) {
       const def = BUILD[o.type];
-      if (!def.light || !o.powered) continue;
+      if (!def.light || !o.powered || lampAsleep(s, o)) continue;
+      if (s.flags.blackoutUntil > s.time && (o.type === 'tv' || o.type === 'pc' || o.type === 'lava_lamp')) continue;
       light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.3, 0.95);
       light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.2, 0.34, `rgb(${def.lightColor})`, o.type === 'pc' ? 21 : 8);
     }
@@ -1457,7 +1496,7 @@ export class Renderer {
       const px = isoX(o.x + 0.5, o.y + 0.5);
       const py = isoY(o.x + 0.5, o.y + 0.5, 10);
       const pulse = 0.35 + 0.25 * Math.sin(t * 0.22 + o.id);
-      ctx.strokeStyle = ratio >= 1 ? `rgba(255,80,70,${pulse})` : `rgba(255,195,60,${pulse})`;
+      ctx.strokeStyle = ratio > 1 ? `rgba(255,80,70,${pulse})` : `rgba(255,195,60,${pulse})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.ellipse(px, py, 10, 5.5, 0, 0, Math.PI * 2);
@@ -1491,6 +1530,7 @@ export class Renderer {
   }
 
   private drawRoomLabels(s: GameState, v: ViewState) {
+    const cover = v.overlay === 'noise' ? noiseCoverFactor(s) : 1;
     const ctx = this.ctx;
     LAYOUT.rooms.forEach((r, ri) => {
       if (!r.ceiling || r.kind === 'court') return;
@@ -1505,8 +1545,8 @@ export class Renderer {
       const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
       const name = rs.popup ? `${popupName(s)} (yours)` : tenantName ? `${tenantName} (tenant)` : rs.vacant ? `${r.name} (vacant)` : r.name;
       const showBar = !rs.vacant && !rs.popup && rs.complaint >= 5;
-      const powerRatio = v.overlay === 'power' && !rs.vacant && !rs.popup ? powerProjectRatio(s, ri) : 0;
-      const showPower = v.overlay === 'power' && !rs.vacant && !rs.popup && (rs.power > 0.05 || powerRatio > 0.02);
+      const powerRatio = v.overlay === 'power' ? powerProjectRatio(s, ri) : 0;
+      const showPower = v.overlay === 'power' && (!rs.vacant || rs.popup) && (rs.power > 0.05 || powerRatio > 0.02);
       ctx.font = `600 ${small ? 9 : 10}px ${BODY_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1518,16 +1558,16 @@ export class Renderer {
         ctx.fillStyle = '#5ccfc2';
         ctx.fillRect(px - w / 2, py - 9, w, 1);
       }
-      ctx.fillStyle = rs.vacant ? '#9a8f8f' : '#fbf6ec';
+      ctx.fillStyle = rs.vacant && !rs.popup ? '#9a8f8f' : '#fbf6ec';
       ctx.fillText(name, px, py - 1);
       if (showPower) {
         ctx.fillStyle = 'rgba(255,255,255,0.14)';
         ctx.fillRect(px - w / 2 + 5, py + 7, w - 10, 3);
-        ctx.fillStyle = powerRatio >= 1 ? '#ff4f5e' : powerRatio >= 0.85 ? '#ffc93e' : '#5ccfc2';
+        ctx.fillStyle = powerRatio > 1 ? '#ff4f5e' : powerRatio >= 0.85 ? '#ffc93e' : '#5ccfc2';
         ctx.fillRect(px - w / 2 + 5, py + 7, (w - 10) * Math.min(1, powerRatio), 3);
         ctx.font = `600 9px ${BODY_FONT}`;
-        ctx.fillStyle = powerRatio >= 1 ? '#ff7a85' : powerRatio >= 0.85 ? '#ffd666' : '#8ef0e4';
-        ctx.fillText(powerRatio >= 1 ? 'OVERDRAWN' : powerRatio >= 0.85 ? 'RUNNING HOT' : 'TAPPED', px, py + 19);
+        ctx.fillStyle = powerRatio > 1 ? '#ff7a85' : powerRatio >= 0.85 ? '#ffd666' : '#8ef0e4';
+        ctx.fillText(powerRatio > 1 ? 'OVERDRAWN' : powerRatio >= 0.85 ? 'RUNNING HOT' : 'TAPPED', px, py + 19);
       } else if (showBar) {
         const c = Math.min(100, rs.complaint);
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
@@ -1537,7 +1577,7 @@ export class Renderer {
       }
       if (!rs.vacant && !rs.popup && (v.overlay === 'noise' || v.overlay === 'smell')) {
         const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
-        const mask = v.overlay === 'noise' ? `NOISE COVER ${Math.round((tenant?.noiseMask ?? r.noiseMask) * 100)}%` : `SMELL COVER ${Math.round((tenant?.smellMask ?? r.smellMask) * 100)}%`;
+        const mask = v.overlay === 'noise' ? `NOISE COVER ${Math.round((tenant?.noiseMask ?? r.noiseMask) * cover * 100)}%` : `SMELL COVER ${Math.round((tenant?.smellMask ?? r.smellMask) * 100)}%`;
         ctx.font = `600 9px ${BODY_FONT}`;
         ctx.fillStyle = '#9fe0ff';
         ctx.fillText(mask, px, py + (showBar ? 19 : 13));
@@ -1680,7 +1720,8 @@ export class Renderer {
 
   private drawCursor(s: GameState, v: ViewState, t: number) {
     const ctx = this.ctx;
-    if (v.knock && (v.layer === 0 || activeDale(s))) {
+    const knockError = v.knock && knockBlocked(s);
+    if (v.knock && !knockError && (v.layer === 0 || activeDale(s))) {
       ctx.save();
       ctx.fillStyle = 'rgba(92,207,194,0.12)';
       ctx.strokeStyle = 'rgba(92,207,194,0.28)';
@@ -1698,7 +1739,8 @@ export class Renderer {
     const { x, y } = v.hover;
     if (!inBounds(x, y)) return;
     if (v.knock) {
-      const ok = !knockTargetError(s, x, y);
+      const error = knockError || knockTargetError(s, x, y);
+      const ok = !error;
       ctx.fillStyle = ok ? 'rgba(255,210,80,0.32)' : 'rgba(255,45,85,0.25)';
       ctx.strokeStyle = ok ? '#ffd250' : '#ff2d55';
       ctx.lineWidth = 1.8;
@@ -1709,7 +1751,7 @@ export class Renderer {
       ctx.font = `700 10px ${BODY_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = ok ? '#ffd250' : '#ff7a90';
-      if (!activeDale(s)) ctx.fillText(ok ? 'KNOCK' : 'NEEDS PLYWOOD', isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, 18));
+      if (error || !activeDale(s)) ctx.fillText(error || 'KNOCK', isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, 18));
       return;
     }
     if (v.build && v.layer === (BUILD[v.build].floor ? 0 : 1)) {
@@ -1803,8 +1845,7 @@ function npcSprite(n: Npc): string {
     return `char.crew.${uniforms[n.route % uniforms.length]}`;
   }
   if (n.kind !== 'shopper') return `char.npc.${n.kind}`;
-  const pool = characterIds('char.shopper.');
-  return pool.length ? pool[n.id % pool.length] : '';
+  return `char.shopper.${shopperRole(n)}`;
 }
 
 function wallColor(r: RoomDef): string {

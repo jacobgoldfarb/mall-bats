@@ -4,11 +4,10 @@ import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
 import { audio } from '../audio/audio';
 import { MAX_PER_SPOT, coverState, jobBlocked, onlyToday, shiftNow, shiftKey } from '../game/crew';
-import { JOB, JOBS, type JobDef, type JobId } from '../game/defs';
-import { jobEstimate, shiftStatus } from '../game/jobs';
+import { JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/defs';
+import { jobEstimate, shiftHours, shiftStatus } from '../game/jobs';
 import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
-import { CLOSING_SPAN, dayOf, formatClock, mallHours } from '../game/time';
 import { crewSprite } from '../render/renderer';
 import { SkillIcon } from './icons';
 import { Bar, Dots, LockedLevel, Portrait } from './widgets';
@@ -55,18 +54,13 @@ export function openJobs(crewId: number | null, shift?: Shift) {
   refresh();
 }
 
-function shiftHours(s: GameState, shift: Shift): string {
-  const hours = mallHours(dayOf(s.time));
-  if (!hours) return 'Mall closed today: night rules all day';
-  return shift === 'day' ? `While the mall is open · ${formatClock(hours.open)}–${formatClock(hours.close)}` : `After closing · ${formatClock(hours.close + CLOSING_SPAN)}–6:00 AM`;
-}
-
 function shiftJobs(s: GameState, shift: Shift): JobDef[] {
-  return JOBS.filter((j) => j.id !== 'rest' && (j.shift === shift || j.shift === 'both') && (!j.only || orderDay(s, j.id) !== null) && (j.id !== 'score' || (!!s.score && s.score.usesLeft > 0)));
+  return JOBS.filter((j) => j.id !== 'rest' && (j.shift === shift || j.shift === 'both')
+    && (!(j.only || isTipJob(j.id)) || orderDay(s, j.id) !== null));
 }
 
 function eventLabel(def: JobDef) {
-  if (def.id === 'score') return 'Hot tip';
+  if (isTipJob(def.id)) return 'Hot tip';
   if (def.id === 'doorbuster') return 'Black Friday';
   return null;
 }
@@ -78,7 +72,7 @@ export function JobsMenu({ s }: { s: GameState }) {
   const shift = app.jobsShift!;
   const level = levelOf(s);
   const jobs = shiftJobs(s, shift);
-  const unlocked = (j: JobDef) => level >= j.level || j.id === 'score';
+  const unlocked = (j: JobDef) => level >= j.level || isTipJob(j.id);
   const open = jobs.filter(unlocked).sort((a, b) => Number(!!eventLabel(b)) - Number(!!eventLabel(a)));
   const locked = jobs.filter((j) => !unlocked(j));
   const nextLevel = Math.min(...locked.map(j => j.level));
@@ -194,8 +188,8 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
 }
 
 function maxStaffFor(s: GameState, def: JobDef): number {
-  if (def.id === 'score') return s.score?.usesLeft ?? 0;
-  if (def.id === 'breakers' || def.id === 'zalez') return 1;
+  if (isTipJob(def.id)) return s.score?.usesLeft ?? 0;
+  if (def.id === 'breakers') return 1;
   if (def.spot) return MAX_PER_SPOT;
   if (def.home) return Math.max(1, s.objects.filter((o) => def.home!.includes(o.type) && o.powered).length);
   return Infinity;
@@ -216,7 +210,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
   const unavailable = off && once && onlyToday(s, def.id) ? `${selected.name} is off this shift`
     : atCap ? (reserved ? 'Reserved' : 'Full') : null;
   const canAdd = !!selected && !assigned && !unavailable;
-  const score = def.id === 'score' ? s.score : null;
+  const score = isTipJob(def.id) ? s.score : null;
   const event = eventLabel(def);
   const { name: title, desc, stat: statKey } = score ?? def;
   const schedule = blocked || off;
@@ -261,9 +255,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
           <span>
             <SkillIcon stat={statKey} /> {statKey}
             {preview && (
-              <>
-                <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} /> with {preview.name}
-              </>
+              <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} />
             )}
           </span>
           {Number.isFinite(cap) && (
@@ -272,7 +264,6 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
             </span>
           )}
         </div>
-        {once && !event && <div class="jc-limit">Tonight only</div>}
         {e?.limit && <div class="jc-limit">{e.limit}</div>}
         {blocked && <div class="jc-blocked">{blocked}</div>}
       </div>

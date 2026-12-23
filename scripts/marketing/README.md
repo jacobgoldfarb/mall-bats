@@ -1,8 +1,20 @@
 # Mall Bats marketing kit
 
+## Room for One More?
+
+Kayla sends a page that turns one sleeping bag above the food court into a whole ceiling hideout. Rain gives way to a full moon over the parking lot, sunrise lights up the fountain, and snow falls as the crew faces the December auction. This 52.8-second trailer uses staged in-engine shots, custom pager graphics and a new score at 100 BPM. The picture lives in `one-more.ts` and the music and effects in `one-more-score.ts`. Each beat lasts 18 frames at 30 fps.
+
+Run `npm run dev -- --port 5190 --strictPort --host 127.0.0.1` in one terminal, then run `bash scripts/marketing/one-more.sh` in another. The script uses Google Chrome on macOS and FFmpeg. For an existing server, set `GAME_URL` to its URL. Use `--encode-only` to reuse the local frames and audio.
+
+The script writes `Mall-Bats-Room-for-One-More.mp4` (1080p), `Mall-Bats-Room-for-One-More-720p.mp4` and a matching PNG thumbnail to the ignored `marketing/` directory. It leaves the original trailer files intact.
+
+Run `bash scripts/marketing/one-more.sh --steam` for the wishlist ending and store poster under `release/steam/video/`. Both editions use `bedroom.ts` for the starter layout, drag gestures and purchases. The sequence uses the game's placement previews and checks that the completed lounge has power and earns the Movie Night bonus. The later wide shots reuse those furniture positions and rotations. After changing the sequence, refresh both editions before repacking the store ZIP.
+
+## Original campaign
+
 The footage comes from the game's own renderer and simulation, staged shot by shot and recorded frame by frame. The music is synthesized from the game's own audio engine, and the event cards are the game's own UI. One piece of art is new: the developer portrait on the auction card, made with PixelLab in the same style as the in-game modal art.
 
-**Play it:** https://mall-bats.vercel.app
+**Play it** at https://mallbats.ca
 
 ## Footage
 

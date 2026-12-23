@@ -6,6 +6,7 @@ import { openJobs } from './ui/jobs';
 import { allHome } from './ui/hud';
 import { idx, inBounds } from './game/layout';
 import { updateObjectives, demolishAt, moveObject, placeObject, rotateObject } from './game/sim';
+import { haulPose } from './render/haul';
 import { visitDrag } from './render/placement';
 import { getDerived } from './game/world';
 
@@ -15,14 +16,23 @@ function worldActive() {
   return app.screen === 'game' && app.menu === 'none' && app.state && !app.state.over && !app.state.modals.length;
 }
 
+function dragTiles(x0: number, y0: number, x1: number, y1: number) {
+  const pending: [number, number][] = [];
+  for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
+    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++)
+      if (inBounds(x, y)) pending.push([x, y]);
+  return pending;
+}
+
 function placeRect(x0: number, y0: number, x1: number, y1: number) {
   const s = app.state!;
   const type = app.view.build!;
-  const pending: [number, number][] = [];
-  for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) pending.push([x, y]);
+  const pending = dragTiles(x0, y0, x1, y1);
   let lastErr: string | null = null;
+  let short = false;
   const placed = visitDrag(pending, (x, y) => {
     const err = placeObject(s, type, x, y, false, app.view.carpet);
+    if (err === 'Not enough cash') short = true;
     if (err) lastErr = err;
     return !err;
   });
@@ -31,7 +41,7 @@ function placeRect(x0: number, y0: number, x1: number, y1: number) {
     toast(lastErr, 'bad');
     audio.play('bad');
   }
-  if (placed && placed < pending.length && lastErr === 'Not enough cash') toast('Ran out of cash', 'bad');
+  if (placed && short) toast('Not enough cash for every tile', 'bad');
 }
 
 function pickCrew(sx: number, sy: number) {
@@ -41,7 +51,8 @@ function pickCrew(sx: number, sy: number) {
   let bd = 22;
   for (const c of s.crew) {
     if (c.layer !== app.view.layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
-    const p = r.worldToScreen(c.x, c.y, 14);
+    const pos = haulPose(s, c) ?? c;
+    const p = r.worldToScreen(pos.x, pos.y, 14);
     const d = Math.hypot(p.x - sx, p.y - sy);
     if (d < bd) {
       bd = d;
@@ -186,15 +197,15 @@ export function attachInput(canvas: HTMLCanvasElement) {
         }
       }
     } else if (app.view.demolish) {
-      let removed = 0;
+      const s = app.state;
       let lastErr: string | null = null;
-      for (let y = Math.min(start.y, t.y); y <= Math.max(start.y, t.y); y++)
-        for (let x = Math.min(start.x, t.x); x <= Math.max(start.x, t.x); x++) {
-          if (!inBounds(x, y)) continue;
-          const err = demolishAt(app.state, x, y, app.view.layer);
-          if (!err) removed++;
-          else if (err !== 'Nothing to remove') lastErr = err;
-        }
+      // A bridge tile can become removable after the tiles beyond it are gone.
+      // Successful tiles leave the queue so removing gear preserves its deck.
+      const removed = visitDrag(dragTiles(start.x, start.y, t.x, t.y), (x, y) => {
+        const err = demolishAt(s, x, y, app.view.layer);
+        if (err && err !== 'Nothing to remove') lastErr = err;
+        return !err;
+      });
       if (removed) audio.play('demolish');
       else if (lastErr) {
         toast(lastErr, 'bad');
