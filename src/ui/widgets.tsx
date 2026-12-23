@@ -50,9 +50,9 @@ export function BuildIcon({ type, size = 40 }: { type: BuildId; size?: number })
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false;
-    const scale = size / 52;
+    const scale = size / (type === 'drip_bucket' ? 40 : 52);
     ctx.save();
-    ctx.translate(size / 2, size * (type === 'pc' ? 0.65 : 0.42));
+    ctx.translate(size / 2, size * (type === 'pc' || type === 'drip_bucket' ? 0.65 : 0.42));
     ctx.scale(scale, scale);
     ctx.translate(-isoX(0.5, 0.5), -isoY(0.5, 0.5));
     ctx.fillStyle = type === 'deck' ? '#c49a68' : 'rgba(255,255,255,0.08)';

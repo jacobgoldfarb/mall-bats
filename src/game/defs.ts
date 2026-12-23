@@ -116,7 +116,7 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'out_of_order', name: 'Out of Order Bag', category: 'stealth', cost: 20, level: 5, floor: true, desc: 'Blinds a camera. Eventually someone looks up.', flavor: 'OUT OF ORDER. SORRY FOR THE INCONVENIENCE. — Management' },
   { id: 'tamagotchi', name: 'Beeping Tamagotchi', category: 'stealth', cost: 30, level: 6, floor: true, desc: 'Feed it at night and it beeps until a guard comes looking.', flavor: 'It needs feeding. It always needs feeding.' },
   { id: 'periscope', name: 'Periscope', category: 'stealth', cost: 90, parts: 15, level: 5, portable: true, periscope: true, desc: 'Bats below are harder to spot at night.', flavor: 'Two mirrors and a paper towel tube.' },
-  { id: 'drip_bucket', name: 'Drip Bucket', category: 'stealth', cost: 45, parts: 10, level: 7, sabotage: true, noise: 1.0, noiseWhen: 'always', desc: 'Drips loudly into the store below. Managers hate it.', flavor: 'A five-gallon pail from the janitor closet and a thumbtack.' },
+  { id: 'drip_bucket', name: 'Leaky Bucket', category: 'stealth', cost: 45, parts: 10, level: 7, sabotage: true, noise: 1.0, noiseWhen: 'always', desc: 'A slow leak can drive out the tenant below. Expect complaints.', flavor: 'Earl patched the hole. You peeled off the tape.' },
   { id: 'bunk', name: 'Bunk Bed', category: 'living', cost: 140, parts: 10, level: 6, beds: 2, comfort: 2, desc: '2 beds, +2 comfort.', flavor: 'Top bunk is a privilege.' },
   { id: 'xmas', name: 'String Lights', category: 'living', cost: 25, parts: 5, level: 4, portable: true, power: 6, comfort: 2, light: 2.8, lightColor: '255,120,120', desc: '+2 comfort.', flavor: 'Left up since December 2002. Most of the bulbs still work.' },
 

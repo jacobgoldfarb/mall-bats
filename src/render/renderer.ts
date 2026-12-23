@@ -159,7 +159,7 @@ export class Renderer {
   private floorSig = '';
   private floor = new Map<string, Path2D>();
   private floorCanvas = document.createElement('canvas');
-  private lotSurface: CanvasPattern | null = null;
+  private readonly lotSurface: CanvasPattern | string;
   private ceilingTiles = new Map<string, Path2D>();
   private ceilingCanvas: HTMLCanvasElement | null = null;
   private deckTiles: HTMLCanvasElement[] = [];
@@ -186,6 +186,7 @@ export class Renderer {
     }
     this.computeSigns();
     this.buildCeilingTiles();
+    this.lotSurface = this.buildLotSurface();
     this.resize();
     onContextRestored(this.floorCanvas, () => (this.floorSig = ''));
   }
@@ -288,21 +289,23 @@ export class Renderer {
     return p;
   }
 
+  // Repeat the parking lot's projected texture on roads beyond the map.
+  private buildLotSurface() {
+    const lot = LAYOUT.rooms[LAYOUT.roomIndex.outside];
+    if (!this.texturedFloor(lot, 0, 0, false)) return lot.floorColor;
+    const tile = document.createElement('canvas');
+    tile.width = TW;
+    tile.height = TH;
+    tile.getContext('2d')!.putImageData(bakeIso(TW, TH, 0, (x, y) => this.texturedFloor(lot, x, y, false)), 0, 0);
+    return this.ctx.createPattern(tile, 'repeat') ?? lot.floorColor;
+  }
+
   private buildFloors(s: GameState) {
     const sig = s.rooms.map((r) => (r.vacant ? (r.popup ? 'p' : 'v') : 'o')).join('');
     if (sig === this.floorSig) return;
     const previous = this.floorSig;
     this.floorSig = sig;
     this.floor.clear();
-    // Repeat one projected asphalt tile outside the walkable map.
-    if (!this.lotSurface) {
-      const lot = LAYOUT.rooms[LAYOUT.roomIndex.outside];
-      const tile = document.createElement('canvas');
-      tile.width = TW;
-      tile.height = TH;
-      tile.getContext('2d')!.putImageData(bakeIso(TW, TH, 0, (x, y) => this.texturedFloor(lot, x, y, false)), 0, 0);
-      this.lotSurface = this.ctx.createPattern(tile, 'repeat');
-    }
     const looks = new Map<number, FloorLook | null>();
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
@@ -464,7 +467,7 @@ export class Renderer {
         for (let k = 0; k < 2; k++) dot(shade(base, -0.18), hash2(x, y, k), hash2(y, x, k), 2);
         break;
       case 'asphalt': {
-        tile(h > 0.5 ? base : shade(base, 0.04));
+        tile(base);
         if (y >= 25 && x > 0 && x % 3 === 0 && (x <= 21 || x >= 27)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
         break;
       }
@@ -552,13 +555,13 @@ export class Renderer {
     this.cones.clear();
     this.buildFloors(s);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    drawSky(ctx, sky, this.width, this.height, t, weather.cloud);
+    drawSky(ctx, sky, this.width, this.height, t, s.time, weather.cloud);
     const z = this.cam.zoom * this.dpr;
     ctx.setTransform(z, 0, 0, z, this.cam.x * this.dpr, this.cam.y * this.dpr);
     ctx.imageSmoothingEnabled = false;
-    verge(ctx, s.time, weather, t, this.lotSurface);
+    verge(ctx, s.time, weather, t, this.lotSurface, sky);
     ctx.drawImage(this.floorCanvas, MAP_X, 0);
-    pavement(ctx, weather, t, s.time);
+    pavement(ctx, weather, t);
     this.skylight.parkingLot(ctx, sky);
     if (v.layer === 0) this.skylight.floor(ctx, sky);
 

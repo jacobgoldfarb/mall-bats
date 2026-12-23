@@ -755,6 +755,15 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
     return [user ? `${user.name} is tinkering.` : 'Free.'];
   }
   if (o.type === 'tamagotchi') return [!o.delivered ? 'Waiting for someone to carry it down.' : o.beeping ? 'Beeping. Someone will come looking.' : 'Quiet. Feed it after hours to start the beeping.'];
+  if (def.sabotage) {
+    const room = s.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
+    if (room.vacant || room.popup) return ['No tenant below. Move it over another store.'];
+    const status = room.strain >= 3 ? `${roomName} is packing up.` :
+      room.strain >= 2 ? `The manager at ${roomName} is talking about leaving.` : `Water is dripping into ${roomName}.`;
+    if (isOwner(s)) return [status, 'You’ll lose rent if they leave.'];
+    if (s.flags.auctionKnown && s.mallHealth > 0.1) return [status, 'If they leave, the developer bids less.'];
+    return [status];
+  }
   if (def.racket) {
     if (o.jammed) return ['Jammed. Earning nothing until cleared.'];
     if (!o.powered) return ['Unpowered. Earning nothing.'];

@@ -7,6 +7,12 @@ import { drawPropSprite, propSprite } from './sprites';
 import { diamondPath, type Ctx } from './draw';
 import { isoX, isoY, mix, rgba } from './iso';
 
+export const vergeExtent = { rear: 6.55, side: 2 };
+
+export function asphaltTint(sky: Daylight) {
+  return rgba(mix(sky.glass, '#c9d5da', sky.sunlight), 0.31 * sky.sunlight + 0.06 * sky.skylight);
+}
+
 export function cloudCover(sky: Daylight, w: Weather, t: number) {
   const cloud = w.cloud * (0.92 + Math.sin(t / 85) * 0.08);
   const flash = w.storm * Math.max(0, 1 - stormClock(t) / 8);
@@ -21,7 +27,7 @@ function snowCover(time: number, w: Weather) {
   return Math.min(0.92, Math.max(0, (dayOf(time) - 55) / 36) + 0.48 * w.snow);
 }
 
-function patch(ctx: Ctx, color: string | CanvasPattern, x: number, y: number, w: number, d: number) {
+function patch(ctx: Ctx, color: string, x: number, y: number, w: number, d: number) {
   ctx.beginPath();
   diamondPath(ctx, x, y, w, d);
   ctx.fillStyle = color;
@@ -62,12 +68,24 @@ const bays = [
   { start: 24, count: 6, occupied: [0, 3, 5] },
 ];
 
-function rearLot(ctx: Ctx, surface: CanvasPattern | null, grass: string) {
-  const asphalt = surface ?? '#414554';
+function roads(ctx: Ctx, surface: CanvasPattern | string, sky: Daylight) {
   patch(ctx, '#a6a199', -2, -6, W + 4, 2.52);
   patch(ctx, '#a6a199', -1, -3.6, W + 2, 3.52);
-  patch(ctx, asphalt, -2, -5.88, W + 4, 2.28);
-  patch(ctx, asphalt, -0.88, -3.63, W + 1.76, 3.05);
+  // Fill the street and both halves of the rear lot together so the
+  // daylight tint stays even where the bays meet the drive aisle.
+  ctx.beginPath();
+  diamondPath(ctx, -2, -5.88, W + 4, 2.28);
+  diamondPath(ctx, -0.88, -3.63, W + 1.76, 3.05);
+  diamondPath(ctx, -2, H + 1.65, W + 4, 2.8);
+  ctx.fillStyle = surface;
+  ctx.fill();
+  if (sky.skylight) {
+    ctx.fillStyle = asphaltTint(sky);
+    ctx.fill();
+  }
+}
+
+function rearLot(ctx: Ctx, grass: string) {
   for (const { start, count } of bays) {
     for (let i = 0; i <= count; i++) {
       const x = start + i * 2.4;
@@ -113,13 +131,14 @@ function staffParking(ctx: Ctx, snow: number, minute: number) {
   for (const x of [11.1, 22.7, 39.4]) spruce(ctx, x, -2.03, snow);
 }
 
-export function verge(ctx: Ctx, time: number, w: Weather, t: number, surface: CanvasPattern | null) {
+export function verge(ctx: Ctx, time: number, w: Weather, t: number, surface: CanvasPattern | string, sky: Daylight) {
   const day = dayOf(time);
   const snow = snowCover(time, w);
   const grass = mix(day > 32 ? '#948861' : '#799356', '#dee6e9', snow);
-  patch(ctx, grass, -2, -6.55, W + 4, H + 8.55);
-  rearLot(ctx, surface, grass);
-  patch(ctx, '#555767', -2, H + 1.65, W + 4, 2.8);
+  const { rear, side } = vergeExtent;
+  patch(ctx, grass, -side, -rear, W + 2 * side, H + rear + side);
+  roads(ctx, surface, sky);
+  rearLot(ctx, grass);
   patch(ctx, '#aba599', -0.16, -0.16, W + 0.32, H + 0.32);
   patch(ctx, grass, -0.16, -0.16, 6, 4);
   for (const x of [0.4, 1.45, 3.8, 5.2]) spruce(ctx, x, 1.8 + hash2(x, 0) * 1.6, snow);
@@ -151,20 +170,12 @@ export function roadsideTrees(ctx: Ctx, w: Weather, time: number) {
   for (const x of [1, 5.8, 11.8, 18, 29.8, 36, 41.8, 47.8]) spruce(ctx, x, H + 1, snow);
 }
 
-export function pavement(ctx: Ctx, w: Weather, t: number, time: number) {
+export function pavement(ctx: Ctx, w: Weather, t: number) {
   for (const x of [0, 26]) {
     patch(ctx, '#aba799', x, 23, 22, 0.65);
     patch(ctx, '#e6cf90', x, 23.6, 22, 0.08);
   }
   for (let y = 24; y < H; y += 0.48) patch(ctx, '#d6d4cb', 22.45, y, 3.1, 0.21);
-  // A handful of fallen leaves skitter past the curb in gusts.
-  if (w.wind > 0.48 && time < 55 * 1440 && !w.snow && !w.rain) {
-    for (let i = 0; i < 14; i++) {
-      const x = (hash2(i, 18) * 46 + t * 0.021 + 0.5 * Math.sin(t / 24)) % 46 + 0.7;
-      const y = 23.8 + hash2(i, 23) * 3.8 + 0.08 * Math.sin(t / 6 + i);
-      patch(ctx, i % 3 ? '#aa5538' : '#cb8642', x, y, 0.15, 0.072);
-    }
-  }
   if (w.rain > 0) {
     for (let i = 0; i < 32; i++) {
       const x = hash2(i, 31) * 46;

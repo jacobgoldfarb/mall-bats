@@ -211,6 +211,7 @@ export const ASSETS: AssetSpec[] = [
     [40, 40],
     30,
   ),
+  build('drip_bucket', 'round yellow janitor pail filled with blue water, arched wire handle', 'a jagged crack leaking water down the front', [32, 32], 24, { base: 20 }),
   build('asbestos', 'yellow and black striped hazard warning placard on a short metal stand, plain color blocks instead of words', 'zip tied to a broom handle', [32, 48], 22),
   build(
     'sleeping_bag.sleeper',

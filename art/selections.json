@@ -170,6 +170,7 @@
   "icon.art.wallet": 2,
   "icon.art.pager": 3,
   "build.siphon": 1,
+  "build.drip_bucket": 0,
   "build.asbestos": 1,
   "build.floor_sleeper": 3,
   "build.sleeping_bag.sleeper": { "pick": 3, "flip": true },

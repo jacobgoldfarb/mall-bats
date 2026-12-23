@@ -1,5 +1,27 @@
-import { CLOSING_SPAN, dayOf, mallHours, minuteOfDay } from '../game/time';
+import { CLOSING_SPAN, START_DATE, START_MONTH, START_YEAR, dayOf, mallHours, minuteOfDay } from '../game/time';
 import { mix } from './iso';
+
+const epochDays = (Date.UTC(START_YEAR, START_MONTH, START_DATE) - Date.UTC(2000, 0, 1, 12)) / 86400000;
+const sinDeg = (angle: number) => Math.sin(angle * Math.PI / 180);
+
+// Fraction of a lunation since new moon. Use Northgate's clock, independent
+// of the player's time zone. Ontario switched to EST on October 31, 2004.
+export function moonPhase(time: number) {
+  const offset = time < 30 * 1440 + 120 ? 4 : 5;
+  const days = epochDays + (time + offset * 60) / 1440;
+  const t = days / 36525;
+  // Approximate ecliptic longitudes in degrees, relative to J2000.
+  // https://aa.usno.navy.mil/faq/sun_approx
+  const anomaly = 357.529 + 0.98560028 * days;
+  const sun = 280.459 + 0.98564736 * days + 1.915 * sinDeg(anomaly) + 0.020 * sinDeg(2 * anomaly);
+  // Astronomical Almanac, https://ntrs.nasa.gov/citations/19890007522 (Appendix H)
+  const moon = 218.32 + 481267.883 * t
+    + 6.29 * sinDeg(134.9 + 477198.85 * t) - 1.27 * sinDeg(259.2 - 413335.38 * t)
+    + 0.66 * sinDeg(235.7 + 890534.23 * t) + 0.21 * sinDeg(269.9 + 954397.7 * t)
+    - 0.19 * sinDeg(357.5 + 35999.05 * t) - 0.11 * sinDeg(186.6 + 966404.05 * t);
+  const turns = (moon - sun) / 360;
+  return turns - Math.floor(turns);
+}
 
 // Times are relative to sunrise or sunset. The two ends of the ambient
 // gradient describe the sunlit and shaded sides of the building.

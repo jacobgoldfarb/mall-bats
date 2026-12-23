@@ -1,8 +1,9 @@
 import { LAYOUT } from '../game/layout';
 import { hash2 } from '../game/rng';
-import type { Daylight } from './daylight';
+import { moonPhase, type Daylight } from './daylight';
 import { diamondPath, type Ctx } from './draw';
-import { TW, isoX, isoY, mix, rgba, type Camera } from './iso';
+import { asphaltTint, vergeExtent } from './exterior';
+import { TH, TW, isoX, isoY, mix, rgba, type Camera } from './iso';
 import { propSprite } from './sprites';
 
 const court = LAYOUT.rooms[LAYOUT.roomIndex.court];
@@ -12,9 +13,37 @@ const shadowCasters = LAYOUT.fixtures.filter(f => f.kind === 'palm' || f.kind ==
 const lotFixtures = LAYOUT.fixtures.filter(f => f.kind === 'lamppost' || f.kind === 'car');
 const LIGHT_SCALE = 0.25;
 
+// A pixel disc. The terminator follows an ellipse, with the right limb
+// illuminated while waxing. Clip the surface markings to the lit pixels.
+function moonDisc(ctx: Ctx, x: number, y: number, phase: number, lit: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(3, 3);
+  ctx.beginPath();
+  ctx.fillStyle = '#202443';
+  for (let row = -9; row < 9; row++) {
+    const edge = Math.round(Math.sqrt(81 - (row + 0.5) ** 2));
+    ctx.fillRect(-edge, row, 2 * edge, 1);
+    const width = Math.round(2 * edge * Math.max(0.08, lit));
+    ctx.rect(phase < 0.5 ? edge - width : -edge, row, width, 1);
+  }
+  ctx.clip();
+  ctx.fillStyle = '#edf8ff';
+  ctx.fillRect(-9, -9, 18, 18);
+  ctx.fillStyle = '#c4def6';
+  ctx.fillRect(-6, -4, 4, 2);
+  ctx.fillRect(-5, -5, 2, 4);
+  ctx.fillRect(-2, -3, 2, 2);
+  ctx.fillRect(4, -5, 2, 2);
+  ctx.fillRect(2, 3, 4, 2);
+  ctx.fillRect(3, 2, 2, 4);
+  ctx.fillRect(-4, 4, 2, 1);
+  ctx.restore();
+}
+
 // The sky sits behind the cutaway. Draw at screen scale so the moon stays
 // distant as the player zooms in on a Bat.
-export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, t: number, cloud = 0) {
+export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, t: number, gameTime: number, cloud = 0) {
   ctx.save();
   const horizon = height * 0.4;
   const night = mix('#0b0a1a', sky.shade, 0.22);
@@ -46,20 +75,25 @@ export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, 
   }
 
   const moon = sky.lamps > 0.5;
+  const phase = moon ? moonPhase(gameTime) : 0;
+  const lit = moon ? (1 - Math.cos(phase * 2 * Math.PI)) / 2 : 1;
   const x = Math.round(width * (0.5 - sky.direction * (moon ? -0.35 : 0.35)));
   const y = Math.round(horizon * (moon ? 0.37 + sky.direction ** 2 * 0.28 : 0.2 + sky.direction ** 2 * 0.62));
   const color = moon ? '#b6dfff' : sky.glass;
-  ctx.globalAlpha = Math.abs(sky.lamps * 2 - 1) * (1 - cloud);
+  ctx.globalAlpha = Math.abs(sky.lamps * 2 - 1) * (1 - cloud) * Math.min(1, lit * 40);
   const glow = ctx.createRadialGradient(x, y, 12, x, y, 146);
-  glow.addColorStop(0, rgba(color, 0.52));
+  glow.addColorStop(0, rgba(color, 0.52 * Math.sqrt(lit)));
   glow.addColorStop(1, rgba(color, 0));
   ctx.fillStyle = glow;
   ctx.fillRect(x - 146, y - 146, 292, 292);
-  ctx.fillStyle = mix(color, '#ffffff', 0.7);
-  for (let row = -8; row <= 8; row++) {
-    const edge = Math.round(Math.sqrt(72 - row * row));
-    const cut = moon ? 4 - Math.round(Math.sqrt(Math.max(0, 66 - (row + 3) ** 2))) : edge;
-    ctx.fillRect(x - 3 * edge, y + row * 3, 3 * Math.max(0, edge + Math.min(cut, edge)), 3);
+  if (moon) {
+    moonDisc(ctx, x, y, phase, lit);
+  } else {
+    ctx.fillStyle = mix(color, '#ffffff', 0.7);
+    for (let row = -8; row <= 8; row++) {
+      const edge = Math.round(Math.sqrt(72 - row * row));
+      ctx.fillRect(x - 3 * edge, y + row * 3, 6 * edge, 3);
+    }
   }
 
   ctx.fillStyle = mix(sky.glass, '#ffffff', sky.sunlight);
@@ -107,15 +141,16 @@ export class LightMap {
     l.fillRect(0, 0, this.canvas.width, this.canvas.height);
     l.setTransform(z, 0, 0, z, cam.x * LIGHT_SCALE, cam.y * LIGHT_SCALE);
 
-    // Spread the daytime haze beyond the roof. At night leave the moon clear.
+    // Start the sky fade beyond the grass, keeping the full lot in the scene lighting.
     l.globalCompositeOperation = 'destination-out';
     const spread = 48 + Math.max(0, 88 / cam.zoom - 48) * (1 - sky.lamps);
     for (const side of [-1, 1]) {
       const edgeX = (side === 1 ? this.canvas.width / z : 0) - cam.x / cam.zoom;
       const top = -cam.y / cam.zoom;
-      const height = side * edgeX / 2 - 48 - top;
+      const edgeY = -TH * (side === 1 ? vergeExtent.rear : vergeExtent.side);
+      const height = side * edgeX / 2 + edgeY - top;
       if (height <= 0) continue;
-      const fade = l.createLinearGradient(0, -48, spread * side, -48 - 2 * spread);
+      const fade = l.createLinearGradient(0, edgeY, spread * side, edgeY - 2 * spread);
       fade.addColorStop(0, 'transparent');
       fade.addColorStop(0.25, '#00000019');
       fade.addColorStop(0.75, '#00000091');
@@ -213,7 +248,7 @@ export class Skylight {
   parkingLot(ctx: Ctx, sky: Daylight) {
     if (!sky.skylight) return;
     ctx.save();
-    ctx.fillStyle = rgba(mix(sky.glass, '#c9d5da', sky.sunlight), 0.31 * sky.sunlight + 0.06 * sky.skylight);
+    ctx.fillStyle = asphaltTint(sky);
     ctx.fill(this.asphalt, 'evenodd');
     ctx.clip(this.asphalt, 'evenodd');
     this.castShadows(ctx, lotFixtures, sky.direction, sky.sunlight);

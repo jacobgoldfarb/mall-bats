@@ -358,10 +358,42 @@ function weldSparks(ctx: Ctx, x: number, y: number, t: number) {
   }
 }
 
+// The crack ends six pixels right of centre, just above the bottom rim.
+function bucketLeak(ctx: Ctx, px: number, py: number, t: number) {
+  const x = Math.round(px) + 6;
+  const y = Math.round(py);
+  const frame = Math.floor(t) % 36;
+  ctx.fillStyle = '#2b3a55';
+  ctx.fillRect(x - 3, y + 8, 7, 2);
+  ctx.fillStyle = '#1b1622';
+  ctx.fillRect(x - 2, y + 8, 5, 1);
+  if (frame < 26) {
+    const fall = Math.max(0, frame - 15) / 10;
+    const top = y + Math.round(fall * fall * 5);
+    ctx.fillStyle = '#2e52ae';
+    ctx.fillRect(x - 1, top, 3, frame < 6 ? 2 : 4);
+    ctx.fillStyle = '#9dc9ff';
+    ctx.fillRect(x, top, 1, 2);
+    if (frame >= 6) {
+      ctx.fillRect(x - 1, top + 2, 3, 1);
+      ctx.fillStyle = '#fbf6ec';
+      ctx.fillRect(x, top + 1, 1, 1);
+    }
+  } else if (frame < 32) {
+    const spread = frame < 29 ? 2 : 4;
+    ctx.fillStyle = '#9dc9ff';
+    ctx.fillRect(x - spread, y + 7, 2, 1);
+    ctx.fillRect(x + spread, y + 6, 1, 1);
+  }
+}
+
 type Glow = (color: string, z: number, r?: number, dx?: number) => void;
 
 function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: number, powered: boolean, inUse: boolean, glow: Glow, alert: boolean) {
   switch (type) {
+    case 'drip_bucket':
+      bucketLeak(ctx, cx(x, y), cy(x, y), t);
+      return;
     case 'siphon':
       if (alert && Math.sin(t * 2.4 + x) > 0) glow('#ff2d55', 18, 5);
       return;
@@ -724,12 +756,13 @@ export function drawBuildable(
       glow('#ffd700', 24, 20);
       return;
     case 'drip_bucket': {
-      rectBox(ctx, x, y, 0.42, 0.42, 11, '#e8b824', 0, { top: '#5ccfc2' });
-      const drop = (t * 0.08) % 1;
-      ctx.fillStyle = `rgba(110,220,255,${1 - drop * 0.7})`;
-      ctx.beginPath();
-      ctx.arc(cx(x, y), cy(x, y, 2 - drop * 8), 1.8, 0, Math.PI * 2);
-      ctx.fill();
+      const px = cx(x, y), py = cy(x, y);
+      ellipse(ctx, px, py, 9, 4, '#cf781a');
+      ctx.fillStyle = '#ffc93e';
+      ctx.fillRect(px - 9, py - 10, 18, 11);
+      ellipse(ctx, px, py - 10, 10, 5, '#fff27d');
+      ellipse(ctx, px, py - 10, 9, 4, '#4f8ae6');
+      bucketLeak(ctx, px, py, t);
       return;
     }
     case 'carpet':

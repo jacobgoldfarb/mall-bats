@@ -2,7 +2,7 @@ import { zellersStock } from '../src/render/departments';
 import { weatherAt } from '../src/game/weather';
 import { ARCHETYPES } from '../src/game/defs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
-import { daylight } from '../src/render/daylight';
+import { daylight, moonPhase } from '../src/render/daylight';
 import { previewDrag, previewPlacement } from '../src/render/placement';
 import { shortfall } from '../src/ui/format';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
@@ -109,6 +109,17 @@ function lighting() {
   const christmas = daylight(85 * 1440 + 12 * 60);
   check('daylight still reaches the court and lot on a closed holiday', christmas.beam > 0 && christmas.sunlight === 1 && christmas.power === 0);
   check('midnight leaves the light unchanged', JSON.stringify(daylight(0)) === JSON.stringify(daylight(1440)));
+  // NASA Eastern times, adjusted for October daylight saving time.
+  // https://eclipse.gsfc.nasa.gov/phase/phase2001est.html
+  const phases = [
+    [5, 6, 12], [12, 22, 48], [19, 17, 59], [26, 23, 7],
+    [35, 0, 53], [42, 9, 27], [49, 0, 50], [56, 15, 7],
+    [64, 19, 53], [71, 20, 29], [78, 11, 40], [86, 10, 6],
+  ];
+  check('all twelve lunar phases match the 2004 calendar within one degree', phases.every(([day, hour, minute], i) => {
+    const error = Math.abs(moonPhase(day * 1440 + hour * 60 + minute) - ((i + 3) % 4) / 4);
+    return Math.min(error, 1 - error) < 1 / 360;
+  }));
 }
 
 function soundtrack() {
@@ -416,6 +427,22 @@ function reportAt(s: GameState, room: number) {
 }
 
 function stores() {
+  const leak = game();
+  leak.cash = 500;
+  for (const x of [10, 11]) for (const y of [3, 4]) placeObject(leak, 'deck', x, y);
+  const target = leak.rooms[LAYOUT.roomIndex.hotspot];
+  check('the leaky bucket needs a store below and only one fits per store',
+    !!placeObject(leak, 'drip_bucket', 10, 3) && !placeObject(leak, 'drip_bucket', 10, 4) &&
+    !!placeObject(leak, 'drip_bucket', 11, 4));
+  const bid = auctionBid(leak);
+  leak.time = 12 * 60 - 0.5;
+  tick(leak, 1);
+  check('an open store feels the leak', target.strain > 0 && !target.vacant);
+  target.strain = 3.99;
+  leak.time = 13 * 60 - 0.5;
+  tick(leak, 1);
+  check('a persistent leak drives out the tenant and lowers the bid', target.vacant && auctionBid(leak) < bid);
+
   const s = game();
   s.time = 3 * 1440 + 12 * 60;
   s.lastDay = dayOf(s.time - 360);
