@@ -125,9 +125,14 @@ Mall Bats is a single-player tycoon about living in the ceiling of a dying shopp
 
 ## Regenerating
 
+Run these commands from the repository root. Git ignores the entire `marketing/` directory, including the files listed above. Keep a separate copy of any artwork or exports you want to reuse.
+
+For the auction card, restore your local `marketing/art/developer.png`. To generate a new portrait, set `PIXELLAB_SECRET` in `.env`, run `bun scripts/marketing/art.ts`, and copy your preferred image from `marketing/art/raw/` to `marketing/art/developer.png`.
+
 The trailer is code. `scripts/marketing/timeline.ts` holds the shot list, captions and sound cues on a 140 BPM grid. `director.ts` stages each shot inside the running game. `score.ts` renders the soundtrack. Change any of them and re-run:
 
 ```sh
+mkdir -p marketing/build
 ./node_modules/.bin/vite --port 5190 --strictPort --host 127.0.0.1 &
 
 node scripts/marketing/capture.mjs --audio marketing/build/trailer.wav
@@ -141,4 +146,4 @@ bash scripts/marketing/store.sh
 
 The four frame captures can run at the same time. Each takes about four minutes. `--at 12.5,30` grabs single frames for a quick look. Don't edit files under `src/` or `scripts/marketing/` while a capture runs: Vite reloads the page.
 
-Frames land in `marketing/frames/` (about 7 GB) and the soundtrack in `marketing/build/`. Both are gitignored. `scripts/marketing/art.ts` regenerates the PixelLab art and needs `PIXELLAB_SECRET` in `.env`.
+Frames land in `marketing/frames/` (about 7 GB) and the soundtrack in `marketing/build/`.

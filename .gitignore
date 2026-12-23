@@ -4,6 +4,6 @@ release
 .DS_Store
 *.log
 .env
-marketing/frames/
-marketing/build/
+/marketing/
+/.claude/worktrees/
 mall-bats-web.zip
