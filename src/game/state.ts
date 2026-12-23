@@ -27,7 +27,7 @@ export interface Agent {
   bubble?: { text: string; until: number; tone?: 'alert' | 'info' | 'happy' };
 }
 
-export type CrewState = 'idle' | 'toWork' | 'working' | 'toHome' | 'sleeping' | 'eating' | 'leisure' | 'toLeisure' | 'toBed' | 'fleeing' | 'evacuating' | 'ducking' | 'toErrand' | 'errand' | 'away';
+export type CrewState = 'idle' | 'toWork' | 'working' | 'toHome' | 'sleeping' | 'eating' | 'leisure' | 'toLeisure' | 'toBed' | 'fleeing' | 'evacuating' | 'ducking' | 'hauling' | 'toErrand' | 'errand' | 'away';
 
 export interface Carry {
   cash: number;
@@ -97,6 +97,7 @@ export interface Npc extends Agent {
   hearCooldown: number;
   grabUntil?: number;
   purchase?: { room: number; reply: string };
+  leaveAt?: number;
   foodTrip?: boolean;
   meal?: number;
   bag?: string;
@@ -119,6 +120,8 @@ export interface Placed {
   beeping?: boolean;
   deterred?: number;
   upgraded?: boolean;
+  placedAt?: number;
+  haul?: { bat: number; x: number; y: number; fee: number; lifting: boolean };
 }
 
 export type InspectionKind = 'complaint' | 'power' | 'pest' | 'fire' | 'sweep';
@@ -138,6 +141,9 @@ export interface Inspection {
   lightsOut?: boolean;
   pack?: boolean;
   distracted?: boolean;
+  cover?: boolean;
+  seen?: number[];
+  exposure?: Record<number, number>;
 }
 
 export interface RoomState {
@@ -206,6 +212,7 @@ export interface Pet extends Mover {
 }
 
 export interface Visitor {
+  pageId?: number;
   id: number;
   candidate: Candidate;
   intro: string;
@@ -243,6 +250,7 @@ export interface GameStats {
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export interface NightScore {
+  pageId?: number;
   id: string;
   name: string;
   desc: string;
@@ -287,7 +295,7 @@ export interface GameState {
   level: number;
   suspicion: number;
   mallHealth: number;
-  deck: number[];
+  deck: number[]; // 0 bare, 1 plywood, 2+ carpet swatch
   objects: Placed[];
   crew: Crew[];
   pet?: Pet;
@@ -298,6 +306,9 @@ export interface GameState {
   pools: Record<string, number>;
   smell: number[];
   log: LogEntry[];
+  pager?: LogEntry[];
+  readPages?: number[];
+  contacts?: { name: string; day: number }[];
   modals: Modal[];
   flags: Record<string, number>;
   gary: { affinity: number; recruited: boolean; insider: boolean; replaced: boolean; coverWeek: number };

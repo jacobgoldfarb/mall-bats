@@ -1,3 +1,4 @@
+import { stormClock, weatherAt } from '../game/weather';
 import type { Sfx } from '../game/ops';
 import { Instruments, midi } from './instruments';
 import { BPM, PA_CHIME, TITLE, measure, scoreStep, type AudioScene, type Cue } from './score';
@@ -123,6 +124,7 @@ export class AudioEngine {
     const prev = this.scene;
     if (next.cue === prev.cue && next.inCeiling === prev.inCeiling && next.decay === prev.decay && next.danger === prev.danger && next.blackout === prev.blackout) return;
     this.scene = next;
+    if (next.cue === 'title' && this.ctx) this.air?.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
     if (!this.ctx) return;
     if (prev.danger && !next.danger) this.dangerUntil = this.ctx.currentTime + 1.5;
     if (next.cue === 'title' || next.cue === 'won' || next.cue === 'lost') this.dangerUntil = 0;
@@ -221,6 +223,50 @@ export class AudioEngine {
     src.stop(t + dur + 0.05);
   }
 
+  private nextWeather = 0;
+  private nextKeys = 0;
+  private nextThunder = 0;
+  private air?: { gain: GainNode; filter: BiquadFilterNode };
+
+  environment(time: number, seed: number, t: number, keys: number) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.currentTime < this.nextWeather) return;
+    const now = ctx.currentTime;
+    this.nextWeather = now + 0.2;
+    if (!this.air) {
+      const src = ctx.createBufferSource();
+      const buffer = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate);
+      const wave = buffer.getChannelData(0);
+      for (let i = 0; i < wave.length; i++) wave[i] = Math.random() * 2 - 1;
+      src.buffer = buffer;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(this.sfxBus);
+      src.start();
+      this.air = { gain, filter };
+    }
+    const { rain, wind, snow, storm } = weatherAt(time, seed);
+    const roof = this.scene.inCeiling;
+    const gust = 0.72 + 0.2 * Math.sin(t / 71) + 0.08 * Math.sin(t / 16);
+    this.air.filter.frequency.setTargetAtTime(240 + wind * 420 * gust + rain * (roof ? 1950 : 820), now, 0.5);
+    this.air.gain.gain.setTargetAtTime((0.04 * wind * gust + 0.022 * rain + 0.01 * snow) * (roof ? 1 : 0.55), now, 0.35);
+    if (this.muted || !this.volume.sfx) return;
+    if (rain > 0.1 && Math.random() < 0.74) {
+      this.burst(0.08, 950 + Math.random() * 1500, rain * (roof ? 0.04 : 0.012), Math.random() * 0.18);
+    }
+    if (storm > 0.45 && stormClock(t) < 10 && now > this.nextThunder) {
+      this.nextThunder = now + 12;
+      for (let i = 0; i < 7; i++) this.burst(0.46, 150 - i * 13, storm * (0.7 - i * 0.08), 0.45 + i * 0.19);
+    }
+    if (keys > 0 && now > this.nextKeys) {
+      this.nextKeys = now + 3.7 + Math.random() * 2;
+      [2970, 4070, 3610].forEach((f, i) => this.tone(f, 0.09, 'sine', keys * 0.009, i * 0.045));
+    }
+  }
+
   private nextCourtSound = 0;
 
   court(name: 'splash' | 'sizzle' | 'clink' | 'pickup', gain: number) {
@@ -251,8 +297,14 @@ export class AudioEngine {
     if (name === 'chime' || name === 'caught' || name === 'levelup') this.setMusicVolume(1.1);
     if (name === 'spotted' || name === 'alert') this.setMusicVolume(0.5);
     switch (name) {
+      case 'ladder':
+        for (let i = 0; i < 3; i++) {
+          this.burst(0.12, 740, 0.14, i * 0.18);
+          this.tone(810 + 95 * i, 0.25, 'triangle', 0.055, i * 0.18);
+        }
+        break;
       case 'chime':
-        PA_CHIME.forEach((n, i) => this.tone(midi(n), [1.2, 1.6, 1.8][i], 'sine', i === 2 ? 0.1 : 0.12, i * 0.38));
+        PA_CHIME.forEach((n, i) => this.tone(midi(n), [1.2, 1.6, 1.8][i], 'sine', this.scene.inCeiling ? 0.061 : i === 2 ? 0.1 : 0.12, i * 0.38));
         break;
       case 'coin':
         this.tone(1568, 0.08, 'square', 0.04);
@@ -292,8 +344,16 @@ export class AudioEngine {
       case 'click':
         this.tone(1800, 0.03, 'square', 0.025);
         break;
+      case 'pagerClose':
+        this.burst(0.035, 2300, 0.18);
+        this.tone(540, 0.048, 'triangle', 0.06, 0.012, 180);
+        this.burst(0.026, 980, 0.1, 0.052);
+        break;
       case 'phone':
-        for (let i = 0; i < 3; i++) this.tone(1318, 0.07, 'square', 0.035, i * 0.12);
+        for (const delay of [0, 0.23]) {
+          this.tone(108, 0.17, 'sawtooth', 0.021, delay, 128);
+          this.tone(1318, 0.075, 'square', 0.029, delay + 0.045);
+        }
         break;
       case 'squeak':
         this.tone(1800, 0.15, 'sine', 0.08, 0, 2600);

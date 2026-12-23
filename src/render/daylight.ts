@@ -27,19 +27,19 @@ function blend(a: Sky, b: Sky, t: number): Sky {
 }
 
 const dawn: [number, Sky][] = [
-  [-90, midnight],
-  [-35, { sun: '#774c96', shade: '#122659', glass: '#b899ff', depth: 0.62, beam: 0, lamps: 1 }],
+  [-140, midnight],
+  [-60, { sun: '#774c96', shade: '#122659', glass: '#b899ff', depth: 0.62, beam: 0, lamps: 1 }],
   [10, { sun: '#ff958e', shade: '#252d71', glass: '#ffb8a1', depth: 0.54, beam: 0.56, lamps: 0.58 }],
-  [70, { sun: '#ffcf92', shade: '#46629c', glass: '#ffe2ae', depth: 0.28, beam: 0.83, lamps: 0 }],
+  [103, { sun: '#ffcf92', shade: '#46629c', glass: '#ffe2ae', depth: 0.28, beam: 0.83, lamps: 0 }],
   [230, noon],
 ];
 const dusk: [number, Sky][] = [
   [-300, noon],
-  [-115, { sun: '#ff971a', shade: '#562957', glass: '#ffb42f', depth: 0.43, beam: 0.94, lamps: 0 }],
-  [-35, { sun: '#fb5824', shade: '#3a175a', glass: '#ff912b', depth: 0.56, beam: 1, lamps: 0.25 }],
+  [-145, { sun: '#ff971a', shade: '#562957', glass: '#ffb42f', depth: 0.43, beam: 0.94, lamps: 0 }],
+  [-48, { sun: '#fb5824', shade: '#3a175a', glass: '#ff912b', depth: 0.56, beam: 1, lamps: 0.25 }],
   [5, { sun: '#bc3862', shade: '#322567', glass: '#ff857e', depth: 0.63, beam: 0.4, lamps: 0.68 }],
-  [47, { sun: '#552e83', shade: '#152661', glass: '#b498ff', depth: 0.71, beam: 0, lamps: 1 }],
-  [110, midnight],
+  [65, { sun: '#552e83', shade: '#152661', glass: '#b498ff', depth: 0.71, beam: 0, lamps: 1 }],
+  [150, midnight],
 ];
 
 function sample(keys: [number, Sky][], minute: number) {

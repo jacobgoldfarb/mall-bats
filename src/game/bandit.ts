@@ -74,7 +74,7 @@ const atHatch = (): Pet => ({
 
 const onPlywood = (s: GameState, b: Pet) => {
   const i = idx(Math.floor(b.x), Math.floor(b.y));
-  return s.deck[i] === 1 || i === idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
+  return s.deck[i] > 0 || i === idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
 };
 
 function wanderTarget(s: GameState, b: Pet): number | null {

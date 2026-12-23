@@ -1,16 +1,19 @@
-import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleXray, SPEEDS } from './app';
+import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray, speedLocked, SPEEDS } from './app';
 import { audio } from './audio/audio';
-import { BUILD, canRotate } from './game/defs';
-import { activeDale } from './game/inspect';
-import { knockBlocked, knockCeiling } from './game/npc';
+import { BUILD, CARPETS, canRotate } from './game/defs';
+import { knockCeiling } from './game/npc';
 import { openJobs } from './ui/jobs';
 import { allHome } from './ui/hud';
-import { LAYOUT, idx, inBounds } from './game/layout';
+import { idx, inBounds } from './game/layout';
 import { updateObjectives, demolishAt, moveObject, placeObject, rotateObject } from './game/sim';
 import { visitDrag } from './render/placement';
 import { getDerived } from './game/world';
 
 const keys = new Set<string>();
+
+function worldActive() {
+  return app.screen === 'game' && app.menu === 'none' && app.state && !app.state.over && !app.state.modals.length;
+}
 
 function placeRect(x0: number, y0: number, x1: number, y1: number) {
   const s = app.state!;
@@ -19,7 +22,7 @@ function placeRect(x0: number, y0: number, x1: number, y1: number) {
   for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) pending.push([x, y]);
   let lastErr: string | null = null;
   const placed = visitDrag(pending, (x, y) => {
-    const err = placeObject(s, type, x, y);
+    const err = placeObject(s, type, x, y, false, app.view.carpet);
     if (err) lastErr = err;
     return !err;
   });
@@ -57,7 +60,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
 
   canvas.addEventListener('mousedown', (e) => {
     audio.start();
-    if (app.screen !== 'game' || !app.state) return;
+    if (!worldActive() || !app.state) return;
     app.follow = null;
     app.auctionOpen = false;
     app.advancing = false;
@@ -113,8 +116,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
   });
 
   window.addEventListener('mousemove', (e) => {
-    app.hoverScreen = { x: e.clientX, y: e.clientY };
-    if (app.screen !== 'game' || !app.renderer) return;
+    app.view.hoverScreen = { x: e.clientX, y: e.clientY };
+    if (!worldActive() || !app.renderer) return;
     if (panning) {
       const dx = e.clientX - last.x;
       const dy = e.clientY - last.y;
@@ -138,7 +141,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     if (panning && (e.button === 1 || e.button === 2)) {
       canvas.style.cursor = '';
       panning = false;
-      if (e.button === 2 && panMoved < 5) {
+      if (worldActive() && e.button === 2 && panMoved < 5) {
         if (app.view.build || app.view.demolish || app.view.knock) {
           selectBuild(null);
         } else {
@@ -150,10 +153,15 @@ export function attachInput(canvas: HTMLCanvasElement) {
       return;
     }
     if (e.button !== 0 || !app.state || !app.view.dragStart) return;
-    const t = app.renderer!.screenToTile(e.clientX, e.clientY);
     const start = app.view.dragStart;
     app.view.dragStart = null;
+    if (!worldActive() || e.target !== canvas) return;
+    const t = app.renderer!.screenToTile(e.clientX, e.clientY);
     const moving = app.state.objects.find((o) => o.id === app.view.moving);
+    if (app.view.moving !== null && !moving) {
+      selectBuild(null);
+      return;
+    }
     if (moving) {
       const err = moveObject(app.state, moving, t.x, t.y);
       if (err) {
@@ -165,7 +173,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
         selectBuild(null);
       }
     } else if (app.view.build) {
-      const draggable = app.view.build === 'deck' || app.view.build === 'foam';
+      const draggable = app.view.build === 'deck' || app.view.build === 'carpet' || app.view.build === 'foam';
       if (draggable) placeRect(start.x, start.y, t.x, t.y);
       else {
         const err = placeObject(app.state, app.view.build, t.x, t.y, app.view.flip);
@@ -201,7 +209,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     'wheel',
     (e) => {
       e.preventDefault();
-      if (!app.renderer) return;
+      if (!worldActive() || !app.renderer) return;
       app.follow = null;
       app.renderer.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
       app.renderer.clampCamera();
@@ -210,14 +218,24 @@ export function attachInput(canvas: HTMLCanvasElement) {
   );
 
   window.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'SELECT') return;
-    keys.add(e.key.toLowerCase());
-    if (app.screen !== 'game' || !app.state) return;
+    const target = e.target;
+    if (e.isComposing || (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select')))) return;
+    if (e.ctrlKey || e.metaKey || (e.altKey && e.key !== 'Alt')) return;
+    if (app.screen !== 'game' || !app.state || app.state.over || app.state.modals.length) return;
+    if (app.menu === 'jobs') {
+      if (!['Escape', 'Tab', 'j', 'J', 'ArrowLeft', 'ArrowRight', '[', ']'].includes(e.key) && !/^[1-9]$/.test(e.key)) return;
+    } else if (app.menu !== 'none' && e.key !== 'Escape') return;
+    if (e.repeat && !['ArrowLeft', 'ArrowRight', '[', ']'].includes(e.key)) {
+      if (['Tab', ' ', 'Backspace'].includes(e.key)) e.preventDefault();
+      return;
+    }
+    if (app.menu === 'none') keys.add(e.key.toLowerCase());
     audio.start();
-    if (['Tab', 'Escape', 'h', 'f', 'x', 'o', '[', ']'].includes(e.key) || ['H','F','X','O'].includes(e.key)) app.follow = null;
+    if (['Tab', 'Escape', 'f', 'F', 'o', 'O', '[', ']'].includes(e.key)) app.follow = null;
     switch (e.key) {
       case 'Tab':
         e.preventDefault();
+        app.view.dragStart = null;
         if (app.menu === 'jobs') {
           app.jobsShift = app.jobsShift === 'day' ? 'night' : 'day';
           audio.play('click');
@@ -233,20 +251,6 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case '1':
       case '2':
       case '3':
-        if (app.menu === 'jobs') {
-          const crew = app.state.crew.filter((c) => c.state !== 'away');
-          const pick = crew[Number(e.key) - 1];
-          if (pick) {
-            app.jobsCrew = pick.id;
-            audio.play('click');
-          }
-          break;
-        }
-        app.advancing = false;
-        app.slowUntil = 0;
-        app.speed = SPEEDS[Number(e.key) - 1];
-        app.paused = false;
-        break;
       case '4':
       case '5':
       case '6':
@@ -260,6 +264,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
             app.jobsCrew = pick.id;
             audio.play('click');
           }
+        } else if (Number(e.key) <= SPEEDS.length && !speedLocked(app.state)) {
+          app.advancing = false;
+          app.speed = SPEEDS[Number(e.key) - 1];
+          app.paused = false;
         }
         break;
       case 'ArrowLeft':
@@ -269,54 +277,54 @@ export function attachInput(canvas: HTMLCanvasElement) {
         const dir = e.key === 'ArrowLeft' || e.key === '[' ? -1 : 1;
         const crew = app.state.crew.filter((c) => c.state !== 'away');
         if (!crew.length) break;
-        if (app.menu === 'jobs') {
-          e.preventDefault();
-          const cur = crew.findIndex((c) => c.id === app.jobsCrew);
-          const next = cur < 0 ? (dir > 0 ? 0 : crew.length - 1) : (cur + dir + crew.length) % crew.length;
-          app.jobsCrew = crew[next].id;
-          audio.play('click');
-        } else if (e.key === '[' || e.key === ']') {
-          const cur = crew.findIndex((c) => c.id === app.view.selectedCrew);
-          const next = cur < 0 ? (dir > 0 ? 0 : crew.length - 1) : (cur + dir + crew.length) % crew.length;
-          app.view.selectedCrew = crew[next].id;
-          app.crewExpanded = crew[next].id;
-          audio.play('click');
-        }
+        const jobs = app.menu === 'jobs';
+        if (!jobs && e.key.startsWith('Arrow')) break;
+        e.preventDefault();
+        const cur = crew.findIndex(c => c.id === (jobs ? app.jobsCrew : app.view.selectedCrew));
+        const next = cur < 0 ? (dir > 0 ? 0 : crew.length - 1) : (cur + dir + crew.length) % crew.length;
+        if (jobs) app.jobsCrew = crew[next].id;
+        else app.view.selectedCrew = app.crewExpanded = crew[next].id;
+        audio.play('click');
         break;
       }
+      case 'p':
+      case 'P':
+        app.pagerView = app.pagerView ? null : {};
+        app.pagerBuzzUntil = 0;
+        audio.play(app.pagerView ? 'click' : 'pagerClose');
+        break;
       case 'Escape':
-        if (app.auctionOpen) app.auctionOpen = false;
+        if (app.menu !== 'none') app.menu = app.menu === 'pause' || app.menu === 'jobs' ? 'none' : 'pause';
+        else if (app.pagerView) {
+          app.pagerView = null;
+          audio.play('pagerClose');
+        } else if (app.logOpen) app.logOpen = false;
+        else if (app.auctionOpen) app.auctionOpen = false;
         else if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);
         else if (app.view.selectedCrew !== null || app.selectedObj !== null) {
           app.view.selectedCrew = null;
           selectObject(null);
-        } else app.menu = app.menu === 'none' ? 'pause' : 'none';
+        } else app.menu = 'pause';
         break;
       case 'k':
-      case 'K':
-        if (app.menu === 'none') {
-          if (app.view.knock) app.view.knock = false;
-          else {
-            const err = knockBlocked(app.state);
-            if (err) {
-              toast(err, 'bad');
-              audio.play('bad');
-            } else {
-              selectBuild(null);
-              if (activeDale(app.state)) app.view.layer = 1;
-              app.view.knock = true;
-              audio.play('click');
-            }
-          }
-        }
+      case 'K': {
+        const err = toggleKnock(app.state);
+        if (err) toast(err, 'bad');
+        audio.play(err ? 'bad' : 'click');
         break;
+      }
       case 'b':
       case 'B':
         app.buildOpen = !app.buildOpen;
         break;
       case 'x':
       case 'X':
-        toggleDemolish();
+      case 'Delete':
+      case 'Backspace':
+        e.preventDefault();
+        if (e.key === 'Delete' || e.key === 'Backspace') toggleDemolish();
+        else toggleXray();
+        audio.play('click');
         break;
       case 'o':
       case 'O': {
@@ -325,13 +333,6 @@ export function attachInput(canvas: HTMLCanvasElement) {
         if (app.view.overlay === 'power') app.view.layer = 1;
         break;
       }
-      case 'v':
-      case 'V':
-        if (app.menu === 'none') {
-          toggleXray();
-          audio.play('click');
-        }
-        break;
       case 'Alt':
         e.preventDefault();
         setXrayPeek(true);
@@ -348,7 +349,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'r':
       case 'R': {
         const obj = app.state.objects.find((o) => o.id === app.selectedObj);
-        if (app.view.build) app.view.flip = !app.view.flip;
+        if (app.view.build === 'carpet') app.view.carpet = ((app.view.carpet ?? 0) + 1) % CARPETS.length;
+        else if (app.view.build) app.view.flip = !app.view.flip;
         else if (obj) rotateObject(obj);
         break;
       }
@@ -357,10 +359,6 @@ export function attachInput(canvas: HTMLCanvasElement) {
         if (app.menu === 'jobs') app.menu = 'none';
         else if (app.menu === 'none') openJobs(app.view.selectedCrew ?? app.crewExpanded);
         break;
-      case 'h':
-      case 'H':
-        app.renderer!.centerOn(LAYOUT.hatch.x + 0.5, LAYOUT.hatch.y + 0.5);
-        break;
       case 'g':
       case 'G':
         allHome(app.state);
@@ -368,7 +366,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'm':
       case 'M': {
         const obj = app.state.objects.find((o) => o.id === app.selectedObj);
-        if (obj && !BUILD[obj.type].floor) startMove(obj);
+        if (obj) startMove(obj);
         break;
       }
     }
@@ -394,7 +392,11 @@ export function attachInput(canvas: HTMLCanvasElement) {
 
 export function updateKeyboardPan(dt: number) {
   const r = app.renderer;
-  if (!r || app.screen !== 'game' || app.menu !== 'none') return;
+  if (!r || !worldActive()) {
+    keys.clear();
+    app.view.dragStart = null;
+    return;
+  }
   const speed = 700 * dt;
   let dx = 0;
   let dy = 0;

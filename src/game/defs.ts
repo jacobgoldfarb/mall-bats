@@ -2,6 +2,7 @@ import type { SpotId } from './layout';
 
 export type BuildId =
   | 'deck'
+  | 'carpet'
   | 'sleeping_bag'
   | 'crate'
   | 'cooler'
@@ -89,6 +90,7 @@ export interface BuildDef {
 }
 
 const BUILDS_AS_WRITTEN: BuildDef[] = [
+  { id: 'carpet', name: 'Carpeted Deck', category: 'structure', cost: 19, level: 2, desc: '35% quieter here. $13 over plywood. R changes colour.', flavor: 'The cinema had three rolls left.' },
   { id: 'deck', name: 'Plywood Deck', category: 'structure', cost: 6, level: 1, desc: 'Everything sits on plywood. Drag out from the hatch.', flavor: 'Ceiling tiles hold four pounds. Plywood holds you.' },
   { id: 'sleeping_bag', name: 'Sleeping Bag', category: 'living', cost: 15, level: 1, portable: true, beds: 1, comfort: 1, desc: '1 bed, +1 comfort.', flavor: 'Smells like a sleepover from 1997.' },
   { id: 'crate', name: 'Milk Crate Stash', category: 'living', cost: 12, level: 1, portable: true, partsCap: 75, goodsCap: 40, desc: '+75 parts, +40 goods storage. Blocks Dale’s flashlight.', flavor: 'Property of Northgate Dairy. Allegedly.' },
@@ -140,6 +142,11 @@ export const BUILDS: BuildDef[] = [...BUILDS_AS_WRITTEN].sort((a, b) => a.level 
 
 export const BUILD: Record<BuildId, BuildDef> = Object.fromEntries(BUILDS.map((b) => [b.id, b])) as Record<BuildId, BuildDef>;
 
+export const CARPETS = [
+  { name: 'Burgundy', color: '#984458' },
+  { name: 'Dusty blue', color: '#527595' },
+  { name: 'Olive', color: '#7d844c' },
+];
 export const canRotate = (type: BuildId) => BUILD[type].category !== 'structure';
 
 export type JobId =
@@ -203,7 +210,7 @@ export const JOBS: JobDef[] = [
   { id: 'pallets', name: 'Dock Pallets', shift: 'night', spot: 'pallets', level: 4, stat: 'handy', cycle: 25, sketch: 0, desc: 'Return-to-vendor pallets from Zellers. Nobody inventories broken stuff.', yields: 'Parts', risk: 'low' },
   { id: 'lostfound', name: 'Lost & Found Raid', shift: 'night', spot: 'lostfound', level: 7, stat: 'stealth', cycle: 45, sketch: 0, desc: 'Inside the Security Office. While Gary is out on patrol.', yields: 'Goods, $, parts', risk: 'high' },
   { id: 'zalez', name: 'The Charm Job', shift: 'night', spot: 'zalez', level: 9, stat: 'stealth', cycle: 60, sketch: 0, desc: 'Rope down into Charm Diamond Centres and empty one display case.', yields: '$$$$, once', risk: 'high' },
-  { id: 'breakers', name: 'Trip the Breakers', shift: 'night', spot: 'breakers', level: 8, stat: 'handy', cycle: 45, sketch: 0, desc: 'Kill the main sub-panel in Electrical. Cameras and sensors go dark for 3 hours.', yields: '3h blackout', risk: 'high' },
+  { id: 'breakers', name: 'Trip the Breakers', shift: 'night', spot: 'breakers', level: 8, stat: 'handy', cycle: 45, sketch: 0, desc: 'Kill the main sub-panel in Electrical. Higher Handy keeps the cameras and sensors off longer.', yields: 'Blackout', risk: 'high' },
   { id: 'score', name: "Tonight's Score", shift: 'night', level: 3, stat: 'stealth', cycle: 35, sketch: 0, desc: 'A one-night opportunity on the mall floor. Gone by 6 AM.', yields: 'Hot tip haul', risk: 'high' },
   { id: 'doorbuster', name: 'Hold a Spot in Line', shift: 'day', spot: 'doorbuster', only: [11, 26], level: 1, stat: 'charm', cycle: 20, sketch: 0, desc: 'Shoppers pay cash to skip the Zellers doorbuster line.', yields: '$$', risk: 'low' },
   { id: 'tinker', name: 'Tinker at Workbench', shift: 'both', home: ['workbench'], level: 4, stat: 'handy', cycle: 75, sketch: 0, desc: 'Parts in, goods out. Loud.', yields: 'Parts → Goods', risk: 'none' },
@@ -250,7 +257,14 @@ export const TRAITS: Record<TraitId, { name: string; desc: string; good: boolean
   neat: { name: 'Neat Freak', desc: 'Cooking makes half the smell.', good: true },
 };
 
+// Each recruit has one authored portrait and walking sprite. Choose the name
+// from the same character definition, including for scripted arrivals.
+const guys = ['Tyler', 'Josh', 'Brandon', 'Cody', 'Dustin', 'Travis', 'Kyle', 'Justin', 'Zach', 'Derek', 'Shane', 'Chad', 'Trevor', 'Marcus', 'Jared', 'Jordan', 'Corey', 'Devon'];
+const girls = ['Brittany', 'Kayla', 'Ashley', 'Amber', 'Tiffany', 'Megan', 'Courtney', 'Chelsea', 'Crystal', 'Heather', 'Danielle', 'Lindsay', 'Misty', 'Jenna', 'Alyssa', 'Raven', 'Destiny', 'Kelsey', 'Sabrina'];
+const neutral = ['Jordan', 'Corey', 'Devon', 'Alex', 'Casey', 'Jamie', 'Riley', 'Sam', 'Taylor'];
+
 export interface Archetype {
+  names: readonly string[];
   id: string;
   title: string;
   stealth: number;
@@ -262,19 +276,19 @@ export interface Archetype {
 }
 
 export const ARCHETYPES: Archetype[] = [
-  { id: 'drifter', title: 'Evicted Drifter', stealth: 3, charm: 3, handy: 3, traits: [], bios: ['Got evicted on a Tuesday. Found the ladder on a Friday.'], look: { hat: 'beanie', top: ['#3a6ac8'], hair: ['#3a2a1a'] } },
-  { id: 'mallrat', title: 'Mall Rat', stealth: 4, charm: 3, handy: 1, traits: ['quick'], bios: ['Has spent every Saturday at Northgate Mall since 1999.', 'Knows every bench by name.'], look: { hat: 'trucker', top: ['#ff8fb8', '#8fd0ff', '#b0ff8f'], hair: ['#e8c87a', '#3a2a1a', '#7a4a2a'] } },
-  { id: 'goth', title: 'West 49 Dropout', stealth: 5, charm: 1, handy: 2, traits: ['nightowl'], bios: ['Quit West 49 after the manager played Hilary Duff.', 'Wears black. Blends into the dark.'], look: { top: ['#1a1a1a', '#2a0a1a'], hair: ['#111', '#4a0a3a', '#1a1a3a'] } },
-  { id: 'searz', title: 'Laid-off Sears Clerk', stealth: 2, charm: 3, handy: 4, traits: ['returnspro'], bios: ['Twenty-two years in Hardware. Downsized by a consultant.', 'Still has the employee discount card.'], look: { top: ['#1c4fa0'], hair: ['#888', '#5a4a3a'] } },
-  { id: 'skater', title: 'Skater Punk', stealth: 3, charm: 2, handy: 2, traits: ['quick', 'loud'], bios: ['Banned from the parking lot. Not from the ceiling.', 'Can kickflip. Cannot whisper.'], look: { hat: 'cap', top: ['#c84b3a', '#3a8a5a', '#e8c33a'], hair: ['#3a2a1a', '#e8c87a'] } },
-  { id: 'techie', title: 'Ex-Source Tech', stealth: 2, charm: 1, handy: 5, traits: ['gearhead'], bios: ['The back room was all returns marked DEFECTIVE.', 'Can fix anything with a soldering iron and spite.'], look: { top: ['#e8202a', '#555'], hair: ['#3a2a1a', '#111'] } },
-  { id: 'theater', title: 'Theater Kid', stealth: 2, charm: 5, handy: 1, traits: ['performer'], bios: ['Was Rizzo in Grease. Never recovered.', 'Will break into song.'], look: { top: ['#a24bff', '#ff5fa8'], hair: ['#b03a1a', '#3a2a1a'] } },
-  { id: 'kiosk', title: 'Kiosk Hustler', stealth: 2, charm: 5, handy: 2, traits: ['salesman'], bios: ['"Excuse me miss, can I ask you a question about your nails?"', 'Sold Dead Sea lotion to a man with no hands.'], look: { top: ['#111', '#fff'], hair: ['#111'] } },
-  { id: 'grandma', title: 'Mall Walker', stealth: 1, charm: 4, handy: 3, traits: ['invisible', 'earlybird'], bios: ['Laps the concourse at 6 AM. Nobody has ever asked where she lives.', 'Tracksuit. Visor. Walkman. Legend.'], look: { hat: 'visor', top: ['#7a5cff', '#2aa6a0', '#ff4fa3'], hair: ['#ddd', '#bbb'] } },
-  { id: 'runaway', title: 'Runaway', stealth: 4, charm: 2, handy: 2, traits: ['lightsleeper'], bios: ['Took the Greyhound as far as $40 would go.', "Doesn't talk about home."], look: { hat: 'hood', top: ['#555', '#3a5a3a', '#5a3a3a'], hair: ['#3a2a1a', '#7a4a2a'] } },
-  { id: 'emo', title: 'Emo Kid', stealth: 3, charm: 2, handy: 3, traits: ['nightowl', 'glutton'], bios: ['Side bangs. Dashboard Confessional. Feelings.', 'Writes LiveJournal posts about the ceiling.'], look: { top: ['#1a1a1a', '#2a2a4a'], hair: ['#111'] } },
-  { id: 'santa', title: 'Ex-Mall Santa', stealth: 1, charm: 5, handy: 2, traits: ['snorer', 'jolly'], bios: ['Fired for napping on the job. In the chair. During photos.'], look: { top: ['#c8102e'], hair: ['#eee'] } },
-  { id: 'gary', title: 'Former Night Guard', stealth: 4, charm: 2, handy: 3, traits: ['routes'], bios: ['Gary knows. Gary has always known. Gary is in.'], look: { hat: 'cap', top: ['#22304a'], hair: ['#5a4a3a'] } },
+  { id: 'drifter', names: neutral, title: 'Evicted Drifter', stealth: 3, charm: 3, handy: 3, traits: [], bios: ['Got evicted on a Tuesday. Found the ladder on a Friday.'], look: { hat: 'beanie', top: ['#3a6ac8'], hair: ['#3a2a1a'] } },
+  { id: 'mallrat', names: guys, title: 'Mall Rat', stealth: 4, charm: 3, handy: 1, traits: ['quick'], bios: ['Has spent every Saturday at Northgate Mall since 1999.', 'Knows every bench by name.'], look: { hat: 'trucker', top: ['#ff8fb8', '#8fd0ff', '#b0ff8f'], hair: ['#e8c87a', '#3a2a1a', '#7a4a2a'] } },
+  { id: 'goth', names: girls, title: 'West 49 Dropout', stealth: 5, charm: 1, handy: 2, traits: ['nightowl'], bios: ['Quit West 49 after the manager played Hilary Duff.', 'Wears black. Blends into the dark.'], look: { top: ['#1a1a1a', '#2a0a1a'], hair: ['#111', '#4a0a3a', '#1a1a3a'] } },
+  { id: 'searz', names: guys, title: 'Laid-off Sears Clerk', stealth: 2, charm: 3, handy: 4, traits: ['returnspro'], bios: ['Twenty-two years in Hardware. Downsized by a consultant.', 'Still has the employee discount card.'], look: { top: ['#1c4fa0'], hair: ['#888', '#5a4a3a'] } },
+  { id: 'skater', names: guys, title: 'Skater Punk', stealth: 3, charm: 2, handy: 2, traits: ['quick', 'loud'], bios: ['Banned from the parking lot. Not from the ceiling.', 'Can kickflip. Cannot whisper.'], look: { hat: 'cap', top: ['#c84b3a', '#3a8a5a', '#e8c33a'], hair: ['#3a2a1a', '#e8c87a'] } },
+  { id: 'techie', names: guys, title: 'Ex-Source Tech', stealth: 2, charm: 1, handy: 5, traits: ['gearhead'], bios: ['The back room was all returns marked DEFECTIVE.', 'Can fix anything with a soldering iron and spite.'], look: { top: ['#e8202a', '#555'], hair: ['#3a2a1a', '#111'] } },
+  { id: 'theater', names: girls, title: 'Theater Kid', stealth: 2, charm: 5, handy: 1, traits: ['performer'], bios: ['Was Rizzo in Grease. Never recovered.', 'Will break into song.'], look: { top: ['#a24bff', '#ff5fa8'], hair: ['#b03a1a', '#3a2a1a'] } },
+  { id: 'kiosk', names: guys, title: 'Kiosk Hustler', stealth: 2, charm: 5, handy: 2, traits: ['salesman'], bios: ['"Excuse me miss, can I ask you a question about your nails?"', 'Sold Dead Sea lotion to a man with no hands.'], look: { top: ['#111', '#fff'], hair: ['#111'] } },
+  { id: 'grandma', names: ['Doris', 'Mildred', 'Bev', 'Lorraine'], title: 'Mall Walker', stealth: 1, charm: 4, handy: 3, traits: ['invisible', 'earlybird'], bios: ['Laps the concourse at 6 AM. Nobody has ever asked where she lives.', 'Tracksuit. Visor. Walkman. Legend.'], look: { hat: 'visor', top: ['#7a5cff', '#2aa6a0', '#ff4fa3'], hair: ['#ddd', '#bbb'] } },
+  { id: 'runaway', names: neutral, title: 'Runaway', stealth: 4, charm: 2, handy: 2, traits: ['lightsleeper'], bios: ['Took the Greyhound as far as $40 would go.', "Doesn't talk about home."], look: { hat: 'hood', top: ['#555', '#3a5a3a', '#5a3a3a'], hair: ['#3a2a1a', '#7a4a2a'] } },
+  { id: 'emo', names: neutral, title: 'Emo Kid', stealth: 3, charm: 2, handy: 3, traits: ['nightowl', 'glutton'], bios: ['Side bangs. Dashboard Confessional. Feelings.', 'Writes LiveJournal posts about the ceiling.'], look: { top: ['#1a1a1a', '#2a2a4a'], hair: ['#111'] } },
+  { id: 'santa', names: ['Big Lou'], title: 'Ex-Mall Santa', stealth: 1, charm: 5, handy: 2, traits: ['snorer', 'jolly'], bios: ['Fired for napping on the job. In the chair. During photos.'], look: { top: ['#c8102e'], hair: ['#eee'] } },
+  { id: 'gary', names: ['Gary'], title: 'Former Night Guard', stealth: 4, charm: 2, handy: 3, traits: ['routes'], bios: ['Gary knows. Gary has always known. Gary is in.'], look: { hat: 'cap', top: ['#22304a'], hair: ['#5a4a3a'] } },
 ];
 
 export const PLAYER_BODIES = [
@@ -386,45 +400,6 @@ export const ARCHETYPE_WISH: Record<string, BuildId> = {
 export const NOOK_TINKER_SPEED = 1.3;
 export const NOOK_SLEEP_SPEED = 1.3;
 export const NOOK_SMELL = 0.5;
-
-export const FIRST_NAMES = [
-  'Tyler',
-  'Brittany',
-  'Kayla',
-  'Josh',
-  'Ashley',
-  'Jordan',
-  'Brandon',
-  'Amber',
-  'Cody',
-  'Tiffany',
-  'Dustin',
-  'Megan',
-  'Travis',
-  'Courtney',
-  'Kyle',
-  'Chelsea',
-  'Justin',
-  'Crystal',
-  'Zach',
-  'Heather',
-  'Derek',
-  'Danielle',
-  'Shane',
-  'Lindsay',
-  'Chad',
-  'Misty',
-  'Trevor',
-  'Jenna',
-  'Corey',
-  'Alyssa',
-  'Devon',
-  'Raven',
-  'Marcus',
-  'Destiny',
-  'Jared',
-  'Kelsey',
-];
 
 export const LOT = 5;
 

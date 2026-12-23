@@ -1,19 +1,21 @@
-import { BUILD, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type JobId } from '../game/defs';
+import { BUILD, CARPETS, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type JobId } from '../game/defs';
 import { C_AC, C_DUCT, C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { flickering } from '../game/events';
 import { RAID_DURATION, visibleBandit } from '../game/bandit';
 import { isCooking } from '../game/retail';
 import { guardCone, knockTargetError } from '../game/npc';
+import { weatherAt } from '../game/weather';
+import { cloudCover, pavement, precipitation, roadsideTrees, verge } from './exterior';
 import { daylight, type Daylight } from './daylight';
 import { drawSky, LightMap, Skylight } from './lighting';
 import { zellersStock } from './departments';
-import { fixtureEffects, lunchRegular, npcDetails, tableMeals, treeLights, tvScreens } from './ambience';
+import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails, tableMeals, treeLights, tvScreens } from './ambience';
 import { previewDrag, previewPlacement } from './placement';
 import { drawHeatMap } from './heat';
 import type { Crew, GameState, Npc, Placed } from '../game/state';
 import { dayOf, formatClock, minuteOfDay, morningOf, phaseAt } from '../game/time';
-import { INSPECTORS, SEARCH_MINUTES, activeDale, bearing, forecastInspection, forecastLabel } from '../game/inspect';
+import { INSPECTORS, SEARCH_MINUTES, activeDale, beamAngle, bearing, forecastInspection, forecastLabel } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
 import { noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx, type WorkMotion } from './draw';
@@ -27,6 +29,7 @@ export interface ViewState {
   layer: 0 | 1;
   overlay: Overlay;
   hover: { x: number; y: number } | null;
+  hoverScreen?: { x: number; y: number } | null;
   build: BuildId | null;
   moving: number | null;
   demolish: boolean;
@@ -35,6 +38,7 @@ export interface ViewState {
   selectedCrew: number | null;
   xray: boolean;
   flip: boolean;
+  carpet?: number;
 }
 
 interface Drawable {
@@ -87,6 +91,7 @@ interface FloorLook {
   tex: Texture;
   mul: [number, number, number] | null;
   flip: boolean;
+  carpet?: number;
 }
 
 function floorLook(id: string, x: number, y: number, color?: string): FloorLook | null {
@@ -154,6 +159,7 @@ export class Renderer {
   private floorSig = '';
   private floor = new Map<string, Path2D>();
   private floorCanvas = document.createElement('canvas');
+  private lotSurface: CanvasPattern | null = null;
   private ceilingTiles = new Map<string, Path2D>();
   private ceilingCanvas: HTMLCanvasElement | null = null;
   private deckTiles: HTMLCanvasElement[] = [];
@@ -288,6 +294,15 @@ export class Renderer {
     const previous = this.floorSig;
     this.floorSig = sig;
     this.floor.clear();
+    // Repeat one projected asphalt tile outside the walkable map.
+    if (!this.lotSurface) {
+      const lot = LAYOUT.rooms[LAYOUT.roomIndex.outside];
+      const tile = document.createElement('canvas');
+      tile.width = TW;
+      tile.height = TH;
+      tile.getContext('2d')!.putImageData(bakeIso(TW, TH, 0, (x, y) => this.texturedFloor(lot, x, y, false)), 0, 0);
+      this.lotSurface = this.ctx.createPattern(tile, 'repeat');
+    }
     const looks = new Map<number, FloorLook | null>();
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
@@ -368,7 +383,7 @@ export class Renderer {
       diamondPath(this.add(this.floor, '#3d4655'), x, y, 1, 1.7);
       for (let i = 1; i < 13; i++) diamondPath(this.add(this.floor, '#5a6574'), x, y + i / 8, 1, 0.05);
     }
-    if (r.floor === 'asphalt' && y >= 25 && x % 3 === 0 && (x < 21 || x > 26)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
+    if (r.floor === 'asphalt' && y >= 25 && x > 0 && x % 3 === 0 && (x <= 21 || x >= 27)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
     if (r.floor === 'luxe' && (x === r.x0 || x === r.x1 || y === r.y0 || y === r.y1)) diamondPath(this.add(this.floor, '#c9a23a'), x, y, 1, 1, 0, 0.35);
     if (r.floor === 'dock' && (y === 3 || x === 42)) for (let k = 0; k < 3; k++) diamondPath(this.add(this.floor, '#e8c22a'), x + k * 0.33, y + 0.4, 0.16, 0.2);
   }
@@ -450,7 +465,7 @@ export class Renderer {
         break;
       case 'asphalt': {
         tile(h > 0.5 ? base : shade(base, 0.04));
-        if (y >= 25 && x % 3 === 0 && (x < 21 || x > 26)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
+        if (y >= 25 && x > 0 && x % 3 === 0 && (x <= 21 || x >= 27)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
         break;
       }
       case 'luxe':
@@ -467,7 +482,18 @@ export class Renderer {
     }
   }
 
+  private carpetTiles: HTMLCanvasElement[] = [];
+
   private buildCeilingTiles() {
+    this.carpetTiles = CARPETS.map(({ color }) => {
+      const tile = document.createElement('canvas');
+      tile.width = TW;
+      tile.height = TH;
+      const look = floorLook('floor.carpet', 0, 0, color);
+      tile.getContext('2d')!.putImageData(bakeIso(TW, TH, -TW / 2, (x, y) => x === 0 && y === 0 ? look : null), 0, 0);
+      onContextRestored(tile, () => this.buildCeilingTiles());
+      return tile;
+    });
     const deck = texture('floor.deck');
     if (deck)
       this.deckTiles = [false, true].map((flip) => {
@@ -519,16 +545,20 @@ export class Renderer {
     const phase = phaseAt(s.time);
     const night = phase === 'night';
     const sky = daylight(s.time);
+    const weather = weatherAt(s.time, s.seed);
+    cloudCover(sky, weather, t);
     const stutter = flickering(s) && Math.sin(t * 0.7) + Math.sin(t * 0.23) > 1.3;
     const blackout = (s.flags.blackoutUntil ?? 0) > s.time || stutter;
     this.cones.clear();
     this.buildFloors(s);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    drawSky(ctx, sky, this.width, this.height, t);
+    drawSky(ctx, sky, this.width, this.height, t, weather.cloud);
     const z = this.cam.zoom * this.dpr;
     ctx.setTransform(z, 0, 0, z, this.cam.x * this.dpr, this.cam.y * this.dpr);
     ctx.imageSmoothingEnabled = false;
+    verge(ctx, s.time, weather, t, this.lotSurface);
     ctx.drawImage(this.floorCanvas, MAP_X, 0);
+    pavement(ctx, weather, t, s.time);
     this.skylight.parkingLot(ctx, sky);
     if (v.layer === 0) this.skylight.floor(ctx, sky);
 
@@ -561,6 +591,7 @@ export class Renderer {
     }
     items.sort((a, b) => a.depth - b.depth || a.order - b.order);
     for (const it of items) it.fn();
+    roadsideTrees(ctx, weather, s.time);
 
     if (v.layer === 0) {
       this.drawLighting(s, sky, blackout, t);
@@ -572,6 +603,7 @@ export class Renderer {
     } else {
       this.drawCeiling(s, v, t, sky);
     }
+    precipitation(ctx, weather, t);
     this.drawKnockRipple(s, t);
     this.drawCursor(s, v, t);
   }
@@ -605,16 +637,21 @@ export class Renderer {
           const hereRoom = here >= 0 ? LAYOUT.rooms[here] : null;
           const front = here < 0 || hereRoom!.kind === 'outside';
           const outer = other < 0 || LAYOUT.rooms[other].kind === 'outside';
-          const height = front ? FRONT_H : outer ? OUTER_H : WALL_H;
+          if (front && outer) continue;
+          const height = front || (outer && hereRoom?.kind === 'entrance') ? FRONT_H : outer ? OUTER_H : WALL_H;
           const x0 = x;
           const y0 = y;
           const x1 = dir === 'N' ? x + 1 : x;
           const y1 = dir === 'N' ? y : y + 1;
-          const depth = dir === 'N' ? x + y + 0.5 : x + y + 0.5;
+          // The ends of a two-tile fixture tie the adjacent wall segments.
+          // Its far wall goes under the sprite, its near wall over the feet.
+          const behindX = dir === 'W' ? x - 1 : x;
+          const behindY = dir === 'N' ? y - 1 : y;
+          const behind = other >= 0 ? LAYOUT.fixtures[LAYOUT.fixtureAt[idx(behindX, behindY)]] : undefined;
           const gateRoom = [here, other].find((r) => r >= 0 && ['store', 'food', 'anchor'].includes(LAYOUT.rooms[r].kind)) ?? -1;
           items.push({
-            depth,
-            order: 0,
+            depth: x + y + 0.5,
+            order: behind && behind.w + behind.d === 3 ? 2 : 0,
             fn: () => {
               const base = front ? '#b8ab98' : hereRoom ? wallColor(hereRoom) : '#8a8070';
               const c = dim ? shade(base, -0.4) : base;
@@ -762,7 +799,7 @@ export class Renderer {
       items.push({ depth: n.x + n.y, order: 3, fn: () => this.drawNpc(ctx, n, t, night, reaction) });
     }
     for (const c of s.crew) {
-      if (c.layer !== layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
+      if (c.layer !== layer || c.state === 'away') continue;
       items.push({ depth: c.x + c.y, order: 4, fn: () => this.drawCrew(ctx, s, c, t) });
     }
     if (pet && pet.layer === layer) {
@@ -792,6 +829,15 @@ export class Renderer {
     const px = isoX(n.x + shift, n.y);
     const jump = raidAge >= 0 && raidAge < 2 ? 5 * Math.sin(raidAge * Math.PI / 2) : 0;
     const py = isoY(n.x + shift, n.y, jump);
+    if (n.state === 'asleep') return dozingGuard(ctx, px, py, t);
+    const cook = n.kind === 'clerk' && LAYOUT.rooms[n.route].kind === 'food';
+    if (cook) {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(0.82, 0.82);
+      ctx.translate(-px, -py);
+    }
+    if (n.kind === 'inspector' && n.state === 'climb') inspectionLadder(ctx, n, px, py, t);
     drawPerson(ctx, px, py, n.look, {
       crouch: seated,
       walking: n.moving,
@@ -803,11 +849,11 @@ export class Renderer {
       flash: n.kind === 'guard' && night,
       dog: n.dog,
       mop: n.kind === 'janitor',
-      ladder: n.kind === 'inspector' && n.state === 'climb',
-      sleeping: n.state === 'asleep',
       work: raidAge >= 0 ? undefined : cooking ? 'hammer' : NPC_MOTION[n.state],
     });
     npcDetails(ctx, n, px, py, t);
+    if (cook) ctx.restore();
+    if (n.kind === 'inspector' && n.state !== 'climb') inspectionLadder(ctx, n, px, py, t);
   }
 
   private drawCrew(ctx: Ctx, s: GameState, c: Crew, t: number) {
@@ -831,25 +877,50 @@ export class Renderer {
       sprite: crewSprite(c),
       crouch: c.hiding || (c.layer === 1 && !c.moving && !sleeping),
       sleeping,
-      alpha: c.hiding ? 0.75 : 1,
+      alpha: c.hiding ? 0.65 : 1,
       carry: c.carrying.cash + c.carrying.food + c.carrying.parts + c.carrying.goods > 0 && c.layer === 0,
       work: c.state === 'working' ? WORK_MOTION[c.activeJob] : undefined,
     });
+    if (c.state === 'hauling') {
+      const item = s.objects.find(o => o.haul?.bat === c.id && o.haul.lifting);
+      if (item) {
+        ctx.save();
+        ctx.translate(px, py - 32);
+        ctx.scale(0.56, 0.56);
+        drawBuildable(ctx, item.type, -0.5, -0.5, t, { powered: false, inUse: false, flip: item.flipped });
+        ctx.restore();
+      }
+    }
   }
 
   private drawAgentHud(s: GameState, v: ViewState, layer: 0 | 1) {
     const ctx = this.ctx;
     for (const n of s.npcs) {
-      if (n.layer !== layer || !n.bubble || n.bubble.until < s.time) continue;
+      if (n.layer !== layer || n.state === 'asleep' || !n.bubble || n.bubble.until < s.time) continue;
       const seated = n.state === 'eating';
       const x = seated ? n.x + 0.34 * Math.cos(n.facing) : n.x;
       const height = seated ? 40 : n.kind === 'shopper' || n.kind === 'clerk' ? 49 : 36;
       bubble(ctx, isoX(x, n.y), isoY(x, n.y, height), n.bubble.text, n.bubble.tone);
     }
     for (const c of s.crew) {
-      if (c.layer !== layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
+      if (c.layer !== layer || c.state === 'away') continue;
       const px = isoX(c.x, c.y);
       const py = isoY(c.x, c.y, c.state === 'sleeping' ? 14 : 36);
+      const lit = layer === 1 && s.inspections.some(i => i.state === 'climbing' && (i.exposure?.[c.id] ?? 0) > 0);
+      if (lit || (layer === 0 && c.detect <= 0.02 && (!c.bubble || c.bubble.until <= s.time))) {
+        ctx.save();
+        ctx.translate(Math.round(px), Math.round(py - 11));
+        ctx.fillStyle = '#142237';
+        ctx.fillRect(-8, -2, 16, 4);
+        ctx.fillRect(-4, 0, 8, 4);
+        ctx.fillStyle = lit ? '#ff415d' : '#68f6de';
+        ctx.fillRect(-2, 0, 4, 4);
+        for (const side of [-1, 1]) {
+          ctx.fillRect(side * 5 - 2, -1, 4, 2);
+          ctx.fillRect(side * 3 - 1, 0, 2, 3);
+        }
+        ctx.restore();
+      }
       if (c.detect > 0.02 && layer === 0) {
         ctx.strokeStyle = 'rgba(0,0,0,0.5)';
         ctx.lineWidth = 4;
@@ -901,11 +972,12 @@ export class Renderer {
     const ctx = this.ctx;
     const phase = phaseAt(s.time);
     const night = phase === 'night' || phase === 'closing';
+    const command = getDerived(s).nookSet.has('command');
     for (const n of s.npcs) {
       if (n.layer !== 0) continue;
       if (n.kind !== 'guard' && n.kind !== 'dayguard' && n.kind !== 'janitor') continue;
       if (n.state === 'asleep' || n.state === 'offduty') continue;
-      if (n.kind === 'janitor' && phase !== 'closing') continue;
+      if (n.kind === 'janitor' && phase !== 'closing' && phase !== 'night') continue;
       const cone = guardCone(n, s);
       ctx.beginPath();
       this.conePath(ctx, n.x, n.y, n.facing, cone.fov, cone.range);
@@ -913,9 +985,10 @@ export class Renderer {
       ctx.fillStyle = chase ? 'rgba(255,45,85,0.22)' : night ? 'rgba(255,240,170,0.16)' : 'rgba(80,140,255,0.10)';
       ctx.fill();
       ctx.strokeStyle = chase ? 'rgba(255,45,85,0.6)' : night ? 'rgba(255,240,170,0.35)' : 'rgba(80,140,255,0.25)';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = command ? 2 : 1;
       ctx.stroke();
     }
+    ctx.lineWidth = 1;
     if (night && s.gary.insider && !s.gary.replaced) this.drawGaryRoute();
     if (night && (s.flags.blackoutUntil ?? 0) <= s.time) {
       for (const c of s.cameras) {
@@ -1104,7 +1177,7 @@ export class Renderer {
       const x = i % W;
       const y = Math.floor(i / W);
       if (this.deckTiles.length) {
-        ctx.drawImage(this.deckTiles[hash2(x, y, 2) > 0.5 ? 1 : 0], isoX(x, y) - TW / 2, isoY(x, y, 1));
+        ctx.drawImage(this.carpetTiles[s.deck[i] - 2] ?? this.deckTiles[hash2(x, y, 2) > 0.5 ? 1 : 0], isoX(x, y) - TW / 2, isoY(x, y, 1));
         continue;
       }
       ctx.fillStyle = hash2(x, y, 2) > 0.5 ? '#d2a66c' : '#dcb078';
@@ -1206,6 +1279,16 @@ export class Renderer {
     }
     for (const o of s.objects) {
       if (BUILD[o.type].floor) continue;
+      const target = o.haul;
+      if (target) {
+        items.push({ depth: target.x + target.y + 1, order: 2, fn: () => {
+          ctx.save();
+          ctx.globalAlpha = 0.42;
+          drawBuildable(ctx, o.type, target.x, target.y, t, { powered: o.powered, inUse: false, flip: o.flipped });
+          ctx.restore();
+        } });
+        if (target.lifting) continue;
+      }
       const inUse = o.usedUntil > s.time;
       items.push({ depth: o.x + o.y + 1, order: 2, fn: () => drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered, inUse, flip: o.flipped, alert: o.jammed, sleepers: sleepersIn(s, o), upgraded: o.upgraded }) });
     }
@@ -1216,10 +1299,9 @@ export class Renderer {
     this.drawCeilingLighting(s, sky);
     this.drawCeilingSignals(s, t, phase);
     if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
-    this.drawGhosts(s);
+    this.drawCrewAndTipBelow(s);
     this.drawRoomLabels(s, v);
     this.drawInspectionZones(s, v, t);
-    this.drawKnockRipple(s, t);
     this.drawAgentHud(s, v, 1);
 
     if (v.overlay === 'power') this.drawPowerOverlay(s);
@@ -1299,7 +1381,7 @@ export class Renderer {
       const def = BUILD[o.type];
       if (!def.light || !o.powered) continue;
       light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.3, 0.95);
-      light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.2, 0.34, `rgb(${def.lightColor})`, 8);
+      light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.2, 0.34, `rgb(${def.lightColor})`, o.type === 'pc' ? 21 : 8);
     }
     light.end(this.ctx, this.dpr);
   }
@@ -1381,40 +1463,8 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawGhosts(s: GameState) {
+  private drawCrewAndTipBelow(s: GameState) {
     const ctx = this.ctx;
-    const command = getDerived(s).nookSet.has('command');
-    for (const n of s.npcs) {
-      if (n.kind === 'shopper' || (n.kind === 'inspector' && n.state === 'climb')) continue;
-      if (n.kind === 'clerk') {
-        ctx.fillStyle = 'rgba(255,211,134,0.55)';
-        ctx.fillRect(isoX(n.x, n.y) - 2, isoY(n.x, n.y) - 1, 4, 3);
-        continue;
-      }
-      const px = isoX(n.x, n.y);
-      const py = isoY(n.x, n.y);
-      if (n.kind === 'guard' || n.kind === 'dayguard' || n.kind === 'janitor') {
-        if (n.state === 'asleep' || n.state === 'offduty') continue;
-        const cone = guardCone(n, s);
-        ctx.beginPath();
-        this.conePath(ctx, n.x, n.y, n.facing, cone.fov, cone.range);
-        ctx.fillStyle = n.state === 'chase' ? 'rgba(255,45,85,0.22)' : command ? 'rgba(255,230,120,0.18)' : 'rgba(255,230,120,0.08)';
-        ctx.fill();
-        if (command) {
-          ctx.strokeStyle = n.state === 'chase' ? 'rgba(255,45,85,0.65)' : 'rgba(255,230,120,0.45)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
-      }
-      ctx.fillStyle = n.kind === 'inspector' ? '#ff7a1a' : n.kind === 'janitor' ? '#9ab09a' : '#5a8aff';
-      ctx.beginPath();
-      ctx.ellipse(px, py, 5, 2.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = `600 9px ${BODY_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      ctx.fillText(n.name.split(' ')[0], px, py - 6);
-    }
     for (const c of s.crew) {
       if (c.layer !== 0 || c.state === 'away') continue;
       const px = isoX(c.x, c.y);
@@ -1434,12 +1484,6 @@ export class Renderer {
       ctx.font = `700 9px ${BODY_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText('HOT TIP', px, py - 7);
-    }
-    let shoppers = 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    for (const n of s.npcs) {
-      if (n.kind !== 'shopper' || shoppers++ > 60) continue;
-      ctx.fillRect(isoX(n.x, n.y) - 1.5, isoY(n.x, n.y) - 1, 3, 2);
     }
   }
 
@@ -1510,7 +1554,7 @@ export class Renderer {
       const npc = s.npcs.find(n => n.id === ins.npcId);
       const checking = ins.state === 'climbing';
       const progress = checking && npc ? 1 - npc.timer / SEARCH_MINUTES : 0;
-      const angle = (look.facing ?? 0) + (progress - 0.5) * Math.PI / 2;
+      const angle = beamAngle(look, (1 - progress) * SEARCH_MINUTES);
       const px = isoX(ins.x + 0.5, ins.y + 0.5);
       const py = isoY(ins.x + 0.5, ins.y + 0.5, 3);
       ctx.save();
@@ -1612,6 +1656,25 @@ export class Renderer {
     ctx.restore();
   }
 
+  hoveredPerson(s: GameState, v: ViewState) {
+    const sc = v.hoverScreen;
+    if (!v.hover || !sc || v.layer || v.build || v.demolish || v.knock) return;
+    let best = 1;
+    let person;
+    for (const n of s.npcs) {
+      if (n.layer) continue;
+      const p = this.worldToScreen(n.x, n.y);
+      const dx = (p.x - sc.x) / this.cam.zoom;
+      const dy = (p.y - sc.y) / this.cam.zoom - 19;
+      const dist = (dx / 13) ** 2 + (dy / 23) ** 2;
+      if (dist < best) {
+        best = dist;
+        person = n;
+      }
+    }
+    return person;
+  }
+
   private drawCursor(s: GameState, v: ViewState, t: number) {
     const ctx = this.ctx;
     if (v.knock && (v.layer === 0 || activeDale(s))) {
@@ -1628,7 +1691,7 @@ export class Renderer {
       }
       ctx.restore();
     }
-    if (!v.hover) return;
+    if (!v.hover || this.hoveredPerson(s, v)) return;
     const { x, y } = v.hover;
     if (!inBounds(x, y)) return;
     if (v.knock) {
@@ -1648,19 +1711,22 @@ export class Renderer {
     }
     if (v.build && v.layer === (BUILD[v.build].floor ? 0 : 1)) {
       const tiles: [number, number][] = [];
-      if (v.dragStart && v.moving === null && (v.build === 'deck' || v.build === 'foam')) {
+      if (v.dragStart && v.moving === null && (v.build === 'deck' || v.build === 'carpet' || v.build === 'foam')) {
         const x0 = Math.min(v.dragStart.x, x);
         const x1 = Math.max(v.dragStart.x, x);
         const y0 = Math.min(v.dragStart.y, y);
         const y1 = Math.max(v.dragStart.y, y);
         for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) tiles.push([xx, yy]);
       } else tiles.push([x, y]);
-      const drag = tiles.length > 1 && (v.build === 'deck' || v.build === 'foam') ? previewDrag(s, v.build, tiles) : null;
+      const drag = tiles.length > 1 && (v.build === 'deck' || v.build === 'carpet' || v.build === 'foam') ? previewDrag(s, v.build, tiles) : null;
       const single = drag ? null : previewPlacement(s, v.build, x, y, v.moving);
       for (const [tx, ty] of tiles) {
         const price = drag?.get(idx(tx, ty));
         const invalid = single ? !!single.error : price === undefined;
         const short = single ? single.short : (price ?? 0) > s.cash;
+        if (v.build === 'carpet' && this.carpetTiles.length && !invalid) {
+          ctx.drawImage(this.carpetTiles[v.carpet ?? 0], isoX(tx, ty) - TW / 2, isoY(tx, ty, 1));
+        }
         ctx.fillStyle = invalid ? 'rgba(255,45,85,0.35)' : short ? 'rgba(255,177,32,0.45)' : 'rgba(42,212,200,0.35)';
         ctx.strokeStyle = invalid ? '#ff6b86' : short ? '#ffc93e' : '#5ccfc2';
         ctx.lineWidth = 1.5;
@@ -1669,7 +1735,7 @@ export class Renderer {
         ctx.fill();
         ctx.stroke();
       }
-      if (v.build !== 'deck') {
+      if (v.build !== 'deck' && v.build !== 'carpet') {
         ctx.save();
         ctx.globalAlpha = 0.7;
         const plan = previewPower(s, v.build, x, y, v.moving);
@@ -1689,7 +1755,7 @@ export class Renderer {
         }
       }
       if (drag) {
-        const total = drag.size * BUILD[v.build].cost;
+        const total = Math.max(0, ...drag.values());
         const label = !total ? 'No valid tiles' : total > s.cash ? `$${total} · $${Math.ceil(total - s.cash)} short` : `$${total}`;
         const px = isoX(x + 0.5, y + 0.5);
         const py = isoY(x + 0.5, y + 0.5, 24);

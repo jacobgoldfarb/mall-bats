@@ -2,11 +2,11 @@ import { inject } from '@vercel/analytics';
 import { render } from 'preact';
 
 if (location.protocol === 'https:') inject();
-import { app, followBat, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
+import { app, speedLocked, followBat, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
 import { newGame, saveGame } from './game/create';
-import { auctionBid, ACHIEVEMENTS, achievementQueue, levelUpQueue, momentQueue, noticeQueue, sfxQueue } from './game/ops';
+import { auctionBid, ACHIEVEMENTS, achievementQueue, clearFeedback, levelUpQueue, momentQueue, noticeQueue, paQueue, sfxQueue } from './game/ops';
 import { placeObject, tick } from './game/sim';
 import { courtSound } from './game/retail';
 import { activeDale, scheduleInspection } from './game/inspect';
@@ -32,7 +32,13 @@ import.meta.hot?.dispose(() => location.reload());
 if (__DEV_TOOLS__) import('./dev/mount').then((m) => m.mountDevTools());
 
 const savedAudio = localStorage.getItem('dropceiling.audio');
-if (savedAudio) Object.assign(audio.volume, JSON.parse(savedAudio));
+if (savedAudio) {
+  try {
+    Object.assign(audio.volume, JSON.parse(savedAudio));
+  } catch {
+    localStorage.removeItem('dropceiling.audio');
+  }
+}
 
 function makeDemo() {
   const s = newGame({ name: 'Demo' }, 'normal', 2004);
@@ -68,16 +74,17 @@ function watchNight(s: GameState, now: number) {
   }
   const danger = night && s.crew.find(c => c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing' &&
     (c.carrying.food || c.carrying.parts || c.carrying.goods) && (c.detect > 0.12 || (c.camWait > 0 && !c.moving)));
-  app.closeCall = danger ? danger.id : null;
+  if (danger && app.closeCall !== danger.id) {
+    app.closeCall = danger.id;
+    app.closeUntil = now + 3600;
+  } else if (!danger && now >= app.closeUntil) app.closeCall = null;
   const day = dayOf(s.time - 360);
-  if (!danger) app.slowUntil = 0;
-  else if (app.autoSlow && s.flags.slowNight !== day && !app.view.dragStart) {
+  if (danger && app.autoSlow && s.flags.slowNight !== day && !app.view.dragStart) {
     s.flags.slowNight = day;
     if (app.speed > 1) app.slowUntil = now + 4000;
   }
 }
 
-let lastAutosaveDay = -1;
 let last = performance.now();
 let titleT = 0;
 let animationClock = 0;
@@ -90,21 +97,18 @@ function frame(now: number) {
 
   if (app.screen === 'title') {
     audio.setScene(TITLE);
-    if (!app.demo) app.demo = makeDemo();
+    // Nobody can answer a story prompt in the title screen demo.
+    if (!app.demo || app.demo.over || app.demo.modals.length) app.demo = makeDemo();
     titleT += dt;
     tick(app.demo, dt * MINUTES_PER_SECOND * 2);
     app.demo.suspicion = 0;
-    app.demo.over = null;
     renderer.cam.zoom = 1.15;
     renderer.centerOn(24 + Math.sin(titleT * 0.05) * 9, 8 + Math.cos(titleT * 0.04) * 3);
     renderer.draw(app.demo, { ...app.view, layer: Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null, demolish: false, knock: false, overlay: 'none', selectedCrew: null }, now / 33);
-    sfxQueue.length = 0;
-    achievementQueue.length = 0;
-    levelUpQueue.length = 0;
-    noticeQueue.length = 0;
-    momentQueue.length = 0;
+    clearFeedback();
   } else if (app.state) {
     const s = app.state;
+    const startDay = s.lastDay;
     const running = !app.paused && app.menu === 'none' && !s.modals.length && !s.over;
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
     if (running) {
@@ -112,7 +116,7 @@ function frame(now: number) {
       if (app.advancing) {
         const tip = s.score;
         const visitors = s.ladder.length;
-        const startDay = dayOf(s.time);
+        const startDate = dayOf(s.time);
         let left = dt * MINUTES_PER_SECOND * 32;
         while (left > 0) {
           const step = Math.min(left, 1);
@@ -121,7 +125,7 @@ function frame(now: number) {
           watchNight(s, now);
           if (s.over || s.modals.length || s.inspections.length || noticeQueue.length || app.closeCall !== null ||
               (s.score && s.score !== tip) || s.ladder.length > visitors ||
-              Math.floor(s.cash) <= auctionBid(s) || s.crew.some(c => c.state === 'fleeing') || (dayOf(s.time) !== startDay && dayOf(s.time) === AUCTION_DAY)) {
+              Math.floor(s.cash) <= auctionBid(s) || s.crew.some(c => c.state === 'fleeing') || (dayOf(s.time) !== startDate && dayOf(s.time) === AUCTION_DAY)) {
             app.advancing = false;
             app.paused = !s.over && !s.modals.length;
             refresh();
@@ -131,7 +135,7 @@ function frame(now: number) {
       } else {
         const before = s.time;
         const dale = activeDale(s);
-        tick(s, dt * MINUTES_PER_SECOND * (now < app.slowUntil || (app.autoSlow && dale) ? 1 : app.speed));
+        tick(s, dt * MINUTES_PER_SECOND * (speedLocked(s, now) ? 1 : app.speed));
         if (!dale && activeDale(s)) app.inspectionsOpen = true;
         if (dale && !activeDale(s)) app.view.knock = false;
         if (app.view.layer === 0 && phaseAt(s.time) === 'open' && !(s.flags.blackoutUntil > s.time)) {
@@ -167,13 +171,28 @@ function frame(now: number) {
         renderer.cam.y += (innerHeight / 2 - p.y) * smooth;
       }
     }
+    // An inspection or expiry can remove an object while its tool is open.
+    if (app.view.moving !== null && !s.objects.some(o => o.id === app.view.moving)) selectBuild(null);
+    if (app.selectedObj !== null && !s.objects.some(o => o.id === app.selectedObj)) selectObject(null);
     renderer.clampCamera();
     renderer.draw(s, app.view, animationClock);
 
-    while (sfxQueue.length) audio.play(sfxQueue.shift()!);
+    while (sfxQueue.length) {
+      const sound = sfxQueue.shift()!;
+      if (sound === 'phone') app.pagerBuzzUntil = now + 4700;
+      audio.play(sound);
+    }
+    // Fast-forward can cross an entire shift. Don't announce yesterday's closing.
+    while (paQueue.length && s.time - paQueue[0].at > 25) paQueue.shift();
+    if (paQueue.length && !s.over && !s.modals.length && app.menu === 'none' && (!app.announcement || app.announcement.until <= now)) {
+      const { text } = paQueue.shift()!;
+      app.announcement = { text, until: now + Math.max(4200, text.length * 54) };
+      audio.play('chime');
+      refresh();
+    }
     while (noticeQueue.length) {
       const n = noticeQueue.shift()!;
-      toast(n.text, 'bad', 4500);
+      if (!n.pause) toast(n.text, 'bad', 4500);
       if (n.pause && s.inspections.length) app.inspectionsOpen = true;
       if (n.pause && app.autoPause) {
         app.paused = true;
@@ -191,7 +210,7 @@ function frame(now: number) {
     }
     if (momentQueue.length && !s.over && !s.modals.length && app.menu === 'none' && !app.toasts.some(t => t.moment && t.until > now)) {
       const m = momentQueue.shift()!;
-      toast(m.title, 'info', 4200, { moment: m });
+      toast(m.title, 'info', m.art === 'crackdown' ? 6000 : 4200, { moment: m });
     }
     while (achievementQueue.length && (!s.modals.length || s.over)) {
       const id = achievementQueue.shift()!;
@@ -199,10 +218,11 @@ function frame(now: number) {
       window.desktop?.unlockAchievement(id);
     }
     audio.setScene(gameScene(s, app.view.layer === 1));
-    const day = dayOf(s.time - 360);
-    if (day !== lastAutosaveDay && !s.over) {
-      if (lastAutosaveDay >= 0 && !saveGame(s, app.slot)) toast("Couldn't autosave. Storage is full.", 'bad', 4500);
-      lastAutosaveDay = day;
+    const guard = app.view.layer === 0 && !app.paused && s.npcs.find(n => n.isGary && n.moving && n.state !== 'asleep');
+    const p = guard && renderer.worldToScreen(guard.x, guard.y);
+    audio.environment(s.time, s.seed, animationClock, p ? Math.max(0, 1 - 2 * Math.hypot(p.x / innerWidth - 0.5, p.y / innerHeight - 0.5)) : 0);
+    if (s.lastDay !== startDay && !s.over && !saveGame(s, app.slot)) {
+      toast("Couldn't autosave. Storage is full.", 'bad', 4500);
     }
   }
   requestAnimationFrame(frame);

@@ -1,3 +1,5 @@
+import { knockBlocked } from './game/npc';
+import { activeDale } from './game/inspect';
 import { BUILD, type BuildCategory, type BuildId } from './game/defs';
 import type { Moment } from './game/ops';
 import type { Crew, GameState, Placed } from './game/state';
@@ -28,18 +30,20 @@ export interface AppState {
   buildCategory: BuildCategory | 'sets';
   buildOpen: boolean;
   selectedObj: number | null;
-  hoverScreen: { x: number; y: number } | null;
   toasts: Toast[];
   levelUp: { level: number; until: number } | null;
   renderer: Renderer | null;
-  tick: number;
   logOpen: boolean;
+  pagerBuzzUntil: number;
+  announcement: { text: string; until: number } | null;
+  pagerView: { id?: number } | null;
   objectiveOpen: boolean;
   inspectionsOpen: boolean;
   levelsOpen: boolean;
   crewExpanded: number | null;
   follow: number | null;
   closeCall: number | null;
+  closeUntil: number;
   autoSlow: boolean;
   slowUntil: number;
   auctionOpen: boolean;
@@ -48,14 +52,12 @@ export interface AppState {
   uiScale: number;
 }
 
-export const app: AppState = {
-  screen: 'title',
-  state: null,
-  demo: null,
-  view: {
+function freshView(): ViewState {
+  return {
     layer: 1,
     overlay: 'none',
     hover: null,
+    hoverScreen: null,
     build: null,
     moving: null,
     demolish: false,
@@ -63,8 +65,16 @@ export const app: AppState = {
     dragStart: null,
     selectedCrew: null,
     xray: false,
+    carpet: 0,
     flip: false,
-  },
+  };
+}
+
+export const app: AppState = {
+  screen: 'title',
+  state: null,
+  demo: null,
+  view: freshView(),
   speed: 1,
   paused: false,
   menu: 'none',
@@ -74,18 +84,20 @@ export const app: AppState = {
   buildCategory: 'structure',
   buildOpen: true,
   selectedObj: null,
-  hoverScreen: null,
   toasts: [],
   levelUp: null,
   renderer: null,
-  tick: 0,
-  logOpen: true,
+  logOpen: false,
+  pagerBuzzUntil: 0,
+  announcement: null,
+  pagerView: null,
   objectiveOpen: true,
   inspectionsOpen: false,
   levelsOpen: false,
   crewExpanded: null,
   follow: null,
   closeCall: null,
+  closeUntil: 0,
   autoSlow: localStorage.getItem('dropceiling.slow') !== '0',
   slowUntil: 0,
   auctionOpen: false,
@@ -100,7 +112,6 @@ let toastId = 1;
 const listeners = new Set<() => void>();
 
 export function refresh() {
-  app.tick++;
   for (const l of listeners) l();
 }
 
@@ -117,7 +128,7 @@ export function toast(text: string, tone: Toast['tone'] = 'info', ms = 2600, art
 
 let overlayBeforePowerFocus: Overlay | null = null;
 
-export function focusPowerFor(type: BuildId | null) {
+function focusPowerFor(type: BuildId | null) {
   const def = type && BUILD[type];
   const powered = !!def && (!!def.power || !!def.supply);
   if (powered && app.view.overlay !== 'power') {
@@ -148,6 +159,18 @@ export function selectBuild(id: BuildId | null) {
   refresh();
 }
 
+export function toggleKnock(s: GameState) {
+  if (app.view.knock) app.view.knock = false;
+  else {
+    const err = knockBlocked(s);
+    if (err) return err;
+    selectBuild(null);
+    if (activeDale(s)) app.view.layer = 1;
+    app.view.knock = true;
+  }
+  return null;
+}
+
 export function toggleDemolish() {
   const enable = !app.view.demolish;
   selectBuild(null);
@@ -156,6 +179,7 @@ export function toggleDemolish() {
 }
 
 export function startMove(o: Placed) {
+  if (o.haul || BUILD[o.type].floor) return;
   selectBuild(o.type);
   app.view.moving = o.id;
   app.view.flip = !!o.flipped;
@@ -169,6 +193,17 @@ export function focusTile(x: number, y: number, layer?: 0 | 1) {
 }
 
 let xrayPeek = false;
+
+export function resetView() {
+  overlayBeforePowerFocus = null;
+  xrayPeek = false;
+  app.view = freshView();
+  app.selectedObj = app.jobsCrew = app.crewExpanded = app.follow = null;
+  app.jobsShift = null;
+  app.levelsOpen = app.logOpen = app.auctionOpen = false;
+  app.buildCategory = 'structure';
+  app.buildOpen = app.objectiveOpen = true;
+}
 
 export function toggleXray() {
   app.follow = null;
@@ -202,6 +237,9 @@ export function followBat(c: Crew) {
   app.renderer?.centerOn(c.x, c.y);
   refresh();
 }
+
+export const speedLocked = (s: GameState, now = performance.now()) =>
+  app.autoSlow && (now < app.slowUntil || !!activeDale(s));
 
 export const SPEEDS = [1, 3, 8];
 export const MINUTES_PER_SECOND = 5;

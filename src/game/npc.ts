@@ -6,7 +6,7 @@ import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } f
 import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx } from './ops';
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
 import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
-import { dayOf, minuteOfDay, phaseAt, type Phase } from './time';
+import { dayOf, mallHours, minuteOfDay, phaseAt, type Phase } from './time';
 import {
   ACCESS_SHOPPER,
   ACCESS_STAFF,
@@ -24,7 +24,7 @@ import {
   nodeOf,
   roomTiles,
 } from './world';
-import { INSPECTORS, SEARCH_MINUTES, activeDale, bearing, inZone, revealInspection } from './inspect';
+import { INSPECTORS, SEARCH_MINUTES, sweepCrew, activeDale, bearing, inZone, revealInspection } from './inspect';
 
 export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extra: Partial<Npc> = {}): Npc {
   const look = makeLook(null);
@@ -365,11 +365,12 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
 
 function updateJanitor(s: GameState, n: Npc, dt: number) {
   const phase = phaseAt(s.time);
-  if (phase === 'night') {
-    n.state = 'gone';
-    return;
+  // Use absolute time so Black Friday's late close can run past midnight.
+  if (n.leaveAt === undefined) {
+    const day = dayOf(s.time - 360);
+    n.leaveAt = day * 1440 + (mallHours(day)?.close ?? 0) + 112 + n.route * 19;
   }
-  if (phase !== 'closing' && n.state !== 'offduty') {
+  if ((s.time >= n.leaveAt || phase === 'open' || phase === 'morning') && n.state !== 'offduty') {
     n.state = 'offduty';
     goTo(s, n, [nodeOf(0, 7, 1)], ACCESS_STAFF);
   }
@@ -381,6 +382,11 @@ function updateJanitor(s: GameState, n: Npc, dt: number) {
 }
 
 function updateInspector(s: GameState, n: Npc, dt: number) {
+  // Done inspections leave the schedule before the walk back is complete.
+  if (n.state === 'leave') {
+    if (moveAgent(n, n.speed, dt)) n.state = 'gone';
+    return;
+  }
   const ins = s.inspections.find((i) => i.id === n.inspectionId);
   if (!ins) {
     n.state = 'gone';
@@ -391,17 +397,17 @@ function updateInspector(s: GameState, n: Npc, dt: number) {
       n.state = 'climb';
       n.timer = SEARCH_MINUTES;
       ins.state = 'climbing';
+      sfx('ladder');
       n.bubble = { text: 'Hmm...', until: s.time + SEARCH_MINUTES, tone: 'info' };
     }
   } else if (n.state === 'climb') {
     n.timer -= dt;
+    if (ins.kind === 'complaint') sweepCrew(s, ins, n.timer, dt);
     if (n.timer <= 0) {
       revealInspection(s, ins);
       n.state = 'leave';
       goTo(s, n, [nodeOf(0, 10, 1)], ACCESS_STAFF);
     }
-  } else if (n.state === 'leave') {
-    if (moveAgent(n, n.speed, dt)) n.state = 'gone';
   }
 }
 
@@ -565,7 +571,7 @@ export function knockTargetError(s: GameState, x: number, y: number): string | n
   if (!inBounds(x, y)) return 'Out of bounds';
   const dale = activeDale(s);
   if (dale && (!inZone(dale, x, y) || (x === dale.x && y === dale.y))) return 'Pick plywood beside the ladder, up to three tiles away';
-  const onDeck = s.deck[idx(x, y)] === 1 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
+  const onDeck = s.deck[idx(x, y)] > 0 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
   if (!onDeck) return 'Knock from your plywood deck';
   const ri = LAYOUT.roomAt[idx(x, y)];
   if (ri < 0 || !LAYOUT.rooms[ri].ceiling) return 'No ceiling access here';

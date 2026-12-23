@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import { app, refresh, subscribe, toast } from '../app';
+import { app, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import { type SlotInfo, clearSave, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
 import { PLAYER_BODIES } from '../game/defs';
 import { keepPlaying } from '../game/ending';
-import { ACHIEVEMENTS, momentQueue } from '../game/ops';
+import { ACHIEVEMENTS, clearFeedback } from '../game/ops';
 import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
 import { Badge } from './art';
@@ -13,27 +13,27 @@ import { Icon } from './icons';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
 import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
-import { NightWatch, BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, ScoreBanner, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
+import { NightWatch, BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
+  clearFeedback();
+  resetView();
   app.state = s;
+  app.pagerView = null;
+  app.pagerBuzzUntil = 0;
+  app.announcement = null;
   app.slot = slot;
-  app.follow = app.closeCall = null;
+  app.closeCall = null;
+  app.closeUntil = 0;
   app.slowUntil = 0;
-  app.auctionOpen = app.advancing = false;
+  app.advancing = false;
   app.inspectionsOpen = s.inspections.length > 0;
-  app.jobsShift = null;
   app.levelUp = null;
   app.toasts = [];
-  momentQueue.length = 0;
   app.screen = 'game';
   app.menu = 'none';
   app.paused = false;
   app.speed = 1;
-  app.view.layer = 1;
-  app.view.build = null;
-  app.view.demolish = false;
-  app.view.knock = false;
   app.view.selectedCrew = s.crew[0]?.id ?? null;
   app.crewExpanded = s.crew[0]?.id ?? null;
   app.renderer!.cam.zoom = 1.25;
@@ -42,7 +42,13 @@ export function startGame(s: GameState, slot = app.slot) {
 }
 
 function quitToTitle() {
-  if (app.state && !app.state.over) saveGame(app.state, app.slot);
+  if (app.state && !app.state.over && !saveGame(app.state, app.slot)) {
+    toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
+    return;
+  }
+  resetView();
+  app.announcement = null;
+  app.toasts = [];
   app.screen = 'title';
   app.state = null;
   app.menu = 'none';
@@ -70,7 +76,6 @@ export function App() {
         <ObjectiveCard s={s} />
         <InspectionPanel s={s} />
         <NightWatch s={s} />
-        <ScoreBanner s={s} />
         {app.paused && !s.modals.length && app.menu === 'none' && (
           <div class="paused-banner">
             PAUSED<kbd>Space</kbd>
@@ -91,15 +96,13 @@ export function App() {
           s={s}
           onKeepPlaying={() => {
             keepPlaying(s);
-            saveGame(s, app.slot);
+            if (!saveGame(s, app.slot)) toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
             app.paused = false;
             refresh();
           }}
           onMenu={() => {
-            if (s.over?.endless) {
-              keepPlaying(s);
-              saveGame(s, app.slot);
-            } else clearSave(app.slot);
+            if (s.over?.endless) keepPlaying(s);
+            else clearSave(app.slot);
             quitToTitle();
           }}
           onNew={() => {
@@ -179,6 +182,7 @@ function Title() {
         </div>
         <div class="title-foot">♪ now playing: muzak_final_FINAL(2).mid</div>
       </div>
+      <Toasts />
       {app.menu === 'newgame' && <NewGame />}
       {app.menu === 'load' && <SlotMenu mode="load" onLoad={(s, slot) => startGame(s, slot)} />}
       {app.menu === 'settings' && <Settings />}
@@ -247,8 +251,10 @@ function NewGame() {
             class={taken ? 'btn big danger' : 'btn big'}
             onClick={() => {
               const s = newGame({ name: name.trim() || body.name, sprite: body.sprite }, diff);
-              clearSave(slot);
-              saveGame(s, slot);
+              if (!saveGame(s, slot)) {
+                toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
+                return;
+              }
               startGame(s, slot);
             }}
           >
@@ -298,8 +304,8 @@ function PauseMenu({ s }: { s: GameState }) {
             <button
               class="btn big"
               onClick={() => {
-                saveGame(s, app.slot);
-                window.desktop!.quit();
+                if (saveGame(s, app.slot)) window.desktop!.quit();
+                else toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
               }}
             >
               Save & Quit Game
@@ -402,6 +408,9 @@ function Help() {
               <Icon name="leisure" /> Noise & Smell
             </h4>
             <p>
+              Carpet costs $19 a tile or $13 over plywood. Press R to change colour. Moving heavy gear costs 10% and 5 energy after the first ten minutes. Portable gear moves free.
+            </p>
+            <p>
               Every store below hides some noise and some smell. A TV over Galaxy is fine. A TV over Coles is not. The <b>Noise</b> and <b>Smell</b> maps show what's leaking.
             </p>
           </section>
@@ -410,7 +419,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              At 100 complaints the store calls for help. Click the warning to find the source. The Bats hide on their own and stash small gear if anyone’s home. Move big stuff before the visit or pack it for energy. Dale checks the gold tiles. Milk crates block his view. Cut the lights or knock on plywood to turn him. Only police tear up plywood.
+              At 100 complaints the store calls for help. Click the warning to find the source. Bats head for cover and can stash small gear. Move heavy items early or spend energy to pack them. Dale checks the gold tiles. Milk crates block his beam. Knock to turn him, cut the lights, or use <b>Take cover</b> to keep everyone still. Eight minutes in the beam adds 2 Suspicion. Only police tear up plywood.
             </p>
           </section>
           <section>
@@ -478,8 +487,12 @@ function Help() {
             </p>
           </section>
           <section>
+            <h4><Icon name="pager" /> Pager</h4>
+            <p>Press <b>P</b> to read a page. <b>Reply</b> to meet someone at the ladder. A flashing envelope means there's a hot tip for tonight. Open <b>History</b> to catch up on missed pages and PA announcements.</p>
+          </section>
+          <section>
             <h4>Controls</h4>
-            <p>Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · B Build · X Remove · M Move · K Knock · G All home · O cycle overlays · V toggle x-ray (or hold Alt) · H go to the hatch · Esc for the menu</p>
+            <p>Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Pager · B Build · Delete or Backspace to remove · M Move · K Knock · G All home · O cycle overlays · X toggle x-ray (or hold Alt) · Esc for the menu</p>
           </section>
         </div>
         <div class="modal-choices">

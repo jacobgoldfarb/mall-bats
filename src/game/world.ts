@@ -44,7 +44,7 @@ export function markDirty() {
 }
 
 export function addObject(s: GameState, type: BuildId, x: number, y: number, flipped = false): Placed {
-  const o: Placed = { id: s.nextId++, type, x, y, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0, flipped };
+  const o: Placed = { id: s.nextId++, placedAt: s.time, type, x, y, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0, flipped };
   s.objects.push(o);
   markDirty();
   return o;
@@ -132,6 +132,7 @@ function computeDerived(s: GameState): Derived {
   const objAt = new Map<number, Placed>();
   const drops = new Set<number>();
   const insulation = new Float32Array(N).fill(1);
+  for (let i = 0; i < N; i++) if (s.deck[i] >= 2) insulation[i] = 0.65;
   const fanAt = new Float32Array(N);
   const periscopeAt = new Uint8Array(N);
   const d: Derived = {
@@ -260,7 +261,8 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
   }
   const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
   if (i === hatch) return 'Keep the hatch clear';
-  if (type === 'deck') {
+  if (type === 'deck' || type === 'carpet') {
+    if (type === 'carpet' && s.deck[i]) return s.deck[i] === 1 ? null : 'Already carpeted';
     if (s.deck[i]) return 'Already decked';
     const adj = [
       [x + 1, y],
@@ -272,6 +274,7 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
     return null;
   }
   if (!s.deck[i]) return 'Needs a plywood deck';
+  if (s.objects.some(o => o.haul?.x === x && o.haul.y === y && o !== moving)) return 'Reserved for a move';
   const here = getDerived(s).objAt.get(i);
   if (here && here !== moving) return 'Something is already here';
   if (def.unique && s.objects.some((o) => o.type === type && o !== moving)) return 'You can only have one';
@@ -374,7 +377,7 @@ const WET_FLOOR_AVOID = 8;
 export function nodeWalkable(ctx: PathCtx, node: number, access: Access): boolean {
   if (node >= N) {
     const i = node - N;
-    return access.ceiling && (ctx.s.deck[i] === 1 || i === idx(LAYOUT.hatch.x, LAYOUT.hatch.y));
+    return access.ceiling && (ctx.s.deck[i] > 0 || i === idx(LAYOUT.hatch.x, LAYOUT.hatch.y));
   }
   return mallWalkable(node);
 }
@@ -513,7 +516,7 @@ export function besideTiles(s: GameState, o: Placed): number[] {
   return out;
 }
 
-const ceilingWalkable = (s: GameState, x: number, y: number) => s.deck[idx(x, y)] === 1 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
+const ceilingWalkable = (s: GameState, x: number, y: number) => s.deck[idx(x, y)] > 0 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
 const EDGE_MARGIN = 0.3;
 const MARGIN_OFFSETS = [
   [-EDGE_MARGIN, -EDGE_MARGIN],

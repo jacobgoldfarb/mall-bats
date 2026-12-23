@@ -148,7 +148,6 @@ export interface Fixture {
   label?: string;
 }
 
-export type CeilingKind = 0 | 1 | 2 | 3 | 4;
 export const C_OPEN = 0;
 export const C_DUCT = 1;
 export const C_SKYLIGHT = 2;
@@ -607,7 +606,8 @@ function furnish(layout: Layout) {
     [35, 21],
   ])
     add('toybin', x, y, { color: '#ffb000', color2: rng.pick(['#ff3355', '#2a7fff', '#2fd17a']) });
-  for (let y = 17; y <= 22; y++) add('shelf', 32, y, { color: '#ddd', color2: rng.pick(['#ff3355', '#2a7fff', '#ffd000']) });
+  // Low displays break up the two banks of shelving on this shared wall.
+  for (let y = 17; y <= 22; y++) add(y === 19 || y === 22 ? 'toybin' : 'shelf', 32, y, { color: '#ddd', color2: rng.pick(['#ff3355', '#2a7fff', '#ffd000']) });
 
   for (const [x, y] of [
     [38, 18],
@@ -632,8 +632,9 @@ function furnish(layout: Layout) {
   add('showsofa', 1, 15, { w: 2 });
   add('coffeetable', 2, 16);
   add('palm', 0, 17);
-  add('rack', 5, 16);
-  add('rack', 5, 18);
+  // Keep a browsing aisle between the Sears racks and the shared wall.
+  add('rack', 4, 15);
+  add('rack', 4, 17);
   add('bluebed', 0, 19, { w: 2, d: 2 });
   add('rosebed', 3, 19, { w: 2, d: 2 });
   add('shelf', 1, 22);
@@ -692,12 +693,12 @@ function furnish(layout: Layout) {
   add('dumpster', 46, 1, { color: '#2f6a3a', color2: '#1f4a2a' });
   add('pallet', 46, 3, { color: '#b08b5a', color2: '#5a8ac8' });
 
-  for (let i = 0; i < 9; i++) {
-    const x = rng.pick([1, 3, 5, 8, 10, 13, 16, 29, 32, 35, 38, 41, 44, 46]);
-    const y = rng.pick([25, 26, 27]);
+  // One car per painted bay. Leave the pedestrian crossing clear.
+  for (const x of [1, 4, 10, 13, 19, 28, 34, 40, 43]) {
+    const y = 26;
     if (free(x, y)) add('car', x, y, { color: rng.pick(['#c84b3a', '#3a6ac8', '#e8e8e8', '#2a2a2a', '#c8b43a', '#3a8a5a', '#8a3ac8']), color2: '#9fc8e8' });
   }
-  for (const x of [6, 18, 30, 42]) if (free(x, 24)) add('lamppost', x, 24, { color: '#555', color2: '#ffe8a0' });
+  for (const x of [8, 20, 32, 44]) if (free(x, 25)) add('lamppost', x, 25, { color: '#555', color2: '#ffe8a0' });
 
   for (let i = 0; i < N; i++) {
     const fi = layout.fixtureAt[i];
@@ -706,9 +707,3 @@ function furnish(layout: Layout) {
 }
 
 export const LAYOUT = buildLayout();
-
-export function roomOf(x: number, y: number): RoomDef | null {
-  if (!inBounds(x, y)) return null;
-  const ri = LAYOUT.roomAt[idx(x, y)];
-  return ri >= 0 ? LAYOUT.rooms[ri] : null;
-}

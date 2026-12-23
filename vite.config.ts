@@ -74,5 +74,13 @@ export default defineConfig(({ mode }) => ({
     outDir: 'dist',
     target: 'es2022',
     assetsInlineLimit: 0,
+    // Keep the sprite catalogue cacheable across gameplay-only releases.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'sprites', test: /\/src\/(?:assets\/sprites\/|render\/sprites\.ts$)/ }],
+        },
+      },
+    },
   },
 }));

@@ -1,5 +1,5 @@
 import { log } from './ops';
-import type { Crew, GameState } from './state';
+import type { Candidate, Crew, GameState } from './state';
 import { dayOf, isCold } from './time';
 import { getDerived } from './world';
 
@@ -29,10 +29,10 @@ export const stat = (s: GameState, c: Crew, k: StatId) => Math.max(1, Math.min(5
 export const isOverworked = (c: Crew) => c.state !== 'away' && c.energy <= 0;
 
 const present = (s: GameState) => s.crew.filter((c) => c.state !== 'away');
-const portions = (c: Crew) => (c.traits.includes('glutton') ? 1.5 : 1);
+const portions = (c: Pick<Candidate, 'traits'>) => (c.traits.includes('glutton') ? 1.5 : 1);
 
-export function mealNeed(s: GameState): number {
-  return Math.ceil(present(s).reduce((sum, c) => sum + portions(c), 0));
+export function mealNeed(s: GameState, extra?: Candidate): number {
+  return Math.ceil(present(s).reduce((sum, c) => sum + portions(c), extra ? portions(extra) : 0));
 }
 
 export function addMood(s: GameState, amount: number) {
@@ -90,6 +90,25 @@ function freeFoodTip(s: GameState) {
   log(s, who ? `${who.name} pointed out that ${tip}` : `You remembered that ${tip}`, 'info');
 }
 
+// Count each pair once. The shared mood bonus stays small even with a full crew.
+type Roommate = Pick<Candidate, 'name' | 'traits'>;
+export function roommateEffect(a: Roommate, b: Roommate) {
+  const pair = (t: typeof a.traits[number], u: typeof a.traits[number]) =>
+    (a.traits.includes(t) && b.traits.includes(u)) || (b.traits.includes(t) && a.traits.includes(u));
+  if (pair('lightsleeper', 'snorer') || pair('lightsleeper', 'loud')) return { mood: -2, text: 'too noisy for a light sleeper' };
+  if (pair('nightowl', 'earlybird')) return { mood: -2, text: 'opposite sleep schedules' };
+  if (pair('gearhead', 'returnspro')) return { mood: 2, text: 'fixing returns together' };
+  if (pair('quick', 'quick')) return { mood: 2, text: 'race each other to the hatch' };
+  if (pair('nightowl', 'nightowl')) return { mood: 2, text: 'late-night company' };
+  if (pair('performer', 'salesman')) return { mood: 2, text: 'rehearse sales pitches together' };
+}
+
+export function roommateMood(crew: Roommate[]) {
+  let total = 0;
+  for (let i = 1; i < crew.length; i++) for (let j = 0; j < i; j++) total += roommateEffect(crew[i], crew[j])?.mood ?? 0;
+  return Math.max(-6, Math.min(6, total));
+}
+
 export function moodTarget(s: GameState): number {
   const crew = present(s);
   const count = Math.max(1, crew.length);
@@ -100,7 +119,7 @@ export function moodTarget(s: GameState): number {
   const bedless = crew.filter((c) => c.bedId < 0).length / count;
   const overworked = crew.filter(isOverworked).length / count;
   const cold = isCold(dayOf(s.time)) && !s.objects.some((o) => o.type === 'heater' && o.powered);
-  let target = 38 + comfortPer + jolly - 14 * bedless - 24 * overworked;
+  let target = 38 + comfortPer + jolly + roommateMood(crew) - 14 * bedless - 24 * overworked;
   if (s.missedMeals > 0) target -= 12 + 8 * Math.min(2, s.missedMeals);
   if (cold) target -= 10;
   if (count > beds + 1) target -= 6;

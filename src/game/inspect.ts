@@ -1,6 +1,6 @@
 import { BUILD, type BuildId } from './defs';
 import { C_AC, LAYOUT, N, W, idx, inBounds } from './layout';
-import { log, moment, notify, pa, pressure, rand, raiseSuspicion, sfx, unlock } from './ops';
+import { log, moment, notify, pa, phone, pressure, rand, raiseSuspicion, sfx, unlock } from './ops';
 import type { GameState, Inspection, InspectionKind, Placed } from './state';
 import { dayOf, minuteOfDay, morningOf, weekOf } from './time';
 import { getDerived, markDirty, roomTiles } from './world';
@@ -76,7 +76,7 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
   }
   s.inspections.push(ins);
   const when = morningOf(dayOf(s.time), dayOf(ins.at));
-  pa(s, `${INSPECTORS[kind].who} will check the ceiling above ${r.name} ${when}. ${reason}`);
+  phone(s, INSPECTORS[kind].label, `${INSPECTORS[kind].who} will check the ceiling above ${r.name} ${when}. ${reason}`, { x: ins.x, y: ins.y, layer: 1 });
   notify(`Inspection ${when} above ${r.name}.`, { x: ins.x, y: ins.y, layer: 1 }, true);
   sfx('alert');
   return ins;
@@ -163,7 +163,49 @@ function splitsHome(s: GameState, torn: Set<number>): boolean {
 export const isInspecting = (ins: Inspection) => ins.state === 'walking' || ins.state === 'climbing';
 export const activeDale = (s: GameState) => s.inspections.find(i => i.kind === 'complaint' && isInspecting(i));
 export const HAUL_ENERGY = 8;
-export const SEARCH_MINUTES = 25;
+export const SEARCH_MINUTES = 50;
+export const COVER_ENERGY = 5;
+export function takeCover(s: GameState, ins: Inspection) {
+  if (ins.cover || activeDale(s) !== ins) return;
+  ins.cover = true;
+  ins.exposure = {};
+  for (const c of homeCrew(s)) {
+    c.energy = Math.max(0, c.energy - COVER_ENERGY);
+    c.hiding = true;
+    c.moving = false;
+  }
+}
+
+export const beamAngle = (ins: Inspection, remaining: number) =>
+  (ins.facing ?? 0) + (0.5 - remaining / SEARCH_MINUTES) * Math.PI / 2;
+
+// A passing beam is harmless. Give the player a brief window to duck,
+// cut the lights or turn Dale before he gets a clear look.
+export function sweepCrew(s: GameState, ins: Inspection, remaining: number, dt: number) {
+  const report = forecastInspection(s, ins);
+  if (report.verdict !== 'search') return;
+  const exposure = ins.exposure ??= {};
+  const seen = ins.seen ??= [];
+  for (const c of homeCrew(s)) {
+    if (seen.includes(c.id)) continue;
+    const x = Math.floor(c.x), y = Math.floor(c.y);
+    const tile = idx(x, y);
+    const lit = !ins.cover && !ins.lightsOut && tile !== idx(LAYOUT.hatch.x, LAYOUT.hatch.y) &&
+      report.visible.has(tile) && getDerived(s).objAt.get(tile)?.type !== 'crate' &&
+      ((x === ins.x && y === ins.y) || Math.cos(bearing(ins, { x, y }) - beamAngle(ins, remaining)) > 0.97);
+    exposure[c.id] = lit ? (exposure[c.id] ?? 0) + dt : 0;
+    if (exposure[c.id] >= 8) {
+      seen.push(c.id);
+      exposure[c.id] = 0;
+      c.bubble = { text: '!', until: s.time + 12, tone: 'alert' };
+      if (seen.length === 1) {
+        raiseSuspicion(s, 2, 'Dale saw movement');
+        log(s, 'Dale saw a shadow move. +2 Suspicion.', 'warn', { x, y, layer: 1 });
+      }
+    }
+  }
+}
+
 type Tile = { x: number; y: number };
 const distance = (from: Tile, to: Tile) => Math.hypot(to.x - from.x, to.y - from.y);
 export const bearing = (from: Tile, to: Tile) => Math.atan2(to.y - from.y, to.x - from.x);
@@ -179,6 +221,7 @@ export const searchHints: Record<InspectionKind, string> = {
 export function setLightsOut(ins: Inspection, off: boolean) {
   if (ins.kind !== 'complaint' || ins.state === 'done') return;
   ins.lightsOut = off;
+  if (off) ins.exposure = {};
   if (isInspecting(ins)) markDirty();
 }
 
@@ -249,7 +292,7 @@ export function forecastInspection(s: GameState, ins: Inspection): InspectionFor
     const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
     for (const i of visible) if (s.deck[i] && i !== hatch && !kept.has(i)) deckTiles.push(i);
   }
-  const value = confiscated.reduce((a, o) => a + BUILD[o.type].cost, 0) + deckTiles.length * BUILD.deck.cost;
+  const value = confiscated.reduce((a, o) => a + BUILD[o.type].cost, 0) + deckTiles.reduce((sum, i) => sum + (s.deck[i] >= 2 ? BUILD.carpet.cost : BUILD.deck.cost), 0);
   return { visible, haulers, verdict: 'search', confiscated, stashed, deckTiles, value, crewHome, decoy: null, sign: null,
     splits: deckTiles.length > 0 && splitsHome(s, new Set(deckTiles)) };
 }
@@ -294,7 +337,9 @@ export function revealInspection(s: GameState, ins: Inspection) {
 
   if (inspectionClear(forecast)) {
     const detail = forecast.verdict === 'sign' ? 'The sign worked.' : forecast.verdict === 'raccoon' ? 'They blamed the raccoon.' : 'Nothing found.';
-    moment(ins.kind === 'complaint' ? 'clear' : ins.kind, `${room.name} is clear`, detail);
+    const hidden = homeCrew(s).length - (ins.seen?.length ?? 0);
+    moment(ins.kind === 'complaint' ? 'clear' : ins.kind, `${room.name} · inspection over`,
+      ins.seen?.length ? 'Dale saw movement. +2 Suspicion.' : detail + (hidden > 0 ? ' ' + count(hidden, 'Bat') + ' hid.' : ''));
   }
 
   if (forecast.verdict === 'sign') {
@@ -356,6 +401,8 @@ export function revealInspection(s: GameState, ins: Inspection) {
     raiseSuspicion(s, raid ? Math.min(13, 4 + confiscated.length * 1.1 + decks * 0.08) : 4, `Evidence above ${room.name}`);
     rs.complaint = 0;
     sfx('bad');
+    moment(ins.kind, who + ' found evidence', (raid ? count(decks, 'deck') + ' and ' + count(confiscated.length, 'item') : BUILD[confiscated[0].type].name) +
+      ' lost · $' + value + ' · +' + (raid ? Math.min(13, 4 + confiscated.length * 1.1 + decks * 0.08).toFixed(1) : 4) + ' Suspicion');
     if (raid) {
       pa(s, `Attention staff. Evidence of trespassers found above ${room.name}.`);
       log(s, `Police tore out ${count(decks, 'deck')} and took ${count(confiscated.length, 'item')} worth $${value} in all.`, 'bad', focus);
@@ -371,6 +418,8 @@ export function revealInspection(s: GameState, ins: Inspection) {
       log(s, `${who} took the ${BUILD[o.type].name} from above ${room.name} ($${value}).${quote}`, 'bad', focus);
     }
     if (splits) log(s, 'The torn-out plywood cut home in two. Lay a new path back to the hatch.', 'warn', focus);
+  } else if (ins.seen?.length) {
+    log(s, 'Dale left without taking anything. “Pipes don’t move like that.”', 'warn', focus);
   } else {
     s.stats.inspectionsFoundNothing++;
     if (ins.kind === 'sweep') {

@@ -1,3 +1,4 @@
+import { SkillIcon } from '../icons';
 import { app, refresh, toast } from '../../app';
 import { audio } from '../../audio/audio';
 import { assignedJob, callAllHome, callOff, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
@@ -14,6 +15,7 @@ import { getDerived } from '../../game/world';
 import { crewSprite } from '../../render/renderer';
 import { Icon } from '../icons';
 import { openJobs } from '../jobs';
+import { roommateEffect } from '../../game/needs';
 import { Bar, Dots, Portrait } from '../widgets';
 import { money } from '../format';
 
@@ -51,7 +53,7 @@ export function CrewPanel({ s }: { s: GameState }) {
         <button class="ladder-row" onClick={() => (showVisitor(s, v), refresh())} title="Someone is waiting at the ladder.">
           <Portrait look={v.candidate.look} sprite={crewSprite(v.candidate)} size={22} />
           <span>
-            {v.candidate.name} is waiting at the ladder · until {formatDate(dayOf(v.until))}
+            {v.candidate.name} is waiting at the ladder · until {formatClock(v.until)} on {formatDate(dayOf(v.until))}
           </span>
         </button>
       ))}
@@ -162,13 +164,13 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
           )}
           <div class="statline">
             <span>
-              STEALTH <Dots n={c.stealth} color="#5ccfc2" bonus={moodStatBonus(s, c, 'stealth')} />
+              <SkillIcon stat="stealth" /> <Dots n={c.stealth} color="#b28dff" bonus={moodStatBonus(s, c, 'stealth')} />
             </span>
             <span>
-              CHARM <Dots n={c.charm} color="#ff6db3" bonus={moodStatBonus(s, c, 'charm')} />
+              <SkillIcon stat="charm" /> <Dots n={c.charm} color="#ff6db3" bonus={moodStatBonus(s, c, 'charm')} />
             </span>
             <span>
-              HANDY <Dots n={c.handy} color="#ffc93e" bonus={moodStatBonus(s, c, 'handy')} />
+              <SkillIcon stat="handy" /> <Dots n={c.handy} color="#ffc93e" bonus={moodStatBonus(s, c, 'handy')} />
             </span>
           </div>
           {(c.traits.length > 0 || c.costume) && (
@@ -182,6 +184,10 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             </div>
           )}
           <div class="bio">"{c.bio}"</div>
+          {s.crew.map(other => {
+            const link = other !== c && c.state !== 'away' && other.state !== 'away' && roommateEffect(c, other);
+            return link && <div class={link.mood > 0 ? 'good' : 'warn'} title="Each pair counts once toward crew mood, up to ±6.">{other.name} · {link.text} ({link.mood > 0 ? '+' : ''}{link.mood})</div>;
+          })}
           {c.wish && (c.wishDone || levelOf(s) >= BUILD[c.wish].level - 1) && (
             <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
               {c.wishDone ? `Got a ${BUILD[c.wish].name} · faster work` : `Wants a ${BUILD[c.wish].name}.`}

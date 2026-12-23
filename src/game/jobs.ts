@@ -1,5 +1,5 @@
 import type { Shift } from './orders';
-import { assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
+import { jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
 import { JOB, LOT, type JobDef, type JobId } from './defs';
 import { comfortSalesMult, stat } from './needs';
 import type { Crew, GameState } from './state';
@@ -35,6 +35,7 @@ function typicalCrowd(s: GameState): number {
 
 function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): string {
   const [m, d] = md(dayOf(s.time));
+  const skill = jobSkill(s, c, job);
   const n = cyclesPerHour;
   const crowd = typicalCrowd(s);
   switch (job) {
@@ -49,15 +50,15 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
       return `${range(base * 0.6, base * 1.4, cash)}/hr`;
     }
     case 'dumpster':
-      return `${per(3 * n)} food + ${per(2 * n)} parts/hr`;
+      return `${per(3 * n)} food + ${per(5 * skill.salvage * n)} parts/hr`;
     case 'vending':
-      return `${per(2 * n)} food + $${per(4.5 * n)}/hr`;
+      return `${per(2 * n)} food + $${per((4.5 + skill.jiggle) * n)}/hr`;
     case 'samples':
-      return `${per(4 * n)} food/hr`;
+      return `${per(skill.samples * n)} food/hr`;
     case 'radiohut':
       return `${per((stat(s, c, 'stealth') >= 4 ? 15 : 10) * n)} parts + ${per(1.75 * n)} goods/hr`;
     case 'pallets':
-      return `${per(7.5 * n)} parts/hr`;
+      return `${per((7.5 + skill.pallets) * n)} parts/hr`;
     case 'stockroom':
       return `${per(4 * n)} parts + ${per(n)} goods/hr`;
     case 'lostfound':
@@ -65,16 +66,16 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'gary':
       return `+${6 + stat(s, c, 'charm') * 2} goodwill for 2 food per night`;
     case 'boundaries':
-      return `+${per(12 * n)} mood/hr · cools Heat`;
+      return `+${per(skill.reading * n)} mood/hr · −${per(skill.rank * n)} Heat/hr`;
     case 'returns': {
-      const mult = (has(c, 'returnspro') ? 1.4 : 1) * (m === 12 && d === 26 ? 1.8 : 1);
+      const mult = skill.refund * (has(c, 'returnspro') ? 1.4 : 1) * (m === 12 && d === 26 ? 1.8 : 1);
       return `${range(50 * mult * n, 80 * mult * n, cash)}/hr from ${per(LOT * n)} goods`;
     }
     case 'kiosk':
     case 'popup': {
       const terms = saleTerms(s, c, job, crowd);
       if (job === 'popup' && m >= 11 && !s.goods && s.parts >= 10)
-        return `~$${Math.round(30 * terms.multiplier * n)}/hr from ${per(10 * n)} parts`;
+        return `$${Math.round(30 * terms.multiplier * n)}/hr from ${per(10 * n)} parts`;
       const sales = terms.chance * terms.attempts * n;
       const price = (terms.low + terms.high) / 2 * terms.multiplier;
       return `$${Math.round(sales * price)}/hr from ${per(LOT * sales)} goods · cools Heat`;
@@ -94,12 +95,12 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'zalez':
       return `$${(1600 + stat(s, c, 'stealth') * 250).toLocaleString()} and 10 goods, once`;
     case 'breakers':
-      return '3h blackout (cameras & sensors off)';
+      return skill.blackout + ' min blackout (cameras & sensors off)';
     case 'score': {
       if (!s.score) return 'No score tonight';
       const sc = s.score;
       const parts: string[] = [];
-      if (sc.cash) parts.push(`~$${Math.round(sc.cash * (0.85 + stat(s, c, sc.stat) * 0.08))}`);
+      if (sc.cash) parts.push(`$${Math.round(sc.cash * (0.85 + stat(s, c, sc.stat) * 0.08))}`);
       if (sc.goods) parts.push(`${sc.goods} goods`);
       if (sc.parts) parts.push(`${sc.parts} parts`);
       return parts.join(' + ');
@@ -133,11 +134,12 @@ function limitText(s: GameState, job: JobId): string | null {
 
 export function jobEstimate(s: GameState, c: Crew, job: JobId): JobEstimate {
   const def = JOB[job];
+  const skill = jobSkill(s, c, job);
   return {
     yields: yieldText(s, c, job, 60 / baseCycle(s, c, job)),
     limit: limitText(s, job),
     risk: def.risk,
-    stat: { name: def.stat.toUpperCase(), value: stat(s, c, def.stat) },
+    stat: { name: skill.key.toUpperCase(), value: skill.rank },
     blocked: job === 'rest' ? null : jobUnavailable(s, c, job),
   };
 }

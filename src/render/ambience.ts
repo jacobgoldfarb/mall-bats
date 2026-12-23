@@ -360,3 +360,65 @@ export function lunchRegular(ctx: Ctx, f: Fixture, t: number) {
     ctx.fillRect(x + 10 + Math.round(Math.sin(8 * age)), y - 26 - Math.round(11 * age), 2, 2);
   }
 }
+
+// Gary dozes upright. Keep the chair planted and move only his cap and chin.
+export function dozingGuard(ctx: Ctx, x: number, y: number, t: number) {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  const rect = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const ink = '#191832';
+  rect(-10,-26,17,21,ink);
+  rect(-9,-24,15,18,'#784246');
+  rect(-8,-7,3,8,ink);
+  rect(4,-7,3,8,ink);
+  const guard = characterSprite('char.npc.guard');
+  if (guard) {
+    // Use Gary's own uniform, shoes and cap. Tuck the chin into the collar.
+    const f = guard.frame;
+    const sy = f + guard.footY;
+    ctx.drawImage(guard.img, 0, sy - 13, f, 13, -17, -12, f, 13);
+    ctx.drawImage(guard.img, 0, sy - 25, f, 15, -24, -22, f, 14);
+    const nod = Math.round(Math.sin(t / 27));
+    ctx.drawImage(guard.img, 0, f, f, guard.footY - 24, -22, -37 + nod, f, guard.footY - 24);
+    rect(2, -23 + nod, 4, 1, ink);
+    rect(9, -23 + nod, 2, 1, ink);
+  } else {
+    rect(-6,-22,14,16,'#354871');
+    rect(-4,-31,13,11,'#dda273');
+    rect(-5,-34,17,6,'#314263');
+    rect(0,-26,3,1,ink);
+    rect(6,-26,3,1,ink);
+  }
+  rect(-9,-12,8,3,'#b28b71');
+  rect(-9,-10,8,2,'#553645');
+  const z = Math.floor(t / 12) % 9;
+  ctx.globalAlpha = (9 - z) / 9;
+  for (const [a,b,w] of [[0,0,5],[3,1,2],[2,2,1],[0,3,2],[0,4,5]]) rect(11 + a + Math.floor(z / 3), -34 + b - z, w, 1, '#ddf4ff');
+  ctx.restore();
+}
+
+export function inspectionLadder(ctx: Ctx, n: Npc, x: number, y: number, t: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (n.state === 'climb') ctx.translate(-11, -24);
+  else {
+    ctx.translate(0, -18 + Math.round(Math.sin(t * 0.66)));
+    ctx.rotate(Math.cos(n.facing) > Math.sin(n.facing) ? 1.1 : -1.1);
+  }
+  for (let i = -20; i <= 20; i += 8) {
+    ctx.fillStyle = '#657587';
+    ctx.fillRect(-6, i, 12, 3);
+    ctx.fillStyle = '#deeaf1';
+    ctx.fillRect(-6, i, 12, 1);
+  }
+  for (const side of [-7, 5]) {
+    ctx.fillStyle = '#5a3928';
+    ctx.fillRect(side, -25, 4, 50);
+    ctx.fillStyle = '#f6b245';
+    ctx.fillRect(side, -24, 3, 46);
+  }
+  ctx.restore();
+}

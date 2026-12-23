@@ -156,16 +156,16 @@ const HIJINX: Hijinx[] = [
         },
       },
       {
-        label: () => 'Do the robot',
+        label: () => 'Offer photos for five bucks',
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
             const tips = rand.int(25, 55);
             earn(s, tips);
             c.heat = Math.min(100, c.heat + 15);
-            good(s, `${c.name} did the robot to "Hey Ya!" for forty minutes. The crowd threw $${tips} into a cargo pocket.`);
+            good(s, `${c.name} made $${tips} posing with shoppers. Someone brought a graduation gown.`);
           } else {
-            raiseSuspicion(s, 5, 'unlicensed robot');
-            bad(s, `${c.name}'s robot drew a crowd, then a manager, then a mall cop asking about a "performance permit."`);
+            raiseSuspicion(s, 5, 'window photos');
+            bad(s, `The manager asked ${c.name} for a cut. Then he asked why the mannequin was breathing.`);
           }
         },
       },
@@ -237,7 +237,7 @@ const HIJINX: Hijinx[] = [
     title: 'Madame Zelda Senses Something',
     where: 'mall',
     hours: [10, 20],
-    body: (_s, c) => `The psychic at the Center Court kiosk grabs ${c.name}'s wrist as they walk by.\n\n"You... live... ABOVE."\n\nShe has a two-for-one tarot special going.`,
+    body: (_s, c) => `The psychic at the Center Court kiosk grabs ${c.name}'s wrist as they walk by.\n\n“There’s something above you. Something expensive.”\n\nShe turns over a card, looks at it, and covers it with her hand.\n\n“Twenty dollars.”`,
     choices: [
       {
         label: () => 'Pay $20 for a reading',

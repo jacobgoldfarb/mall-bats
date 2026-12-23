@@ -49,9 +49,9 @@ export function BuildPanel({ s }: { s: GameState }) {
             class={`btn small ${app.view.demolish ? 'danger' : 'ghost'}`}
             aria-pressed={app.view.demolish}
             onClick={toggleDemolish}
-            title="Remove gear for 60% or plywood for $3 (X)"
+            title="Remove gear or carpet for 60%, plywood for $3 (Delete or Backspace)"
           >
-            Remove<kbd>X</kbd>
+            Remove<kbd>Del</kbd>
           </button>
           <button class="btn small ghost icon-btn" onClick={() => ((app.buildOpen = false), refresh())} title="Collapse (B)">
             –
@@ -199,7 +199,7 @@ function BusinessCards({ s }: { s: GameState }) {
   const vacant = s.rooms.map((r, i) => ({ r, i })).filter(({ r, i }) => r.vacant && !r.popup && LAYOUT.rooms[i].kind === 'store');
   return (
     <>
-      <div class="biz">
+      <div class={s.business.kiosk ? 'biz formed' : 'biz unowned'}>
         <BuildArt id="kiosk" />
         <h4>Phone Charmz Kiosk</h4>
         <p>A concourse cart under a fake LLC. Sell goods by day and look like you belong. ${KIOSK_COST}, then $20/day.</p>
@@ -219,7 +219,7 @@ function BusinessCards({ s }: { s: GameState }) {
           </PurchaseButton>
         )}
       </div>
-      <div class="biz">
+      <div class={s.business.popupRoom >= 0 ? 'biz formed' : 'biz unowned'}>
         <BuildArt id="popup" />
         <h4>Seasonal Pop-Up</h4>
         <p>Open shop in a dead storefront. Holiday shoppers pay anything. ${POPUP_COST}, then ${POPUP_RENT}/day.</p>

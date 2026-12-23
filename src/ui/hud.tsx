@@ -1,25 +1,25 @@
-import { app, buildLayer, followBat, focusTile, refresh, selectBuild, selectObject, startMove, SPEEDS, toast, toggleXray } from '../app';
+import { app, buildLayer, followBat, focusTile, refresh, selectBuild, selectObject, startMove, speedLocked, SPEEDS, toast, toggleKnock, toggleXray } from '../app';
 import { visibleBandit } from '../game/bandit';
 import { callOff, shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
-import { SUSPICION_LEVELS, BUILD, LEVELS, MAX_LEVEL, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
+import { SUSPICION_LEVELS, BUILD, CARPETS, LEVELS, MAX_LEVEL, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
 import { dailyTenantRent, isOwner, tenants } from '../game/ending';
 import { resolveModal } from '../game/events';
-import { HAUL_ENERGY, INSPECTORS, activeDale, canDecoy, isInspecting, searchHints, setLightsOut, coverInspection, forecastInspection, forecastLabel, garyCanCover, inspectionClear, signUsesLeft } from '../game/inspect';
+import { takeCover, COVER_ENERGY, SEARCH_MINUTES, HAUL_ENERGY, INSPECTORS, activeDale, canDecoy, isInspecting, searchHints, setLightsOut, coverInspection, forecastInspection, forecastLabel, garyCanCover, inspectionClear, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
 import { LOW_MOOD, MEAL_HOURS, mealNeed, moodTarget } from '../game/needs';
 import { feedBlocked, feedTamagotchi, knockBlocked } from '../game/npc';
 import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
 import { suspicionLevel, auctionBid, levelOf } from '../game/ops';
-import { buildCost, clearJam, deckRemovalBlocked, demolishAt, removalCash, noiseField, popupName, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
+import { buildCost, moveCost, clearJam, deckRemovalBlocked, demolishAt, removalCash, noiseField, popupName, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
 import type { Crew, GameState, Inspection, Placed } from '../game/state';
+import { weatherAt } from '../game/weather';
 import { AUCTION_DAY, CLOSING_SPAN, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt, phaseLabel } from '../game/time';
 import { getDerived, previewPower } from '../game/world';
 import { crewSprite } from '../render/renderer';
-import { Badge, jobArt, Scene, StoryArt } from './art';
+import { Badge, Scene, StoryArt } from './art';
 import { Icon } from './icons';
 import { Delta } from './delta';
-import { openJobs } from './jobs';
 import { Bar, BuildIcon, Portrait, PurchaseButton } from './widgets';
 import { peakHeat, rampGradient, type HeatKind } from '../render/heat';
 import { AuctionPlan } from './auction';
@@ -39,6 +39,7 @@ export function TopBar({ s }: { s: GameState }) {
   const bid = auctionBid(s);
   const daysLeft = AUCTION_DAY - day;
   const gap = Math.floor(s.cash) - bid;
+  const locked = speedLocked(s);
   return (
     <div class="topbar panel">
       <div class="logo" onClick={() => ((app.menu = 'pause'), refresh())}>
@@ -49,14 +50,14 @@ export function TopBar({ s }: { s: GameState }) {
           <span class="date">{formatDate(day)}</span>
           <span class={`phase phase-${phase}`}>{phaseLabel(phase, day)}</span>
         </div>
-        <div class="time">{formatClock(s.time)}</div>
+        <div class="time">{formatClock(s.time)} <small class="weather">{weatherAt(s.time, s.seed).label}</small></div>
       </div>
       <div class="speeds">
         <button class={`btn ${app.paused ? 'on' : 'ghost'}`} onClick={() => ((app.paused = !app.paused), refresh())} title="Pause (Space)">
           <i class="glyph-pause" />
         </button>
         {SPEEDS.map((sp, i) => (
-          <button class={`btn ${!app.paused && !app.advancing && (app.slowUntil > performance.now() ? 1 : app.speed) === sp ? 'on' : 'ghost'}`} onClick={() => ((app.advancing = false), (app.slowUntil = 0), (app.speed = sp), (app.paused = false), refresh())} title={`Speed ${sp}x (${i + 1})`}>
+          <button class={`btn ${!app.paused && !app.advancing && (locked ? 1 : app.speed) === sp ? 'on' : 'ghost'}`} onClick={() => ((app.advancing = false), (app.slowUntil = 0), (app.speed = sp), (app.paused = false), refresh())} disabled={locked} title={locked ? 'Auto-slow · 1×' : `Speed ${sp}x (${i + 1})`}>
             {SPEEDS.slice(0, i + 1).map(() => (
               <i class="glyph-play" />
             ))}
@@ -258,7 +259,7 @@ export function ObjectiveCard({ s }: { s: GameState }) {
   );
 }
 
-const whenText = (s: GameState, ins: Inspection) => (ins.state === 'scheduled' ? `${morningOf(dayOf(s.time), dayOf(ins.at)).replace(' morning', '')} ${formatClock(ins.at)}` : ins.state === 'climbing' ? 'checking now' : 'on the way now');
+const whenText = (s: GameState, ins: Inspection) => (ins.state === 'scheduled' ? `${morningOf(dayOf(s.time), dayOf(ins.at)).replace(' morning', '')} ${formatClock(ins.at)}` : ins.state === 'climbing' ? Math.max(0, Math.ceil(s.npcs.find(n => n.id === ins.npcId)?.timer ?? SEARCH_MINUTES)) + 'm left' : 'on the way now');
 
 export function InspectionPanel({ s }: { s: GameState }) {
   const upcoming = s.inspections.filter((i) => i.state !== 'done').sort((a, b) => a.at - b.at);
@@ -294,7 +295,7 @@ export function InspectionPanel({ s }: { s: GameState }) {
         <span>
           {LAYOUT.rooms[next.room].name}, {whenText(s, next)}
         </span>
-        <i>{risky ? `${risky} at risk` : 'covered'}</i>
+        <i>{risky ? `${risky} at risk` : 'gear safe'}</i>
         <em>{open ? 'LESS ▴' : 'MORE ▾'}</em>
       </button>
       {open && (
@@ -316,11 +317,16 @@ export function InspectionPanel({ s }: { s: GameState }) {
                 </div>
                 <div class="insp-reason">{ins.reason}</div>
                 <div class={inspectionClear(f) ? 'good' : 'bad'}>{forecastLabel(f)}</div>
-                <div class="insp-hint">{ins.distracted ? 'Dale followed the knock. The Bats are hiding.' : searchHints[ins.kind]}</div>
+                <div class="insp-hint">{ins.distracted ? 'Dale followed the knock. Watch the beam.' : searchHints[ins.kind]}</div>
                 {ins.pack && f.haulers.length > 0 && <div class="insp-hint">
                   Packing · {s.crew.filter(c => f.haulers.includes(c.id)).map(c => c.name).join(', ')}
                 </div>}
-                <div class="insp-actions" onClick={e => e.stopPropagation()}>
+                {knock && ins.state === 'climbing' && <div class="insp-live">
+                  <progress max={SEARCH_MINUTES} aria-label="Inspection progress" value={SEARCH_MINUTES - (s.npcs.find(n => n.id === ins.npcId)?.timer ?? SEARCH_MINUTES)} />
+                  {ins.seen?.length ? 'Dale saw movement · +2 Suspicion' : ins.cover ? 'Everyone ducked' : ins.lightsOut ? 'Too dark to see the Bats' :
+                    Object.values(ins.exposure ?? {}).some(v => v > 0) ? 'In the beam! Take cover' : 'Dale is sweeping the ceiling'}
+                </div>}
+                <div class="insp-actions"  onClick={e => e.stopPropagation()}>
                   {ins.kind !== 'power' && <button class={`btn small ${ins.pack ? 'on' : 'ghost'}`} aria-pressed={!!ins.pack}
                     title={`Each Bat home with ${HAUL_ENERGY} energy can carry one big item. Most valuable first. Splices and ropes stay put.`}
                     onClick={() => { ins.pack = !ins.pack; focus(); refresh(); }}>
@@ -331,6 +337,11 @@ export function InspectionPanel({ s }: { s: GameState }) {
                     onClick={() => { setLightsOut(ins, !ins.lightsOut); focus(); refresh(); }}>
                     {ins.lightsOut ? '✓ ' : ''}Lights out
                   </button>}
+                  {knock && <button class="btn small" disabled={ins.cover} title="Duck under the ceiling grid. Costs each Bat upstairs 5 energy. Gear stays exposed."
+                    onClick={() => {
+                      takeCover(s, ins);
+                      focus(); refresh();
+                    }}>{ins.cover ? 'In cover' : 'Take cover · −' + COVER_ENERGY + ' energy'}</button>}
                   {knock && <button class="btn small" disabled={!!err} title={err ?? 'Turn the beam once. Adds 6 complaints downstairs.'}
                     onClick={() => { selectBuild(null); focus(); app.view.knock = true; refresh(); }}>
                     {ins.distracted ? 'Dale turned' : 'Knock · K'}
@@ -391,24 +402,6 @@ export function NightWatch({ s }: { s: GameState }) {
   );
 }
 
-export function ScoreBanner({ s }: { s: GameState }) {
-  const sc = s.score;
-  if (!sc || sc.usesLeft <= 0) return null;
-  return (
-    <div class="score-banner panel">
-      <div class="score-main" onClick={() => (focusTile(sc.x, sc.y, 0), refresh())} title="Click to locate on mall floor">
-        <img class="scene tip-art" src={jobArt(sc.id) || jobArt('score')} alt="" draggable={false} />
-        <span class="score-star">HOT TIP</span>
-        <b>{sc.name}</b>
-        <small>{sc.desc}</small>
-      </div>
-      <button class="btn small" onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night')}>
-        Assign<kbd>J</kbd>
-      </button>
-    </div>
-  );
-}
-
 const HEAT_LEGEND: Record<HeatKind, { low: string; high: string; idle: string; how: string }> = {
   noise: {
     low: 'Quiet',
@@ -447,7 +440,6 @@ export function BottomBar({ s }: { s: GameState }) {
     { id: 'power', label: 'Power' },
   ] as const;
   const phase = phaseAt(s.time);
-  const afterHours = phase === 'night' || phase === 'closing';
   const dale = activeDale(s);
   const knockErr = knockBlocked(s);
   const build = app.view.build;
@@ -471,14 +463,14 @@ export function BottomBar({ s }: { s: GameState }) {
         </button>
         <button
           class={`btn ${app.view.xray && app.view.layer === 1 ? 'on' : 'ghost'}`}
-          title="Toggle ceiling x-ray to see the mall below (V, or hold Alt)"
+          title="Toggle ceiling x-ray to see the mall below (X, or hold Alt)"
           onClick={() => {
             toggleXray();
             audio.play('click');
             refresh();
           }}
         >
-          X-Ray<kbd>V</kbd>
+          X-Ray<kbd>X</kbd>
         </button>
       </div>
       <div class="overlays" title="Cycle overlays (O)">
@@ -498,24 +490,20 @@ export function BottomBar({ s }: { s: GameState }) {
           </button>
         ))}
       </div>
-      {(afterHours || dale) && (
+      {(
         <button
           class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
           disabled={!!knockErr && !app.view.knock}
           title={knockErr ?? (dale ? 'Turn Dale toward the knock' : 'Tap your plywood to lure the nearest guard over (K)')}
           onClick={() => {
-            if (app.view.knock) app.view.knock = false;
-            else {
-              selectBuild(null);
-              if (dale) app.view.layer = 1;
-              app.view.knock = true;
-            }
-            audio.play('click');
+            const err = toggleKnock(s);
+            if (err) toast(err, 'bad');
+            audio.play(err ? 'bad' : 'click');
             refresh();
           }}
         >
           Knock<kbd>K</kbd>
-          {knockErr && !app.view.knock && <small>{knockErr}</small>}
+          {knockErr && (phase === 'closing' || phase === 'night' || dale) && !app.view.knock && <small>{knockErr}</small>}
         </button>
       )}
       {(app.view.overlay === 'noise' || app.view.overlay === 'smell') && <HeatLegend s={s} kind={app.view.overlay} />}
@@ -533,7 +521,8 @@ export function BottomBar({ s }: { s: GameState }) {
           ) : (
             <span>
               {app.view.moving !== null ? 'Moving' : preview ? 'Previewing' : 'Placing'} {BUILD[build].name}
-              {preview ? ` · ${preview}` : app.view.moving === null && (build === 'deck' || build === 'foam') ? ' · Drag to build' : ''}
+              {build === 'carpet' && <span style={{borderBottom: '4px solid ' + CARPETS[app.view.carpet ?? 0].color}}> · {CARPETS[app.view.carpet ?? 0].name} (R)</span>}
+              {preview ? ` · ${preview}` : app.view.moving === null && (build === 'deck' || build === 'carpet' || build === 'foam') ? ' · Drag to build' : ''}
             </span>
           )}
           {app.view.moving === null && build === 'raccoon' && hover && inBounds(hover.x, hover.y) && <PlacementPrice s={s} />}
@@ -559,7 +548,7 @@ export function BottomBar({ s }: { s: GameState }) {
             <kbd>RMB</kbd>pan
           </span>
           <span>
-            <kbd>H</kbd>hatch
+
           </span>
         </div>
       )}
@@ -580,10 +569,32 @@ function PlacementPrice({ s }: { s: GameState }) {
   );
 }
 
+const activity: Record<string, string> = {
+  closingUp: 'Closing up', commute: 'Heading to work', offduty: 'Heading home', asleep: 'Asleep on duty',
+  toNap: 'Going on break', patrol: 'On patrol', chase: 'In pursuit', climb: 'Checking the ceiling',
+  tending: 'At the till', stocking: 'Restocking', serving: 'Serving a customer', toTable: 'Looking for a seat',
+  leaving: 'Heading out', wishing: 'Making a wish', eating: 'Eating lunch', wait: 'Waiting',
+  leave: 'Returning to maintenance', walk: 'On the move', investigate: 'Investigating a noise',
+};
+
 export function Tooltip({ s }: { s: GameState }) {
   const h = app.view.hover;
-  const sc = app.hoverScreen;
-  if (!h || !sc || !inBounds(h.x, h.y) || app.view.dragStart || app.view.knock) return null;
+  const sc = app.view.hoverScreen;
+  if (!h || !sc || app.view.dragStart || app.view.knock) return null;
+  const n = app.renderer?.hoveredPerson(s, app.view);
+  if (n) {
+    const role = { shopper: 'Shopper', clerk: 'Staff', inspector: 'Inspector', guard: 'Night security', dayguard: 'Security', janitor: 'Maintenance' }[n.kind];
+    const shop = n.kind === 'clerk' && LAYOUT.rooms[n.route];
+    const close = mallHours(dayOf(s.time))?.close;
+    const end = n.kind === 'janitor' ? n.leaveAt : n.kind === 'guard' ? 360 : n.kind === 'dayguard' ? close :
+      shop && close ? close + (shop.kind === 'food' ? 42 : 24) + n.route % 17 : undefined;
+    const detail = activity[n.state] ?? (n.kind === 'shopper' ? 'Browsing' : 'On shift');
+    return <div class="tooltip" style={{ left: Math.max(0, Math.min(sc.x / app.uiScale + 22, innerWidth / app.uiScale - 294)) + 'px', top: Math.min(sc.y / app.uiScale + 16, innerHeight / app.uiScale - 90) + 'px' }}>
+      <div class="tt-head"><b>{n.name || (shop ? shop.name : role)}</b>{n.name || shop ? ' · ' + role : ''}</div>
+      <div class="tt-line">{detail}{end !== undefined && n.state !== 'offduty' ? ' · until ' + formatClock(end) : ''}</div>
+    </div>;
+  }
+  if (!inBounds(h.x, h.y)) return null;
   const ri = LAYOUT.roomAt[idx(h.x, h.y)];
   if (ri < 0) return null;
   const r = LAYOUT.rooms[ri];
@@ -640,15 +651,15 @@ export function Tooltip({ s }: { s: GameState }) {
     }}>
       {app.view.demolish && (
         <div class="tt-action invalid">
-          {obj ? `Remove ${BUILD[obj.type].name} · +${money(removalCash(obj.type))}` :
+          {obj?.haul ? 'Move in progress' : obj ? `Remove ${BUILD[obj.type].name} · +${money(removalCash(obj.type))}` :
             app.view.layer === 0 ? 'Nothing to remove' :
-            deckRemovalBlocked(s, h.x, h.y) ?? `Remove plywood · +${money(removalCash('deck'))}`}
+            deckRemovalBlocked(s, h.x, h.y) ?? (s.deck[idx(h.x,h.y)] >= 2 ? 'Remove carpet · +$11' : 'Remove plywood · +$3')}
         </div>
       )}
       {placement && type && (
         <div class={`tt-action ${placement.error ? 'invalid' : placement.short ? 'warn' : 'good'}`}>
           {placement.error || (placement.short ? shortfall(s, placement.cost, placement.parts) :
-            app.view.moving !== null ? 'Move here' :
+            app.view.moving !== null ? (placement.cost ? 'Move for ' + money(placement.cost) : 'Move here') :
             `Place for ${money(placement.cost)}${placement.parts ? ` + ${placement.parts} parts` : ''}`)}
         </div>
       )}
@@ -826,19 +837,22 @@ export function SelectedObject({ s }: { s: GameState }) {
             </button>
           )}
           {canRotate(o.type) && !def.floor && (
-            <button class="btn small" onClick={() => (rotateObject(o), audio.play('click'), refresh())}>
+            <button class="btn small" disabled={!!o.haul} onClick={() => (rotateObject(o), audio.play('click'), refresh())}>
               Rotate<kbd>R</kbd>
             </button>
           )}
           {!def.floor && (
-            <button class="btn small" onClick={() => (startMove(o), refresh())}>
-              Move<kbd>M</kbd>
+            <button class="btn small" disabled={!!o.haul} title="Portable items and corrections within 10 minutes move free. Otherwise a Bat spends 5 energy and 10% of the purchase price." onClick={() => (startMove(o), refresh())}>
+              {o.haul ? 'Moving' : 'Move'}{!o.haul && moveCost(s, o) ? ' · ' + money(moveCost(s, o)) : ''}<kbd>M</kbd>
             </button>
           )}
           <button
             class="btn small danger"
+            disabled={!!o.haul}
             onClick={() => {
-              demolishAt(s, o.x, o.y, layer);
+              if (!s.objects.includes(o)) return;
+              const err = demolishAt(s, o.x, o.y, layer);
+              if (err) return toast(err, 'bad');
               selectObject(null);
               audio.play('demolish');
               refresh();
@@ -923,12 +937,20 @@ export function Toasts() {
   const now = performance.now();
   app.toasts = app.toasts.filter((t) => t.until > now);
   return (
-    <div class="toasts" role="status">
+    <div class={app.menu === 'none' ? 'toasts' : 'toasts over-menu'} role="status">
+      {app.announcement && app.announcement.until > now && app.menu === 'none' && !app.state?.modals.length &&
+        <div key={app.announcement.until} class="pa-caption">
+          <svg viewBox="0 0 20 16" width="30" height="24" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+            <path d="M1 5h4V4h2V2h2V1h1v14H9v-1H7v-2H5v-1H1zM12 5h2v6h-2zM15 2h2v2h-2zm2 2h2v8h-2zm-2 8h2v2h-2z" />
+          </svg>
+          <div><b>Northgate PA</b>{app.announcement.text}</div>
+        </div>}
+
       {app.toasts.map((t) => (
-        <div class={`toast ${t.tone}${t.moment ? ' moment' : ''}`} key={t.id}>
+        <div class={`toast ${t.tone}${t.moment ? ' moment ' + t.moment.art : ''}`} key={t.id}>
           {t.badge && <Badge id={t.badge} size={32} />}
           {t.moment ? <>
-            <Scene class="moment-art" name={t.moment.art} />
+            {t.moment.art === 'crackdown' ? <Icon name="alert" size={44} /> : <Scene class="moment-art" name={t.moment.art} />}
             {t.moment.bat && <Portrait look={t.moment.bat.look} sprite={crewSprite(t.moment.bat)} size={44} />}
             <div><b>{t.text}</b>{t.moment.detail}</div>
           </> : t.text}

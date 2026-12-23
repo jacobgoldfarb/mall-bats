@@ -1,7 +1,8 @@
-import { ARCHETYPES, ARCHETYPE_WISH, FIRST_NAMES } from './defs';
+import { ARCHETYPES, ARCHETYPE_WISH } from './defs';
 import { LAYOUT } from './layout';
 import { rand, unlock } from './ops';
 import type { Candidate, Crew, GameState, Look } from './state';
+import { hash2 } from './rng';
 import { dayOf } from './time';
 import { getDerived } from './world';
 
@@ -26,15 +27,47 @@ export function makeLook(arch: (typeof ARCHETYPES)[number] | null): Look {
   };
 }
 
+function availableNames(s: GameState, pool: readonly string[]) {
+  const used = new Set([...s.crew.map(c => c.name), ...s.ladder.map(v => v.candidate.name)]);
+  const free = pool.filter(name => !used.has(name));
+  return free.length ? free : pool;
+}
+
+// Older saves rolled every recruit from a mixed list. Leave the player and
+// custom names alone and never consume simulation randomness during load.
+const generatedNames = new Set(ARCHETYPES.flatMap(a => a.names));
+
+export function repairRecruitNames(s: GameState) {
+  function repair(c: Pick<Candidate, 'name' | 'archetype' | 'sprite'>, id: number) {
+    if (c.archetype === 'drifter' || !generatedNames.has(c.name)) return;
+    if (c.sprite && c.sprite !== `char.crew.${c.archetype}`) return;
+    const arch = ARCHETYPES.find(a => a.id === c.archetype);
+    if (!arch || arch.names.includes(c.name)) return;
+    const choices = availableNames(s, arch.names);
+    c.name = choices[Math.floor(hash2(id, s.seed) * choices.length)];
+  }
+
+  for (const c of s.crew) repair(c, c.id);
+  for (const v of s.ladder) {
+    const old = v.candidate.name;
+    repair(v.candidate, v.id);
+    const name = v.candidate.name;
+    if (old === name) continue;
+    for (const m of s.modals) {
+      if (m.data?.visitor !== v.id) continue;
+      m.title = m.title.replace(old, name);
+      m.body = m.body.replaceAll(old, name);
+    }
+    for (const entry of [...s.log, ...(s.pager ?? [])]) {
+      if (entry.id === v.pageId && entry.from === old) entry.from = name;
+    }
+  }
+}
+
 export function makeCandidate(s: GameState, archetypeId?: string, jitterStats = !archetypeId): Candidate {
   const pool = ARCHETYPES.filter((a) => !['drifter', 'santa', 'gary', 'grandma'].includes(a.id));
   const arch = archetypeId ? ARCHETYPES.find((a) => a.id === archetypeId)! : rand.pick(pool);
-  const used = new Set(s.crew.map((c) => c.name));
-  let name = rand.pick(FIRST_NAMES);
-  for (let i = 0; i < 10 && used.has(name); i++) name = rand.pick(FIRST_NAMES);
-  if (arch.id === 'grandma') name = rand.pick(['Doris', 'Mildred', 'Bev', 'Lorraine']);
-  if (arch.id === 'santa') name = 'Big Lou';
-  if (arch.id === 'gary') name = 'Gary';
+  const name = rand.pick(availableNames(s, arch.names));
   const jitter = (v: number) => Math.max(1, Math.min(5, v + (jitterStats ? rand.int(-1, 1) : 0)));
   return {
     name,

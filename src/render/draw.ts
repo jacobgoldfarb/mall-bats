@@ -404,15 +404,15 @@ export const BODY_FONT = '"Pixelify Bats", Verdana, sans-serif';
 export const DISPLAY_FONT = '"Jersey 10", "Arial Black", sans-serif';
 
 export function bubble(ctx: Ctx, px: number, py: number, text: string, tone?: 'alert' | 'info' | 'happy') {
-  ctx.font = `600 11px ${BODY_FONT}`;
-  const w = ctx.measureText(text).width + 10;
+  ctx.font = `600 10px ${BODY_FONT}`;
+  const w = ctx.measureText(text).width + 8;
   const bg = tone === 'alert' ? '#ff2d55' : tone === 'happy' ? '#2fd17a' : tone === 'info' ? '#ffd23f' : '#ffffff';
   const fg = tone === 'alert' ? '#fff' : '#111';
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  roundRect(ctx, px - w / 2 + 1, py - 17, w, 15, 6);
+  roundRect(ctx, px - w / 2 + 1, py - 16, w, 13, 4);
   ctx.fill();
   ctx.fillStyle = bg;
-  roundRect(ctx, px - w / 2, py - 18, w, 15, 6);
+  roundRect(ctx, px - w / 2, py - 17, w, 13, 4);
   ctx.fill();
   ctx.beginPath();
   ctx.moveTo(px - 3, py - 3.5);

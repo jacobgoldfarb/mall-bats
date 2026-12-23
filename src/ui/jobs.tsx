@@ -10,11 +10,12 @@ import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
 import { CLOSING_SPAN, dayOf, formatClock, mallHours } from '../game/time';
 import { crewSprite } from '../render/renderer';
-import { Bar, Dots, Portrait } from './widgets';
+import { SkillIcon } from './icons';
+import { Bar, Dots, LockedLevel, Portrait } from './widgets';
 import { orderDay, routine, scheduledJob, setAssignment, upcomingShift, type Shift } from '../game/orders';
 
 const RISK_TEXT: Record<JobDef['risk'], string> = { none: 'Safe', low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
-const STAT_COLOR = { stealth: '#5ccfc2', charm: '#ff6db3', handy: '#ffc93e' };
+const STAT_COLOR = { stealth: '#b28dff', charm: '#ff6db3', handy: '#ffc93e' };
 const STATS = ['stealth', 'charm', 'handy'] as const;
 
 let draggedCrew: number | null = null;
@@ -47,6 +48,7 @@ function setJob(s: GameState, c: Crew, shift: Shift, job: JobId) {
 }
 
 export function openJobs(crewId: number | null, shift?: Shift) {
+  draggedCrew = null;
   app.jobsCrew = crewId;
   app.jobsShift = shift ?? app.jobsShift ?? upcomingShift(app.state!);
   app.menu = 'jobs';
@@ -79,6 +81,7 @@ export function JobsMenu({ s }: { s: GameState }) {
   const unlocked = (j: JobDef) => level >= j.level || j.id === 'score';
   const open = jobs.filter(unlocked).sort((a, b) => Number(!!eventLabel(b)) - Number(!!eventLabel(a)));
   const locked = jobs.filter((j) => !unlocked(j));
+  const nextLevel = Math.min(...locked.map(j => j.level));
   const otherEvent = shiftJobs(s, shift === 'day' ? 'night' : 'day').find((j) => unlocked(j) && eventLabel(j));
   const close = () => ((app.menu = 'none'), (draggedCrew = null), refresh());
   return (
@@ -98,6 +101,8 @@ export function JobsMenu({ s }: { s: GameState }) {
               </button>
             ))}
           </div>
+          {shift === 'day' && s.flags.crackdownUntil > s.time &&
+            <span class="event-tag">Double Heat · {Math.ceil((s.flags.crackdownUntil - s.time) / 60)}h left</span>}
           <button class="btn small ghost" onClick={close}>
             Done<kbd>J</kbd>
           </button>
@@ -107,10 +112,14 @@ export function JobsMenu({ s }: { s: GameState }) {
           {open.map((def) => (
             <StaffCard key={def.id} s={s} def={def} crew={crew} selected={dragging ?? selected} shift={shift} />
           ))}
+          {locked.filter(j => j.level === nextLevel).map(j =>
+            <div key={j.id} class="staff-card next-job" title={j.desc}>
+              <b>{j.name}</b><LockedLevel level={j.level} />
+            </div>)}
         </div>
-        {locked.length > 0 && (
+        {locked.some(j => j.level > nextLevel) && (
           <div class="locked-row">
-            {locked.map((def) => (
+            {locked.filter(j => j.level > nextLevel).map((def) => (
               <span title={def.desc}>
                 {def.name} <i>· LV {def.level}</i>
               </span>
@@ -128,7 +137,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
     <div class="crew-tray">
       <div class="tray-head">
         <span class="tray-label">
-          {resting ? `THE BATS · ${resting} RESTING` : 'THE BATS'}
+          THE BATS
           {crew.length > 1 && (
             <>
               {' '}
@@ -169,7 +178,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
                 <div class="chip-stats">
                   {STATS.map((st) => (
                     <span title={st}>
-                      {st[0].toUpperCase()}
+                      <SkillIcon stat={st} />
                       <Dots n={c[st]} color={STAT_COLOR[st]} bonus={moodStatBonus(s, c, st)} />
                     </span>
                   ))}
@@ -202,7 +211,6 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
   const preview = selected ?? staff[0] ?? crew[0];
   const e = preview ? jobEstimate(s, preview, def.id) : null;
   const blocked = preview && !def.only ? (shiftNow(s) === shift ? e?.blocked : jobBlocked(s, preview, def.id)) : null;
-  const training = ['samples', 'dumpster', 'pallets', 'vending', 'returns', 'boundaries', 'breakers'].includes(def.id);
   const assigned = !!selected && staff.includes(selected);
   const off = selected && shiftNow(s) === shift && selected.calledOff === shiftKey(s);
   const unavailable = off && once && onlyToday(s, def.id) ? `${selected.name} is off this shift`
@@ -251,8 +259,8 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
         {e && <div class="jc-yield">{e.yields}</div>}
         <div class="jc-meta">
           <span>
-            {training && 'Trains '}{statKey}
-            {!training && preview && (
+            <SkillIcon stat={statKey} /> {statKey}
+            {preview && (
               <>
                 <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} /> with {preview.name}
               </>

@@ -44,7 +44,7 @@ These are not in the save, and they do not survive a reload:
 
 - The UI in `app` (selection, camera, pause, open panels).
 - `rand`, except the integer copied to `s.rng` at the end of a tick.
-- `sfxQueue`, `noticeQueue`, `levelUpQueue`, `achievementQueue`. The sim pushes them. `main.tsx` drains them. A headless caller should clear them or they grow forever.
+- `sfxQueue`, `noticeQueue`, `paQueue`, `momentQueue`, `levelUpQueue`, `achievementQueue`. The sim pushes them. `main.tsx` drains them. A headless caller should clear them or they grow forever.
 - `noiseField`.
 - The derived cache.
 - Two `WeakMap`s on crew, in `crew.ts`: the thought to resume after hiding, and the last time a Bat ducked. The thought string on the crew object itself is saved. Duck memory is not.
@@ -64,7 +64,7 @@ These are not in the save, and they do not survive a reload:
 6. Travel states move along `path`: `toWork`, `toHome`, `toBed`, `toLeisure`, `toErrand`, `ducking`. On the way they wait for a guard, a camera, or someone under the next ceiling tile. Arriving switches to the matching activity.
 7. Activity states spend `timer` or `workTimer`: `working`, `errand`, `eating`, `sleeping`, `leisure`, `idle`. `idle` calls `decide`, which picks the next state.
 
-`working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. Cash from work cycles hits `s.cash` immediately via `bankCash`; physical loot (food, parts, goods) rides in `c.carrying` until the Bat climbs home. Completing cycles also awards stat XP toward organic skill-ups. If the assigned job changed, or the cycle says stop, `decide` runs again.
+`working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. Cash from work cycles hits `s.cash` immediately via `bankCash`; physical loot (food, parts, goods) rides in `c.carrying` until the Bat climbs home. Each job trains the skill it uses. The job board and work cycles share the effects in `jobSkill`. If the assigned job changed, or the cycle says stop, `decide` runs again.
 
 `jobBlocked` is the reason a job cannot be assigned. `jobUnavailable` adds exhaustion, "lying low" and cooldowns on top of it. `planJob` returns the shift's job, or rest when it's unavailable. A Bat whose `calledOff` matches `shiftKey(s)` rests until the shift changes. The HUD and the bot both call these. Change the text and update both.
 
@@ -74,9 +74,29 @@ Jobs with `home` run beside one of those objects in the ceiling. They skip "lyin
 
 States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `toErrand`, `errand`, `away`.
 
+## Weather and closing time
+
+`weatherAt(time, seed)` samples two six-hour weather fronts and blends them over 45 game minutes. The weather, outside traffic and seasonal ground cover are cosmetic. They use no simulation RNG. The renderer and the sound effects bus use the same storm clock.
+
+Shoppers leave at closing. Store clerks stay for 24–40 minutes and food staff for 42–58 minutes before heading to an exit. The two janitors finish 112 and 131 minutes after closing and return to their closet. Their shift ends are absolute times so a late shift can cross midnight.
+
+## Building and moving
+
+`deck` stores 0 for bare ceiling, 1 for plywood, and 2–4 for the carpet colours. Any positive value is walkable flooring. Carpet costs $19, including $6 for the deck, and reduces noise on its tile by 35%. Stronger egg-crate insulation takes precedence. Wall to Wall checks every open ceiling tile except the hatch.
+
+Portable gear and corrections within ten game minutes of purchase move instantly for free. Other moves reserve the destination and charge 10% rounded up. A Bat walks to the old tile and carries the item to the destination for 5 energy. The source remains occupied until delivery. The reservation, fee and carrier survive saving. Interrupted moves refund the fee.
+
+## Recruitment and messages
+
+Visitors show the new meal total, bed availability and compatible or conflicting traits. Each pair contributes once toward shared target mood, capped at ±6. Waiting holds a place at the ladder for three days. Passing ends the offer and leaves a contact who delivers two parts in two days. Excess parts sell for $3 each.
+
+History keeps the last 120 events in one timeline. The PA plays a chime and briefly captions each announcement. It skips old announcements during fast-forward. Major events such as the three-day crackdown also get a banner.
+
+The pager stores 24 private messages. Press P, click the device or select a page in History. Only the displayed page is marked read. Locate jumps to the linked tile. The flashing envelope opens the active hot tip and Assign opens the night job board. A visitor pages before meeting the crew. Reply or click their ladder row to open the recruitment decision. The tip and visitor store their page IDs so expired messages cannot act on later offers.
+
 ## Inspections
 
-`forecastInspection` supplies the tiles and outcomes used by the HUD, the ceiling view and `revealInspection`. Scheduled forecasts use the current crew at home. The final check happens when the climb timer expires. A Bat’s position never causes a spotting, arrest or Heat gain from an inspection.
+`forecastInspection` supplies the tiles and outcomes used by the HUD, the ceiling view and `revealInspection`. Scheduled forecasts use the current crew at home. The final check happens when the climb timer expires. The gear forecast and Bat exposure are separate. During Dale’s 50-minute search, eight consecutive minutes in the beam add 2 Suspicion once per visit. Crates, the hatch, lights out and taking cover prevent exposure. Take cover costs each Bat upstairs 5 energy. It leaves gear exposed.
 
 Dale checks a 90-degree arc. A milk crate blocks tiles behind it. A knock during the visit turns him once. Lights out cuts power upstairs during his visit and shortens his reach. Invalidate the power cache after changing the active state or toggling lights during a visit. The electrician, pest control and fire marshal check specific items. Only police remove decks.
 
@@ -84,7 +104,7 @@ One Bat at home can hide all eligible portable gear. Packing also lets each Bat 
 
 ## Optional time controls
 
-Camera follow, close-call slowdown and the December advance button live in the UI. The slowdown preference uses local storage. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, inspections, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
+Camera follow, close-call slowdown and the December advance button live in the UI. The slowdown preference uses local storage. Auto-slow holds 1× during Dale’s visit and for four seconds on the first high-speed close call each night. Speed buttons and their shortcuts lock together. Pause stays available. Close-call banners linger for at least 3.6 seconds. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, inspections, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
 
 ## Endings
 

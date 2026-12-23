@@ -106,14 +106,24 @@ export function courtSound(n: Npc, elapsed: number) {
 
 export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
   const job = byRoom.get(n.route);
-  if (!job || phase === 'night') {
+  if (!job) {
     n.state = 'gone';
     return;
   }
-  if (phase === 'closing' || !trading(s, job.room) || n.state === 'offduty') {
+  if (phase === 'closing' || phase === 'night' || !trading(s, job.room) || n.state === 'offduty') {
     if (n.state !== 'offduty') {
-      if (phase === 'closing' && minuteOfDay(s.time) < mallHours(dayOf(s.time))!.close + n.route % 12) {
-        n.moving = false;
+      const elapsed = minuteOfDay(s.time) - (mallHours(dayOf(s.time))?.close ?? 0);
+      const food = LAYOUT.rooms[n.route].kind === 'food';
+      if (phase === 'closing' && trading(s, job.room) && elapsed < (food ? 42 : 24) + n.route % 17) {
+        if (n.state !== 'closingUp') {
+          n.state = 'closingUp';
+          n.bubble = undefined;
+          goTo(s, n, [job.stock ?? job.post], ACCESS_STAFF);
+        }
+        if (moveAgent(n, n.speed, dt)) {
+          n.moving = false;
+          face(n, job.customer);
+        }
         return;
       }
       n.state = 'offduty';

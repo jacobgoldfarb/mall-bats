@@ -1,5 +1,6 @@
+import { repairRecruitNames } from './recruit';
 import { migrateAssignment } from './orders';
-import { ARCHETYPE_WISH } from './defs';
+import { ARCHETYPE_WISH, BUILD } from './defs';
 import { addCrew, makeCandidate } from './crew';
 import { LAYOUT, N } from './layout';
 import { log, pa, pushModal, rand, updateCameras } from './ops';
@@ -96,6 +97,7 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
     body: `You got evicted on Tuesday. For three nights you've slept in the Northgate Mall food court bathroom, waking up before the janitors.\n\nTonight, hiding from Earl's mop cart in the Service Corridor, you saw it: a ceiling hatch above a ladder nobody uses.\n\nYou climbed up. It's dark. It's dusty. The muzak comes up through the tiles. Above two dozen stores and a fountain full of wishes, there's room for a kingdom.\n\nSleep while the mall is open. Come out after close. Hang above everyone, like a bat.\n\nJust stay quiet. Keep your power use reasonable. And never, ever let Gary see you.`,
     choices: [{ label: 'Climb up', action: 'ok' }],
   });
+  s.rng = rand.state;
   markDirty();
   return s;
 }
@@ -125,8 +127,18 @@ function summarize(s: GameState, slot: number, savedAt: number): SlotInfo {
 }
 
 function writeSlot(slot: number, raw: string, info: SlotInfo) {
+  // The full save is authoritative. A failed replacement leaves the old slot intact.
   localStorage.setItem(slotKey(slot), raw);
-  localStorage.setItem(metaKey(slot), JSON.stringify(info));
+  cacheSummary(info);
+}
+
+function cacheSummary(info: SlotInfo) {
+  try {
+    localStorage.setItem(metaKey(info.slot), JSON.stringify(info));
+  } catch {
+    // Don't show an older game's summary if the new one exceeded the quota.
+    localStorage.removeItem(metaKey(info.slot));
+  }
 }
 
 function migrateLegacySave() {
@@ -156,14 +168,16 @@ export function slotInfo(slot: number): SlotInfo | null {
   const meta = localStorage.getItem(metaKey(slot));
   if (meta) {
     try {
-      return JSON.parse(meta) as SlotInfo;
+      const info = JSON.parse(meta) as SlotInfo;
+      if (info?.slot === slot && typeof info.name === 'string' && typeof info.difficulty === 'string' &&
+          [info.version, info.time, info.cash, info.level, info.crew, info.savedAt].every(Number.isFinite)) return info;
     } catch {}
   }
   const raw = localStorage.getItem(slotKey(slot));
   if (!raw) return null;
   try {
     const info = summarize(JSON.parse(raw) as GameState, slot, 0);
-    localStorage.setItem(metaKey(slot), JSON.stringify(info));
+    cacheSummary(info);
     return info;
   } catch {
     return null;
@@ -225,21 +239,31 @@ export function loadGame(slot: number): GameState | null {
   migrateLegacySave();
   const raw = localStorage.getItem(slotKey(slot));
   if (!raw) return null;
-  let s: GameState;
   try {
-    s = JSON.parse(raw) as GameState;
+    const s = JSON.parse(raw) as GameState;
+    if (!s || !Number.isFinite(s.time) || !Number.isFinite(s.rng) || !Number.isFinite(s.cash) ||
+        !Array.isArray(s.deck) || s.deck.length !== N || !Array.isArray(s.smell) || s.smell.length !== N ||
+        !Array.isArray(s.rooms) || s.rooms.length !== LAYOUT.rooms.length ||
+        ![s.crew, s.objects, s.npcs, s.inspections, s.cameras, s.log, s.modals, s.achievements, s.dailyIncome].every(Array.isArray) ||
+        !s.flags || !s.gary || !s.pools || !s.business || !s.stats ||
+        s.objects.some(o => !Object.hasOwn(BUILD, o.type))) return null;
+    return restoreGame(s);
   } catch {
     return null;
   }
+}
+
+function restoreGame(s: GameState): GameState | null {
   if (s.version === 4) upgradeFromV4(s);
   if (s.version === 5) upgradeFromV5(s);
-  if (s.version !== SAVE_VERSION) return null;
+  if (s.version !== SAVE_VERSION || !Array.isArray(s.ladder) || !Array.isArray(s.agenda)) return null;
+  repairRecruitNames(s);
   for (const c of s.crew) {
     migrateAssignment(s, c);
     if (c.awayUntil === null) c.awayUntil = Infinity;
-    if ((c.dayJob as string) === 'lookout' || (c.dayJob as string) === 'scrap') c.dayJob = 'rest';
-    if ((c.nightJob as string) === 'lookout' || (c.nightJob as string) === 'scrap') c.nightJob = 'rest';
-    if ((c.activeJob as string) === 'lookout' || (c.activeJob as string) === 'scrap') c.activeJob = 'rest';
+    for (const key of ['dayJob', 'nightJob', 'activeJob'] as const) {
+      if (['lookout', 'scrap'].includes(c[key])) c[key] = 'rest';
+    }
   }
   rand.state = s.rng;
   markDirty();

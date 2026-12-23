@@ -14,7 +14,7 @@ const LIGHT_SCALE = 0.25;
 
 // The sky sits behind the cutaway. Draw at screen scale so the moon stays
 // distant as the player zooms in on a Bat.
-export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, t: number) {
+export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, t: number, cloud = 0) {
   ctx.save();
   const horizon = height * 0.4;
   const night = mix('#0b0a1a', sky.shade, 0.22);
@@ -49,7 +49,7 @@ export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, 
   const x = Math.round(width * (0.5 - sky.direction * (moon ? -0.35 : 0.35)));
   const y = Math.round(horizon * (moon ? 0.37 + sky.direction ** 2 * 0.28 : 0.2 + sky.direction ** 2 * 0.62));
   const color = moon ? '#b6dfff' : sky.glass;
-  ctx.globalAlpha = Math.abs(sky.lamps * 2 - 1);
+  ctx.globalAlpha = Math.abs(sky.lamps * 2 - 1) * (1 - cloud);
   const glow = ctx.createRadialGradient(x, y, 12, x, y, 146);
   glow.addColorStop(0, rgba(color, 0.52));
   glow.addColorStop(1, rgba(color, 0));
@@ -63,10 +63,10 @@ export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, 
   }
 
   ctx.fillStyle = mix(sky.glass, '#ffffff', sky.sunlight);
-  for (let i = 0; i < 18; i++) {
-    const left = Math.floor(hash2(i, 81) * (width + 180)) - 135;
+  for (let i = 0; i < 18 + cloud * 16; i++) {
+    const left = Math.floor((hash2(i, 81) * (width + 180) + t * (0.09 + 0.08 * (i % 3))) % (width + 180)) - 180;
     const top = Math.floor((0.3 + hash2(i, 82) * 0.64) * horizon);
-    ctx.globalAlpha = (1 - sky.lamps * 0.82) * 0.27 + sky.sunlight * 0.25;
+    ctx.globalAlpha = (1 - sky.lamps * 0.82) * 0.27 + sky.sunlight * 0.25 + cloud * 0.16;
     ctx.fillRect(left, top, 90 + Math.floor(hash2(i, 83) * 90), 3);
     const rise = 3 + 3 * Math.floor(hash2(i, 84) * 4);
     ctx.fillRect(left + 24, top - 3, 66, 3);
@@ -191,8 +191,8 @@ export class Skylight {
     ctx.lineWidth = 1;
     ctx.stroke(this.panes);
     ctx.clip(this.glass);
-    ctx.translate(cx + sky.direction * 130, cy);
-    ctx.transform(1, 0, -0.65, 1, 0, 0);
+    ctx.translate(cx - sky.direction * 48, cy);
+    ctx.transform(1, 0, sky.direction * 0.86, 1, 0, 0);
     ctx.fillStyle = rgba(sky.glass, 0.09 + sky.beam * 0.15);
     for (const [left, width] of [[-140, 12], [-116, 50], [70, 26], [104, 6]]) ctx.fillRect(left, -130, width, 260);
     ctx.restore();

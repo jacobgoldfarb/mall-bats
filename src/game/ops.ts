@@ -5,7 +5,7 @@ import { getDerived } from './world';
 
 export const rand = new Rng(1);
 
-export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh';
+export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'pagerClose' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'ladder';
 
 export const sfxQueue: Sfx[] = [];
 export const sfx = (name: Sfx) => {
@@ -17,7 +17,7 @@ export const levelUpQueue: number[] = [];
 
 // Illustrated updates never pause the simulation or interrupt fast-forward.
 export interface Moment {
-  art: 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | InspectionKind;
+  art: 'crackdown' | 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | InspectionKind;
   title: string;
   detail: string;
   bat?: Crew;
@@ -43,18 +43,38 @@ export function notify(text: string, focus?: Notice['focus'], pause = false) {
 }
 
 export function log(s: GameState, text: string, kind: LogKind = 'info', focus?: { x: number; y: number; layer: 0 | 1 }, from?: string) {
-  s.log.push({ id: s.nextId++, t: s.time, text, kind, focus, from });
+  const entry = { id: s.nextId++, t: s.time, text, kind, focus, from };
+  if (kind === 'phone') {
+    const pager = s.pager ??= s.log.filter(l => l.kind === 'phone').slice(-23);
+    pager.push(entry);
+    if (pager.length > 24) {
+      const removed = pager.shift()!;
+      if (s.readPages) s.readPages = s.readPages.filter(id => id !== removed.id);
+    }
+  }
+  s.log.push(entry);
   if (s.log.length > 120) s.log.splice(0, s.log.length - 120);
+  return entry.id;
+}
+
+// The activity log retains the text. Only live announcements go over the speakers.
+export const paQueue: { text: string; at: number }[] = [];
+
+export function clearFeedback() {
+  sfxQueue.length = achievementQueue.length = levelUpQueue.length = 0;
+  noticeQueue.length = momentQueue.length = paQueue.length = 0;
 }
 
 export function pa(s: GameState, text: string) {
   log(s, text, 'pa');
-  sfx('chime');
+  paQueue.push({ text, at: s.time });
+  if (paQueue.length > 3) paQueue.shift();
 }
 
-export function phone(s: GameState, from: string, text: string) {
-  log(s, text, 'phone', undefined, from);
+export function phone(s: GameState, from: string, text: string, focus?: GameState['log'][number]['focus']) {
+  const id = log(s, text, 'phone', focus, from);
   sfx('phone');
+  return id;
 }
 
 export function pushModal(s: GameState, m: Omit<Modal, 'id'>) {
@@ -147,6 +167,8 @@ export function unlock(s: GameState, id: string) {
 }
 
 export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {
+  WALL_TO_WALL: { name: 'Wall to Wall', desc: 'Floor every buildable ceiling tile.' },
+  SHOES_OFF: { name: 'No Shoes Upstairs', desc: 'Carpet 100 tiles at home.' },
   FIRST_NIGHT: { name: 'Home Sweet Plenum', desc: 'Earn cash on a night job downstairs.' },
   WISHING_WELL: { name: 'Every Wish Has a Price', desc: 'Fish $100 out of the fountain.' },
   RACCOONS: { name: 'It Was Raccoons', desc: 'Have an inspector blame your decoy raccoon.' },

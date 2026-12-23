@@ -9,7 +9,7 @@ export interface Objective {
   done: (s: GameState) => boolean;
 }
 
-const deckCount = (s: GameState) => s.deck.reduce((a, b) => a + b, 0);
+const deckCount = (s: GameState) => s.deck.reduce((a, b) => a + Number(!!b), 0);
 
 export const GUIDE_LEN = 4;
 

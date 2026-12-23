@@ -358,7 +358,7 @@ function weldSparks(ctx: Ctx, x: number, y: number, t: number) {
   }
 }
 
-type Glow = (color: string, z: number, r?: number) => void;
+type Glow = (color: string, z: number, r?: number, dx?: number) => void;
 
 function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: number, powered: boolean, inUse: boolean, glow: Glow, alert: boolean) {
   switch (type) {
@@ -385,7 +385,7 @@ function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: numb
     case 'lava_lamp':
       return glow('#ff4fd0', 13, 12);
     case 'pc':
-      return glow('#5aff8a', 8, 12);
+      return glow('#5aff8a', 21, 6, -3);
     case 'xmas':
       return glow('#ff7a7a', 16, 14);
     case 'disco_ball':
@@ -428,15 +428,17 @@ export function drawBuildable(
     return;
   }
   const { powered, inUse } = opts;
-  const glow: Glow = (c, z, r = 8) => {
+  const glow: Glow = (c, z, r = 8, dx = 0) => {
     if (!powered) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(cx(x, y), cy(x, y, z), 0, cx(x, y), cy(x, y, z), r);
+    const px = cx(x, y) + dx;
+    const py = cy(x, y, z);
+    const g = ctx.createRadialGradient(px, py, 0, px, py, r);
     g.addColorStop(0, rgba(c, 0.9));
     g.addColorStop(1, rgba(c, 0));
     ctx.fillStyle = g;
-    ctx.fillRect(cx(x, y) - r, cy(x, y, z) - r, r * 2, r * 2);
+    ctx.fillRect(px - r, py - r, r * 2, r * 2);
     ctx.restore();
   };
   const drawUpgradeStar = () => {
@@ -587,14 +589,13 @@ export function drawBuildable(
       return;
     }
     case 'pc': {
-      rectBox(ctx, x - 0.25, y, 0.2, 0.4, 16, '#d8d0b8');
-      rectBox(ctx, x + 0.12, y, 0.45, 0.4, 14, '#d8d0b8');
-      if (powered) {
-        faceQuad(ctx, x + 0.42, y + 0.71, x + 0.78, y + 0.71, 3, 12, '#1a3a2a');
-        ctx.fillStyle = '#5aff8a';
-        for (let i = 0; i < 3; i++) ctx.fillRect(isoX(x + 0.5, y + 0.71) - 2 + i, isoY(x + 0.5, y + 0.71, 10 - i * 2.4), 6 + ((t * 2 + i * 7) % 6), 0.8);
-        glow('#5aff8a', 8, 12);
-      }
+      for (const dx of [-0.28, 0.28]) rectBox(ctx, x + dx, y, 0.07, 0.36, 10, '#80532f');
+      rectBox(ctx, x + 0.17, y, 0.19, 0.36, 10, '#d8d0b8');
+      rectBox(ctx, x, y, 0.7, 0.46, 3, '#a6733f', 10);
+      rectBox(ctx, x - 0.07, y - 0.06, 0.34, 0.21, 12, '#d8d0b8', 13);
+      rectBox(ctx, x - 0.07, y + 0.14, 0.36, 0.1, 2, '#ece2d2', 13);
+      faceQuad(ctx, x + 0.3, y + 0.55, x + 0.56, y + 0.55, 17, 23, powered ? '#17767a' : '#262c38');
+      glow('#5aff8a', 21, 6, -3);
       return;
     }
     case 'raccoon': {
@@ -731,6 +732,9 @@ export function drawBuildable(
       ctx.fill();
       return;
     }
+    case 'carpet':
+      rectBox(ctx, x, y, 1, 1, 2, '#984458');
+      return;
     case 'deck':
       return;
   }

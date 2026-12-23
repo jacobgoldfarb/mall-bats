@@ -1,10 +1,10 @@
 import { ARCHETYPES, TRAITS, type JobId } from './defs';
-import { BAIL_HOURS, addCrew, bedCapacity, goTo, makeCandidate } from './crew';
+import { BAIL_HOURS, addCrew, bedCapacity, freeSpace, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, TENANT_RENT } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
-import { FOOD_PRICE, addMood } from './needs';
+import { FOOD_PRICE, addMood, mealNeed, roommateEffect, roommateMood } from './needs';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
@@ -24,30 +24,49 @@ export function showVisitor(s: GameState, v: Visitor) {
   const traits = c.traits.map((t) => `${TRAITS[t].name}: ${TRAITS[t].desc}`).join('\n');
   const short = Math.max(0, 3 - s.food);
   const foodLabel = short ? `3 food: buy ${short} for $${short * FOOD_PRICE}` : '3 food';
-  const waits = `${c.name} will wait at the ladder until ${formatDate(dayOf(v.until))}.`;
+  const crew = s.crew.filter(b => b.state !== 'away');
+  const ties = crew.flatMap(b => {
+    const link = roommateEffect(b, c);
+    return link ? [b.name + ' · ' + link.text] : [];
+  });
+  const mood = roommateMood([...crew, c]) - roommateMood(crew);
+  const bed = bedCapacity(s) > s.crew.length ? 'Bed available' : 'Sleeping on the floor';
+  const impact = [bed + ' · ' + mealNeed(s) + ' → ' + mealNeed(s, c) + ' food per meal',
+    ...ties, ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : [])].join('\n');
+  const waits = `${c.name} will wait at the ladder until ${formatClock(v.until)} on ${formatDate(dayOf(v.until))}.`;
   pushModal(s, {
     title: `${c.name}, ${arch.title}`,
     art: 'recruit',
-    body: `${v.intro}\n\n"${c.bio}"\n\nStealth ${'●'.repeat(c.stealth)}${'○'.repeat(5 - c.stealth)}   Charm ${'●'.repeat(c.charm)}${'○'.repeat(5 - c.charm)}   Handy ${'●'.repeat(c.handy)}${'○'.repeat(5 - c.handy)}${traits ? `\n\n${traits}` : ''}\n\n${waits}`,
+    body: `${v.intro}\n\n"${c.bio}"\n\nStealth ${'●'.repeat(c.stealth)}${'○'.repeat(5 - c.stealth)}   Charm ${'●'.repeat(c.charm)}${'○'.repeat(5 - c.charm)}   Handy ${'●'.repeat(c.handy)}${'○'.repeat(5 - c.handy)}${traits ? `\n\n${traits}` : ''}\n\n${impact}\n${waits}`,
     data: { visitor: v.id },
     choices: [
       { label: `Welcome to the ceiling (${foodLabel})`, action: `recruit:${v.id}`, disabled: recruitBlocked(s) ?? undefined },
       { label: 'Not yet', action: 'ok' },
-      { label: 'Send them away', action: `decline:${v.id}` },
+      { label: 'Pass · ask for spare parts instead', action: `decline:${v.id}` },
     ],
   });
-  sfx('phone');
 }
 
-export function offerCandidate(s: GameState, c: Candidate, intro: string) {
+export function offerCandidate(s: GameState, c: Candidate, intro: string, referral?: string) {
   const v: Visitor = { id: s.nextId++, candidate: c, intro, until: s.time + LADDER_DAYS * 1440 };
   s.ladder.push(v);
-  showVisitor(s, v);
+  const requests = [
+    'hey. got room for one more up there? i’m by the ladder.',
+    'earl said to try this number. can i crash with you guys?',
+    'i’ve got a sleeping bag. just need somewhere to put it. got space?',
+    'it’s me by the ladder. can we talk about moving in?',
+  ];
+  v.pageId = phone(s, referral ? '555-0142' : c.name, referral ?? requests[dayOf(s.time) % requests.length],
+    { ...LAYOUT.hatch, layer: 1 });
 }
 
 export function visitorsLeave(s: GameState) {
-  for (const v of s.ladder.filter((x) => x.until <= s.time)) log(s, `${v.candidate.name} stopped waiting at the ladder.`, 'info');
-  s.ladder = s.ladder.filter((x) => x.until > s.time);
+  for (let i = s.ladder.length - 1; i >= 0; i--) {
+    const v = s.ladder[i];
+    if (v.until > s.time) continue;
+    s.ladder.splice(i, 1);
+    log(s, `${v.candidate.name} stopped waiting at the ladder.`, 'info');
+  }
 }
 
 const RECRUIT_INTROS = [
@@ -142,14 +161,13 @@ interface Scripted {
 }
 
 const SCRIPT: Scripted[] = [
-  { day: 1, hour: 10, key: 'welcome', run: (s) => pa(s, 'Good morning, shoppers! Welcome to Northgate Mall, where the fun never ends.') },
   {
     day: 2,
     hour: 11,
     key: 'firstRecruit',
     run: (s) => {
-      phone(s, '555-0142', 'heard ur living in the mall lol. my friend needs a place to crash. theyre cool i swear');
-      offerCandidate(s, makeCandidate(s, 'mallrat'), 'A text from an unknown number. Then, at the food court, someone in a trucker hat waves at you.');
+      offerCandidate(s, makeCandidate(s, 'mallrat'), 'At the food court, someone in a trucker hat waves at you.',
+        'heard ur living in the mall lol. my friend needs a place to crash. theyre cool i swear');
     },
   },
   {
@@ -372,7 +390,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     when: (s) => !s.gary.replaced,
     run: (s) => {
       s.flags.garyAsleepUntil = s.time + GARY_NAP_HOURS * 60;
-      log(s, "Gary brought a pillow tonight. He's headed for the Security Office couch, and he won't be back out until 4.", 'good');
+      phone(s, 'Night shift', 'Gary brought a pillow. Security office couch until ' + formatClock(s.flags.garyAsleepUntil) + '. Take the long way past the desk.', { x: 33, y: 1, layer: 0 });
       for (const n of s.npcs) {
         if (!n.isGary) continue;
         n.state = 'toNap';
@@ -387,6 +405,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     when: (s) => s.crew.length > 1,
     run: (s) => {
       s.flags.crackdownUntil = s.time + 3 * 1440;
+      moment('crackdown', 'Loitering crackdown', 'Day jobs draw double Heat for three days.');
       pa(
         s,
         beforeHalloween(s)
@@ -403,7 +422,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     when: () => true,
     run: (s) => {
       s.pools.pallets = (s.pools.pallets ?? 0) + 50;
-      log(s, 'Zellers dumped a truckload of returns on the dock. Dock Pallets is stacked tonight.', 'good');
+      phone(s, 'Receiving', 'Zellers returns just came in. Fifty extra parts on the dock tonight.', { x: 46, y: 3, layer: 0 });
     },
   },
   {
@@ -589,7 +608,7 @@ export function rollNightScore(s: GameState) {
   s.score = score;
   s.flags.lastScoreDay = day;
   const ropeNote = pick.needsRope && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
-  log(s, `Hot Tip: ${score.name}. ${score.desc}${ropeNote}`, 'good', { x: score.x, y: score.y, layer: 0 });
+  score.pageId = phone(s, 'Hot Tip', `${score.name}. ${score.desc}${ropeNote}`, { x: score.x, y: score.y, layer: 0 });
 }
 
 export function planDay(s: GameState) {
@@ -613,6 +632,19 @@ export function randomHourly(s: GameState, hour: number) {
 }
 
 export function dailyCandidates(s: GameState) {
+  if (s.contacts?.length) {
+    const today = dayOf(s.time);
+    for (const contact of s.contacts) {
+      if (contact.day > today) continue;
+      const parts = Math.min(2, Math.floor(freeSpace(s, 'parts')));
+      s.parts += parts;
+      const cash = (2 - parts) * 3;
+      s.cash += cash;
+      const gift = [parts && '+' + parts + ' parts', cash && '+$' + cash + ' for the extras'].filter(Boolean).join(', ');
+      phone(s, contact.name, 'found a dead stereo by the loading dock. left the good bits at the ladder. ' + gift, { ...LAYOUT.hatch, layer: 1 });
+    }
+    s.contacts = s.contacts.filter(c => c.day > today);
+  }
   if (s.gary.affinity >= 100 && !s.flags.garyOffer && !s.gary.recruited) {
     s.flags.garyOffer = 1;
     unlock(s, 'GARY');
@@ -629,8 +661,25 @@ export function dailyCandidates(s: GameState) {
 }
 
 export function resolveModal(s: GameState, modalId: number, action: string) {
-  s.modals = s.modals.filter((m) => m.id !== modalId);
-  const [verb, a, b] = action.split(':');
+  const modal = s.modals[0];
+  if (modal?.id !== modalId || !modal.choices.some(c => c.action === action && !c.disabled)) return;
+  s.modals.shift();
+  applyChoice(s, action);
+  s.rng = rand.state;
+  // Two Bats can be caught in one tick. The first decision can change
+  // which options are still possible for the second.
+  const next = s.modals[0];
+  if (next?.art === 'caught') {
+    for (const choice of next.choices) {
+      const [verb, , amount] = choice.action.split(':');
+      if (verb === 'bail') choice.disabled = s.cash < Number(amount) ? `$${Math.ceil(Number(amount) - s.cash)} short` : undefined;
+      if (verb === 'cut' && s.crew.length <= 1) choice.disabled = 'Last Bat';
+    }
+  }
+}
+
+function applyChoice(s: GameState, action: string) {
+  const [verb, a, b, extra] = action.split(':');
   switch (verb) {
     case 'recruit': {
       const v = s.ladder.find((x) => x.id === Number(a));
@@ -647,7 +696,10 @@ export function resolveModal(s: GameState, modalId: number, action: string) {
     case 'decline': {
       const v = s.ladder.find((x) => x.id === Number(a));
       s.ladder = s.ladder.filter((x) => x !== v);
-      if (v) log(s, `${v.candidate.name} shrugged and went back down the ladder.`, 'info');
+      if (v) {
+        (s.contacts ??= []).push({ name: v.candidate.name, day: dayOf(s.time) + 2 });
+        log(s, v.candidate.name + ' took your pager number. “I’ll see what I can find out back.”', 'info');
+      }
       return;
     }
     case 'laststand':
@@ -658,7 +710,7 @@ export function resolveModal(s: GameState, modalId: number, action: string) {
     case 'bail': {
       const c = s.crew.find((x) => x.id === Number(a));
       if (!c) return;
-      const hours = Number(action.split(':')[3] || BAIL_HOURS);
+      const hours = Number(extra || BAIL_HOURS);
       s.cash -= Number(b);
       c.awayUntil = s.time + hours * 60;
       log(s, `You posted bail for ${c.name}. They're released and will sneak back up the ladder around ${formatClock(c.awayUntil)}.`, 'info');
@@ -686,7 +738,7 @@ export function resolveModal(s: GameState, modalId: number, action: string) {
       sfx('good');
       return;
     case 'hijinx':
-      resolveHijinx(s, a, Number(b), Number(action.split(':')[3]));
+      resolveHijinx(s, a, Number(b), Number(extra));
       return;
     case 'xmasgary':
       s.food -= 5;
@@ -708,10 +760,6 @@ export function resolveModal(s: GameState, modalId: number, action: string) {
       log(s, 'Gary stays on the job. From now on he takes the long way around, and whistles before corners.', 'good');
       return;
   }
-}
-
-export function auctionSummary(s: GameState) {
-  return `${formatDate(AUCTION_DAY)} · Developer bid $${auctionBid(s).toLocaleString()}`;
 }
 
 // Dev tools only: lets the in-game dev panel list and fire events on demand.

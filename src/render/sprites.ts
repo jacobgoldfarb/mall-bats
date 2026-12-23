@@ -101,6 +101,11 @@ function dim(entry: PropEntry, img: HTMLImageElement) {
   return c;
 }
 
+// Keep the showroom pieces on the same scale as people and existing stock.
+const propScale: Record<string, number> = {
+  'fixture.pegbench': 0.88, 'fixture.toolchest': 0.88, 'fixture.carts': 0.85,
+};
+
 export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number, opts: { w?: number; d?: number; seed?: number; dim?: boolean; z?: number } = {}): PropSprite | null {
   const s = propSprite(id, opts.seed);
   if (!s) return null;
@@ -108,12 +113,25 @@ export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number, opts:
   const d = opts.d ?? 1;
   const cx = isoX(x + w / 2, y + d / 2);
   const cy = isoY(x + w / 2, y + d / 2, opts.z ?? 0);
+  const scale = propScale[id] ?? 1;
+  const base = s.base * scale;
+  const width = Math.round(s.w * scale);
+  const height = Math.round(s.h * scale);
   ctx.fillStyle = 'rgba(20,14,30,0.22)';
   ctx.beginPath();
-  ctx.ellipse(cx, cy, s.base * 0.46, s.base * 0.23, 0, 0, Math.PI * 2);
+  if (w !== d) {
+    // A circular shadow on a long counter spills through the wall onto the sidewalk.
+    ctx.save();
+    ctx.transform(32 * w, 16 * w, -32 * d, 16 * d, cx, cy);
+    ctx.arc(0, 0, 0.47, 0, Math.PI * 2);
+    ctx.restore();
+  } else {
+    const radius = Math.min(21 * w, base * 0.46);
+    ctx.ellipse(cx, cy, radius, radius / 2, 0, 0, Math.PI * 2);
+  }
   ctx.fill();
   const img = opts.dim ? dim(s, s.img as HTMLImageElement) : s.img;
-  ctx.drawImage(img, Math.round(cx - s.w / 2), Math.round(cy + s.base / 4 - s.h), s.w, s.h);
+  ctx.drawImage(img, Math.round(cx - width / 2), Math.round(cy + base / 4 - height), width, height);
   return s;
 }
 
