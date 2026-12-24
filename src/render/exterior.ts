@@ -4,10 +4,13 @@ import { dayOf, minuteOfDay } from '../game/time';
 import { stormClock, type Weather } from '../game/weather';
 import type { Daylight } from './daylight';
 import { drawPropSprite, propSprite } from './sprites';
-import { diamondPath, type Ctx } from './draw';
+import { diamondPath, facePath, type Ctx } from './draw';
 import { isoX, isoY, mix, rgba } from './iso';
 
 const dock = LAYOUT.rooms[LAYOUT.roomIndex.dock];
+const westWing = LAYOUT.rooms[LAYOUT.roomIndex.searz];
+export const OUTER_H = 46;
+export const WALL_H = 18;
 export const vergeExtent = { rear: 6.55, side: 2 };
 
 export function asphaltTint(sky: Daylight) {
@@ -206,6 +209,7 @@ export function precipitation(ctx: Ctx, w: Weather, t: number) {
   const top = Math.floor(-f / d) - 8;
   const right = (ctx.canvas.width - e) / a;
   const bottom = (ctx.canvas.height - f) / d;
+  const corner = westWing.x1 + 1;
 
   ctx.save();
   ctx.beginPath();
@@ -213,8 +217,20 @@ export function precipitation(ctx: Ctx, w: Weather, t: number) {
   // The glass over the court is part of the roof on both layers.
   diamondPath(ctx, 0, 0, W, 23);
   diamondPath(ctx, 22, 23, 4, 1);
-  diamondPath(ctx, 0, 0, 6, 4);
+  diamondPath(ctx, 0, 0, corner, westWing.y0);
   diamondPath(ctx, dock.x0, dock.y0, dock.x1 + 1 - dock.x0, dock.y1 + 1 - dock.y0);
+  ctx.clip('evenodd');
+
+  // Clip the raised faces separately. The short dock wall overlaps the
+  // projected floor at its west end, so a single even-odd clip would reopen it.
+  ctx.beginPath();
+  ctx.rect(left, top, right - left + 1, bottom - top + 1);
+  const base = -2 / d; // Overlap the floor by two screen pixels to seal antialiased edges.
+  facePath(ctx, 0, westWing.y1 + 1, 0, westWing.y0, base, OUTER_H);
+  facePath(ctx, 0, westWing.y0, corner, westWing.y0, base, OUTER_H);
+  facePath(ctx, corner, westWing.y0, corner, 0, base, OUTER_H);
+  facePath(ctx, corner, 0, dock.x0, 0, base, OUTER_H);
+  facePath(ctx, dock.x0, dock.y1 + 1, dock.x1 + 1, dock.y1 + 1, base, WALL_H);
   ctx.clip('evenodd');
 
   const rain = w.rain > w.snow;

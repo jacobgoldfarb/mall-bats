@@ -111,7 +111,7 @@ export function BuildPanel({ s }: { s: GameState }) {
                     {locked ? (
                       <LockedLevel level={b.level} />
                     ) : (
-                      b.power ? `${b.desc} Uses\u00a0${b.power}W.` : b.desc
+                      b.power ? `${b.desc} ${b.power}W` : b.desc
                     )}
                   </div>
                   {missing && <span class="tag shortage">{missing}</span>}
@@ -144,7 +144,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
       <BuildArt id="food" />
       <h4>Food Court Run</h4>
       <p>
-        ${FOOD_PRICE} a portion. The crew eats {mealNeed(s)} at 8 AM and 8 PM.
+        ${FOOD_PRICE}/portion · {mealNeed(s)} per meal
       </p>
       <div class="row">
         {!space ? <span class="muted">No room in the stash</span> :
@@ -163,7 +163,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
           </button>
         ))}
       </div>
-      <div class="muted small">{incoming > 0 ? `${s.food}/${foodCap} stashed · ${incoming} on the way` : `${Math.floor(s.food)}/${foodCap} stashed${fridge ? '' : '. Spoils without a fridge.'}`}</div>
+      <div class="muted small">{incoming > 0 ? `${s.food}/${foodCap} stashed · ${incoming} on the way` : `${Math.floor(s.food)}/${foodCap} stashed${fridge ? '' : ' · Unrefrigerated'}`}</div>
     </div>
   );
 }
@@ -202,11 +202,11 @@ function PopupLease({ s, i }: { s: GameState; i: number }) {
     <>
       <p class="ok-line">{popupName(s)} in the old {LAYOUT.rooms[i].name}</p>
       <p>Rent ${rent}/day{salesBonus > 0 && ` · Sales +${salesBonus}%`}</p>
-      <p class={walkIns < rent ? 'bad' : 'good'}>About ${walkIns} from walk-ins with stock, 1 Good per open hour.</p>
+      <p class={walkIns < rent ? 'bad' : 'good'}>Walk-ins · ~${walkIns}/day with stock</p>
     </>
   );
   return (
-    <PurchaseButton stock={s} cost={cost} title={`About $${walkIns} from walk-ins with stock, 1 Good per open hour. Rent is $${rent} a day.`}
+    <PurchaseButton stock={s} cost={cost} title="Walk-ins buy one Good per open hour."
       onClick={() => {
         const err = openPopup(s, i);
         if (err) toast(err, 'bad');
@@ -228,7 +228,7 @@ function BusinessCards({ s }: { s: GameState }) {
       <div class={s.business.kiosk ? 'biz formed' : 'biz unowned'}>
         <BuildArt id="kiosk" />
         <h4>Phone Charmz Kiosk</h4>
-        <p>A concourse cart under a fake LLC. Sell goods by day and look like you belong. Rent is $20/day.</p>
+        <p>Sell Goods on the concourse. $20/day rent.</p>
         {s.business.kiosk ? (
           <div class="ok-line">✓ Leased</div>
         ) : level < KIOSK_LEVEL ? (
@@ -248,7 +248,6 @@ function BusinessCards({ s }: { s: GameState }) {
       <div class={s.business.popupRoom >= 0 ? 'biz formed' : 'biz unowned'}>
         <BuildArt id="popup" />
         <h4>Seasonal Pop-Up</h4>
-        {s.business.popupRoom < 0 && <p>Open in a vacant store. Spots near the south doors cost more and bring in more customers.</p>}
         {s.business.popupRoom >= 0 ? (
           <PopupLease s={s} i={s.business.popupRoom} />
         ) : level < POPUP_LEVEL ? (
@@ -265,7 +264,6 @@ function BusinessCards({ s }: { s: GameState }) {
         <div class="biz">
           <BuildArt id="storefronts" />
           <h4>Lease Storefronts</h4>
-          <p>Fill a vacant storefront with a new tenant. Raises daily rent and changes what's below.</p>
           {vacant.map(({ i }) => (
             <div class="tenant-room" key={i}>
               <div class="muted small">Old {LAYOUT.rooms[i].name}:</div>

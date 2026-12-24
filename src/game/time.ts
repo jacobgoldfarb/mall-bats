@@ -67,6 +67,14 @@ export const CLOSING_SPAN = 90;
 export const nightStart = (close: number) => Math.min(1440, close + CLOSING_SPAN);
 export const nightEnd = (open: number) => open < 360 ? open - 60 : 360;
 
+export function guardShiftEnd(t: number) {
+  const day = dayOf(t);
+  const hours = mallHours(day);
+  if (hours && minuteOfDay(t) < nightEnd(hours.open)) return nightEnd(hours.open);
+  const next = mallHours(day + 1);
+  return next ? nightEnd(next.open) : undefined;
+}
+
 export function phaseAt(t: number): Phase {
   const day = dayOf(t);
   const m = minuteOfDay(t);

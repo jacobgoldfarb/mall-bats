@@ -1,3 +1,4 @@
+import { checkTransitions } from './check-transitions';
 import { checkKingdom } from "./check-kingdom";
 import { checkHomeDetails } from './check-home';
 import { checkGary } from './check-gary';
@@ -11,6 +12,7 @@ import { daylight, moonPhase } from '../src/render/daylight';
 import { previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
 import { shortfall } from '../src/ui/format';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
+import { Rotation } from '../src/audio/tapes';
 import { soundField } from '../src/audio/world';
 import { isoX, isoY } from '../src/render/iso';
 import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/game/create';
@@ -243,13 +245,54 @@ function mallAudio() {
   check('the crowd winds down at closing and goes silent at night', closing > 0 && closing < busy && !listen(24, 14).crowd.gain);
 }
 
+function musicRotation() {
+  const s = game();
+  s.time = 12 * 60;
+  const rotation = new Rotation(0);
+  const pick = (seconds: number) => rotation.pick(gameScene(s, false), seconds);
+  check('first day starts with the familiar score', !pick(60));
+  s.stats.peakCrew = 2;
+  check('roommates unlock Two Straws after the opening bars', !pick(5) && pick(60) === 'straws');
+  s.stats.peakCrew = 1;
+  s.level = 2;
+  check('a solo Mall Rat can hear Two Straws too', pick(60) === 'straws');
+  rotation.record('straws', 123);
+  s.stats.storesClosed = 1;
+  s.time = 12 * 1440 + 23 * 60;
+  check('fast-forward cannot bypass the gap between tapes', !pick(180) && pick(270) === 'stock');
+  s.flags.blackoutUntil = s.time + 1;
+  check('no tape starts without power', !pick(270));
+  s.time++;
+  s.crew[0].state = 'fleeing';
+  check('a chase holds the next tape', !pick(270));
+  s.crew[0].state = 'idle';
+  s.time = 32 * 1440 + 720;
+  check('the same tape rests for nine minutes', !pick(662) && pick(663) === 'straws');
+  s.level = 6;
+  check('new retail music gets a turn before repeats', pick(700) === 'anchor');
+  s.time = 56 * 1440 + 300;
+  s.flags.ev_blackfriday = 1;
+  check('Black Friday puts the winter tape first', pick(700) === 'snow');
+  rotation.record('snow', 774);
+  s.time = (AUCTION_DAY - 3) * 1440;
+  check('the countdown gets a separate, shorter breather', !pick(790) && pick(810) === 'last');
+  rotation.record('last', 891);
+  check('the countdown piece plays once', !pick(2000));
+  s.time = AUCTION_DAY * 1440 + 720;
+  check('auction day leaves room for the ending', !new Rotation(0).pick(gameScene(s, false), 60));
+  s.flags.owner = 1;
+  check('ownership brings back the usual rotation', pick(2000) === 'anchor');
+}
+
 function soundtrack() {
   const s = game();
   s.time = 23 * 60;
   s.inspections = [inspectionAt('complaint')];
   check('scheduled inspections leave the night theme alone', gameScene(s, true).cue === 'night' && !gameScene(s, true).danger);
   s.inspections[0].state = 'walking';
-  check('the inspection pulse starts when the inspector sets out', gameScene(s, true).danger);
+  check('the inspection pulse starts when the inspector sets out', gameScene(s, true).danger && !gameScene(s, true).searching);
+  s.inspections[0].state = 'climbing';
+  check('the room goes quiet when Dale opens the ceiling', gameScene(s, true).searching && gameScene(s, false).searching);
   s.inspections[0].state = 'done';
   s.crew[0].state = 'fleeing';
   check('a fleeing Bat brings in the same pulse on either layer', gameScene(s, false).danger && gameScene(s, true).danger);
@@ -367,6 +410,8 @@ function playerFeedback() {
   check('empty pop-up points to a supply job', jobBlocked(jobs, bat, 'popup')?.includes('Tinker') === true);
   jobs.parts = 10;
   check('the pop-up never sells Parts', !!jobBlocked(jobs, bat, 'popup'));
+  check('job yields leave Heat to the day shift label',
+    (['kiosk', 'popup', 'boundaries'] as const).every(job => !/heat/i.test(jobEstimate(jobs, bat, job).yields)));
   check('lost and found shows possible hauls instead of guaranteed hourly income',
     jobEstimate(jobs, bat, 'lostfound').yields.includes('or 10 parts'));
 }
@@ -1161,12 +1206,18 @@ function newSystems() {
   // Nightly score & Endless mode tenant leasing
   const sc = game();
   sc.time = 6 * 1440 + 6 * 60;
+  momentQueue.length = 0;
   rollNightScore(sc);
   check('nightly score waits until Level 3', !sc.score);
   sc.totalEarned = 600;
   rollNightScore(sc);
   check('nightly score spawns after Day 4 at Level 3', !!sc.score && sc.score.usesLeft > 0);
   check('the active tip points to its exact page', !!sc.score?.pageId && sc.pager?.some(p => p.id === sc.score?.pageId && p.from === 'Hot Tip') === true);
+  rollNightScore(sc);
+  check('a new Hot Tip queues one illustration for the paged job',
+    momentQueue.length === 1 && momentQueue[0].art === 'hot-tip' &&
+    momentQueue[0].tip === sc.score && momentQueue[0].detail === sc.score?.name);
+  momentQueue.length = 0;
 
   const own = game();
   own.cash = auctionBid(own) + 5000;
@@ -1445,9 +1496,9 @@ function charmTipChecks() {
   const s = roll(21000);
   const c = s.crew[0];
   c.nightJob = 'fountain';
-  check('Charm fills a single Hot Tip slot and pages the rope and breaker requirements',
+  check('Charm fills a single Hot Tip slot and warns about motion sensors',
     s.score?.id === 'zalez' && s.score.usesLeft === 1 && orderDay(s, 'score') === null &&
-    !!s.pager?.some(p => p.id === s.score?.pageId && p.from === 'Hot Tip' && p.text.includes('Rope Drop') && p.text.includes('breakers')));
+    !!s.pager?.some(p => p.id === s.score?.pageId && p.from === 'Hot Tip' && p.text.includes('The Charm Job') && /motion sensors/i.test(p.text) && !/trip the breakers/i.test(p.text)));
   setAssignment(s, c, 'night', 'zalez');
   saveGame(s, 1);
   const missed = loadGame(1)!;
@@ -1467,7 +1518,7 @@ function charmTipChecks() {
   markDirty();
   s.cash = 1000;
   check('the marked Charm tile accepts a Rope Drop', placeObject(s, 'rope', x, y) === null);
-  check('the Charm tip waits for a blackout', !!jobBlocked(s, c, 'zalez')?.includes('blackout'));
+  check('Charm shows the live sensors without giving away the solution', jobBlocked(s, c, 'zalez') === 'Motion sensors live');
   s.flags.blackoutUntil = s.time + 200;
   s.goods = getDerived(s).goodsCap;
   check('the Charm preview never promises goods with a full stash', !jobEstimate(s, c, 'zalez').yields.includes('goods'));
@@ -1577,6 +1628,7 @@ popupStaff();
 storefrontPricing();
 lighting();
 soundtrack();
+musicRotation();
 mallAudio();
 placement();
 placementFeedback();
@@ -1607,6 +1659,7 @@ checkHomeDetails();
 checkGary();
 checkMallDetails();
 checkEncounters();
+checkTransitions();
 
 if (failed) {
   console.error(`${failed} failed`);

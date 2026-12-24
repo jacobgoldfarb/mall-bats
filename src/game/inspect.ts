@@ -1,10 +1,10 @@
 import { remember } from './needs';
 import { BUILD, TENANT_BY_ID, type BuildId } from './defs';
 import { C_AC, LAYOUT, N, W, idx, inBounds } from './layout';
-import { log, moment, pa, phone, pressure, rand, raiseSuspicion, suspicionGain, sfx, unlock } from './ops';
+import { log, moment, pa, phone, pressure, rand, raiseSuspicion, suspicionGain, sfx, transmit, unlock } from './ops';
 import type { GameState, Inspection, InspectionKind, Placed } from './state';
 import { dayOf, minuteOfDay, morningOf, weekOf } from './time';
-import { getDerived, markDirty, roomTiles } from './world';
+import { getDerived, markDirty, roomTiles, revalidateRoutes, trimStorage } from './world';
 
 const RADIUS: Record<InspectionKind, number> = { complaint: 3, power: 2, pest: 3, fire: 4, sweep: 5 };
 
@@ -191,14 +191,19 @@ export function inDaleSearch(s: GameState, ins: Inspection, report: InspectionFo
 // The forecast covers the entire arc. Only sustained exposure in the moving beam counts.
 export function sweepCrew(s: GameState, ins: Inspection, remaining: number, dt: number) {
   const report = forecastInspection(s, ins);
-  if (report.verdict !== 'search') return;
+  if (report.verdict !== 'search') {
+    ins.exposure = {};
+    return;
+  }
   const findings = ins.findings ??= [];
   for (const o of report.exposed) {
     if (inBeam(ins, o, remaining) && !findings.includes(o.type)) findings.push(o.type);
   }
   const exposure = ins.exposure ??= {};
   const seen = ins.seen ??= [];
-  for (const c of homeCrew(s)) {
+  const present = homeCrew(s);
+  for (const id of Object.keys(exposure)) if (!present.some(c => c.id === Number(id))) delete exposure[Number(id)];
+  for (const c of present) {
     if (seen.includes(c.id)) continue;
     const x = Math.floor(c.x), y = Math.floor(c.y);
     const tile = idx(x, y);
@@ -329,17 +334,17 @@ const remarks: Partial<Record<BuildId, string>> = {
 };
 
 export function finding(types: BuildId[], sawBat: boolean) {
-  if (sawBat) return { points: 10, quote: 'I saw somebody up there. They saw me too.' };
+  if (sawBat) return { points: 10, evidence: 'Spotted a Bat', quote: 'I saw somebody up there. They saw me too.' };
   const sorted = [...new Set(types)].sort((a, b) => weight(b) - weight(a));
   const first = sorted[0];
-  if (!first) return { points: 0, quote: 'Dust and a couple of loose tiles.' };
+  if (!first) return { points: 0, evidence: 'Nothing found', quote: 'Dust and a couple of loose tiles.' };
   if (sorted.length > 1 && weight(sorted[1]) >= 4) {
-    return { points: 8, quote: `${BUILD[first].name}. ${BUILD[sorted[1]].name}. Someone lives up here.` };
+    return { points: 8, evidence: BUILD[first].name + ' and ' + BUILD[sorted[1]].name, quote: `${BUILD[first].name}. ${BUILD[sorted[1]].name}. Someone lives up here.` };
   }
   if (first === 'pc' && sorted.includes('workbench')) {
-    return { points: 4, quote: 'Workbench, computer… Who’s running a shop up here?' };
+    return { points: 4, evidence: 'Workbench and PC', quote: 'Workbench, computer… Who’s running a shop up here?' };
   }
-  return { points: weight(first), quote: remarks[first] ?? `${BUILD[first].name}, up in the ceiling. That’s new.` };
+  return { points: weight(first), evidence: BUILD[first].name, quote: remarks[first] ?? `${BUILD[first].name}, up in the ceiling. That’s new.` };
 }
 
 export const garyCanCover = (s: GameState, ins?: Inspection) =>
@@ -400,6 +405,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
     if (room.id !== 'petpalace') rs.decoys++;
     rs.complaint = 0;
     s.stats.raccoons++;
+    transmit(s, 'maintenance', `Found a raccoon above ${room.name}. Tell the staff they can stop calling.`);
     s.objects = s.objects.filter((o) => o !== forecast.decoy);
     markDirty();
     unlock(s, 'RACCOONS');
@@ -422,8 +428,9 @@ export function revealInspection(s: GameState, ins: Inspection) {
     const types = ins.findings ?? forecast.exposed.map(o => o.type);
     const result = finding(types, !!ins.seen?.length);
     const positive = result.points > 0;
+    transmit(s, 'maintenance', `${who} at ${room.name}. ${result.quote}`);
     // Older saves applied a sighting immediately. Never collect that penalty twice.
-    const gain = ins.sightingGain ?? raiseSuspicion(s, positive ? result.points : -2, who + ' above ' + room.name);
+    const gain = ins.sightingGain ?? raiseSuspicion(s, positive ? result.points : -2, who + ' above ' + room.name + ' · ' + result.evidence);
     if (positive) {
       rs.complaint = 0;
       sfx('bad');
@@ -450,7 +457,9 @@ export function revealInspection(s: GameState, ins: Inspection) {
   if (confiscated.length || decks) {
     s.objects = s.objects.filter((o) => !lost.has(o));
     markDirty();
+    trimStorage(s);
     const raid = ins.kind === 'sweep';
+    if (raid) revalidateRoutes(s);
     if (confiscated.some(o => s.crew.some(c => Object.values(c.favouriteSeats ?? {}).includes(o.id)))) {
       remember(s, 'loss', 'Lost a favourite seat', -5, 1);
     }

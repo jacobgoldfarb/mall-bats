@@ -59,7 +59,7 @@ export function screenSaver(s: GameState, pc: Placed) {
 
 export function clockReset(s: GameState, pc: Placed) {
   const restored = s.flags.blackoutUntil;
-  return restored <= s.time && (pc.placedAt ?? 0) < restored && pc.usedUntil <= restored;
+  return s.flags.pcOutageEnd === restored && restored <= s.time && (pc.placedAt ?? 0) < restored && pc.usedUntil <= restored;
 }
 
 export function homeMinute(s: GameState) {
@@ -78,6 +78,8 @@ export function homeMinute(s: GameState) {
     }
   }
   if (s.flags.blackoutUntil > s.time) {
+    getDerived(s);
+    if (s.objects.some(o => o.type === 'pc' && !o.powered)) s.flags.pcOutageEnd = s.flags.blackoutUntil;
     if (s.flags.outageEnd !== s.flags.blackoutUntil) {
       s.flags.outageEnd = s.flags.blackoutUntil;
       s.flags.outageStart = s.time;

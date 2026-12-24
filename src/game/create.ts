@@ -1,3 +1,4 @@
+import { keepPlaying } from './ending';
 import { repairRecruitNames } from './recruit';
 import { migrateAssignment } from './orders';
 import { ARCHETYPE_WISH, BUILD } from './defs';
@@ -161,6 +162,19 @@ export function saveGame(s: GameState, slot: number): boolean {
   } catch {
     return false;
   }
+}
+
+// New Game and Main Menu both leave the current run before a destination
+// slot is chosen. Keep the result screen intact if writing the win fails.
+export function saveOnExit(s: GameState, slot: number): boolean {
+  if (!s.over) return saveGame(s, slot);
+  if (!s.over.endless) {
+    clearSave(slot);
+    return true;
+  }
+  const endless = structuredClone(s);
+  keepPlaying(endless);
+  return saveGame(endless, slot);
 }
 
 export function slotInfo(slot: number): SlotInfo | null {

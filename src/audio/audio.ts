@@ -5,6 +5,14 @@ import { weatherAt } from '../game/weather';
 import type { Sfx } from '../game/ops';
 import { Instruments, midi } from './instruments';
 import { BPM, PA_CHIME, TITLE, measure, scoreStep, type AudioScene, type Cue } from './score';
+import { TapeDeck } from './tapes';
+
+export interface MusicPreview {
+  cue?: Cue;
+  hold: boolean;
+  mix: Partial<Pick<AudioScene, 'inCeiling' | 'danger' | 'searching' | 'blackout'>>;
+  reset(): void;
+}
 
 export class AudioEngine {
   ctx: AudioContext | null = null;
@@ -18,7 +26,10 @@ export class AudioEngine {
   filter!: BiquadFilterNode;
   reverb!: ConvolverNode;
   wet!: GainNode;
+  private musicOutput!: GainNode;
   private musicFader!: GainNode;
+  private deck?: TapeDeck;
+  private preview?: MusicPreview;
   private instruments?: Instruments;
   private scene = TITLE;
   private bar = measure('title', 0);
@@ -49,19 +60,7 @@ export class AudioEngine {
     this.musicFader = ctx.createGain();
     this.musicFader.gain.value = this.volume.music;
     this.filter.connect(this.musicFader).connect(this.master);
-    this.music = ctx.createGain();
-    this.music.gain.value = 0.85;
-    this.music.connect(this.filter);
-    this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this.impulse(3.2);
-    this.wet = ctx.createGain();
-    this.wet.gain.value = 0.35;
-    const send = ctx.createBiquadFilter();
-    send.type = 'highpass';
-    send.frequency.value = 210;
-    this.music.connect(send).connect(this.reverb);
-    this.reverb.connect(this.wet);
-    this.wet.connect(this.filter);
+    this.connectMusic(ctx);
     this.sfxBus = ctx.createGain();
     this.sfxBus.connect(this.master);
     // Keep weather and incidental sounds separate from buttons and alerts.
@@ -81,6 +80,37 @@ export class AudioEngine {
     this.mix();
     this.nextBeat = ctx.currentTime + 0.1;
     window.setInterval(() => this.schedule(), 50);
+  }
+
+  private connectMusic(ctx: AudioContext) {
+    const impulse = this.reverb?.buffer ?? this.impulse(3.2);
+    this.musicOutput = ctx.createGain();
+    this.musicOutput.connect(this.filter);
+    this.music = ctx.createGain();
+    this.music.gain.value = 0.85;
+    this.music.connect(this.musicOutput);
+    this.reverb = ctx.createConvolver();
+    this.reverb.buffer = impulse;
+    this.wet = ctx.createGain();
+    this.wet.gain.value = 0.35;
+    const send = ctx.createBiquadFilter();
+    send.type = 'highpass';
+    send.frequency.value = 210;
+    this.music.connect(send).connect(this.reverb).connect(this.wet).connect(this.musicOutput);
+  }
+
+  // Stopping the scheduler leaves queued notes and several seconds of room
+  // sound. Fade both paths together, then give the preview a fresh input.
+  private silenceMusic() {
+    if (!this.instruments && !this.deck?.current) return;
+    const ctx = this.ctx!;
+    const old = this.musicOutput;
+    old.gain.setValueAtTime(1, ctx.currentTime);
+    old.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.025);
+    window.setTimeout(() => old.disconnect(), 100);
+    this.deck?.stop(0.01);
+    this.instruments = undefined;
+    this.connectMusic(ctx);
   }
 
   applyVolume() {
@@ -137,41 +167,104 @@ export class AudioEngine {
 
   setScene(next: AudioScene, paused = false) {
     const prev = this.scene;
-    if (paused === this.paused && next.cue === prev.cue && next.inCeiling === prev.inCeiling && next.decay === prev.decay && next.danger === prev.danger && next.blackout === prev.blackout) return;
+    // The programme can change without any change to the room mix.
     this.scene = next;
+    const changedRun = next.run !== prev.run || (next.run === undefined && next.cue !== prev.cue);
+    if (!changedRun && paused === this.paused && next.cue === prev.cue && next.inCeiling === prev.inCeiling &&
+        next.decay === prev.decay && next.danger === prev.danger && next.searching === prev.searching && next.blackout === prev.blackout) return;
     if (paused !== this.paused) {
       this.paused = paused;
       this.nextWeather = 0;
     }
     if (!this.ctx) return;
     if (prev.danger && !next.danger) this.dangerUntil = this.ctx.currentTime + 1.5;
-    const finished = next.cue === 'title' || next.cue === 'won' || next.cue === 'lost';
-    if (finished) this.dangerUntil = 0;
+    const finished = next.run === undefined;
+    if (changedRun && this.preview) {
+      this.silenceMusic();
+      this.beat = 0;
+      this.nextBeat = this.ctx.currentTime + 0.08;
+    }
+    if (changedRun || (next.blackout && !this.preview?.hold)) {
+      const resume = this.deck?.stop();
+      if (resume !== undefined) this.nextBeat = Math.min(this.nextBeat, resume);
+    }
+    if (changedRun) {
+      this.preview?.reset();
+      this.preview = undefined;
+      this.deck = undefined;
+      this.dangerUntil = 0;
+    }
     if (finished || paused) this.recordings?.stop();
     this.mix();
   }
 
+  get nowPlaying() {
+    return { cue: this.bar.cue, track: this.deck?.current, scene: this.scene };
+  }
+
+  // A preview can hold the chart for a tape or pin a live theme. Keep the
+  // actual scene intact so normal playback always returns to the current shift.
+  previewMusic(preview: MusicPreview | undefined, action: 'mix' | 'restart' | 'pause' = 'mix') {
+    if (!__DEV_TOOLS__) return;
+    this.start();
+    this.preview = preview;
+    if (action !== 'mix') this.silenceMusic();
+    if (action === 'restart') {
+      this.beat = 0;
+      this.nextBeat = this.ctx!.currentTime + 0.08;
+      if (preview?.cue) this.nextBar[preview.cue] = 0;
+    }
+    this.mix();
+    if (preview?.hold) {
+      this.deck ??= new TapeDeck(this.ctx!, () => this.music);
+      return this.deck;
+    }
+  }
+
+  private get musicScene() {
+    if (!this.preview) return this.scene;
+    return { ...this.scene, ...this.preview.mix, cue: this.preview.cue ?? this.scene.cue };
+  }
+
   private mix() {
     const t = this.ctx!.currentTime;
-    const { cue, inCeiling, decay, blackout } = this.scene;
+    const { cue, inCeiling, decay, blackout, danger, searching } = this.musicScene;
     const night = cue === 'night';
     const open = cue === 'open' || cue === 'title' || cue === 'won';
-    const cutoff = blackout ? 480 : inCeiling ? 1100 : night ? 4200 : 8900;
+    // As Dale lifts the tile the room goes dry. Ease the space back in
+    // when the beam is gone. The same gesture works over either score.
+    const cutoff = blackout ? 480 : searching ? (inCeiling ? 680 : 1700) : inCeiling ? 1100 : night ? 4200 : 8900;
+    const room = (open ? 0.32 : 0.54) + decay * 0.38;
+    const level = open ? 0.97 : 0.74;
     this.filter.frequency.setTargetAtTime(cutoff * (1 - decay * 0.38), t, 0.18);
-    this.wet.gain.setTargetAtTime((open ? 0.32 : 0.54) + decay * 0.38, t, 0.5);
-    this.music.gain.setTargetAtTime(blackout ? 0.45 : open ? 0.97 : 0.74, t, 0.35);
-    const hum = night ? (inCeiling ? 0.085 : 0.045) : inCeiling ? 0.04 : 0.02;
+    this.wet.gain.setTargetAtTime(searching ? room * 0.3 : room, t, searching ? 0.18 : 0.65);
+    this.music.gain.setTargetAtTime(blackout ? 0.45 : level * (searching ? 0.76 : danger ? 0.9 : 1), t, 0.35);
+    const roof = this.scene.inCeiling;
+    const hum = this.scene.cue === 'night' ? (roof ? 0.085 : 0.045) : roof ? 0.04 : 0.02;
     this.ambience.gain.setTargetAtTime(this.paused ? 0 : hum, t, this.paused ? 0.01 : 0.8);
-    this.ambientSfx.gain.setTargetAtTime(this.paused || cue === 'title' ? 0 : 1, t, this.paused ? 0.01 : 0.06);
-    this.hum?.playbackRate.setTargetAtTime(inCeiling ? 0.8 : 1, t, 0.5);
+    this.ambientSfx.gain.setTargetAtTime(this.paused || this.scene.cue === 'title' ? 0 : 1, t, this.paused ? 0.01 : 0.06);
+    this.hum?.playbackRate.setTargetAtTime(roof ? 0.8 : 1, t, 0.5);
   }
 
   private schedule() {
+    if (this.preview?.hold) return;
     const now = this.ctx!.currentTime;
     // A throttled tab can miss many bars. Resume the phrase without replaying a burst.
     if (this.nextBeat < now) this.nextBeat = now + 0.02;
     while (this.nextBeat < now + 0.25) {
-      const target = BPM[this.scene.cue] - this.scene.decay * 16;
+      if (this.beat % 8 === 0 && !this.preview && this.scene.run !== undefined && !this.paused && !this.muted &&
+          this.volume.music && this.volume.master && this.nextBeat >= this.dangerUntil) {
+        this.deck ??= new TapeDeck(this.ctx!, () => this.music);
+        const phraseEnd = this.bar.cue !== this.scene.cue || (this.bar.bar + 1) % 4 === 0;
+        const resume = this.deck.onBar(this.scene, this.nextBeat, phraseEnd);
+        if (resume !== undefined) {
+          // Hold the chart here. Clock changes still move the room mix, but
+          // the next live downbeat lands in the recording's natural decay.
+          this.nextBeat = resume;
+          break;
+        }
+      }
+      const target = BPM[this.musicScene.cue] - this.scene.decay * 16;
       this.tempo += (target - this.tempo) * 0.15;
       const eighth = 30 / this.tempo;
       this.playStep(this.beat++, this.nextBeat, eighth);
@@ -180,7 +273,7 @@ export class AudioEngine {
   }
 
   private playStep(step: number, time: number, eighth: number) {
-    const { cue, decay, danger, blackout } = this.scene;
+    const { cue, decay, danger, blackout } = this.musicScene;
     const pos = step % 8;
     if (pos === 0) {
       // Change charts only on the downbeat. Pick up at the next phrase on a
@@ -300,6 +393,8 @@ export class AudioEngine {
       this.tone(1570, 0.09, 'square', 0.013 * gary, 0, undefined, this.ambientSfx);
       this.tone(2090, 0.17, 'square', 0.013 * gary, 0.1, undefined, this.ambientSfx);
     }
+    // Keep incidental melodies out of a solo preview without muting alerts.
+    if (this.preview?.hold || this.preview?.cue) return;
     // Play the hook as Gary stops to listen unless it has just sounded.
     if (busker > 0.1 && now - this.lastBusker > (field.listening ? 4 : 17)) {
       this.lastBusker = now;

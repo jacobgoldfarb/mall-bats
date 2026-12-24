@@ -11,7 +11,7 @@ import { RAID_DURATION, visibleBandit } from '../game/bandit';
 import { isCooking } from '../game/retail';
 import { guardCone, knockBlocked, knockTargetError } from '../game/npc';
 import { weatherAt } from '../game/weather';
-import { cloudCover, pavement, precipitation, roadsideTrees, verge } from './exterior';
+import { OUTER_H, WALL_H, cloudCover, pavement, precipitation, roadsideTrees, verge } from './exterior';
 import { daylight, type Daylight } from './daylight';
 import { drawSky, LightMap, Skylight } from './lighting';
 import { zellersStock } from './departments';
@@ -55,7 +55,6 @@ interface Drawable {
 }
 
 const WORLD_PIXEL_BUDGET = 1_800_000;
-const WALL_H = 18;
 const WORK_MOTION: Partial<Record<JobId, WorkMotion>> = {
   fountain: 'rummage',
   dumpster: 'rummage',
@@ -88,7 +87,6 @@ const NPC_MOTION: Record<string, WorkMotion> = {
   listening: 'pitch',
   wishing: 'pitch',
 };
-const OUTER_H = 46;
 const FRONT_H = 7;
 const MAP_X = isoX(0, H);
 const MAP_W = isoX(W, 0) - MAP_X;
@@ -1427,7 +1425,6 @@ export class Renderer {
     for (const o of s.objects) {
       const def = BUILD[o.type];
       if (!def.light || !o.powered || stashed.includes(o) || lampAsleep(s, o)) continue;
-      if (s.flags.blackoutUntil > s.time && (o.type === 'tv' || o.type === 'pc' || o.type === 'lava_lamp')) continue;
       light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.3, 0.95);
       light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.2, 0.34, `rgb(${def.lightColor})`, o.type === 'pc' ? 21 : 8);
     }

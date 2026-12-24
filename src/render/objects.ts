@@ -462,8 +462,7 @@ export function drawBuildable(
     return;
   }
   const { home, inUse } = opts;
-  const outage = home && home.s.flags.blackoutUntil > home.s.time && (type === 'tv' || type === 'pc' || type === 'lava_lamp');
-  const powered = opts.powered && !outage;
+  const powered = opts.powered;
   const glow: Glow = (c, z, r = 8, dx = 0) => {
     if (!powered) return;
     ctx.save();

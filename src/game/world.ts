@@ -1,6 +1,6 @@
 import { BUILD, NOOKS, NOOK_RADIUS, type BuildId, type NookDef, type NookId } from './defs';
 import { C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds } from './layout';
-import type { GameState, Placed } from './state';
+import type { GameState, Mover, Placed } from './state';
 import { dayOf, mallHours, minuteOfDay, phaseAt } from './time';
 
 export interface Derived {
@@ -60,6 +60,20 @@ export function getDerived(s: GameState): Derived {
   derivedFor = s;
   dirty = false;
   return derived;
+}
+
+export function originalStoreOpen(s: GameState, room: number) {
+  const rs = s.rooms[room];
+  return !!rs && !rs.vacant && !rs.tenant && !rs.popup;
+}
+
+// Temporary outages only restrict new deliveries. Permanent storage loss also spills excess stock.
+export function trimStorage(s: GameState) {
+  const d = getDerived(s);
+  s.parts = Math.min(s.parts, d.partsCap);
+  s.goods = Math.min(s.goods, d.goodsCap);
+  const installed = s.objects.reduce((cap, o) => cap + (BUILD[o.type].foodCap ?? 0), BASE_FOOD_CAP);
+  s.food = Math.min(s.food, installed);
 }
 
 export function storeHasPower(s: GameState, roomIdx: number): boolean {
@@ -147,6 +161,8 @@ export function previewHome(s: GameState, type: BuildId, x: number, y: number, m
   return computeDerived({ ...s, objects }, true);
 }
 
+const BASE_FOOD_CAP = 12;
+
 function computeDerived(s: GameState, preview = false): Derived {
   const objAt = new Map<number, Placed>();
   const drops = new Set<number>();
@@ -162,7 +178,7 @@ function computeDerived(s: GameState, preview = false): Derived {
     fanAt,
     periscopeAt,
     beds: [],
-    foodCap: 12,
+    foodCap: BASE_FOOD_CAP,
     partsCap: 50,
     goodsCap: 30,
     comfort: 0,
@@ -196,7 +212,7 @@ function computeDerived(s: GameState, preview = false): Derived {
     if (def.partsCap) d.partsCap += def.partsCap;
     if (def.goodsCap) d.goodsCap += def.goodsCap;
     if (def.comfort && o.powered) {
-      const spencersBonus = !s.rooms[spencersRi].vacant && LAYOUT.roomAt[idx(o.x, o.y)] === spencersRi ? 1 : 0;
+      const spencersBonus = originalStoreOpen(s, spencersRi) && LAYOUT.roomAt[idx(o.x, o.y)] === spencersRi ? 1 : 0;
       const comfort = def.comfort + spencersBonus;
       if (def.beds) {
         for (let i = 0; i < def.beds; i++) d.bedComfort.push(comfort / def.beds);
@@ -338,9 +354,11 @@ export interface Access {
   ceiling: boolean;
   public: boolean;
   keys: boolean;
+  homeOnly?: boolean;
 }
 
 export const ACCESS_CREW: Access = { staff: true, ceiling: true, public: false, keys: false };
+export const ACCESS_HOME: Access = { ...ACCESS_CREW, homeOnly: true };
 export const ACCESS_STAFF: Access = { staff: true, ceiling: false, public: false, keys: true };
 export const ACCESS_SHOPPER: Access = { staff: false, ceiling: false, public: true, keys: false };
 
@@ -515,7 +533,7 @@ export function findPath(s: GameState, from: number, goals: number[] | ((n: numb
       if (layer === 0 && !edgePassable(ctx, x, y, nx, ny, access)) continue;
       tryNode(nn, layer === 0 ? 1 + (access === ACCESS_CREW ? crewDanger[nn] : floorAvoid[nn]) : ceilingObstacle(ctx.d, nn - N) && !isGoal(nn) ? 1 + OBSTACLE_COST : 1);
     }
-    if (access.ceiling) {
+    if (access.ceiling && !access.homeOnly) {
       if (i === hatchI || ctx.d.drops.has(i)) {
         const other = layer === 0 ? N + i : i;
         if (nodeWalkable(ctx, other, access)) tryNode(other, 3);
@@ -572,6 +590,41 @@ function clearCeilingLine(s: GameState, a: number, b: number): boolean {
     }
   }
   return true;
+}
+
+// Check the whole remaining route after demolition. Smoothed segments can span
+// several tiles that no longer appear as individual waypoints.
+export function revalidateRoutes(s: GameState) {
+  const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
+  const drops = getDerived(s).drops;
+  function intact(a: Mover) {
+    for (let i = a.pathI; i < a.path.length; i++) {
+      const from = a.path[i - 1], to = a.path[i];
+      if (to >= N && to - N !== hatch && !s.deck[to - N]) return false;
+      if (from === undefined) continue;
+      if ((from >= N) !== (to >= N) && to % N !== hatch && !drops.has(to % N)) return false;
+      if (from >= N && to >= N && !clearCeilingLine(s, from - N, to - N)) return false;
+    }
+    return true;
+  }
+  if (s.pet && !intact(s.pet)) s.pet.path = [];
+  for (const c of s.crew) {
+    if (c.state === 'away') continue;
+    const displaced = c.layer === 1 && !ceilingWalkable(s, Math.floor(c.x), Math.floor(c.y));
+    if (displaced) {
+      // The hatch always survives even if a sweep removes every board.
+      c.x = LAYOUT.hatch.x + 0.5;
+      c.y = LAYOUT.hatch.y + 0.5;
+      c.climb = 0;
+    } else if (intact(c)) continue;
+    c.path = [];
+    c.pathI = 0;
+    c.moving = false;
+    c.useObj = -1;
+    c.timer = 0;
+    c.hiding = false;
+    if (c.state !== 'fleeing') c.state = 'idle';
+  }
 }
 
 export function smoothCeilingPath(s: GameState, path: number[]): number[] {

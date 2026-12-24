@@ -292,3 +292,33 @@ select.dev-input {
 .dev-status.bad {
   color: var(--red-hi);
 }
+
+.dev-music strong {
+  flex: 1;
+  font-family: var(--label);
+  font-size: 18px;
+}
+
+.dev-music input[type='range'] {
+  display: block;
+  width: 100%;
+  accent-color: var(--pink-3);
+  cursor: pointer;
+}
+
+.dev-music label input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.dev-music .dev-section > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: calc(100% - 4px);
+  margin-bottom: 4px;
+}
+
+.dev-music small {
+  font: 14px var(--label);
+}

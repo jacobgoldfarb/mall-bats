@@ -1,4 +1,4 @@
-import { scheduledJob, type Shift } from './orders';
+import { nightOrderDay, scheduledJob, type Shift } from './orders';
 import { panelTravel, LOST_FOUND, charmValue, jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
 import { JOB, RAID_BONUS, fastRaid, LOT, type JobDef, type JobId } from './defs';
 import { projectedSuspicion, suspicionGain } from './ops';
@@ -79,7 +79,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'gary':
       return `+${6 + stat(s, c, 'charm') * 2} goodwill for 2 food per night`;
     case 'boundaries':
-      return `+${per(skill.reading * n)} mood/hr · −${per(skill.rank * n)} Heat/hr`;
+      return `+${per(skill.reading * n)} mood/hr`;
     case 'returns': {
       const mult = skill.refund * (has(c, 'returnspro') ? 1.4 : 1) * (m === 12 && d === 26 ? 1.8 : 1);
       return `${range(50 * mult * n, 80 * mult * n, cash)}/hr from ${per(LOT * n)} goods`;
@@ -89,7 +89,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
       const terms = saleTerms(s, c, job, crowd);
       const sales = terms.chance * terms.attempts * n;
       const price = (terms.low + terms.high) / 2 * terms.multiplier;
-      return `$${Math.round(sales * price)}/hr from ${per(LOT * sales)} goods · cools Heat`;
+      return `$${Math.round(sales * price)}/hr from ${per(LOT * sales)} goods`;
     }
     case 'tinker':
       return `${per(LOT * n)} goods/hr from ${per(2 * LOT * n)} parts`;
@@ -109,7 +109,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
       return `${range(value * 0.9, value * 1.1, cash)}${goods ? ' + ' + goods + ' goods' : ''}`;
     }
     case 'breakers':
-      return skill.blackout + ' min blackout (cameras & sensors off)';
+      return skill.blackout + ' min blackout';
     case 'score': {
       if (!s.score) return 'No score tonight';
       const sc = s.score;
@@ -128,7 +128,7 @@ function limitText(s: GameState, job: JobId): string | null {
     if (short.length) return `Not enough space for all ${short.join(' and ')}`;
   }
   if (job === 'zalez' && s.flags.blackoutUntil > s.time) return `Sensors off · ${Math.ceil(s.flags.blackoutUntil - s.time)} min left`;
-  if (job === 'breakers') return suspicionGain(projectedSuspicion(s, 6)) + ' Suspicion · security loses every feed';
+  if (job === 'breakers') return suspicionGain(projectedSuspicion(s, 6)) + ' Suspicion';
   const pool = POOL_OF[job];
   if (pool) {
     const remaining = s.pools[pool] ?? 0;
@@ -147,9 +147,9 @@ function limitText(s: GameState, job: JobId): string | null {
 
 export function blackoutPlan(s: GameState) {
   const active = s.flags.blackoutUntil > s.time;
-  const worker = s.crew.find(c => c.state !== 'away' && c.calledOff !== shiftKey(s) && scheduledJob(s, c, 'night') === 'breakers');
+  const worker = s.crew.find(c => c.state !== 'away' && (shiftNow(s) !== 'night' || c.calledOff !== shiftKey(s)) && scheduledJob(s, c, 'night') === 'breakers');
   if (!worker && !active) return null;
-  const day = dayOf(s.time - 360);
+  const day = nightOrderDay(s);
   const today = mallHours(day);
   const tomorrow = mallHours(day + 1);
   const start = today ? day * 1440 + nightStart(today.close) : s.time;

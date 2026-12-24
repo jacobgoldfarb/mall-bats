@@ -1,6 +1,6 @@
 import { isTipJob, type JobId } from './defs';
 import type { Crew, GameState } from './state';
-import { dayOf, mallHours, md, phaseAt } from './time';
+import { dayOf, mallHours, md, minuteOfDay, nightEnd, phaseAt } from './time';
 
 export type Shift = 'day' | 'night';
 export const routine = (c: Crew, shift: Shift) => shift === 'day' ? c.dayJob : c.nightJob;
@@ -10,7 +10,13 @@ export function upcomingShift(s: GameState): Shift {
   return phase === 'night' || phase === 'closing' ? 'night' : 'day';
 }
 
-// A night belongs to the mall-day that started at 6 AM, even after midnight.
+// After the early Black Friday changeover the next shift belongs to tonight.
+export function nightOrderDay(s: GameState) {
+  const day = dayOf(s.time);
+  const hours = mallHours(day);
+  return minuteOfDay(s.time) < (hours ? nightEnd(hours.open) : 360) ? day - 1 : day;
+}
+
 export function orderDay(s: GameState, job: JobId) {
   if (job === 'doorbuster') {
     for (let k = 0; k <= 3; k++) {
@@ -24,7 +30,7 @@ export function orderDay(s: GameState, job: JobId) {
     const active = s.score.id === 'zalez' ? 'zalez' : 'score';
     if (job === active) return s.score.expiresDay - 1;
   }
-  if (job === 'breakers') return dayOf(s.time - 360);
+  if (job === 'breakers') return nightOrderDay(s);
   return null;
 }
 

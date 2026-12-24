@@ -1,4 +1,4 @@
-import { app, refresh, selectBuild, selectObject } from '../app';
+import { app, speedLocked, refresh, selectBuild, selectObject } from '../app';
 import { BUILD, type BuildId } from '../game/defs';
 import { auctionBid, levelOf } from '../game/ops';
 import type { GameState } from '../game/state';
@@ -24,7 +24,7 @@ export function AuctionPlan({ s }: { s: GameState }) {
   const pending = wishes.filter(c => !c.wishDone);
   const december = AUCTION_DAY - dayOf(s.time) <= 30;
   const showWishes = cushion >= 0 || december;
-  const safe = !s.inspections.some(i => i.kind === 'sweep') && app.closeCall === null && !s.crew.some(c => c.state === 'fleeing');
+  const safe = !speedLocked(s) && !s.inspections.some(i => i.kind === 'sweep') && app.closeCall === null && !s.crew.some(c => c.state === 'fleeing');
   return (
     <div class="panel auction-plan">
       <div class="panel-head">
@@ -67,14 +67,14 @@ export function AuctionPlan({ s }: { s: GameState }) {
           })}
         </>}
         {december && cushion >= 0 && <>
-          <button class="btn small" disabled={!safe} onClick={() => {
+          <button class="btn small" disabled={!safe} title="Stops for danger, new messages or a lost lead." onClick={() => {
             selectBuild(null);
             app.auctionOpen = false;
             app.paused = false;
             app.advancing = true;
             refresh();
           }}>Run to next event · 32×</button>
-          <small>{safe ? 'Stops for tips, visitors, decisions, danger or a lost lead.' : 'Handle the trouble first.'}</small>
+          {!safe && <small>Handle the trouble first.</small>}
         </>}
       </div>
     </div>

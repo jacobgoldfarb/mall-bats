@@ -2,7 +2,7 @@
 import { newGame } from '../game/create';
 import { LAYOUT, idx } from '../game/layout';
 import { placeObject, tick } from '../game/sim';
-import { rollNightScore } from '../game/events';
+import { resolveModal, rollNightScore } from '../game/events';
 import { remember } from '../game/needs';
 import type { GameState } from '../game/state';
 import { rand, raiseSuspicion } from '../game/ops';
@@ -78,5 +78,18 @@ export function daleTrial() {
   const s = kingdomTrial();
   for (let i = 0; i < 942; i++) tick(s, 1);
   if (!s.inspections.some(i => i.kind === 'complaint' && i.state === 'walking')) throw Error('Coles visit missing');
+  return s;
+}
+
+// Let the crew work through the night and catch Dale's report on the radio.
+export function scannerTrial() {
+  const s = kingdomTrial();
+  const error = placeObject(s, 'scanner', 11, 15);
+  if (error) throw Error(error);
+  for (let i = 0; i < 1320 && !(s.radio?.tenants && s.radio.maintenance && s.radio.security); i++) {
+    tick(s, 1);
+    const modal = s.modals[0];
+    if (modal) resolveModal(s, modal.id, modal.choices.find(c => !c.disabled)!.action);
+  }
   return s;
 }

@@ -13,11 +13,11 @@ import { decoyPrice, inActiveInspection, inspectionHotspotUpdate, rollInspection
 import { C_OPEN, LAYOUT, N, W, H, idx, inBounds } from './layout';
 import { FOOD_PRICE, MEAL_HOURS, TIRED_MOOD_ENERGY, remember, addMood, moodSalesMult, hourlyMood, serveMeal } from './needs';
 import { checkObjectives, GUIDE_LEN } from './objectives';
-import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionGain, suspicionDecay, suspicionLevel, unlock, updateCameras } from './ops';
+import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionGain, suspicionDecay, suspicionLevel, transmit, unlock, updateCameras } from './ops';
 import { detection, ensureStaff, onPatrolRoute, spawnDiner, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems, updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
 import { AUCTION_DAY, dayOf, hourCurve, mallHours, md, minuteOfDay, phaseAt, seasonFactor, weekday, type Phase } from './time';
-import { addObject, canPlace, getDerived, markDirty, roomTiles, storeHasPower } from './world';
+import { addObject, canPlace, getDerived, markDirty, roomTiles, storeHasPower, originalStoreOpen, revalidateRoutes, trimStorage } from './world';
 
 export const noiseField = new Float32Array(N);
 
@@ -215,6 +215,7 @@ function complaints(s: GameState, dt: number) {
     }
     if (rs.complaint >= 60 && rs.lastWarn !== dayOf(s.time)) {
       rs.lastWarn = dayOf(s.time);
+      transmit(s, 'tenants', `${tenant?.name ?? r.name} called again about ${what}. Dale, you there?`);
       log(s, `Staff at ${tenant?.name ?? r.name} keep complaining about ${what} in the ceiling.`, 'warn', { x: rs.hotW ? rs.hotX : r.x0, y: rs.hotW ? rs.hotY : r.y0, layer: 1 });
     }
     if (rs.complaint >= 100) {
@@ -337,13 +338,14 @@ export function biggestTap(s: GameState, ri: number) {
 
 function overBudget(s: GameState, projection: number) {
   return LAYOUT.rooms
-    .map((r, ri) => ({ ri, ratio: r.ceiling ? (s.rooms[ri].power * projection) / powerCap(s, ri) : 0 }))
+    .map((r, ri) => ({ ri, ratio: r.ceiling && storeHasPower(s, ri) ? (s.rooms[ri].power * projection) / powerCap(s, ri) : 0 }))
     .filter((o) => o.ratio > 1)
     .sort((a, b) => b.ratio - a.ratio);
 }
 
 function billReview(s: GameState) {
   const [worst, ...squeaked] = overBudget(s, 1);
+  transmit(s, 'maintenance', worst ? `Send an electrician to ${LAYOUT.rooms[worst.ri].name}. The meter’s way up.` : 'Meters look fine this week. File the bills.');
   if (worst) {
     scheduleInspection(s, worst.ri, 'power', `The electric bill is ${Math.round(worst.ratio * 100)}% of normal.`, biggestTap(s, worst.ri));
     strainStore(s, worst.ri);
@@ -366,6 +368,7 @@ function billPreview(s: GameState) {
   const running = overBudget(s, 7 / DAYS_BEFORE_REVIEW);
   if (!running.length) return;
   const names = running.map((o) => LAYOUT.rooms[o.ri].name).join(', ');
+  transmit(s, 'maintenance', `Keep an eye on the meter at ${LAYOUT.rooms[running[0].ri].name}.`);
   const at = biggestTap(s, running[0].ri);
   log(s, `The electric bills at ${names} are running high.`, 'warn', at && { ...at, layer: 1 });
 }
@@ -377,7 +380,7 @@ function ebay(s: GameState, dt: number) {
   const reserve = hasStorefront ? 10 : 0;
   if (s.goods <= reserve) return;
   const ebRi = LAYOUT.roomIndex['ebgamez'];
-  const fastLine = LAYOUT.roomAt[idx(d.pc.x, d.pc.y)] === ebRi && !s.rooms[ebRi].vacant;
+  const fastLine = LAYOUT.roomAt[idx(d.pc.x, d.pc.y)] === ebRi && originalStoreOpen(s, ebRi);
   s.ebayTimer += dt;
   const interval = fastLine ? 144 : 180;
   if (s.ebayTimer < interval) return;
@@ -397,7 +400,7 @@ function ebay(s: GameState, dt: number) {
 function refillPools(s: GameState) {
   const day = dayOf(s.time);
   const tf = seasonFactor(day) * (0.5 + 0.6 * s.mallHealth);
-  const open = (id: string) => !s.rooms[LAYOUT.roomIndex[id]].vacant;
+  const open = (id: string) => originalStoreOpen(s, LAYOUT.roomIndex[id]);
   s.pools.fountain = Math.round(30 + 90 * tf);
   s.pools.dumpster = Math.round(12 + 18 * tf);
   s.pools.vending = 10;
@@ -432,7 +435,6 @@ function newDay(s: GameState) {
     if (spoiled >= 2) log(s, `${spoiled} food spoiled overnight. A Mini-Fridge would fix that.`, 'info');
   }
   if (!(s.flags.blackoutUntil > s.time)) s.food = Math.min(s.food, d.foodCap);
-  s.gary.affinity = Math.max(0, s.gary.affinity - (s.gary.insider ? 0 : 1));
   s.mallHealth = Math.max(0.1, s.mallHealth - 0.0035);
   for (const rs of s.rooms) rs.strain = Math.max(0, rs.strain - STRAIN_FADE_PER_DAY);
 
@@ -480,6 +482,7 @@ function newDay(s: GameState) {
   s.todayIncome = 0;
   collectRent(s);
   dailyCandidates(s);
+  s.gary.affinity = Math.max(0, s.gary.affinity - (s.gary.insider ? 0 : 1));
   morningMail(s);
   garyBreakfast(s);
   banditForage(s);
@@ -498,6 +501,7 @@ const worstOff = (s: GameState): Crew =>
 
 function misery(s: GameState) {
   if (!s.crew.length) return;
+  if (s.crew.length === 1 && s.time < s.flags.lastStandUntil) return;
   if (s.miserable < MISERY_WARN) {
     s.flags.packing = 0;
     return;
@@ -578,6 +582,7 @@ function onHour(s: GameState) {
   rollInspection(s);
   if (MEAL_HOURS.includes(hour)) serveMeal(s);
   runScript(s, day, hour);
+  if (s.over) return;
   randomHourly(s, hour);
   if (hour === 14 && phaseAt(s.time) === 'open' && day % 5 === 2) {
     const pages = [
@@ -601,11 +606,10 @@ function onHour(s: GameState) {
   }
   skimRackets(s);
   dripSabotage(s);
-  const [m, dd] = md(day);
-  if (m === 11 && dd === 26 && hour === 23 && s.todayIncome >= 1000) unlock(s, 'BLACK_FRIDAY');
 }
 
 function onPhase(s: GameState, next: Phase) {
+  if (next === 'morning' && s.score && s.score.expiresDay <= dayOf(s.time)) s.score = null;
   if (next === 'open') {
     const day = dayOf(s.time);
     // Special openings have their own announcement in the event calendar.
@@ -672,6 +676,7 @@ function substep(s: GameState, dt: number) {
     newDay(s);
   }
   if (Math.floor(prev / 60) !== Math.floor(s.time / 60)) onHour(s);
+  if (s.over) return;
   if (Math.floor(prev) !== Math.floor(s.time)) perMinute(s);
 
   updateNpcs(s, dt, noiseField);
@@ -808,6 +813,8 @@ function advanceHaul(s: GameState, bat: Crew, o: Placed, dt: number) {
     return;
   }
   bat.state = 'idle';
+  bat.timer = 0;
+  bat.thought = '';
   bat.path = [];
   bat.moving = false;
   if (interrupted || !haul.lifting || canPlace(s, o.type, haul.x, haul.y, o)) return cancelHaul(s, o);
@@ -864,6 +871,7 @@ export function moveObject(s: GameState, o: Placed, x: number, y: number): strin
     return 'No ceiling route';
   }
   bat.useObj = -1;
+  bat.timer = 0;
   bat.state = 'hauling';
   bat.thought = 'Moving ' + BUILD[o.type].name;
   s.cash -= fee;
@@ -878,6 +886,7 @@ function finishMove(s: GameState, o: Placed, x: number, y: number) {
   o.y = y;
   releaseUsers(s, o);
   markDirty();
+  if (BUILD[o.type].drop) revalidateRoutes(s);
   afterPlacement(s, o, nooksBefore);
   return null;
 }
@@ -889,7 +898,7 @@ function afterPlacement(s: GameState, { id, type, x, y }: Placed, nooksBefore: n
     log(s, `${formed.def.name} is set up. ${formed.def.bonus}.`, 'good', { x, y, layer: 1 });
     sfx('good');
   }
-  if (type === 'pc' && LAYOUT.roomAt[idx(x, y)] === LAYOUT.roomIndex['ebgamez'] && !s.rooms[LAYOUT.roomIndex['ebgamez']].vacant && !s.flags.t1Noted) {
+  if (type === 'pc' && LAYOUT.roomAt[idx(x, y)] === LAYOUT.roomIndex['ebgamez'] && originalStoreOpen(s, LAYOUT.roomIndex.ebgamez) && !s.flags.t1Noted) {
     s.flags.t1Noted = 1;
     log(s, "Picked up EB Games' T1 line through the floor. Listings fly up.", 'good', { x, y, layer: 1 });
   }
@@ -931,7 +940,9 @@ export function demolishAt(s: GameState, x: number, y: number, layer: 0 | 1 = 1)
     releaseUsers(s, obj);
     for (const c of s.crew) if (c.bedId === obj.id) c.bedId = -1;
     markDirty();
-    s.parts = Math.min(getDerived(s).partsCap, s.parts + Math.floor((BUILD[obj.type].parts ?? 0) / 2));
+    trimStorage(s);
+    s.parts += Math.min(freeSpace(s, 'parts'), Math.floor((BUILD[obj.type].parts ?? 0) / 2));
+    if (BUILD[obj.type].drop) revalidateRoutes(s);
     return null;
   }
   if (layer === 0) return 'Nothing to remove';
@@ -940,6 +951,7 @@ export function demolishAt(s: GameState, x: number, y: number, layer: 0 | 1 = 1)
   s.cash += removalCash(s.deck[i] >= 2 ? 'carpet' : 'deck');
   s.deck[i] = 0;
   markDirty();
+  revalidateRoutes(s);
   return null;
 }
 
@@ -988,7 +1000,7 @@ export function openPopup(s: GameState, roomIdx: number): string | null {
   rs.popup = true;
   s.business.popupRoom = roomIdx;
   markDirty();
-  log(s, `${popupName(s)} is now open in the old ${LAYOUT.rooms[roomIdx].name}. Nobody complains about a store's own ceiling.`, 'good');
+  log(s, `${popupName(s)} is now open in the old ${LAYOUT.rooms[roomIdx].name}.`, 'good');
   sfx('cash');
   return null;
 }

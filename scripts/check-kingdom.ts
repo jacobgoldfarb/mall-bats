@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { daleTrial, kingdomTrial } from '../src/dev/kingdom';
+import { daleTrial, kingdomTrial, scannerTrial } from '../src/dev/kingdom';
 import { addCrew, freeSpace, jobBlocked, makeCandidate, panelTravel, updateCrew } from '../src/game/crew';
 import { newGame, loadGame, saveGame, clearSave } from '../src/game/create';
 import { dailyCandidates, resolveModal } from '../src/game/events';
@@ -7,7 +7,7 @@ import { forecastInspection } from '../src/game/inspect';
 import { blackoutPlan, jobEstimate } from '../src/game/jobs';
 import { LAYOUT } from '../src/game/layout';
 import { addMood, hourlyMood, moodReport, remember, serveMeal } from '../src/game/needs';
-import { clearFeedback, rand } from '../src/game/ops';
+import { clearFeedback, projectedSuspicion, rand, transmit } from '../src/game/ops';
 import { setAssignment } from '../src/game/orders';
 import { haulPreview, moveObject, tick } from '../src/game/sim';
 import { addObject, getDerived, previewHome } from '../src/game/world';
@@ -55,7 +55,38 @@ function householdBalance() {
   assert(target() >= 80, 'eight rested Bats can thrive with two recreation sets');
 }
 
+function policeScanner() {
+  const s = newGame({ name: 'Drew' }, 'normal', 123);
+  transmit(s, 'security', 'Before purchase');
+  addObject(s, 'scanner', 10, 3);
+  transmit(s, 'security', 'No power');
+  assert.equal(s.radio?.security?.text, undefined);
+  addObject(s, 'splice', 11, 3);
+  assert.equal(projectedSuspicion(s, 10), 8.5);
+  transmit(s, 'security', 'Last call');
+  s.flags.blackoutUntil = s.time + 20;
+  assert.equal(projectedSuspicion(s, 10), 10);
+  transmit(s, 'security', 'Missed call');
+  assert.equal(s.radio?.security?.text, 'Last call');
+  addObject(s, 'battery', 12, 3);
+  assert.equal(projectedSuspicion(s, 10), 8.5);
+  transmit(s, 'security', 'On battery');
+  assert.equal(s.radio?.security?.text, 'On battery');
+
+  const scene = scannerTrial();
+  assert(scene.radio?.security && scene.radio.tenants && scene.radio.maintenance);
+  assert(Object.keys(scene.tally.suspicion).some(reason => reason.includes('Workbench and PC')));
+  assert(saveGame(scene, 2));
+  const restored = loadGame(2)!;
+  assert.deepEqual(restored.radio, scene.radio);
+  assert(getDerived(restored).scanner);
+  clearSave(2);
+  clearFeedback();
+  console.log('ok  scanner reception, blackouts, backup power, inspection evidence and saved calls');
+}
+
 export function checkKingdom() {
+  policeScanner();
   householdBalance();
   const s = newGame({ name: 'Drew' }, 'normal', 123);
   s.modals = [];

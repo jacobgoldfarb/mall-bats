@@ -84,7 +84,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
             {visitor && <small>Waiting until {formatDate(dayOf(visitor.until)).slice(0, -6)}</small>}
             {page && page === tip && <small>Ends at 6 AM</small>}
             {page?.from === 'Hot Tip' && page !== tip && <small>Ended</small>}
-            <div>{page?.text ?? 'Hot tips and inspection warnings will show up here.'}</div>
+            <div>{page?.text ?? 'Standing by.'}</div>
           </div>
         </div>
         <div class="pager-keys">

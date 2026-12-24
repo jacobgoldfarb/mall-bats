@@ -1,6 +1,7 @@
 import { LEVELS, SUSPICION_LEVELS, levelInfo, unlocksAt } from './defs';
+import { dayOf, md } from './time';
 import { Rng } from './rng';
-import type { Crew, GameState, InspectionKind, LogKind, Modal } from './state';
+import type { Crew, GameState, InspectionKind, LogKind, Modal, NightScore, RadioChannel } from './state';
 import { getDerived } from './world';
 
 export const rand = new Rng(1);
@@ -17,16 +18,17 @@ export const levelUpQueue: number[] = [];
 
 // Illustrated updates never pause the simulation or interrupt fast-forward.
 export interface Moment {
-  art: 'crackdown' | 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | InspectionKind;
+  art: 'crackdown' | 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | 'hot-tip' | InspectionKind;
   title: string;
   detail: string;
   bat?: Crew;
+  tip?: NightScore;
 }
 
 export const momentQueue: Moment[] = [];
 
-export function moment(art: Moment['art'], title: string, detail: string, bat?: Crew) {
-  momentQueue.push({ art, title, detail, bat });
+export function moment(art: Moment['art'], title: string, detail: string, subject?: Pick<Moment, 'bat' | 'tip'>) {
+  momentQueue.push({ art, title, detail, ...subject });
   if (momentQueue.length > 4) momentQueue.shift();
 }
 
@@ -65,6 +67,11 @@ export function pa(s: GameState, text: string) {
   if (paQueue.length > 3) paQueue.shift();
 }
 
+// The scanner holds the last call on each channel. No pages, alerts or RNG draws.
+export function transmit(s: GameState, channel: RadioChannel, text: string) {
+  if (getDerived(s).scanner) (s.radio ??= {})[channel] = { t: s.time, text };
+}
+
 export function phone(s: GameState, from: string, text: string, focus?: GameState['log'][number]['focus']) {
   const id = log(s, text, 'phone', focus, from);
   sfx('phone');
@@ -80,6 +87,19 @@ export function earn(s: GameState, amount: number) {
   s.cash += amount;
   s.totalEarned += amount;
   s.todayIncome += amount;
+  // Doorbuster follows the calendar date, even across the 6 AM report.
+  if (!s.achievements.includes('BLACK_FRIDAY')) {
+    const day = dayOf(s.time);
+    const [month, date] = md(day);
+    if (month === 11 && date === 26) {
+      if (s.flags.doorbusterDay !== day) {
+        s.flags.doorbusterDay = day;
+        s.flags.doorbusterIncome = 0;
+      }
+      s.flags.doorbusterIncome += amount;
+      if (s.flags.doorbusterIncome >= 1000) unlock(s, 'BLACK_FRIDAY');
+    }
+  }
   while (levelOf(s) > s.level) levelUp(s, s.level + 1);
 }
 

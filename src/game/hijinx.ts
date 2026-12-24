@@ -1,10 +1,11 @@
+import { freeSpace, heatTick } from './crew';
 import type { CostumeId } from './defs';
 import { LAYOUT, N, W } from './layout';
 import { addMood, stat } from './needs';
 import { earn, log, pa, pushModal, rand, raiseSuspicion, sfx } from './ops';
 import type { Crew, GameState } from './state';
 import { dayOf, mallHours } from './time';
-import { addObject, canPlace, getDerived } from './world';
+import { addObject, canPlace, getDerived, originalStoreOpen } from './world';
 
 type Stat = 'stealth' | 'charm' | 'handy';
 
@@ -30,10 +31,10 @@ interface Hijinx {
 const passes = (s: GameState, c: Crew, k: Stat) => rand.chance(0.2 + stat(s, c, k) * 0.13);
 
 function gain(s: GameState, k: { food?: number; parts?: number; goods?: number }) {
-  const d = getDerived(s);
-  s.food = Math.max(0, Math.min(d.foodCap, s.food + (k.food ?? 0)));
-  s.parts = Math.max(0, Math.min(d.partsCap, s.parts + (k.parts ?? 0)));
-  s.goods = Math.max(0, Math.min(d.goodsCap, s.goods + (k.goods ?? 0)));
+  for (const key of ['food', 'parts', 'goods'] as const) {
+    const amount = k[key];
+    if (amount) s[key] = Math.max(0, s[key] + Math.min(amount, freeSpace(s, key)));
+  }
 }
 
 function complain(s: GameState, roomId: string, amount: number) {
@@ -96,7 +97,7 @@ export function costumesWearOff(s: GameState) {
   }
 }
 
-const storeOpen = (s: GameState, id: string) => !s.rooms[LAYOUT.roomIndex[id]].vacant;
+const storeOpen = (s: GameState, id: string) => originalStoreOpen(s, LAYOUT.roomIndex[id]);
 
 export function ventOfferings(s: GameState) {
   const until = s.flags.ventOfferingsUntil;
@@ -106,8 +107,10 @@ export function ventOfferings(s: GameState) {
     log(s, storeOpen(s, 'ebgamez') ? 'No Bagel Bites under the EB Games vent this morning. The kids have moved on to a new god.' : 'EB Games is dark. No more Bagel Bites under the vent.', 'info');
     return;
   }
-  gain(s, { food: OFFERING_FOOD });
-  log(s, `Fresh Bagel Bites under the EB Games vent, left for the Voice of the Ceiling. +${OFFERING_FOOD} food.`, 'good');
+  const food = Math.min(OFFERING_FOOD, freeSpace(s, 'food'));
+  s.food += food;
+  if (food) log(s, `Fresh Bagel Bites under the EB Games vent, left for the Voice of the Ceiling. +${food} food.`, 'good');
+  else log(s, 'No room for the Bagel Bites under the EB Games vent.', 'info');
 }
 
 const HIJINX: Hijinx[] = [
@@ -162,7 +165,7 @@ const HIJINX: Hijinx[] = [
           if (passes(s, c, 'charm')) {
             const tips = rand.int(25, 55);
             earn(s, tips);
-            c.heat = Math.min(100, c.heat + 15);
+            heatTick(s, c, 15, 1);
             good(s, `${c.name} made $${tips} posing with shoppers. Someone brought a graduation gown.`);
           } else {
             raiseSuspicion(s, 5, 'window photos');
@@ -183,7 +186,7 @@ const HIJINX: Hijinx[] = [
       {
         label: (c) => `${c.name} dives in front of it`,
         run: (s, c) => {
-          c.heat = Math.min(100, c.heat + 10);
+          heatTick(s, c, 10, 1);
           if (passes(s, c, 'handy')) {
             gain(s, { food: 8 });
             good(s, `${c.name} caught the cart by the axle, one-handed. The vendor wept and paid them in pretzels.`);

@@ -2,6 +2,9 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { SPEEDS, app, focusTile, refresh, subscribe, toast } from '../app';
+import { audio } from '../audio/audio';
+import type { Cue } from '../audio/score';
+import type { Tape } from '../audio/tapes';
 import { LEVELS, SUSPICION_LEVELS } from '../game/defs';
 import { closeStore, devEvents } from '../game/events';
 import { HIJINX_KEYS } from '../game/hijinx';
@@ -12,6 +15,7 @@ import { markDirty } from '../game/world';
 import { startGame } from '../ui/App';
 import * as A from './actions';
 import { PLAYSTYLES, simulate, type Playstyle } from './autopilot';
+import { cueNames, effectNames, layerNames, music, tapeNames } from './music';
 import { dev, saveSettings, setCheat, type Cheats } from './runtime';
 import * as Snap from './snapshots';
 
@@ -21,6 +25,7 @@ const TABS = [
   ['time', 'Time'],
   ['crew', 'Crew'],
   ['events', 'Events'],
+  ['music', 'Music'],
   ['saves', 'Saves'],
 ] as const;
 
@@ -147,6 +152,8 @@ export function DevPanel() {
           <StartTab run={run} />
         ) : dev.tab === 'saves' ? (
           <SavesTab s={s} />
+        ) : dev.tab === 'music' ? (
+          <MusicTab />
         ) : !s ? (
           <p class="dev-note">No game running. Use Start, or load a snapshot from Saves.</p>
         ) : dev.tab === 'state' ? (
@@ -256,6 +263,76 @@ const Btn = ({ label, title, onClick, tone }: { label: string; title?: string; o
 );
 
 // ---------- tabs ----------
+
+const elapsed = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+function MusicTab() {
+  const { cue, scene } = audio.nowPlaying;
+  const track = music.track;
+  const [drag, setDrag] = useState<number | null>(null);
+  const title = music.loading ? tapeNames[music.loading.tape] : track ? tapeNames[track.tape] : cueNames[music.cue ?? cue];
+  const position = drag ?? track?.position ?? 0;
+  return (
+    <div class="dev-music">
+      <Section title={music.paused ? 'Paused' : music.active ? 'Preview' : 'Automatic'}>
+        <div class="dev-row">
+          <strong>{audio.ctx ? title : 'Audio off'}</strong>
+          {track && <span>{elapsed(position)} / {elapsed(track.buffer.duration)}</span>}
+        </div>
+        {track && (
+          <input type="range" aria-label="Track position" min="0" max={track.buffer.duration} step="0.1"
+            value={position}
+            onInput={e => setDrag(e.currentTarget.valueAsNumber)}
+            onChange={e => { music.seek(e.currentTarget.valueAsNumber); setDrag(null); }} />
+        )}
+        <div class="dev-row">
+          <Btn label={!music.active && track ? 'Skip' : 'Auto'} tone={!music.active && !track ? 'on' : undefined} onClick={() => music.auto()} />
+          <Btn label={music.paused ? 'Resume' : audio.ctx ? 'Pause' : 'Play'} onClick={() => {
+            if (audio.ctx) music.togglePause();
+            else audio.start();
+          }} />
+          <Btn label="Restart" onClick={() => track ? music.select(track.tape) : music.theme(music.cue ?? cue)} />
+        </div>
+        <label class="dev-row">
+          <span class="dev-label">Music</span>
+          <input type="range" min="0" max="1" step="0.05" value={audio.volume.music}
+            onInput={e => {
+              audio.start();
+              audio.volume.music = e.currentTarget.valueAsNumber;
+              audio.applyVolume();
+              refresh();
+            }} />
+          <span>{Math.round(audio.volume.music * 100)}%</span>
+        </label>
+        {(!audio.volume.master || audio.muted) && <p class="dev-note">Master volume muted</p>}
+      </Section>
+      <Section title="House tapes">
+        {(Object.keys(tapeNames) as Tape[]).map(id => (
+          <button class={`btn small ${track?.tape === id ? 'on' : 'ghost'}`} onClick={() => music.select(id)}>
+            {tapeNames[id]}
+            <small>{music.loading?.tape === id ? 'Loading…' : music.failed === id ? 'Retry' :
+              track?.tape === id ? (music.paused ? 'Paused' : 'Playing') : scene.tapes.includes(id) ? 'In rotation' : 'Play'}</small>
+          </button>
+        ))}
+      </Section>
+      <Section title="Live themes">
+        <Seg value={music.cue ?? ''} options={Object.entries(cueNames)} onPick={v => music.theme(v as Cue)} />
+      </Section>
+      <Section title="Event mix">
+        <Seg value={music.effect} options={effectNames.map(v => [v, v])} onPick={v => {
+          music.effect = v as typeof music.effect;
+          music.applyMix();
+        }} />
+      </Section>
+      <Section title="Listening from">
+        <Seg value={music.layer} options={layerNames.map(v => [v, v])} onPick={v => {
+          music.layer = v as typeof music.layer;
+          music.applyMix();
+        }} />
+      </Section>
+    </div>
+  );
+}
 
 let startOpts: A.ScenarioOptions & { seedText: string } = { stage: 'mid', difficulty: 'normal', mode: 'instant', style: 'good', seedText: '' };
 

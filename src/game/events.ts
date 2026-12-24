@@ -1,5 +1,5 @@
 import { closeDays } from './lastShift';
-import { ARCHETYPES, JOB, TRAITS, type JobId } from './defs';
+import { ARCHETYPES, JOB, TENANT_BY_ID, TRAITS, type JobId } from './defs';
 import { BAIL_HOURS, addCrew, bedCapacity, freeSpace, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, tenantRent } from './ending';
@@ -9,7 +9,7 @@ import { FOOD_PRICE, addMood, moodReport, mealNeed, roommateEffect, roommateMood
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
-import { ACCESS_STAFF, getDerived, markDirty, nearestWalkableInRoom, nodeOf } from './world';
+import { ACCESS_STAFF, getDerived, markDirty, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
 
 const LADDER_DAYS = 3;
 
@@ -33,7 +33,7 @@ export function showVisitor(s: GameState, v: Visitor) {
   const mood = roommateMood([...crew, c]) - roommateMood(crew);
   const bed = bedCapacity(s) > s.crew.length ? 'Bed available' : 'Sleeping on the floor';
   const impact = [bed + ' · ' + mealNeed(s) + ' → ' + mealNeed(s, c) + ' food per meal',
-    'Household Mood would trend toward ' + Math.round(moodReport(s, getDerived(s), c).target), ...ties, ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : [])].join('\n');
+    'Mood forecast · ' + Math.round(moodReport(s, getDerived(s), c).target), ...ties, ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : [])].join('\n');
   const waits = `${c.name} will wait at the ladder until ${formatClock(v.until)} on ${formatDate(dayOf(v.until))}.`;
   pushModal(s, {
     title: `${c.name}, ${arch.title}`,
@@ -128,8 +128,11 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   const rs = s.rooms[ri];
   if (rs.vacant) return;
   const lostRent = tenantRent(s, ri);
+  const r = LAYOUT.rooms[ri];
+  const name = rs.tenant ? TENANT_BY_ID[rs.tenant].name : r.name;
   rs.vacant = true;
-  if (s.score?.room === ri && s.score.id === 'zalez') s.score = null;
+  if (s.score?.room === ri || (id === 'ebgamez' && s.score?.id === 'halo2')) s.score = null;
+  rs.power = 0;
   s.flags[`closedAt_${ri}`] = s.time;
   rs.tenant = undefined;
   rs.complaint = 0;
@@ -137,11 +140,10 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   s.mallHealth = Math.max(0.1, s.mallHealth - 0.045);
   s.stats.storesClosed++;
   markDirty();
-  const r = LAYOUT.rooms[ri];
-  pa(s, brokeLease ? `${r.name} has closed its doors. Management thanks them for their years at Northgate.` : (r.closingLine ?? `${r.name} has closed its doors.`));
-  const why = brokeLease ? `${r.name} broke its lease. The manager blamed "the building."` : `${r.name} closed for good.`;
+  pa(s, brokeLease ? `${name} has closed its doors. Management thanks them for their years at Northgate.` : (r.closingLine ?? `${name} has closed its doors.`));
+  const why = brokeLease ? `${name} broke its lease. The manager blamed "the building."` : `${name} closed for good.`;
   const after = isOwner(s) ? `That's $${lostRent} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
-  moment('closed', `${r.name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
+  moment('closed', `${name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
   log(s, `${why} Nobody below to hear you, and no power to steal. ${after}`, 'warn', {
     x: Math.floor((r.x0 + r.x1) / 2),
     y: Math.floor((r.y0 + r.y1) / 2),
@@ -149,7 +151,7 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   });
   s.flags.salvageUntil = s.time + SALVAGE_DAYS * 1440;
   s.pools.stockroom = (s.pools.stockroom ?? 0) + SALVAGE_STOCK;
-  log(s, `The movers wheeled what was left of ${r.name} into the back-hall stockroom. Nobody made a list.`, 'good', { ...LAYOUT.spots.stockroom, layer: 0 });
+  log(s, `The movers wheeled what was left of ${name} into the back-hall stockroom. Nobody made a list.`, 'good', { ...LAYOUT.spots.stockroom, layer: 0 });
 }
 
 const HALLOWEEN_NAMES_HEAT = 30;
@@ -210,7 +212,7 @@ const SCRIPT: Scripted[] = [
       const spared = hottest && hottest.heat >= HALLOWEEN_NAMES_HEAT ? `Officer Dana walked right past ${hottest.name} in a Scream mask.` : 'Nobody recognizes anybody today.';
       s.flags.costumeDay = 30;
       s.crew.forEach((c) => (c.heat = 0));
-      const room = Math.max(0, getDerived(s).foodCap - s.food);
+      const room = freeSpace(s, 'food');
       const candy = Math.min(12, room);
       s.food += candy;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
@@ -501,7 +503,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     goods: 15,
     parts: 0,
     uses: 2,
-    when: (s) => !s.rooms[LAYOUT.roomIndex['ebgamez']].vacant,
+    when: (s) => originalStoreOpen(s, LAYOUT.roomIndex.ebgamez),
   },
   {
     id: 'docktruck',
@@ -537,7 +539,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     goods: 10,
     parts: 10,
     uses: 2,
-    when: (s) => !s.rooms[LAYOUT.roomIndex['spenceleys']].vacant,
+    when: (s) => originalStoreOpen(s, LAYOUT.roomIndex.spenceleys),
   },
   {
     id: 'west49',
@@ -550,7 +552,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     parts: 0,
     uses: 2,
     needsRope: true,
-    when: (s) => levelOf(s) >= 4 && !s.rooms[LAYOUT.roomIndex['hotspot']].vacant,
+    when: (s) => levelOf(s) >= 4 && originalStoreOpen(s, LAYOUT.roomIndex.hotspot),
   },
   {
     id: 'ebvault',
@@ -563,7 +565,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     parts: 10,
     uses: 2,
     needsRope: true,
-    when: (s) => levelOf(s) >= 4 && !s.rooms[LAYOUT.roomIndex['ebgamez']].vacant,
+    when: (s) => levelOf(s) >= 4 && originalStoreOpen(s, LAYOUT.roomIndex.ebgamez),
   },
   {
     id: 'kbstock',
@@ -576,7 +578,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     parts: 15,
     uses: 2,
     needsRope: true,
-    when: (s) => levelOf(s) >= 4 && !s.rooms[LAYOUT.roomIndex['kbtoyz']].vacant,
+    when: (s) => levelOf(s) >= 4 && originalStoreOpen(s, LAYOUT.roomIndex.kbtoyz),
   },
   {
     id: 'zalez',
@@ -590,7 +592,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     parts: 0,
     uses: 1,
     needsRope: true,
-    when: (s) => levelOf(s) >= JOB.zalez.level && !s.rooms[LAYOUT.roomIndex.zalez].vacant && s.pools.zalez > 0,
+    when: (s) => levelOf(s) >= JOB.zalez.level && originalStoreOpen(s, LAYOUT.roomIndex.zalez) && s.pools.zalez > 0,
   },
 ];
 
@@ -627,6 +629,7 @@ export function rollNightScore(s: GameState) {
   s.flags.lastScoreDay = day;
   const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
   score.pageId = phone(s, 'Hot Tip', `${score.name}. ${score.desc}${ropeNote}`, { x: score.x, y: score.y, layer: 0 });
+  moment('hot-tip', 'Hot Tip', score.name, { tip: score });
 }
 
 export function planDay(s: GameState) {
@@ -721,6 +724,8 @@ function applyChoice(s: GameState, action: string) {
       return;
     }
     case 'laststand':
+      s.flags.lastStandUntil = s.time + 7 * 1440;
+      s.flags.packing = 0;
       s.miserable = 0;
       addMood(s, 15);
       log(s, `${s.crew[0]?.name ?? 'You'} unpacked the bag. One more week.`, 'info');
@@ -745,7 +750,7 @@ function applyChoice(s: GameState, action: string) {
       const c = s.crew.find((x) => x.id === Number(a));
       if (!c) return;
       s.crew = s.crew.filter((x) => x !== c);
-      moment('left', `${c.name} is gone`, 'Nobody mentions them again.', c);
+      moment('left', `${c.name} is gone`, 'Nobody mentions them again.', { bat: c });
       log(s, `${c.name} is gone. Nobody mentions them again.`, 'bad');
       return;
     }

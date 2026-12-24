@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { BUILD } from '../game/defs';
 import { audio } from '../audio/audio';
 import { ACHIEVEMENTS, type Sfx } from '../game/ops';
@@ -60,16 +60,18 @@ export function Ending({ s, onKeepPlaying, onMenu, onNew }: { s: GameState; onKe
   const lastArt = scenes.at(-1)?.art;
   const art = scene?.art ?? lastArt;
   const played = useRef<number>(-1);
+  const typingTimer = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!scene) return;
     setShown(0);
     const start = performance.now();
-    const id = setInterval(() => {
+    const id = window.setInterval(() => {
       const n = Math.floor(((performance.now() - start) / 1000) * CHARS_PER_SEC);
       setShown(n);
       if (n >= text.length) clearInterval(id);
     }, 30);
+    typingTimer.current = id;
     if (played.current !== index && (index === 0 || scenes[index - 1].art !== scene.art)) {
       const name = ART_SFX[scene.art];
       if (name) audio.play(name);
@@ -80,12 +82,14 @@ export function Ending({ s, onKeepPlaying, onMenu, onNew }: { s: GameState; onKe
 
   const advance = () => {
     if (!scene) return;
-    if (typing) setShown(text.length);
-    else setIndex(index + 1 < scenes.length ? index + 1 : -1);
+    if (typing) {
+      clearInterval(typingTimer.current);
+      setShown(text.length);
+    } else setIndex(index + 1 < scenes.length ? index + 1 : -1);
   };
   const skip = () => setIndex(-1);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (index < 0) return;
       if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') advance();

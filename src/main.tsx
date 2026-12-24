@@ -1,7 +1,6 @@
 import { inject } from '@vercel/analytics';
 import { render } from 'preact';
 
-if (location.protocol === 'https:') inject();
 import { app, speedLocked, followBat, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
@@ -21,6 +20,15 @@ import { App, startGame } from './ui/App';
 import '@fontsource/jersey-10/latin-400.css';
 import '@fontsource/vt323/latin-400.css';
 import './ui/styles.css';
+
+if (location.protocol === 'https:') {
+  inject();
+  const umami = document.createElement('script');
+  umami.defer = true;
+  umami.src = 'https://cloud.umami.is/script.js';
+  umami.dataset.websiteId = '306fb361-a730-4164-82a3-e320b28e7d73';
+  document.head.append(umami);
+}
 
 await Promise.all([loadSprites(), document.fonts.load(`600 10px ${BODY_FONT}`), document.fonts.load(`20px ${DISPLAY_FONT}`)]);
 const canvas = document.getElementById('world') as HTMLCanvasElement;
@@ -79,9 +87,9 @@ function watchNight(s: GameState, now: number) {
     app.closeUntil = now + 3600;
   } else if (!danger && now >= app.closeUntil) app.closeCall = null;
   const day = dayOf(s.time - 360);
-  if (danger && app.autoSlow && s.flags.slowNight !== day && !app.view.dragStart) {
+  if (danger && app.autoSlow && app.speed > 1 && s.flags.slowNight !== day && !app.view.dragStart) {
     s.flags.slowNight = day;
-    if (app.speed > 1) app.slowUntil = now + 4000;
+    app.slowUntil = now + 4000;
   }
 }
 
@@ -121,13 +129,13 @@ function frame(now: number) {
         const tip = s.score;
         const visitors = s.ladder.length;
         const startDate = dayOf(s.time);
-        let left = dt * MINUTES_PER_SECOND * 32;
+        let left = dt * MINUTES_PER_SECOND * (speedLocked(s, now) ? 1 : 32);
         while (left > 0) {
           const step = Math.min(left, 1);
           tick(s, step);
           left -= step;
           watchNight(s, now);
-          if (s.over || s.modals.length || s.inspections.some(i => i.kind === 'sweep') || noticeQueue.length || app.closeCall !== null ||
+          if (s.over || s.modals.length || speedLocked(s, now) || s.inspections.some(i => i.kind === 'sweep') || noticeQueue.length || app.closeCall !== null ||
               (s.score && s.score !== tip) || s.ladder.length > visitors ||
               Math.floor(s.cash) <= auctionBid(s) || s.crew.some(c => c.state === 'fleeing') || (dayOf(s.time) !== startDate && dayOf(s.time) === AUCTION_DAY)) {
             app.advancing = false;
@@ -207,7 +215,10 @@ function frame(now: number) {
     }
     if (momentQueue.length && !s.over && !s.modals.length && app.menu === 'none' && !app.toasts.some(t => t.moment && t.until > now)) {
       const m = momentQueue.shift()!;
-      toast(m.title, 'info', m.art === 'crackdown' || m.art === 'complaint' ? 6000 : 4200, { moment: m });
+      if (!m.tip || (m.tip === s.score && m.tip.usesLeft > 0)) {
+        const duration = m.tip ? 8000 : m.art === 'crackdown' || m.art === 'complaint' ? 6000 : 4200;
+        toast(m.title, 'info', duration, { moment: m });
+      }
     }
     while (achievementQueue.length && (!s.modals.length || s.over)) {
       const id = achievementQueue.shift()!;
@@ -244,21 +255,22 @@ render(<App />, document.getElementById('ui')!);
 renderer.centerOn(LAYOUT.hatch.x, LAYOUT.hatch.y);
 const preview = new URLSearchParams(location.search).get('try');
 if ((import.meta.env.DEV || import.meta.env.VITE_KINGDOM_PREVIEW === '1') &&
-    (preview === 'kingdom' || preview === 'dale')) {
+    (preview === 'kingdom' || preview === 'dale' || preview === 'scanner')) {
   // Reloading this page resumes its trial. A fresh link only uses an empty slot.
   const previous = history.state?.kingdomSlot;
   const saved = previous && loadGame(previous);
   const resume = saved?.flags.kingdomTrial && !saved.over;
   const slot = resume ? previous : firstEmptySlot();
   if (slot) {
-    const { kingdomTrial, daleTrial } = await import('./dev/kingdom');
-    const trial = resume ? saved : preview === 'dale' ? daleTrial() : kingdomTrial();
+    const { kingdomTrial, daleTrial, scannerTrial } = await import('./dev/kingdom');
+    const trial = resume ? saved : preview === 'dale' ? daleTrial() : preview === 'scanner' ? scannerTrial() : kingdomTrial();
     trial.flags.kingdomTrial = 1;
     history.replaceState({ kingdomSlot: slot }, '');
     startGame(trial, slot);
     app.paused = true;
     app.buildOpen = false;
     app.jobsShift = 'night';
+    if (preview === 'scanner') app.report = 'security';
     if (preview === 'dale' && !resume) app.view.layer = 0;
     renderer.cam.zoom = 1.7;
     renderer.centerOn(12, 16);

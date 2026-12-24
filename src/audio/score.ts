@@ -1,5 +1,6 @@
 import type { GameState } from '../game/state';
 import { phaseAt, type Phase } from '../game/time';
+import { tapesFor, type Tape } from './tapes';
 
 export type Cue = Phase | 'title' | 'won' | 'lost';
 export interface AudioScene {
@@ -7,18 +8,25 @@ export interface AudioScene {
   inCeiling: boolean;
   decay: number;
   danger: boolean;
+  searching: boolean;
   blackout: boolean;
+  run?: number;
+  tapes: Tape[];
 }
 
-export const TITLE: AudioScene = { cue: 'title', inCeiling: false, decay: 0, danger: false, blackout: false };
+export const TITLE: AudioScene = { cue: 'title', inCeiling: false, decay: 0, danger: false, searching: false, blackout: false, tapes: [] };
 
 export function gameScene(s: GameState, inCeiling: boolean): AudioScene {
   if (s.over) return { ...TITLE, cue: s.over.won ? 'won' : 'lost' };
+  const cue = phaseAt(s.time);
   return {
-    cue: phaseAt(s.time),
+    cue,
+    run: s.seed,
+    tapes: tapesFor(s, cue),
     inCeiling,
     decay: Math.min(1, Math.max(0, (0.9 - s.mallHealth) * 1.6)),
     danger: s.crew.some((c) => c.state === 'fleeing') || s.inspections.some((i) => i.state === 'walking' || i.state === 'climbing'),
+    searching: s.inspections.some((i) => i.kind === 'complaint' && i.state === 'climbing'),
     blackout: s.flags.blackoutUntil > s.time,
   };
 }

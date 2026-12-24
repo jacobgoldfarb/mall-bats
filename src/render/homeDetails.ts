@@ -148,7 +148,7 @@ export function appliance(ctx: Ctx, s: GameState, o: Placed, t: number) {
   if (type !== 'tv' && type !== 'pc' && type !== 'lava_lamp') return;
   const blackout = s.flags.blackoutUntil > s.time;
   const age = s.flags.outageEnd === s.flags.blackoutUntil ? s.time - s.flags.outageStart : 0;
-  const powered = o.powered && !blackout;
+  const powered = o.powered;
   if (type === 'tv' && powered) return;
   if (type === 'pc' && powered && o.usedUntil > s.time) return;
   ctx.save();
@@ -157,7 +157,7 @@ export function appliance(ctx: Ctx, s: GameState, o: Placed, t: number) {
     ctx.transform(1, -0.5, 0, 1, -3, -21);
     ctx.fillStyle = '#262c38';
     ctx.fillRect(0, 0, 10, 10);
-    if (o.powered && blackout && age < 4) {
+    if (!powered && blackout && age < 4) {
       const w = Math.max(1, Math.min(10, (2.6 - age) * 9));
       const h = Math.max(1, 10 - age * 10);
       ctx.fillStyle = '#fbf6ec';
@@ -189,7 +189,7 @@ export function appliance(ctx: Ctx, s: GameState, o: Placed, t: number) {
         ellipse(ctx, u, v + 3.1, 2, 0.35, ink);
       }
     }
-  } else if (o.powered && blackout && age < 45) {
+  } else if (!powered && blackout && age < 45) {
     const heat = 1 - age / 45;
     ctx.globalCompositeOperation = 'lighter';
     const glow = ctx.createRadialGradient(0, -21, 1, 0, -21, 17);

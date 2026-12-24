@@ -159,7 +159,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
         <div class="crew-detail" onClick={(e) => e.stopPropagation()}>
           {c.heat >= 5 && (
             <div class="cover-bar">
-              <small>{Math.floor(c.heat)}/100 · {c.heat >= 60 ? 'Arrest risk at 100' : 'Wanted at 60'} · {Math.round(c.heat / 2)}% easier to spot at night</small>
+              <small>{Math.floor(c.heat)}/100 · {c.heat >= 60 ? 'Arrest risk at 100' : 'Wanted at 60'}</small>
               <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label="HEAT" title={coverTitle(c)} />
             </div>
           )}

@@ -5,11 +5,12 @@ import { garyPatrol, knockBack, offDutyGary, rememberBusker } from './gary';
 import { stat } from './needs';
 import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent, spottedHeat, startFlee } from './crew';
 import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } from './layout';
-import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx } from './ops';
+import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx, transmit } from './ops';
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
 import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
 import { dayOf, mallHours, minuteOfDay, phaseAt, type Phase } from './time';
 import {
+  originalStoreOpen,
   ACCESS_SHOPPER,
   ACCESS_STAFF,
   CAMERA_FOV,
@@ -731,7 +732,7 @@ export function detection(s: GameState, dt: number) {
     }
     const ri = LAYOUT.roomAt[idx(Math.floor(c.x), Math.floor(c.y))];
     if (lvl >= 4 && c.moving && ri >= 0 && (LAYOUT.rooms[ri].kind === 'concourse' || LAYOUT.rooms[ri].kind === 'court')) rate += 0.25 * diff;
-    const charmTrip = c.moving && !blackout && ri === charm && !s.rooms[charm].vacant;
+    const charmTrip = c.moving && !blackout && ri === charm && originalStoreOpen(s, charm);
 
     if (phase === 'closing') rate *= 0.4;
     c.spottedBy = bestSource ? bestSource.id : cameraHit >= 0 ? -2 : -1;
@@ -743,10 +744,12 @@ export function detection(s: GameState, dt: number) {
       c.detect = 1;
       spottedHeat(c);
       const tile = { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 as const };
+      s.stats.spotted++;
       sfx('spotted');
       const witness = bestSource ? (bestSource.kind === 'guard' ? bestSource.name : 'A janitor') : cameraHit >= 0 ? `Camera ${cameraHit + 1}` : 'A motion sensor';
       if (!s.spottedTonight) {
         s.spottedTonight = true;
+        transmit(s, 'security', 'We’ve got somebody on the floor after close. Check the exits.');
         raiseSuspicion(s, SPOTTED_SUSPICION, `${witness} saw someone after hours`);
       }
       if (bestSource && bestSource.kind === 'guard') {

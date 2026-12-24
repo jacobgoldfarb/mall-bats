@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import soundCredits from '../audio/credits.txt?raw';
 import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
-import { type SlotInfo, clearSave, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
+import { type SlotInfo, saveOnExit, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
 import { PLAYER_BODIES } from '../game/defs';
 import { keepPlaying } from '../game/ending';
 import { ACHIEVEMENTS, clearFeedback } from '../game/ops';
@@ -41,8 +41,8 @@ export function startGame(s: GameState, slot = app.slot) {
   refresh();
 }
 
-function quitToTitle() {
-  if (app.state && !app.state.over && !saveGame(app.state, app.slot)) {
+function quitToTitle(menu: 'none' | 'newgame' = 'none') {
+  if (app.state && !saveOnExit(app.state, app.slot)) {
     toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
     return;
   }
@@ -51,7 +51,7 @@ function quitToTitle() {
   app.toasts = [];
   app.screen = 'title';
   app.state = null;
-  app.menu = 'none';
+  app.menu = menu;
   refresh();
 }
 
@@ -102,18 +102,8 @@ export function App() {
             app.paused = false;
             refresh();
           }}
-          onMenu={() => {
-            if (s.over?.endless) keepPlaying(s);
-            else clearSave(app.slot);
-            quitToTitle();
-          }}
-          onNew={() => {
-            clearSave(app.slot);
-            app.state = null;
-            app.screen = 'title';
-            app.menu = 'newgame';
-            refresh();
-          }}
+          onMenu={() => quitToTitle()}
+          onNew={() => quitToTitle('newgame')}
         />
       )}
       {app.menu === 'pause' && <PauseMenu s={s} />}
@@ -299,7 +289,7 @@ function PauseMenu({ s }: { s: GameState }) {
           <button class="btn big" onClick={() => ((app.menu = 'settings'), refresh())}>
             Settings
           </button>
-          <button class="btn big" onClick={quitToTitle}>
+          <button class="btn big" onClick={() => quitToTitle()}>
             Save & Quit to Title
           </button>
           {window.desktop && (
@@ -437,7 +427,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              At 100 complaints the store calls for help. Bats hide on their own. Crates block Dale’s flashlight. A workshop raises a few eyebrows. Beds or a sighting raise more Suspicion. Electricians cut splices. Police can tear up your home. Insider Gary can bury a work order through the pager.
+              The pager buzzes before an inspection. The Bats hide on their own, but Dale can still spot a bed from his ladder. Police can tear up your home.
             </p>
           </section>
           <section>
@@ -445,7 +435,7 @@ function Help() {
               <Icon name="food" /> Food & Mood
             </h4>
             <p>
-              The Bats eat together at <b>8 AM and 8 PM</b>. <b>Mood</b> is shared. Click it to see what helps. Missing a whole meal costs 30 Mood immediately, then 40 for the next. The crew needs a full meal to recover.
+              The Bats eat together at <b>8 AM and 8 PM</b>. A missed meal tanks the crew’s Mood until everybody eats.
             </p>
           </section>
           <section>
@@ -477,7 +467,7 @@ function Help() {
               <Icon name="power" /> Power Bills
             </h4>
             <p>
-              Each Power Splice runs up the bill downstairs. Every Monday the electrician checks the worst overage.
+              Each Power Splice runs up the bill downstairs. The electrician checks the bills on Mondays.
             </p>
           </section>
           <section>
@@ -493,7 +483,7 @@ function Help() {
               <Icon name="alert" /> Suspicion
             </h4>
             <p>
-              <b>Suspicion</b> is how sure the mall is that someone lives upstairs. It brings more guards, more cameras and more inspections. It cools off on quiet nights. Click the meter to see why it changed. At <b>100%</b>, the Bats are evicted.
+              Security thinks someone lives upstairs. Quiet nights help. At <b>100%</b> Suspicion, the Bats are evicted.
             </p>
           </section>
           <section>

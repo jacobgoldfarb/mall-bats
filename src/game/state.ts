@@ -284,6 +284,8 @@ export interface Briefing {
   dismissed?: boolean;
 }
 
+export type RadioChannel = 'security' | 'tenants' | 'maintenance';
+
 export interface GameState {
   version: number;
   seed: number;
@@ -330,6 +332,7 @@ export interface GameState {
   ladder: Visitor[];
   agenda: { key: string; hour: number }[];
   tally: Tally;
+  radio?: Partial<Record<RadioChannel, { t: number; text: string }>>;
   bidPremium: number;
   ebayTimer: number;
   lastDay: number;

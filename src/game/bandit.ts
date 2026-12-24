@@ -1,4 +1,4 @@
-import { goTo, moveAgent } from './crew';
+import { freeSpace, goTo, moveAgent } from './crew';
 import { LAYOUT, N, W, idx } from './layout';
 import { log, rand } from './ops';
 import { roomToTalk } from './retail';
@@ -132,7 +132,7 @@ export function banditForage(s: GameState) {
       bat.bubble = { text: lines[dayOf(s.time) % lines.length], until: s.time + 9 };
     }
   }
-  if (s.food >= getDerived(s).foodCap) {
+  if (!freeSpace(s, 'food')) {
     log(s, `Bandit dragged ${snack} back through the vents. The stash was full, so he ate it.`, 'info', at);
     return;
   }

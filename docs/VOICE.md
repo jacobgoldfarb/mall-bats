@@ -12,7 +12,11 @@ Fall 2004. A dying mall, a crew of squatters, a ceiling full of plywood. The gam
 
 ## Mechanics copy
 
-Tell players what to *do* and what it's *for*. Let them discover how it works.
+Show the situation and the choice. Let players discover how it works.
+
+Read each screen with the game running. If the numbers or the scene already tell the story, delete the explanation. If a missing detail would cause a specific misunderstanding, put a short tooltip on the reading or control. Don’t move the whole explanation into a tooltip or have a character recite it.
+
+For example, the scanner can show “Coles · 110% of budget”. Its operator might say “Send an electrician to Coles.” Cut “The highest bill over budget draws an electrician. Move gear to batteries or rig the meters.”
 
 - **Item desc:** one line, about 12 words. Lead with the effect players will feel. Give a number only when it's the decision (comfort, watts, beds).
 - **Tooltip:** at most 2 short lines. State the lever and the risk, not the formula.
