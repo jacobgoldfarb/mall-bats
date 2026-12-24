@@ -1,6 +1,7 @@
 import { useEffect } from 'preact/hooks';
 import { app, focusTile, refresh } from '../../app';
 import { audio } from '../../audio/audio';
+import { coverInspection, garyCanCover } from '../../game/inspect';
 import { showVisitor } from '../../game/events';
 import { dayOf, formatClock, formatDate } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
@@ -10,7 +11,7 @@ import { DogPhoto } from '../art';
 const unread = (s: GameState, page: LogEntry) =>
   page.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(page.id);
 
-function openPager(id?: number) {
+export function openPager(id?: number) {
   app.pagerView = { id };
   app.pagerBuzzUntil = 0;
   audio.play('click');
@@ -51,6 +52,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
   const page = pages[i];
   const others = fresh.filter(p => p !== page);
   const next = others[others.length - 1];
+  const order = page && s.inspections.find(ins => ins.pageId === page.id && ins.state === 'scheduled');
   const visitor = page && s.ladder.find(v => v.pageId === page.id);
   useEffect(() => {
     // Pin the displayed page even if another comes in while reading.
@@ -98,6 +100,10 @@ function Pager({ s, pages, fresh, tip }: Mail) {
             closePager();
             openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night');
           }}>Assign</button>}
+          {order && garyCanCover(s, order) && <button class="pager-action" title="Once a week" onClick={() => {
+            coverInspection(s, order);
+            closePager();
+          }}>Ask Gary</button>}
           {visitor && <button class="pager-action" onClick={() => {
             showVisitor(s, visitor);
             closePager();

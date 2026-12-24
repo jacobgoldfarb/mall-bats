@@ -5,7 +5,7 @@ import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
-import { FOOD_PRICE, addMood, mealNeed, roommateEffect, roommateMood } from './needs';
+import { FOOD_PRICE, addMood, moodReport, mealNeed, roommateEffect, roommateMood } from './needs';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
@@ -33,7 +33,7 @@ export function showVisitor(s: GameState, v: Visitor) {
   const mood = roommateMood([...crew, c]) - roommateMood(crew);
   const bed = bedCapacity(s) > s.crew.length ? 'Bed available' : 'Sleeping on the floor';
   const impact = [bed + ' · ' + mealNeed(s) + ' → ' + mealNeed(s, c) + ' food per meal',
-    ...ties, ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : [])].join('\n');
+    'Household Mood would trend toward ' + Math.round(moodReport(s, getDerived(s), c).target), ...ties, ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : [])].join('\n');
   const waits = `${c.name} will wait at the ladder until ${formatClock(v.until)} on ${formatDate(dayOf(v.until))}.`;
   pushModal(s, {
     title: `${c.name}, ${arch.title}`,
@@ -654,14 +654,14 @@ export function dailyCandidates(s: GameState) {
     const today = dayOf(s.time);
     for (const contact of s.contacts) {
       if (contact.day > today) continue;
-      const parts = Math.min(2, Math.floor(freeSpace(s, 'parts')));
+      const due = contact.due ?? 2;
+      const parts = Math.min(due, Math.floor(freeSpace(s, 'parts')));
       s.parts += parts;
-      const cash = (2 - parts) * 3;
-      s.cash += cash;
-      const gift = [parts && '+' + parts + ' parts', cash && '+$' + cash + ' for the extras'].filter(Boolean).join(', ');
-      phone(s, contact.name, 'found a dead stereo by the loading dock. left the good bits at the ladder. ' + gift, { ...LAYOUT.hatch, layer: 1 });
+      contact.due = due - parts;
+      if (contact.due) contact.day = today + 1;
+      if (parts) phone(s, contact.name, 'left the good bits from that stereo at the ladder. +' + parts + ' parts', { ...LAYOUT.hatch, layer: 1 });
     }
-    s.contacts = s.contacts.filter(c => c.day > today);
+    s.contacts = s.contacts.filter(c => c.due !== 0);
   }
   if (s.gary.affinity >= 100 && !s.flags.garyOffer && !s.gary.recruited) {
     s.flags.garyOffer = 1;

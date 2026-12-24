@@ -5,7 +5,7 @@ if (location.protocol === 'https:') inject();
 import { app, speedLocked, followBat, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
-import { newGame, saveGame } from './game/create';
+import { firstEmptySlot, loadGame, newGame, saveGame } from './game/create';
 import { auctionBid, ACHIEVEMENTS, achievementQueue, clearFeedback, levelUpQueue, momentQueue, noticeQueue, paQueue, sfxQueue } from './game/ops';
 import { placeObject, tick } from './game/sim';
 import { courtSound } from './game/retail';
@@ -127,7 +127,7 @@ function frame(now: number) {
           tick(s, step);
           left -= step;
           watchNight(s, now);
-          if (s.over || s.modals.length || s.inspections.length || noticeQueue.length || app.closeCall !== null ||
+          if (s.over || s.modals.length || s.inspections.some(i => i.kind === 'sweep') || noticeQueue.length || app.closeCall !== null ||
               (s.score && s.score !== tip) || s.ladder.length > visitors ||
               Math.floor(s.cash) <= auctionBid(s) || s.crew.some(c => c.state === 'fleeing') || (dayOf(s.time) !== startDate && dayOf(s.time) === AUCTION_DAY)) {
             app.advancing = false;
@@ -138,10 +138,15 @@ function frame(now: number) {
         }
       } else {
         const before = s.time;
-        const dale = activeDale(s);
+        const watching = activeDale(s)?.state === 'climbing';
         tick(s, dt * MINUTES_PER_SECOND * (speedLocked(s, now) ? 1 : app.speed));
-        if (!dale && activeDale(s)) app.inspectionsOpen = true;
-        if (dale && !activeDale(s)) app.view.knock = false;
+        const dale = activeDale(s);
+        if (!watching && dale?.state === 'climbing' && app.watchDale && app.follow === null &&
+            !app.view.build && !app.view.demolish && !app.view.dragStart && app.selectedObj === null &&
+            !s.modals.length && !app.report && !app.auctionOpen && !app.pagerView) {
+          app.view.layer = 1;
+          renderer.centerOn(dale.x + 0.5, dale.y + 0.5);
+        }
         if (app.view.layer === 0 && phaseAt(s.time) === 'open' && !(s.flags.blackoutUntil > s.time)) {
           for (const n of s.npcs) {
             const sound = courtSound(n, s.time - before);
@@ -194,19 +199,7 @@ function frame(now: number) {
       audio.play('chime');
       refresh();
     }
-    while (noticeQueue.length) {
-      const n = noticeQueue.shift()!;
-      if (!n.pause) toast(n.text, 'bad', 4500);
-      if (n.pause && s.inspections.length) app.inspectionsOpen = true;
-      if (n.pause && app.autoPause) {
-        app.paused = true;
-        if (n.focus) {
-          app.follow = null;
-          app.view.layer = n.focus.layer;
-          renderer.centerOn(n.focus.x + 0.5, n.focus.y + 0.5);
-        }
-      }
-    }
+    while (noticeQueue.length) toast(noticeQueue.shift()!, 'bad', 4500);
     if (levelUpQueue.length && !s.modals.length) {
       app.levelUp = { level: Math.max(...levelUpQueue), until: performance.now() + LEVEL_UP_MS };
       levelUpQueue.length = 0;
@@ -214,14 +207,14 @@ function frame(now: number) {
     }
     if (momentQueue.length && !s.over && !s.modals.length && app.menu === 'none' && !app.toasts.some(t => t.moment && t.until > now)) {
       const m = momentQueue.shift()!;
-      toast(m.title, 'info', m.art === 'crackdown' ? 6000 : 4200, { moment: m });
+      toast(m.title, 'info', m.art === 'crackdown' || m.art === 'complaint' ? 6000 : 4200, { moment: m });
     }
     while (achievementQueue.length && (!s.modals.length || s.over)) {
       const id = achievementQueue.shift()!;
       toast(`Achievement: ${ACHIEVEMENTS[id]?.name ?? id}`, 'achievement', 4500, { badge: id });
       window.desktop?.unlockAchievement(id);
     }
-    // A notice or story prompt may have paused the game during this tick.
+    // A story prompt may have paused the game during this tick.
     const paused = !isRunning(s);
     audio.setScene(gameScene(s, app.view.layer === 1), paused);
     if (!paused) audio.environment(s, renderer, animationClock);
@@ -249,4 +242,27 @@ window.addEventListener('beforeunload', () => {
 
 render(<App />, document.getElementById('ui')!);
 renderer.centerOn(LAYOUT.hatch.x, LAYOUT.hatch.y);
+const preview = new URLSearchParams(location.search).get('try');
+if ((import.meta.env.DEV || import.meta.env.VITE_KINGDOM_PREVIEW === '1') &&
+    (preview === 'kingdom' || preview === 'dale')) {
+  // Reloading this page resumes its trial. A fresh link only uses an empty slot.
+  const previous = history.state?.kingdomSlot;
+  const saved = previous && loadGame(previous);
+  const resume = saved?.flags.kingdomTrial && !saved.over;
+  const slot = resume ? previous : firstEmptySlot();
+  if (slot) {
+    const { kingdomTrial, daleTrial } = await import('./dev/kingdom');
+    const trial = resume ? saved : preview === 'dale' ? daleTrial() : kingdomTrial();
+    trial.flags.kingdomTrial = 1;
+    history.replaceState({ kingdomSlot: slot }, '');
+    startGame(trial, slot);
+    app.paused = true;
+    app.buildOpen = false;
+    app.jobsShift = 'night';
+    if (preview === 'dale' && !resume) app.view.layer = 0;
+    renderer.cam.zoom = 1.7;
+    renderer.centerOn(12, 16);
+    refresh();
+  }
+}
 requestAnimationFrame(frame);

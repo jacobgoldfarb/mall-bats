@@ -38,7 +38,7 @@ export interface AppState {
   announcement: { text: string; until: number } | null;
   pagerView: { id?: number } | null;
   objectiveOpen: boolean;
-  inspectionsOpen: boolean;
+  report?: 'mood' | 'security' | 'stock';
   levelsOpen: boolean;
   crewExpanded: number | null;
   follow: number | null;
@@ -48,7 +48,7 @@ export interface AppState {
   slowUntil: number;
   auctionOpen: boolean;
   advancing: boolean;
-  autoPause: boolean;
+  watchDale: boolean;
   uiScale: number;
   hudSize: number;
 }
@@ -96,7 +96,6 @@ export const app: AppState = {
   announcement: null,
   pagerView: null,
   objectiveOpen: true,
-  inspectionsOpen: false,
   levelsOpen: false,
   crewExpanded: null,
   follow: null,
@@ -106,7 +105,7 @@ export const app: AppState = {
   slowUntil: 0,
   auctionOpen: false,
   advancing: false,
-  autoPause: localStorage.getItem('dropceiling.autopause') !== '0',
+  watchDale: localStorage.getItem('dropceiling.watchDale') !== '0',
   uiScale: 1,
   hudSize: savedHudSize >= HUD_SIZE.min && savedHudSize <= HUD_SIZE.max && savedHudSize % HUD_SIZE.step === 0
     ? savedHudSize : HUD_SIZE.default,
@@ -171,7 +170,6 @@ export function toggleKnock(s: GameState) {
     const err = knockBlocked(s);
     if (err) return err;
     selectBuild(null);
-    if (activeDale(s)) app.view.layer = 1;
     app.view.knock = true;
   }
   return null;
@@ -204,6 +202,7 @@ export function resetView() {
   overlayBeforePowerFocus = null;
   xrayPeek = false;
   app.view = freshView();
+  app.report = undefined;
   app.selectedObj = app.jobsCrew = app.crewExpanded = app.follow = null;
   app.jobsShift = null;
   app.levelsOpen = app.logOpen = app.auctionOpen = false;
@@ -245,7 +244,7 @@ export function followBat(c: Crew) {
 }
 
 export const speedLocked = (s: GameState, now = performance.now()) =>
-  app.autoSlow && (now < app.slowUntil || !!activeDale(s));
+  app.autoSlow && (now < app.slowUntil || activeDale(s)?.state === 'climbing');
 
 export const SPEEDS = [1, 3, 8];
 export const MINUTES_PER_SECOND = 5;

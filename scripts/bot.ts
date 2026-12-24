@@ -1,7 +1,6 @@
 import { newGame } from '../src/game/create';
 import { recruitBlocked, resolveModal, showVisitor } from '../src/game/events';
 import { jobBlocked } from '../src/game/crew';
-import { reactToInspections } from '../src/dev/inspectionPlan';
 import { LAYOUT } from '../src/game/layout';
 import { auctionBid, levelOf } from '../src/game/ops';
 import { buyFood, leaseKiosk, openPopup, placeObject, tick } from '../src/game/sim';
@@ -94,13 +93,10 @@ const dayJobs: JobId[] = ['busk', 'tinker', 'kiosk', 'popup', 'samples', 'busk',
 
 function manage() {
   const r = levelOf(s);
-  reactToInspections(s);
   if (s.food < 8) buyFood(s, 10);
   const reserve = s.crew.length < 3 ? 60 : 20;
   for (const [x, y] of deckPlan) if (s.cash > reserve) placeObject(s, 'deck', x, y);
-  const planned = new Set(s.inspections.filter((i) => i.state === 'scheduled').flatMap((i) => objPlan.filter((o) => Math.max(Math.abs(o.x - i.x), Math.abs(o.y - i.y)) <= i.radius)));
   for (const o of objPlan) {
-    if (planned.has(o)) continue;
     if (r < BUILD[o.type].level || s.cash < o.minCash + reserve) continue;
     if (s.objects.some((p) => p.x === o.x && p.y === o.y)) continue;
     placeObject(s, o.type, o.x, o.y);
@@ -124,6 +120,11 @@ function manage() {
   for (const v of [...s.ladder]) if (!recruitBlocked(s)) showVisitor(s, v);
 }
 
+const report = process.argv.includes('--report');
+const pressure = { samples: 0, watchful: 0, concerned: 0, wanted: 0, peak: 0, mood: 0, low: 0, great: 0, parts: 0, outOfStock: 0 };
+const visits: Record<string, number> = {};
+const orders = new Set<number>();
+
 let lastDay = -1;
 let logSeen = 0; // LOGALL
 while (!s.over) {
@@ -135,6 +136,26 @@ while (!s.over) {
   }
   if (minuteOfDay(s.time) % 60 < 5) manage();
   tick(s, 5);
+  if (report) {
+    for (const i of s.inspections) {
+      if (orders.has(i.id)) continue;
+      orders.add(i.id);
+      const cause = i.reason.includes('routine ceiling') ? 'routine' : i.kind;
+      visits[cause] = (visits[cause] ?? 0) + 1;
+    }
+    if (dayOf(s.time) >= 31 && !s.over) {
+      pressure.samples++;
+      pressure.watchful += Number(s.suspicion >= 20);
+      pressure.concerned += Number(s.suspicion >= 40);
+      pressure.peak = Math.max(pressure.peak, s.suspicion);
+      pressure.wanted += Number(s.crew.some(c => c.state !== 'away' && c.heat >= 60));
+      pressure.mood += s.mood;
+      pressure.low += Number(s.mood < 30);
+      pressure.great += Number(s.mood >= 80);
+      pressure.parts += s.parts;
+      pressure.outOfStock += Number(s.goods < 1);
+    }
+  }
   if (process.argv.includes('-l')) {
     for (const l of s.log)
       if (l.id > logSeen && (l.kind === 'bad' || l.kind === 'warn'))
@@ -158,3 +179,4 @@ console.log(
 );
 console.log('mood', s.mood.toFixed(0), 'missedMeals', s.missedMeals, s.crew.map((c) => `${c.name}: fam${c.heat.toFixed(0)}`).join(' '));
 if (verbose) for (const l of s.log.slice(-60)) console.log(`  [${l.kind}] ${l.text}`);
+if (report) console.log('REPORT', JSON.stringify({ seed, result: s.over.title, cash: s.cash, caught: s.stats.caught, visits, ...pressure }));

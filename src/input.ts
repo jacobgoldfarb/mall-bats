@@ -73,6 +73,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     audio.start();
     if (!worldActive() || !app.state) return;
     app.follow = null;
+    app.report = undefined;
     app.auctionOpen = false;
     app.advancing = false;
     last = { x: e.clientX, y: e.clientY };
@@ -310,6 +311,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
           app.pagerView = null;
           audio.play('pagerClose');
         } else if (app.logOpen) app.logOpen = false;
+        else if (app.report) app.report = undefined;
         else if (app.auctionOpen) app.auctionOpen = false;
         else if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);
         else if (app.view.selectedCrew !== null || app.selectedObj !== null) {

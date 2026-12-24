@@ -1,3 +1,4 @@
+import { checkKingdom } from "./check-kingdom";
 import { checkHomeDetails } from './check-home';
 import { checkGary } from './check-gary';
 import { checkMallDetails } from './check-mall';
@@ -25,7 +26,7 @@ import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
 import { ensureStaff, startInspector, knockCeiling, knockTargetError, spawnNpc, updateNpcs } from '../src/game/npc';
 import { resolveHijinx } from '../src/game/hijinx';
-import { sightingText, takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLightsOut, coverInspection, forecastInspection, garyCanCover, scheduleInspection } from '../src/game/inspect';
+import { finding, takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLightsOut, coverInspection, forecastInspection, garyCanCover, scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx, W, N, C_OPEN } from '../src/game/layout';
 import { storefront } from '../src/game/storefronts';
 import { auctionBid, log, phone, momentQueue, noticeQueue, suspicionDecay } from '../src/game/ops';
@@ -93,6 +94,7 @@ function storefrontPricing() {
   s.lastDay = dayOf(s.time - 360);
   tick(s, 0.2);
   check('exact rent keeps the front shop open at dawn', s.cash === 0 && s.business.popupRoom === front);
+  s.goods = 30;
   const forecast = popupWalkIns(s, front);
   const hours = mallHours(76)!;
   for (let minute = hours.open; minute < hours.close; minute += 60) {
@@ -341,9 +343,9 @@ function playerFeedback() {
   search.crew[0].x = 10.5;
   const dale = { ...inspectionAt('complaint'), radius: 3 };
   sweepCrew(search, dale, 21, 8);
-  check('the sighting and report use the difficulty-adjusted penalty', sightingText(dale).includes('+2.6') && search.suspicion === 2.6);
+  check('Dale waits until the report to raise suspicion', !!dale.seen?.length && search.suspicion === 0);
   revealInspection(search, dale);
-  check('the inspection result keeps the actual sighting penalty', momentQueue.at(-1)?.detail.includes('+2.6') === true);
+  check('the inspection result keeps the actual sighting penalty', momentQueue.at(-1)?.detail.includes('+13') === true && search.suspicion === 13);
   search.suspicion = 99;
   placeObject(search, 'carpet', 10, 3);
   revealInspection(search, inspectionAt('sweep'));
@@ -362,9 +364,9 @@ function playerFeedback() {
     phaseAt(jobs.time + 59) === 'closing' && phaseAt(jobs.time + 60) === 'night');
   jobs.business.popupRoom = room;
   jobs.goods = jobs.parts = 0;
-  check('holiday pop-up names both ways to supply it', jobBlocked(jobs, bat, 'popup') === 'Needs goods or 10 parts');
+  check('empty pop-up points to a supply job', jobBlocked(jobs, bat, 'popup')?.includes('Tinker') === true);
   jobs.parts = 10;
-  check('ten parts are enough without goods', !jobBlocked(jobs, bat, 'popup'));
+  check('the pop-up never sells Parts', !!jobBlocked(jobs, bat, 'popup'));
   check('lost and found shows possible hauls instead of guaranteed hourly income',
     jobEstimate(jobs, bat, 'lostfound').yields.includes('or 10 parts'));
 }
@@ -402,12 +404,22 @@ function jobs() {
 function suspicion() {
   const fresh = game();
   fresh.suspicion = 40;
-  near('normal clean-night decay', suspicionDecay(fresh, true), 1.5 + 1.5 + 2);
+  near('normal clean-night decay', suspicionDecay(fresh, true), 6.25);
   near('normal spotted-night decay', suspicionDecay(fresh, false), 1.5 + 2);
   fresh.difficulty = 'easy';
   near('easy spotted-night decay', suspicionDecay(fresh, false), 2.6 + 2);
   fresh.difficulty = 'hard';
-  near('hard clean-night decay', suspicionDecay(fresh, true), 1.0 + 1.5 + 2);
+  near('hard clean-night decay', suspicionDecay(fresh, true), 5.75);
+
+  const retreat = game();
+  retreat.suspicion = 10;
+  near('low suspicion keeps the original quiet-night recovery', suspicionDecay(retreat, true), 3.5);
+  retreat.suspicion = 90;
+  near('the extra quiet-night relief caps at two', suspicionDecay(retreat, true) - suspicionDecay(retreat, false), 3.5);
+  retreat.suspicion = 60;
+  near('a quiet dawn removes eight at 60', suspicionDecay(retreat, true), 8);
+  for (let n = 0; n < 3; n++) retreat.suspicion -= suspicionDecay(retreat, true);
+  check('three quiet dawns with no new evidence drop a Normal crew below Concerned', retreat.suspicion < 40);
 
   for (const clean of [true, false]) {
     const s = game();
@@ -466,6 +478,20 @@ function illustratedEvents() {
 }
 
 function inspections() {
+  check('the strongest evidence determines a bounded report',
+    finding([], false).points === 0 && finding(['workbench', 'workbench'], false).points === 2 &&
+    finding(['bunk'], false).points === 6 && finding(['bunk', 'fridge'], false).points === 8 &&
+    finding(['bunk', 'fridge'], true).points === 10);
+  for (const kind of ['pest', 'fire', 'power'] as const) {
+    const site = game();
+    site.cash = 1000;
+    site.parts = 50;
+    placeObject(site, 'deck', 10, 3);
+    placeObject(site, kind === 'pest' ? 'fridge' : 'splice', 10, 3);
+    revealInspection(site, inspectionAt(kind));
+    check(kind + ' reports the find and only the electrician disconnects a splice',
+      site.suspicion > 0 && site.objects.length === (kind === 'power' ? 0 : 1));
+  }
   const home = game();
   placeObject(home, 'deck', 10, 3);
   placeObject(home, 'sleeping_bag', 10, 3);
@@ -481,16 +507,16 @@ function inspections() {
   const visit = { ...inspectionAt('complaint'), radius: 2 };
   check('heavy gear stays put until packing is selected', forecastInspection(carry, visit).stashed.length === 0);
   const carried = forecastInspection(carry, { ...visit, pack: true });
-  check('one Bat at home carries the priciest big item out', carried.stashed.map((o) => o.type).join() === 'tv' && carried.confiscated.map((o) => o.type).join() === 'futon');
+  check('one Bat at home carries the priciest big item out', carried.stashed.map((o) => o.type).join() === 'tv' && carried.exposed.map((o) => o.type).join() === 'futon');
 
   const energy = carry.crew[0].energy;
   revealInspection(carry, { ...visit, pack: true });
-  check('packing charges energy once and only the exposed item is lost', carry.crew[0].energy === energy - HAUL_ENERGY &&
-    carry.objects.length === 1 && carry.objects[0].type === 'tv' && carry.deck[idx(10, 3)] === 1);
+  check('legacy packing charges energy once and Dale leaves both items', carry.crew[0].energy === energy - HAUL_ENERGY &&
+    carry.objects.length === 2 && carry.suspicion === 6 && carry.deck[idx(10, 3)] === 1);
 
   home.crew[0].layer = 0;
   const routine = forecastInspection(home, inspectionAt('complaint'));
-  check('a complaint finds the unattended bag but leaves the deck', !routine.crewHome && routine.confiscated.length === 1 && !routine.deckTiles.length && routine.value === 15);
+  check('a complaint finds the unattended bag but leaves the deck', !routine.crewHome && routine.exposed.length === 1 && !routine.confiscated.length && !routine.deckTiles.length && routine.value === 0);
   const caught = forecastInspection(home, inspectionAt('sweep'));
   check('a sweep finds both the unattended bag and deck', !caught.crewHome && caught.confiscated.length === 1 && caught.deckTiles.length === 1 && caught.value === 15 + 6);
 
@@ -509,8 +535,8 @@ function inspections() {
   placeObject(beam, 'splice', 13, 3);
   const ins: Inspection = { ...inspectionAt('complaint'), radius: 3, facing: 0, at: beam.time };
   beam.inspections = [ins];
-  check('beam points at TV and leaves gear behind Dale alone', forecastInspection(beam, ins).confiscated[0]?.type === 'tv' &&
-    !forecastInspection(beam, { ...ins, facing: Math.PI }).confiscated.length);
+  check('beam points at TV and leaves gear behind Dale alone', forecastInspection(beam, ins).exposed[0]?.type === 'tv' &&
+    !forecastInspection(beam, { ...ins, facing: Math.PI }).exposed.length);
   placeObject(beam, 'crate', 11, 3);
   check('a milk crate screens the TV', !forecastInspection(beam, ins).visible.has(idx(12, 3)));
   demolishAt(beam, 11, 3);
@@ -522,18 +548,19 @@ function inspections() {
   demolishAt(beam, 11, 3);
   setLightsOut(ins, true);
   const tv = getDerived(beam).objAt.get(idx(12, 3))!;
-  check('planned lights out previews a shorter beam and leaves power on', tv.powered && forecastInspection(beam, ins).value === 0);
+  check('planned lights out previews a shorter beam and leaves power on', tv.powered && !forecastInspection(beam, ins).exposed.length);
   startInspector(beam, ins.id);
   getDerived(beam);
   check('home power cuts when the visit starts', !tv.powered);
   setLightsOut(ins, false);
-  check('knock toward the hatch redirects Dale once', forecastInspection(beam, ins).value > 0 &&
-    !knockCeiling(beam, 9, 3) && forecastInspection(beam, ins).value === 0 && !!knockCeiling(beam, 12, 3));
+  check('the night guard knock cannot redirect Dale', !!knockCeiling(beam, 9, 3) && ins.facing === 0);
+  sweepCrew(beam, ins, 25, 1);
+  check('only what the light crosses goes in the report', !!ins.findings?.includes('tv') && !ins.findings.includes('futon'));
   setLightsOut(ins, true);
   getDerived(beam);
   saveGame(beam, 1);
   const restored = loadGame(1)!;
-  check('a save during a visit keeps the knock and power plan', restored.inspections[0].distracted === true &&
+  check('a save during a visit keeps the evidence and power plan', !!restored.inspections[0].findings?.includes('tv') &&
     restored.inspections[0].facing === ins.facing && !getDerived(restored).objAt.get(idx(12, 3))!.powered);
   clearSave(1);
   revealInspection(beam, ins);
@@ -558,7 +585,7 @@ function inspections() {
   tick(noisy, 1);
   const call = noisy.inspections[0];
   check('Dale looks from the adjacent tile back at the reported source', !!call && call.x === 11 &&
-    forecastInspection(noisy, call).confiscated[0]?.type === 'workbench');
+    forecastInspection(noisy, call).exposed[0]?.type === 'workbench');
 
   for (const kind of ['complaint', 'sweep'] as const) {
     const tiny = game();
@@ -637,9 +664,20 @@ function stores() {
   const room = LAYOUT.roomIndex['hotspot'];
   const before = s.mallHealth;
   const susBefore = s.suspicion;
-  for (let k = 0; k < 3; k++) reportAt(s, room);
+  reportAt(s, room);
   check('store complaint schedules maintenance without raising suspicion directly', s.inspections.some((i) => i.room === room && i.kind === 'complaint') && s.suspicion === susBefore);
+  reportAt(s, room);
+  check('a repeat call while Dale is booked costs no extra lease strain', s.rooms[room].strain === 1);
+  function finishVisit() {
+    const visit = s.inspections.find(i => i.room === room && i.state !== 'done');
+    if (visit) revealInspection(s, visit);
+  }
+  for (let k = 1; k < 3; k++) {
+    finishVisit();
+    reportAt(s, room);
+  }
   check('three reports leave the store open', !s.rooms[room].vacant && s.rooms[room].strain >= 2.9);
+  finishVisit();
   reportAt(s, room);
   check('a fourth report breaks the lease', s.rooms[room].vacant && s.mallHealth < before);
 
@@ -806,7 +844,9 @@ function playtest() {
   ins.cover = false;
   sweepCrew(beam, ins, 21, 8);
   sweepCrew(beam, ins, 13, 8);
-  check('lingering in a beam adds suspicion once', beam.suspicion === suspicion + 2 && ins.seen?.length === 1);
+  check('lingering in a beam records one sighting', beam.suspicion === suspicion && ins.seen?.length === 1);
+  revealInspection(beam, ins);
+  check('a Bat sighting leads to a single report', beam.suspicion === suspicion + 10);
   const shift = game();
   const close = mallHours(0)!.close;
   shift.time = close - 5;
@@ -1108,7 +1148,7 @@ function newSystems() {
   // The Throne upgrades high-mood bonus from best stat to all stats
   const king = game();
   king.cash = 3000;
-  king.parts = 100;
+  king.parts = 105; // Splice plus the Throne
   king.mood = 90;
   const sumBonus = () => (['stealth', 'charm', 'handy'] as const).reduce((sum, k) => sum + moodStatBonus(king, king.crew[0], k), 0);
   check('without the Throne only best stat gets high-mood bonus', sumBonus() === 1);
@@ -1530,6 +1570,7 @@ function gameplayChecks() {
 
 charmTipChecks();
 gameplayChecks();
+checkKingdom();
 illustratedEvents();
 departments();
 popupStaff();

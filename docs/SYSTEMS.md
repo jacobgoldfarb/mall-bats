@@ -4,6 +4,12 @@ The simulation is a bag of functions that mutate one `GameState`. `src/game` nev
 
 Read this before changing rules. `docs/VOICE.md` still owns copy.
 
+## Play the December scenario
+
+Run `npm run dev -- --host 127.0.0.1` and add `?try=kingdom` to the printed URL. For a local static preview, build with `VITE_KINGDOM_PREVIEW=1 npm run build` and serve `dist`. The scenario opens paused on December 2 in a free slot. Reloading the same tab resumes that save. A new link with no free slot opens the title screen.
+
+Check the complaint over Coles and let the clock run until the store calls. To see the visit immediately, use `?try=dale` and press Space. The preview begins downstairs as Dale approaches Coles. For the heist, open the night board with J and assign Jace to Trip the Breakers and Brandon to The Charm Job. The scenario uses the ordinary simulation. `scripts/check-kingdom.ts` exercises both decisions.
+
 ## One tick
 
 `tick(s, minutes)` chops time into steps of at most half a minute. It stops while a modal is open or the run is over. When it finishes, it copies `rand.state` onto `s.rng`.
@@ -26,7 +32,7 @@ Phases come from `phaseAt`: night, morning (from 6:00 until open), open, closing
 
 `getDerived(s)` rebuilds the maps the sim reads: what occupies a tile, which objects have power, beds, nooks, insulation, smell fans, signs. The rebuild also writes `powered`, `supplyLoad`, and `tapRoom` back onto the objects.
 
-It caches until `markDirty()`. Call `markDirty()` after changing the deck, the object list, or whether a room is vacant or a pop-up. Forgetting it serves pathing, power, and placement a stale map. The cache is one slot for one `GameState` object. A different object forces a rebuild. The same object, mutated and not marked dirty, does not.
+The cache tracks both `markDirty()` and changes in blackout status. Call `markDirty()` after changing the deck, the object list, or whether a room is vacant or a pop-up. Forgetting it serves pathing, power, and placement a stale map. The cache is one slot for one `GameState` object. A different object forces a rebuild. Other mutations to the same object need explicit invalidation.
 
 `crewDanger` and `floorAvoid` are module buffers, recomputed when the sim asks. They are not on `GameState`.
 
@@ -75,6 +81,18 @@ Jobs with `home` run beside one of those objects in the ceiling. They skip "lyin
 
 States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `toErrand`, `errand`, `away`.
 
+### Night jobs and power
+
+When a breaker worker heads to Electrical, the Charm runner can wait at the rope for the sensors to go dark. The job board estimates the cut time from the route and work time. During the actual outage, the stockroom, electronics, pallet, arcade and vending raids work 40% faster. Splices stop supplying the home. Batteries keep nearby gear running. The ordinary power bill still governs electrician visits.
+
+### Stock and shared Mood
+
+Parts go into construction, upgrades and workbench production. Retail consumes Goods. A contact retries a delivery when the stash is full. The stock report shows what's in storage and what the crew is bringing back.
+
+`moodReport` supplies the target and its breakdown. Furnishings contribute per resident. Count the best sleeping places up to the number of residents, splitting bunk quality across two slots. Extra basic beds provide capacity for recruits. In winter a powered heater removes the 14-point cold penalty. Additional heaters give no extra Mood. Each Bat below 20 Energy contributes a proportional share of the fatigue penalty. The penalty reaches 22 points if everyone is completely exhausted. Sets, roommate compatibility and recent events also count. Energy remains personal. Every hour the crew moves 10% toward its Mood target.
+
+At 08:00 and 20:00, the crew uses its food and buys any missing portions it can afford for $3 each. A completely missed meal immediately costs 30 Mood, then 40 for another empty meal. Partial meals scale the loss by the fraction missing. Mood cannot recover toward its target until everyone eats a full meal.
+
 ## Storefronts
 
 `storefronts.ts` measures the shortest public walk from the south doors to each shop when the layout loads. Stores at least 26 steps away keep the $1,500 pop-up lease and $90 daily rent. Each threshold crossed at fewer than 26, 20 and 14 steps adds $75 up front, $5 a day, 8% of base walk-in traffic and 3% of base staffed sale value. The Work tab estimates a full day of hourly walk-ins at current mall health. Closed days still cost rent.
@@ -95,23 +113,27 @@ Portable gear and corrections within ten game minutes of purchase move instantly
 
 ## Recruitment and messages
 
-Visitors show the new meal total, bed availability and compatible or conflicting traits. Each pair contributes once toward shared target mood, capped at ±6. Waiting holds a place at the ladder for three days. Passing ends the offer and leaves a contact who delivers two parts in two days. Excess parts sell for $3 each.
+Visitors show the new meal total, bed availability and compatible or conflicting traits. Each pair contributes once toward shared target mood, capped at ±6. Waiting holds a place at the ladder for three days. Passing ends the offer and leaves a contact who delivers two parts in two days. Undelivered parts stay with the contact until space opens up.
 
 History keeps the last 120 events in one timeline. The PA plays a chime and briefly captions each announcement. It skips old announcements during fast-forward. Major events such as the three-day crackdown also get a banner.
 
 The pager stores 24 private messages. Press P, click the device or select a page in History. Only the displayed page is marked read. Locate jumps to the linked tile. The flashing envelope opens the active hot tip and Assign opens the night job board. A visitor pages before meeting the crew. Reply or click their ladder row to open the recruitment decision. The tip and visitor store their page IDs so expired messages cannot act on later offers.
 
-## Inspections
+## Complaints, Heat and inspections
 
-`forecastInspection` supplies the tiles and outcomes used by the HUD, the ceiling view and `revealInspection`. Scheduled forecasts use the current crew at home. The final check happens when the climb timer expires. The gear forecast and Bat exposure are separate. During Dale’s 50-minute search, eight consecutive minutes in the beam add 2 Suspicion once per visit. Crates, the hatch, lights out and taking cover prevent exposure. Take cover costs each Bat upstairs 5 energy. It leaves gear exposed.
+A store calls at 100 Complaints. The call strains its lease. While that visit is pending the same store cannot file additional reports against the same problem. The call itself adds no Suspicion. Heat belongs to one Bat, who becomes Noticed at 25 and Wanted at 60. Suspicion measures evidence against the whole crew.
 
-Dale checks a 90-degree arc. A milk crate blocks tiles behind it. A knock during the visit turns him once. Lights out cuts power upstairs during his visit and shortens his reach. Invalidate the power cache after changing the active state or toggling lights during a visit. The electrician, pest control and fire marshal check specific items. Only police remove decks.
+At 6 AM, Suspicion falls by the difficulty allowance (2.6 Easy, 1.5 Normal, 1 Hard) plus 5% of current Suspicion. With no sightings, add 1.5 and another 5% of the portion above 15, capped at 2 extra points. On Normal, a crew at 60 with no new evidence can fall below Concerned in three quiet mornings. The security report estimates the next drop from current Suspicion. Further evidence and separate streak rewards can change the result.
 
-One Bat at home can hide all eligible portable gear. Packing also lets each Bat with enough energy hide one heavy item, most valuable first. Only helpers who actually carry something spend energy. Splices and rope drops stay in place.
+Visits use the pager and a small status line. An insider Gary can still bury a work order through the pager. When the ceiling opens, Bats seek cover on their own. One Bat at home can stash eligible portable gear. Old saves still honour packing, cover and lights-out orders.
+
+Dale sweeps a 90-degree arc over 50 minutes. The beam and simulation share the sightlines in `forecastInspection`. Crates block the beam. A Bat on the hatch is safe. A sighting takes eight consecutive minutes of exposure. Findings survive a save during the search.
+
+Dale files one report when he leaves. A workbench adds 2 Suspicion, a PC adds 4, a bed adds 6, two distinct domestic items add 8, and a sighting adds 10. Only the strongest finding counts. A clear search cools Suspicion by up to 2. The report shows the actual change after difficulty, mitigation and limits. Pest control and the fire marshal report food and fire hazards. Electricians disconnect a splice. Only police confiscate furniture or tear up decking.
 
 ## Optional time controls
 
-Camera follow, close-call slowdown and the December advance button live in the UI. The slowdown preference uses local storage. Auto-slow holds 1× during Dale’s visit and for four seconds on the first high-speed close call each night. Speed buttons and their shortcuts lock together. Pause stays available. Close-call banners linger for at least 3.6 seconds. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, inspections, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
+Camera follow, close-call slowdown and the December advance button live in the UI. The slowdown preference uses local storage. Auto-slow holds 1× during Dale’s flashlight sweep and for four seconds on the first high-speed close call each night. Speed buttons and their shortcuts lock together. Pause stays available. Close-call banners linger for at least 3.6 seconds. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, police sweeps, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
 
 ## Endings
 
