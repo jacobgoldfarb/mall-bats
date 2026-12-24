@@ -778,7 +778,8 @@ export function moveCost(s: GameState, o: Placed, x?: number, y?: number) {
   return Math.ceil(BUILD[o.type].cost / 10);
 }
 
-const availableMover = (c: Crew) => c.layer === 1 && c.energy >= 5 && c.climb <= 0 &&
+export const MOVE_ENERGY = 5;
+const availableMover = (c: Crew) => c.layer === 1 && c.energy >= MOVE_ENERGY && c.climb <= 0 &&
   !['away', 'hauling', 'evacuating', 'toErrand', 'errand', 'fleeing'].includes(c.state);
 
 function cancelHaul(s: GameState, o: Placed) {
@@ -801,7 +802,7 @@ function advanceHaul(s: GameState, bat: Crew, o: Placed, dt: number) {
   bat.path = [];
   bat.moving = false;
   if (interrupted || !haul.lifting || canPlace(s, o.type, haul.x, haul.y, o)) return cancelHaul(s, o);
-  bat.energy = Math.max(0, bat.energy - 5);
+  bat.energy = Math.max(0, bat.energy - MOVE_ENERGY);
   delete o.haul;
   finishMove(s, o, haul.x, haul.y);
 }
@@ -816,7 +817,7 @@ export function moveBlocked(s: GameState, o: Placed, x: number, y: number): stri
   const fee = moveCost(s, o, x, y);
   if (s.cash < fee) return 'Needs $' + fee;
   if (fee && s.inspections.some(i => i.state === 'walking' || i.state === 'climbing')) return 'Wait for the ladder to come down';
-  if (fee && !s.crew.some(availableMover)) return 'Needs a Bat upstairs with 5 energy';
+  if (fee && !s.crew.some(availableMover)) return `Needs a Bat upstairs with ${MOVE_ENERGY} energy`;
   return null;
 }
 

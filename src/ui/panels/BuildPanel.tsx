@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'preact/hooks';
 import { app, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
-import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, levelInfo, type BuildCategory, type NookId } from '../../game/defs';
+import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory, type NookId } from '../../game/defs';
 import { isOwner, leaseTenant } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
@@ -85,7 +85,6 @@ export function BuildPanel({ s }: { s: GameState }) {
                 class={`item ${on ? 'on' : ''} ${locked ? 'locked' : ''} ${missing ? 'underfunded' : ''}`}
                 disabled={locked || (owned && !on)}
                 aria-pressed={on}
-                title={missing ? 'Select to preview placement' : undefined}
                 onClick={() => {
                   audio.play('click');
                   selectBuild(on ? null : b.id);
@@ -110,7 +109,7 @@ export function BuildPanel({ s }: { s: GameState }) {
                   </div>
                   <div class="item-desc">
                     {locked ? (
-                      <><LockedLevel level={b.level} /> · {levelInfo(b.level).theme}</>
+                      <LockedLevel level={b.level} />
                     ) : (
                       b.power ? `${b.desc} Uses\u00a0${b.power}W.` : b.desc
                     )}
@@ -229,11 +228,11 @@ function BusinessCards({ s }: { s: GameState }) {
       <div class={s.business.kiosk ? 'biz formed' : 'biz unowned'}>
         <BuildArt id="kiosk" />
         <h4>Phone Charmz Kiosk</h4>
-        <p>A concourse cart under a fake LLC. Sell goods by day and look like you belong. ${KIOSK_COST}, then $20/day.</p>
+        <p>A concourse cart under a fake LLC. Sell goods by day and look like you belong. Rent is $20/day.</p>
         {s.business.kiosk ? (
           <div class="ok-line">✓ Leased</div>
         ) : level < KIOSK_LEVEL ? (
-          <LockedLevel level={KIOSK_LEVEL} />
+          <span><LockedLevel level={KIOSK_LEVEL} /> · ${KIOSK_COST}</span>
         ) : (
           <PurchaseButton stock={s} cost={KIOSK_COST}
             onClick={() => {

@@ -1781,6 +1781,10 @@ button:focus-visible {
   background: var(--ink);
 }
 
+.job-slots:empty {
+  visibility: hidden;
+}
+
 .slot-chip {
   display: flex;
   align-items: center;

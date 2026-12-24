@@ -131,7 +131,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
     <div class="crew-tray">
       <div class="tray-head">
         <span class="tray-label">
-          THE BATS
+          {!selected && 'Pick a Bat or drag one to a job.'}
           {crew.length > 1 && (
             <>
               {' '}
@@ -150,7 +150,6 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
       <div class="tray-chips">
         {crew.map((c) => {
           const job = scheduledJob(s, c, shift);
-          const regular = routine(c, shift);
           const status = shiftStatus(s, c, shift);
           const cover = coverState(c);
           return (
@@ -168,7 +167,6 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
                   {cover !== 'clean' && <i class={`cover-badge ${cover}`}>{cover === 'wanted' ? 'WANTED' : 'NOTICED'}</i>}
                 </div>
                 <small class={status ? 'waiting' : ''} title={status ? `${JOB[job].name} · ${status}` : JOB[job].name}>{status ?? JOB[job].name}</small>
-                {regular !== job && <small title={JOB[regular].name}>Usual · {JOB[regular].name}</small>}
                 <div class="chip-stats">
                   {STATS.map((st) => (
                     <span title={st}>
@@ -208,13 +206,13 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
   const assigned = !!selected && staff.includes(selected);
   const off = selected && shiftNow(s) === shift && selected.calledOff === shiftKey(s);
   const unavailable = off && once && onlyToday(s, def.id) ? `${selected.name} is off this shift`
-    : atCap ? (reserved ? 'Reserved' : 'Full') : null;
+    : atCap ? 'Full' : null;
   const canAdd = !!selected && !assigned && !unavailable;
   const score = isTipJob(def.id) ? s.score : null;
   const event = eventLabel(def);
   const { name: title, desc, stat: statKey } = score ?? def;
   const schedule = blocked || off;
-  const prompt = unavailable ?? (!selected ? 'Drop a Bat here' : schedule ? `Schedule ${selected.name}` : `Assign ${selected.name}`);
+  const prompt = unavailable ?? (selected ? (schedule ? 'Schedule' : 'Assign') : null);
   const art = (score && jobArt(score.id)) || jobArt(def.id);
   return (
     <div
@@ -237,7 +235,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
       {event && (
         <div class="event-strip">
           <span class="event-tag">{event}</span>
-          {score ? `${score.usesLeft} left tonight` : onlyToday(s, def.id) ? 'Today only' : 'Coming up'}
+          {score ? `${score.usesLeft} left tonight` : onlyToday(s, def.id) ? 'Until closing' : 'Coming up'}
         </div>
       )}
       <div class="jc-top">
@@ -275,13 +273,13 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
             onDragStart={(ev) => (ev.stopPropagation(), startDrag(ev, c))}
             onDragEnd={() => ((draggedCrew = null), refresh())}
             onClick={(ev) => (ev.stopPropagation(), setJob(s, c, shift, once ? routine(c, shift) : 'rest'))}
-            title={once ? `Cancel and return to ${JOB[routine(c, shift)].name}` : `Click to send ${c.name} back to rest.`}
+            title={`Remove ${c.name} from this job`}
           >
             <Portrait look={c.look} sprite={crewSprite(c)} size={22} />
             <span>{c.name}</span>
           </button>
         ))}
-        {!assigned && (!staff.length || selected || atCap) && (
+        {!assigned && prompt && (
           <span class={`slot-empty ${unavailable ? 'closed' : schedule ? 'schedule' : ''}`}>{prompt}</span>
         )}
       </div>

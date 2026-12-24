@@ -80,7 +80,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
           <div class="pager-copy" key={page?.id}>
             <b>{page?.from ?? 'No messages'}</b>
             {visitor && <small>Waiting until {formatDate(dayOf(visitor.until)).slice(0, -6)}</small>}
-            {page && page === tip && <small>Tonight only</small>}
+            {page && page === tip && <small>Ends at 6 AM</small>}
             {page?.from === 'Hot Tip' && page !== tip && <small>Ended</small>}
             <div>{page?.text ?? 'Hot tips and inspection warnings will show up here.'}</div>
           </div>

@@ -50,7 +50,7 @@ export function CrewPanel({ s }: { s: GameState }) {
         ))}
       </div>
       {s.ladder.map((v) => (
-        <button class="ladder-row" onClick={() => (showVisitor(s, v), refresh())} title="Someone is waiting at the ladder.">
+        <button class="ladder-row" onClick={() => (showVisitor(s, v), refresh())}>
           <Portrait look={v.candidate.look} sprite={crewSprite(v.candidate)} size={22} />
           <span>
             {v.candidate.name} is waiting at the ladder · until {formatClock(v.until)} on {formatDate(dayOf(v.until))}
@@ -148,7 +148,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span> · {c.thought}
           </div>
           <div class="crew-bars">
-            <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title="Energy. Rest refills it." />
+            <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title="Rest restores energy." />
           </div>
         </div>
         {!away && <span class="crew-toggle" aria-hidden="true">{expanded ? '▴' : '▾'}</span>}
@@ -186,7 +186,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
           <div class="bio">"{c.bio}"</div>
           {s.crew.map(other => {
             const link = other !== c && c.state !== 'away' && other.state !== 'away' && roommateEffect(c, other);
-            return link && <div class={link.mood > 0 ? 'good' : 'warn'} title="Each pair counts once toward crew mood, up to ±6.">{other.name} · {link.text} ({link.mood > 0 ? '+' : ''}{link.mood})</div>;
+            return link && <div class={link.mood > 0 ? 'good' : 'warn'} title="Crew mood">{other.name} · {link.text} ({link.mood > 0 ? '+' : ''}{link.mood})</div>;
           })}
           {c.wish && (c.wishDone || levelOf(s) >= BUILD[c.wish].level - 1) && (
             <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>

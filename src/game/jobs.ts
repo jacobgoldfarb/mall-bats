@@ -106,7 +106,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'zalez': {
       const value = charmValue(s, c);
       const goods = Math.min(s.score?.goods ?? 0, freeSpace(s, 'goods'));
-      return `${range(value * 0.9, value * 1.1, cash)}${goods ? ' + ' + goods + ' goods' : ''}, once`;
+      return `${range(value * 0.9, value * 1.1, cash)}${goods ? ' + ' + goods + ' goods' : ''}`;
     }
     case 'breakers':
       return skill.blackout + ' min blackout (cameras & sensors off)';

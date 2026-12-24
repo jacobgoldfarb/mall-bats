@@ -90,7 +90,7 @@ export interface BuildDef {
 }
 
 const BUILDS_AS_WRITTEN: BuildDef[] = [
-  { id: 'carpet', name: 'Carpeted Deck', category: 'structure', cost: 19, level: 2, desc: '35% quieter. $19 new, $13 over plywood. R changes colour.', flavor: 'The cinema had three rolls left.' },
+  { id: 'carpet', name: 'Carpeted Deck', category: 'structure', cost: 19, level: 2, desc: '35% quieter.', flavor: 'The cinema had three rolls left.' },
   { id: 'deck', name: 'Plywood Deck', category: 'structure', cost: 6, level: 1, desc: 'Supports gear and gives Bats a path. Drag from the hatch.', flavor: 'Ceiling tiles hold four pounds. Plywood holds you.' },
   { id: 'sleeping_bag', name: 'Sleeping Bag', category: 'living', cost: 15, level: 1, portable: true, beds: 1, comfort: 1, desc: '1 bed, +1 comfort.', flavor: 'Smells like a sleepover from 1997.' },
   { id: 'crate', name: 'Milk Crate Stash', category: 'living', cost: 12, level: 1, portable: true, partsCap: 75, goodsCap: 40, desc: '+75 parts, +40 goods storage. Blocks Dale’s flashlight.', flavor: 'Property of Northgate Dairy. Allegedly.' },
@@ -209,9 +209,9 @@ export const JOBS: JobDef[] = [
   { id: 'stockroom', name: 'Stockroom Pilfer', shift: 'night', spot: 'stockroom', level: 2, stat: 'stealth', cycle: 25, sketch: 0, desc: 'Back-of-house overflow boxes. Busted electronics nobody will miss... much.', yields: 'Parts, sometimes goods', risk: 'low' },
   { id: 'pallets', name: 'Dock Pallets', shift: 'night', spot: 'pallets', level: 4, stat: 'handy', cycle: 25, sketch: 0, desc: 'Return-to-vendor pallets from Zellers. Nobody inventories broken stuff.', yields: 'Parts', risk: 'low' },
   { id: 'lostfound', name: 'Lost & Found Raid', shift: 'night', spot: 'lostfound', level: 7, stat: 'stealth', cycle: 45, sketch: 0, desc: 'Inside the Security Office. While Gary is out on patrol.', yields: 'Goods, $, parts', risk: 'high' },
-  { id: 'zalez', name: 'The Charm Job', shift: 'night', spot: 'zalez', level: 9, stat: 'stealth', cycle: 60, sketch: 0, desc: 'The diamonds are still in the display case. Trip the breakers and use a Rope Drop into Charm.', yields: '$$$$, once', risk: 'high' },
+  { id: 'zalez', name: 'The Charm Job', shift: 'night', spot: 'zalez', level: 9, stat: 'stealth', cycle: 60, sketch: 0, desc: 'The diamonds are still in the display case. Trip the breakers and use a Rope Drop into Charm.', yields: '$$$$', risk: 'high' },
   { id: 'breakers', name: 'Trip the Breakers', shift: 'night', spot: 'breakers', level: 8, stat: 'handy', cycle: 45, sketch: 0, desc: 'Kill the main sub-panel in Electrical. Higher Handy keeps the cameras and sensors off longer.', yields: 'Blackout', risk: 'high' },
-  { id: 'score', name: "Tonight's Score", shift: 'night', level: 3, stat: 'stealth', cycle: 35, sketch: 0, desc: 'A one-night opportunity on the mall floor. Gone by 6 AM.', yields: 'Hot tip haul', risk: 'high' },
+  { id: 'score', name: "Tonight's Score", shift: 'night', level: 3, stat: 'stealth', cycle: 35, sketch: 0, desc: 'Follow the Hot Tip before 6 AM.', yields: 'Hot tip haul', risk: 'high' },
   { id: 'doorbuster', name: 'Hold a Spot in Line', shift: 'day', spot: 'doorbuster', only: [11, 26], level: 1, stat: 'charm', cycle: 20, sketch: 0, desc: 'Shoppers pay cash to skip the Zellers doorbuster line.', yields: '$$', risk: 'low' },
   { id: 'tinker', name: 'Tinker at Workbench', shift: 'both', home: ['workbench'], level: 4, stat: 'handy', cycle: 75, sketch: 0, desc: 'Parts in, goods out. Loud.', yields: 'Parts → Goods', risk: 'none' },
   { id: 'rig', name: 'Rig the Meters', shift: 'both', home: ['splice'], level: 5, stat: 'handy', cycle: 45, sketch: 0, desc: 'Fiddle with your hottest splice so the meter downstairs reads low.', yields: 'Smaller power bill', risk: 'none' },

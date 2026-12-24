@@ -430,10 +430,7 @@ function Help() {
               <Icon name="leisure" /> Noise & Smell
             </h4>
             <p>
-              Carpet costs $19 a tile or $13 over plywood. Press R to change colour. After ten minutes, moving heavy gear costs 5 energy and 10% of its base price, rounded up. Portable gear moves free.
-            </p>
-            <p>
-              Some rooms mask more noise and smell than others. A TV over Galaxy is fine. A TV over Coles is not. The <b>Noise</b> and <b>Smell</b> maps show what's leaking.
+              Put the TV over Galaxy. Coles can hear every word. Check the <b>Noise</b> and <b>Smell</b> maps for cover.
             </p>
           </section>
           <section>
@@ -441,7 +438,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              At 100 complaints the store calls for help. Click the warning to find the source. Bats head for cover and can stash small gear. Move heavy items early or spend energy to pack them. Dale checks the gold tiles. Milk crates block his beam. Knock to turn him, cut the lights, or use <b>Take cover</b> to keep everyone still. Suspicion rises after eight minutes in the beam. Only police tear up decks.
+              At 100 complaints, the store calls for an inspection. Open the warning to find the source and pack exposed gear. Keep Bats out of Dale’s beam on the gold tiles or Suspicion rises.
             </p>
           </section>
           <section>
@@ -473,7 +470,7 @@ function Help() {
               <Icon name="mall" /> Mall Floor
             </h4>
             <p>
-              Some <b>Hide</b> gear goes on the mall floor. Pick a spot and a Bat runs it down when they're free, with all the usual risk.
+              A Bat carries floor gear from the <b>Hide</b> tab down to the mall. Guards can spot them on the way.
             </p>
           </section>
           <section>
@@ -489,7 +486,7 @@ function Help() {
               <Icon name="work" /> Jobs
             </h4>
             <p>
-              Open the <b>Job Board</b> (J) and give each Bat a <b>Day</b> and a <b>Night</b> job. Night pays better, but Gary is out there—use <b>Knock</b> (K) to lure a guard away, or <b>All home</b> (G) to pull everyone up. Sketchy day jobs and close calls get a Bat <b>Noticed</b>, then <b>Wanted</b>. Lay low upstairs or wear a kiosk name tag before Officer Dana makes an arrest.
+              Give each Bat a day and night job on the <b>Job Board</b> (J). Risky jobs and close calls get a Bat <b>Noticed</b>, then <b>Wanted</b>. Lie low upstairs or work the kiosk before Officer Dana makes an arrest.
             </p>
           </section>
           <section>
@@ -514,7 +511,7 @@ function Help() {
           </section>
           <section>
             <h4>Controls</h4>
-            <p>Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Pager · B Build · Delete or Backspace to remove · M Move · K Knock · G All home · O cycle overlays · X toggle x-ray (or hold Alt) · Esc for the menu</p>
+            <p>Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Pager · B Build · Delete or Backspace to remove · M Move · R Rotate or change carpet colour · K Knock to lure guards · G All home · O cycle overlays · X toggle x-ray (or hold Alt) · Esc for the menu</p>
           </section>
         </div>
         <div class="modal-choices">

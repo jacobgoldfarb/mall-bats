@@ -92,7 +92,7 @@ export function Dots({ n, color = '#2ad4c8', bonus = 0 }: { n: number; color?: s
 }
 
 export function LockedLevel({ level }: { level: number }) {
-  return <span class="locked-level"><i class="padlock" aria-hidden="true" />Locked · Level {level}</span>;
+  return <span class="locked-level"><i class="padlock" role="img" aria-label="Locked" />Level {level}</span>;
 }
 
 export function PurchaseButton({ stock, cost, parts, small, title, children, onClick }: {

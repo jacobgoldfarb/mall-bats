@@ -11,7 +11,7 @@ import { LOW_MOOD, MEAL_HOURS, mealNeed, moodTarget } from '../game/needs';
 import { feedBlocked, feedTamagotchi, KNOCK_RANGE, knockBlocked } from '../game/npc';
 import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
 import { suspicionGain, suspicionLevel, auctionBid, levelOf } from '../game/ops';
-import { buildCost, startingCost, moveCost, clearJam, deckRemovalBlocked, demolishAt, removalCash, noiseCoverFactor, noiseField, popupName, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
+import { buildCost, startingCost, moveCost, MOVE_ENERGY, clearJam, deckRemovalBlocked, demolishAt, removalCash, noiseCoverFactor, noiseField, popupName, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
 import type { Crew, GameState, Inspection, Placed } from '../game/state';
 import { weatherAt } from '../game/weather';
 import { AUCTION_DAY, nightStart, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt, phaseLabel } from '../game/time';
@@ -247,7 +247,7 @@ export function ObjectiveCard({ s }: { s: GameState }) {
   const open = app.objectiveOpen;
   const hours = mallHours(dayOf(s.time));
   return (
-    <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.objectiveOpen = !open), refresh())} title={open ? 'Click to minimize' : 'Click for details'}>
+    <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.objectiveOpen = !open), refresh())} aria-expanded={open}>
       {open && <Scene name={['deck', 'bed', 'fishing', 'lamp'][s.objective]} class="objective-art" />}
       <div class="obj-label">
         <span>
@@ -553,9 +553,6 @@ export function BottomBar({ s }: { s: GameState }) {
           <span>
             <kbd>RMB</kbd>pan
           </span>
-          <span>
-
-          </span>
         </div>
       )}
     </div>
@@ -582,6 +579,10 @@ const activity: Record<string, string> = {
   leaving: 'Heading out', wishing: 'Making a wish', eating: 'Eating lunch', wait: 'Waiting',
   leave: 'Returning to maintenance', walk: 'On the move', investigate: 'Investigating a noise',
 };
+
+function moveLabel(cost: number) {
+  return cost ? `Move · ${money(cost)} + ${MOVE_ENERGY} energy` : 'Move · Free';
+}
 
 export function Tooltip({ s }: { s: GameState }) {
   const scale = app.uiScale * app.hudSize / 100;
@@ -639,12 +640,8 @@ export function Tooltip({ s }: { s: GameState }) {
   const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
   const noiseMask = tenant?.noiseMask ?? r.noiseMask;
   const smellMask = tenant ? tenant.smellMask : r.smellMask;
-  const sensitivity = tenant ? tenant.sensitivity : r.sensitivity;
   const powerRatio = r.ceiling ? powerProjectRatio(s, ri) : 0;
   const ov = app.view.overlay;
-  const vibe =
-    (noiseMask >= 0.7 ? 'Loud inside, hides noise.' : noiseMask <= 0.25 ? 'Very little noise cover.' : sensitivity >= 1.1 ? 'Alert staff downstairs.' : 'Normal mall chatter.') +
-    (smellMask >= 0.75 ? ' Exhaust hides smells.' : '');
   const showComplaint = !rs.popup && rs.complaint >= 15;
   const showPower = ov === 'power' || powerRatio >= 0.85;
   const showManager = r.kind === 'store' && !rs.popup && rs.strain >= 1;
@@ -667,7 +664,7 @@ export function Tooltip({ s }: { s: GameState }) {
       {placement && type && (
         <div class={`tt-action ${placement.error ? 'invalid' : placement.short ? 'warn' : 'good'}`}>
           {placement.error || (placement.short ? shortfall(s, placement.cost, placement.parts) :
-            app.view.moving !== null ? (placement.cost ? 'Move for ' + money(placement.cost) : 'Move here') :
+            app.view.moving !== null ? moveLabel(placement.cost) :
             `Place for ${money(placement.cost)}${placement.parts ? ` + ${placement.parts} parts` : ''}`)}
         </div>
       )}
@@ -678,7 +675,6 @@ export function Tooltip({ s }: { s: GameState }) {
         {isOwner(s) && r.kind === 'store' && !rs.vacant && !rs.popup && <i class="good"> · ${tenantRent(s, ri)}/day</i>}
       </div>
       {!rs.popup && !rs.vacant && (tenant?.desc || r.blurb) && <div class="tt-blurb">{tenant?.desc ?? r.blurb}</div>}
-      {r.ceiling && !rs.vacant && !rs.popup && <div class="tt-line muted">{vibe}</div>}
       {showGrid && (
         <div class="tt-grid">
           {showCover && ov === 'noise' && (
@@ -866,8 +862,8 @@ export function SelectedObject({ s }: { s: GameState }) {
             </button>
           )}
           {!def.floor && (
-            <button class="btn small" disabled={!!o.haul} title="Portable gear moves free. After 10 minutes, moving heavy gear costs 5 energy and 10% of its base price, rounded up." onClick={() => (startMove(o), refresh())}>
-              {o.haul ? 'Moving' : 'Move'}{!o.haul && moveCost(s, o) ? ' · ' + money(moveCost(s, o)) : ''}<kbd>M</kbd>
+            <button class="btn small" disabled={!!o.haul} onClick={() => (startMove(o), refresh())}>
+              {o.haul ? 'Moving' : moveLabel(moveCost(s, o))}<kbd>M</kbd>
             </button>
           )}
           <button
