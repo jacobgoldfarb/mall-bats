@@ -14,7 +14,7 @@ import { Icon } from './icons';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
 import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
-import { NightWatch, BottomBar, BuildPanel, CrewPanel, InspectionPanel, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
+import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
   clearFeedback();
@@ -28,7 +28,6 @@ export function startGame(s: GameState, slot = app.slot) {
   app.closeUntil = 0;
   app.slowUntil = 0;
   app.advancing = false;
-  app.inspectionsOpen = s.inspections.length > 0;
   app.levelUp = null;
   app.toasts = [];
   app.screen = 'game';
@@ -76,7 +75,7 @@ export function App() {
         <div class="center-stack">
           {app.advancing && <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>32× · Stop<kbd>Space</kbd></button>}
           <ObjectiveCard s={s} />
-          <InspectionPanel s={s} />
+          <MallNotices s={s} />
           <NightWatch s={s} />
           {app.paused && !s.modals.length && app.menu === 'none' && (
             <div class="paused-banner">
@@ -378,14 +377,14 @@ function Settings() {
         <label class="field check">
           <input
             type="checkbox"
-            checked={app.autoPause}
+            checked={app.watchDale}
             onChange={(e) => {
-              app.autoPause = (e.target as HTMLInputElement).checked;
-              localStorage.setItem('dropceiling.autopause', app.autoPause ? '1' : '0');
+              app.watchDale = (e.target as HTMLInputElement).checked;
+              localStorage.setItem('dropceiling.watchDale', app.watchDale ? '1' : '0');
               refresh();
             }}
           />
-          <span>Auto-pause when an inspection is scheduled</span>
+          <span>Show Dale when he opens the ceiling</span>
         </label>
         <label class="field check">
           <input type="checkbox" checked={app.autoSlow} onChange={(e) => {
@@ -441,7 +440,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              At 100 complaints the store calls for help. Click the warning to find the source. Bats head for cover and can stash small gear. Move heavy items early or spend energy to pack them. Dale checks the gold tiles. Milk crates block his beam. Knock to turn him, cut the lights, or use <b>Take cover</b> to keep everyone still. Suspicion rises after eight minutes in the beam. Only police tear up decks.
+              At 100 complaints the store calls for help. Bats hide on their own. Crates block Dale’s flashlight. A workshop raises a few eyebrows. Beds or a sighting raise more Suspicion. Electricians cut splices. Police can tear up your home. Insider Gary can bury a work order through the pager.
             </p>
           </section>
           <section>
@@ -449,7 +448,7 @@ function Help() {
               <Icon name="food" /> Food & Mood
             </h4>
             <p>
-              The Bats eat together at <b>8 AM and 8 PM</b>. <b>Mood</b> is shared: comfort, beds and hot meals keep it up, and happy Bats work faster. Stay miserable and someone leaves.
+              The Bats eat together at <b>8 AM and 8 PM</b>. <b>Mood</b> is shared. Click it to see what helps. Missing a whole meal costs 30 Mood immediately, then 40 for the next. The crew needs a full meal to recover.
             </p>
           </section>
           <section>
@@ -497,7 +496,7 @@ function Help() {
               <Icon name="alert" /> Suspicion
             </h4>
             <p>
-              <b>Suspicion</b> is how sure the mall is that someone lives upstairs. It brings more guards, more cameras and more inspections. It cools off on quiet nights. At <b>100%</b>, the Bats are evicted.
+              <b>Suspicion</b> is how sure the mall is that someone lives upstairs. It brings more guards, more cameras and more inspections. It cools off on quiet nights. Click the meter to see why it changed. At <b>100%</b>, the Bats are evicted.
             </p>
           </section>
           <section>

@@ -682,7 +682,8 @@ function furnish(layout: Layout) {
   add('lostfound', 35, 0, { color: '#2a5aa0', color2: '#ffd000', label: 'LOST & FOUND' });
   for (let x = 37; x <= 41; x++) add('panel', x, 0, { color: '#9aa0a6', color2: '#ffd000' });
 
-  for (const x of [7, 16, 27, 38]) if (free(x, 2)) add('boxes', x, 2, { color: '#b08b5a', color2: '#8a6a40' });
+  // Keep the Electrical staff entrance at (38, 2) clear for breaker runs.
+  for (const x of [7, 16, 27, 40]) if (free(x, 2)) add('boxes', x, 2, { color: '#b08b5a', color2: '#8a6a40' });
   add('ladder', layout.hatch.x, layout.hatch.y, { blocks: false, color: '#c9a23a', color2: '#7a6a3a' });
 
   add('photobooth', 36, 13);

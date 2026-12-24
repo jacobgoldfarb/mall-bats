@@ -11,9 +11,9 @@ import { banditForage, updateBandit } from './bandit';
 import { costumesWearOff, ventOfferings } from './hijinx';
 import { decoyPrice, inActiveInspection, inspectionHotspotUpdate, rollInspection, scheduleInspection } from './inspect';
 import { C_OPEN, LAYOUT, N, W, H, idx, inBounds } from './layout';
-import { FOOD_PRICE, MEAL_HOURS, addMood, comfortSalesMult, hourlyMood, serveMeal } from './needs';
+import { FOOD_PRICE, MEAL_HOURS, TIRED_MOOD_ENERGY, remember, addMood, moodSalesMult, hourlyMood, serveMeal } from './needs';
 import { checkObjectives, GUIDE_LEN } from './objectives';
-import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionDecay, suspicionLevel, unlock, updateCameras } from './ops';
+import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionGain, suspicionDecay, suspicionLevel, unlock, updateCameras } from './ops';
 import { detection, ensureStaff, onPatrolRoute, spawnDiner, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems, updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
 import { AUCTION_DAY, dayOf, hourCurve, mallHours, md, minuteOfDay, phaseAt, seasonFactor, weekday, type Phase } from './time';
@@ -119,6 +119,8 @@ function strainStore(s: GameState, ri: number) {
 }
 
 function reportStore(s: GameState, ri: number, reason: string) {
+  // Repeated noise on one work order shouldn't end a tenant's lease in an afternoon.
+  if (s.inspections.some(i => i.room === ri && i.state !== 'done' && (i.kind === 'complaint' || i.kind === 'sweep'))) return;
   const lockdown = suspicionLevel(s.suspicion) >= 4;
   strainStore(s, ri);
   if (lockdown) {
@@ -147,7 +149,7 @@ function complaints(s: GameState, dt: number) {
       rs.complaint = 0;
       continue;
     }
-    if (festival) continue;
+    if (festival || s.inspections.some(i => i.room === ri && i.state !== 'done' && (i.kind === 'complaint' || i.kind === 'sweep'))) continue;
     const p = presence(s, ri, phase);
     if (p <= 0) continue;
     const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
@@ -190,6 +192,7 @@ function complaints(s: GameState, dt: number) {
         if (what === 'a weird smell') return (o.type === 'hot_plate' && o.usedUntil > s.time) || (o.type === 'hot_tub' && o.powered);
         return o.powered && BUILD[o.type].noise && (BUILD[o.type].noiseWhen !== 'use' || o.usedUntil > s.time);
       }).sort((a, b) => (BUILD[b.type].noise ?? 0) - (BUILD[a.type].noise ?? 0))[0];
+      rs.complaintCause = what;
       rs.culprit = source ? BUILD[source.type].name : what;
       rs.smellComplaint = what === 'a weird smell';
       if (source) {
@@ -280,7 +283,7 @@ export function checkWishes(s: GameState) {
     const met = s.objects.some((o) => o.type === c.wish && o.powered);
     if (!met) continue;
     c.wishDone = true;
-    addMood(s, 6);
+    remember(s, 'wish', c.name + ' got a ' + BUILD[c.wish].name, 8);
     log(s, `${c.name} finally got a ${BUILD[c.wish].name}. Hasn't moved from it all morning.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
     sfx('good');
   }
@@ -327,9 +330,9 @@ export const powerProjectRatio = (s: GameState, ri: number): number => {
   return cap > 0 ? powerProjected(s, ri) / cap : 0;
 };
 
-function biggestTap(s: GameState, ri: number) {
+export function biggestTap(s: GameState, ri: number) {
   const tap = s.objects.filter((o) => o.type === 'splice' && o.tapRoom === ri).sort((a, b) => b.supplyLoad - a.supplyLoad)[0];
-  return tap ? { x: tap.x, y: tap.y } : undefined;
+  return tap;
 }
 
 function overBudget(s: GameState, projection: number) {
@@ -382,7 +385,7 @@ function ebay(s: GameState, dt: number) {
   const lot = Math.min(LOT, s.goods - reserve);
   if (lot < 1) return;
   s.goods -= lot;
-  const price = Math.round(rand.range(30, 52) * (lot / LOT) * comfortSalesMult(s));
+  const price = Math.round(rand.range(30, 52) * (lot / LOT) * moodSalesMult(s));
   earn(s, price);
   s.stats.ebaySold += lot;
   mailedParcel(s);
@@ -401,7 +404,7 @@ function refillPools(s: GameState) {
   s.pools.arcade = open('funzone') ? Math.round(60 + 140 * tf) : 0;
   s.pools.radiohut = open('radiohut') ? 75 : 0;
   s.pools.pallets = Math.round(60 + 40 * tf);
-  s.pools.stockroom = 45 + (salvaging(s) ? SALVAGE_STOCK : 0);
+  s.pools.stockroom = 14 + (salvaging(s) ? SALVAGE_STOCK : 0);
   s.pools.lostfound = 5 + (tf > 1.5 ? 3 : 0);
   s.pools.samples = Math.round(24 + 12 * tf);
 }
@@ -412,7 +415,7 @@ function creditNight(s: GameState) {
   if (s.stats.nightsClean >= 10) unlock(s, 'GHOST');
   if (s.stats.nightsClean > 0 && s.stats.nightsClean % 5 === 0) {
     addMood(s, 6);
-    s.suspicion = Math.max(0, s.suspicion - 2);
+    raiseSuspicion(s, -2, 'Five clean nights');
     log(s, `${s.stats.nightsClean} clean nights in a row. Crew mood up, Suspicion down.`, 'good');
     sfx('good');
   }
@@ -428,12 +431,12 @@ function newDay(s: GameState) {
     s.food -= spoiled;
     if (spoiled >= 2) log(s, `${spoiled} food spoiled overnight. A Mini-Fridge would fix that.`, 'info');
   }
-  s.food = Math.min(s.food, d.foodCap);
+  if (!(s.flags.blackoutUntil > s.time)) s.food = Math.min(s.food, d.foodCap);
   s.gary.affinity = Math.max(0, s.gary.affinity - (s.gary.insider ? 0 : 1));
   s.mallHealth = Math.max(0.1, s.mallHealth - 0.0035);
   for (const rs of s.rooms) rs.strain = Math.max(0, rs.strain - STRAIN_FADE_PER_DAY);
 
-  s.suspicion = Math.max(0, s.suspicion - suspicionDecay(s, !s.spottedTonight));
+  raiseSuspicion(s, -suspicionDecay(s, !s.spottedTonight), s.spottedTonight ? 'Morning cooling' : 'Quiet night');
   updateCameras(s);
   delete s.flags.awaitingReturn;
   if (s.spottedTonight) s.stats.nightsClean = 0;
@@ -528,7 +531,7 @@ function heistAftermath(s: GameState) {
   scheduleInspection(s, ri, 'sweep', 'Someone came through the ceiling at Charm.');
 }
 
-const PREMIUM_PER_DAY = [0, 0, 0, 250, 500];
+export const PREMIUM_PER_DAY = [0, 0, 0, 250, 500];
 
 function developerPressure(s: GameState) {
   const lvl = suspicionLevel(s.suspicion);
@@ -545,20 +548,23 @@ function developerPressure(s: GameState) {
 const names = (crew: Crew[]) => crew.map((c) => c.name).join(' and ');
 
 function morningReport(s: GameState) {
-  const reasons = Object.entries(s.tally.suspicion)
+  const changes = Object.entries(s.tally.suspicion);
+  const net = changes.reduce((sum, [, item]) => sum + item.amount, 0);
+  const reductions = changes.filter(([, t]) => t.amount < 0);
+  const reasons = changes
     .filter(([, t]) => t.amount >= 0.5)
     .sort((a, b) => b[1].amount - a[1].amount);
   const gained = reasons.reduce((a, [, t]) => a + t.amount, 0);
   const present = s.crew.filter((c) => c.state !== 'away');
   const hot = present.filter((c) => c.heat >= 60);
-  const empty = present.filter((c) => c.energy < 20);
+  const empty = present.filter((c) => c.energy < TIRED_MOOD_ENERGY);
   const earned = Math.round(s.todayIncome);
-  const susNotes = reasons.slice(0, 3).map(([reason, t]) => `${reason}${t.count > 1 ? ` ×${t.count}` : ''}`);
+  const susNotes = [...reasons.slice(0, 3), ...reductions].map(([reason, t]) => `${reason} ${suspicionGain(t.amount)}`);
   const warnings: string[] = [];
   if (hot.length) warnings.push(`Officer Dana keeps noticing ${names(hot)}.`);
   if (empty.length) warnings.push(`${names(empty)} ${empty.length === 1 ? 'is' : 'are'} running on empty.`);
   const lines = [`Morning report: $${earned.toLocaleString()} came in yesterday.`];
-  for (const note of susNotes) lines.push(`${note}.`);
+  if (susNotes.length || net) lines.push(`Suspicion ${suspicionGain(net)} net · ${susNotes.join(' · ')}.`);
   for (const w of warnings) lines.push(w);
   log(s, lines.join(' '), gained >= 3 ? 'warn' : 'info');
   s.briefing = null;
@@ -588,7 +594,10 @@ function onHour(s: GameState) {
   if (hour === 8 && weekday(day) === 5) billPreview(s);
   if (s.business.popupRoom >= 0 && phaseAt(s.time) === 'open') {
     const amt = walkInIncome(s.business.popupRoom, crowdNow(s));
-    if (amt > 0) earn(s, amt);
+    if (amt > 0 && s.goods >= 1) {
+      s.goods--;
+      earn(s, amt);
+    }
   }
   skimRackets(s);
   dripSabotage(s);
@@ -820,6 +829,28 @@ export function moveBlocked(s: GameState, o: Placed, x: number, y: number): stri
   return null;
 }
 
+// Walk the same two paths as a real mover on a copy. The item remains exposed
+// until delivery and is refunded if the inspector arrives early.
+export function haulPreview(s: GameState, o: Placed, x: number, y: number) {
+  const carrier = s.crew.find(availableMover);
+  if (!carrier || !moveCost(s, o, x, y)) return null;
+  const copy = { ...carrier };
+  const leg = (tx: number, ty: number, speed: number) => {
+    if (!goTo(s, copy, [N + idx(tx, ty)]) || copy.path.some(n => n < N)) return Infinity;
+    let distance = 0;
+    for (const n of copy.path.slice(1)) {
+      const px = n % W + 0.5, py = Math.floor((n - N) / W) + 0.5;
+      distance += Math.hypot(px - copy.x, py - copy.y);
+      copy.x = px;
+      copy.y = py;
+    }
+    return distance / speed;
+  };
+  const minutes = Math.ceil(leg(o.x, o.y, 0.34) + leg(x, y, 0.16) + 1);
+  const late = s.inspections.some(i => i.state === 'scheduled' && s.time + minutes >= i.at);
+  return { name: carrier.name, minutes, late };
+}
+
 export function moveObject(s: GameState, o: Placed, x: number, y: number): string | null {
   const err = moveBlocked(s, o, x, y);
   if (err || (o.x === x && o.y === y)) return err;
@@ -891,6 +922,7 @@ export function demolishAt(s: GameState, x: number, y: number, layer: 0 | 1 = 1)
   const d = getDerived(s);
   const obj = (layer === 0 ? d.floorAt : d.objAt).get(i);
   if (obj) {
+    if (layer === 1 && inActiveInspection(s, x, y)) return 'Wait for the ladder to come down';
     if (obj.haul) return 'Move in progress';
     uncover(s, obj);
     s.objects = s.objects.filter((o) => o !== obj);

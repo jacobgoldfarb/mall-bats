@@ -3,7 +3,6 @@
 import { BUILD, BUILDS, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
 import { jobBlocked } from '../game/crew';
 import { recruitBlocked, resolveModal, showVisitor } from '../game/events';
-import { reactToInspections } from './inspectionPlan';
 import { N, W, idx, inBounds } from '../game/layout';
 import { levelOf, rand } from '../game/ops';
 import { buyFood, demolishAt, leaseKiosk, openPopup, placeObject, tick } from '../game/sim';
@@ -13,7 +12,7 @@ import { dayOf, minuteOfDay } from '../game/time';
 export type Playstyle = 'good' | 'bad' | 'chaotic';
 
 export const PLAYSTYLES: { id: Playstyle; name: string; desc: string }[] = [
-  { id: 'good', name: 'Good', desc: 'The balance bot: quiet build, feeds the crew, rotates jobs, dodges inspections.' },
+  { id: 'good', name: 'Good', desc: 'The balance bot: quiet build, feeds the crew, rotates jobs.' },
   { id: 'bad', name: 'Bad', desc: 'Careless: no food runs, few beds, everyone on the riskiest jobs, ignores inspections.' },
   { id: 'chaotic', name: 'Chaotic', desc: 'Random builds anywhere, random jobs every hour, random demolitions and modal picks.' },
 ];
@@ -100,13 +99,11 @@ export function resolveModals(s: GameState, style: Playstyle) {
 
 function manageGood(s: GameState) {
   const r = levelOf(s);
-  reactToInspections(s);
   if (s.food < 8) buyFood(s, 10);
   const reserve = s.crew.length < 3 ? 60 : 20;
   for (const [x, y] of DECK_PLAN) if (s.cash > reserve) placeObject(s, 'deck', x, y);
-  const threatened = new Set(s.inspections.filter((i) => i.state === 'scheduled').flatMap((i) => OBJ_PLAN.filter((o) => Math.max(Math.abs(o.x - i.x), Math.abs(o.y - i.y)) <= i.radius)));
   for (const o of OBJ_PLAN) {
-    if (threatened.has(o) || r < BUILD[o.type].level || s.cash < o.minCash + reserve) continue;
+    if (r < BUILD[o.type].level || s.cash < o.minCash + reserve) continue;
     if (s.objects.some((p) => p.x === o.x && p.y === o.y)) continue;
     placeObject(s, o.type, o.x, o.y);
   }
@@ -158,7 +155,6 @@ function manageChaotic(s: GameState) {
     demolishAt(s, o.x, o.y, BUILD[o.type].floor ? 0 : 1);
   }
   if (chance(0.3)) buyFood(s, Math.floor(Math.random() * 15));
-  if (chance(0.2)) reactToInspections(s);
   for (const c of s.crew) {
     if (chance(0.5)) c.nightJob = pick(ALL_JOBS.filter((j) => !jobBlocked(s, c, j))) ?? 'rest';
     if (chance(0.5)) c.dayJob = pick(ALL_JOBS.filter((j) => !jobBlocked(s, c, j))) ?? 'rest';

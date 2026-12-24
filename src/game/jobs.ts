@@ -1,7 +1,8 @@
-import type { Shift } from './orders';
-import { LOST_FOUND, charmValue, jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
-import { JOB, LOT, type JobDef, type JobId } from './defs';
-import { comfortSalesMult, stat } from './needs';
+import { scheduledJob, type Shift } from './orders';
+import { panelTravel, LOST_FOUND, charmValue, jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
+import { JOB, RAID_BONUS, fastRaid, LOT, type JobDef, type JobId } from './defs';
+import { projectedSuspicion, suspicionGain } from './ops';
+import { moodSalesMult, stat } from './needs';
 import type { Crew, GameState } from './state';
 import { dayOf, formatClock, mallHours, md, minuteOfDay, nightEnd, nightStart, seasonFactor } from './time';
 
@@ -26,6 +27,7 @@ export function shiftStatus(s: GameState, c: Crew, shift: Shift): string | null 
 
 export interface JobEstimate {
   yields: string;
+  darkYield?: string;
   limit: string | null;
   risk: JobDef['risk'];
   stat: { name: string; value: number };
@@ -57,7 +59,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'arcade':
       return `${range((4 + stat(s, c, 'handy') * 2.2) * 0.8 * n, (4 + stat(s, c, 'handy') * 2.2) * 1.2 * n, cash)}/hr`;
     case 'busk': {
-      const base = (1 + stat(s, c, 'charm')) * crowd * (has(c, 'performer') ? 1.6 : 1) * (costumeOf(c)?.busk ?? 1) * comfortSalesMult(s) * n;
+      const base = (1 + stat(s, c, 'charm')) * crowd * (has(c, 'performer') ? 1.6 : 1) * (costumeOf(c)?.busk ?? 1) * moodSalesMult(s) * n;
       return `${range(base * 0.6, base * 1.4, cash)}/hr`;
     }
     case 'dumpster':
@@ -67,11 +69,11 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'samples':
       return `${per(skill.samples * n)} food/hr`;
     case 'radiohut':
-      return `${per((stat(s, c, 'stealth') >= 4 ? 15 : 10) * n)} parts + ${per(1.75 * n)} goods/hr`;
+      return `${per((stat(s, c, 'stealth') >= 4 ? 15 : 10) * n)} parts + ${per(n)} goods/hr`;
     case 'pallets':
       return `${per((7.5 + skill.pallets) * n)} parts/hr`;
     case 'stockroom':
-      return `${per(4 * n)} parts + ${per(n)} goods/hr`;
+      return `${per(2 * n)} goods/hr`;
     case 'lostfound':
       return `Chance of $${LOST_FOUND.minCash}–${LOST_FOUND.maxCash}, ${LOST_FOUND.goods} goods or ${LOST_FOUND.parts} parts`;
     case 'gary':
@@ -85,8 +87,6 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'kiosk':
     case 'popup': {
       const terms = saleTerms(s, c, job, crowd);
-      if (job === 'popup' && m >= 11 && !s.goods && s.parts >= 10)
-        return `$${Math.round(30 * terms.multiplier * n)}/hr from ${per(10 * n)} parts`;
       const sales = terms.chance * terms.attempts * n;
       const price = (terms.low + terms.high) / 2 * terms.multiplier;
       return `$${Math.round(sales * price)}/hr from ${per(LOT * sales)} goods · cools Heat`;
@@ -96,17 +96,17 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'rig':
       return `−${((2.5 + stat(s, c, 'handy') * 0.7) * n).toFixed(1)} kWh/hr off hottest bill`;
     case 'listings': {
-      const mult = (1.05 + stat(s, c, 'charm') * 0.12) * comfortSalesMult(s);
+      const mult = (1.05 + stat(s, c, 'charm') * 0.12) * moodSalesMult(s);
       return `${range(36 * mult * n, 58 * mult * n, cash)}/hr from ${per(LOT * n)} goods`;
     }
     case 'doorbuster': {
-      const base = (3 + stat(s, c, 'charm') * 2) * comfortSalesMult(s) * n;
+      const base = (3 + stat(s, c, 'charm') * 2) * moodSalesMult(s) * n;
       return `${range(base * 0.7, base * 1.3, cash)}/hr`;
     }
     case 'zalez': {
       const value = charmValue(s, c);
       const goods = Math.min(s.score?.goods ?? 0, freeSpace(s, 'goods'));
-      return `${range(value * 0.9, value * 1.1, cash)}${goods ? ' + ' + goods + ' goods' : ''}, once`;
+      return `${range(value * 0.9, value * 1.1, cash)}${goods ? ' + ' + goods + ' goods' : ''}`;
     }
     case 'breakers':
       return skill.blackout + ' min blackout (cameras & sensors off)';
@@ -128,8 +128,7 @@ function limitText(s: GameState, job: JobId): string | null {
     if (short.length) return `Not enough space for all ${short.join(' and ')}`;
   }
   if (job === 'zalez' && s.flags.blackoutUntil > s.time) return `Sensors off · ${Math.ceil(s.flags.blackoutUntil - s.time)} min left`;
-  if (job === 'breakers') return 'Raises Suspicion';
-  if (job === 'popup' && !s.goods && md(dayOf(s.time))[0] >= 11 && s.parts >= 10) return `${s.parts} parts in stash`;
+  if (job === 'breakers') return suspicionGain(projectedSuspicion(s, 6)) + ' Suspicion · security loses every feed';
   const pool = POOL_OF[job];
   if (pool) {
     const remaining = s.pools[pool] ?? 0;
@@ -142,15 +141,34 @@ function limitText(s: GameState, job: JobId): string | null {
     return job === 'fountain' || job === 'arcade' ? `$${left} left today` : `${left} left today`;
   }
   if (job === 'returns' || job === 'kiosk' || job === 'popup' || job === 'listings') return `${Math.floor(s.goods)} goods in stash`;
-  if (job === 'tinker') return `${Math.floor(s.parts)} parts in stash`;
+  if (job === 'tinker') return `10 Parts → 5 Goods · ${Math.floor(s.parts)} Parts left`;
   return null;
+}
+
+export function blackoutPlan(s: GameState) {
+  const active = s.flags.blackoutUntil > s.time;
+  const worker = s.crew.find(c => c.state !== 'away' && c.calledOff !== shiftKey(s) && scheduledJob(s, c, 'night') === 'breakers');
+  if (!worker && !active) return null;
+  const day = dayOf(s.time - 360);
+  const today = mallHours(day);
+  const tomorrow = mallHours(day + 1);
+  const start = today ? day * 1440 + nightStart(today.close) : s.time;
+  const end = (day + 1) * 1440 + (tomorrow ? nightEnd(tomorrow.open) : 360);
+  const delay = worker && worker.activeJob === 'breakers' && worker.state === 'working'
+    ? worker.workTimer : worker ? panelTravel(s, worker) + baseCycle(s, worker, 'breakers') : 0;
+  if (!active && !Number.isFinite(delay)) return null;
+  const cut = active ? s.time : Math.max(start, s.time) + delay;
+  const until = active ? s.flags.blackoutUntil : cut + jobSkill(s, worker!, 'breakers').blackout;
+  return { active, worker, cut, until, overlap: Math.max(0, Math.floor(Math.min(end, until) - cut)) };
 }
 
 export function jobEstimate(s: GameState, c: Crew, job: JobId): JobEstimate {
   const def = JOB[job];
   const skill = jobSkill(s, c, job);
   return {
-    yields: yieldText(s, c, job, 60 / baseCycle(s, c, job)),
+    yields: yieldText(s, c, job, (60 / baseCycle(s, c, job)) * (fastRaid(job) && s.flags.blackoutUntil > s.time ? 1 + RAID_BONUS : 1)),
+    darkYield: fastRaid(job) && !(s.flags.blackoutUntil > s.time) && blackoutPlan(s)?.overlap
+      ? yieldText(s, c, job, 60 * (1 + RAID_BONUS) / baseCycle(s, c, job)) : undefined,
     limit: limitText(s, job),
     risk: def.risk,
     stat: { name: skill.key.toUpperCase(), value: skill.rank },

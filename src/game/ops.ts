@@ -30,16 +30,10 @@ export function moment(art: Moment['art'], title: string, detail: string, bat?: 
   if (momentQueue.length > 4) momentQueue.shift();
 }
 
-export interface Notice {
-  text: string;
-  focus?: { x: number; y: number; layer: 0 | 1 };
-  pause: boolean;
-}
+export const noticeQueue: string[] = [];
 
-export const noticeQueue: Notice[] = [];
-
-export function notify(text: string, focus?: Notice['focus'], pause = false) {
-  if (noticeQueue.length < 6) noticeQueue.push({ text, focus, pause });
+export function notify(text: string) {
+  if (noticeQueue.length < 6) noticeQueue.push(text);
 }
 
 export function log(s: GameState, text: string, kind: LogKind = 'info', focus?: { x: number; y: number; layer: 0 | 1 }, from?: string) {
@@ -124,25 +118,29 @@ const BASE_SUSPICION_DECAY = { easy: 2.6, normal: 1.5, hard: 1.0 };
 export const CLEAN_NIGHT_DECAY = 1.5;
 
 export function suspicionDecay(s: GameState, cleanNight: boolean): number {
-  return BASE_SUSPICION_DECAY[s.difficulty] + (cleanNight ? CLEAN_NIGHT_DECAY : 0) + s.suspicion * 0.05;
+  // A quiet night helps more when management is already watching.
+  const extra = Math.min(2, Math.max(0, s.suspicion - 15) * 0.05);
+  const quiet = cleanNight ? CLEAN_NIGHT_DECAY + extra : 0;
+  return BASE_SUSPICION_DECAY[s.difficulty] + quiet + s.suspicion * 0.05;
 }
 
 const DIFF_SUSPICION = { easy: 0.7, normal: 1, hard: 1.3 };
 
 export function suspicionGain(amount: number) {
-  return amount > 0 && amount < 0.05 ? '<0.1' : '+' + Number(amount.toFixed(1));
+  return (amount > 0 ? '+' : amount < 0 ? '−' : '') +
+    (amount && Math.abs(amount) < 0.05 ? '<0.1' : Number(Math.abs(amount).toFixed(1)));
+}
+
+export function projectedSuspicion(s: GameState, amount: number) {
+  if (amount <= 0) return amount;
+  const d = getDerived(s);
+  const mitigation = d.nookSet.has('command') ? 0.75 : d.scanner ? 0.85 : 1;
+  return amount * DIFF_SUSPICION[s.difficulty] * mitigation * (s.gary.insider ? 0.85 : 1);
 }
 
 export function raiseSuspicion(s: GameState, amount: number, reason: string) {
   const before = suspicionLevel(s.suspicion);
-  let a = amount;
-  if (a > 0) {
-    const d = getDerived(s);
-    a *= DIFF_SUSPICION[s.difficulty];
-    if (d.nookSet.has('command')) a *= 0.75;
-    else if (d.scanner) a *= 0.85;
-    if (s.gary.insider) a *= 0.85;
-  }
+  const a = projectedSuspicion(s, amount);
   const applied = Math.max(0, Math.min(100, s.suspicion + a)) - s.suspicion;
   s.suspicion += applied;
   const entry = (s.tally.suspicion[reason] ??= { amount: 0, count: 0 });
@@ -150,6 +148,7 @@ export function raiseSuspicion(s: GameState, amount: number, reason: string) {
   entry.count++;
   if (a >= 2 && applied > 0) log(s, `Suspicion ${suspicionGain(applied)} · ${reason}`, 'bad');
   const after = suspicionLevel(s.suspicion);
+  if (after < before) updateCameras(s);
   if (after > before) {
     sfx('alert');
     const lvl = SUSPICION_LEVELS[after];

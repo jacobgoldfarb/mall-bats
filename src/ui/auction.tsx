@@ -24,7 +24,7 @@ export function AuctionPlan({ s }: { s: GameState }) {
   const pending = wishes.filter(c => !c.wishDone);
   const december = AUCTION_DAY - dayOf(s.time) <= 30;
   const showWishes = cushion >= 0 || december;
-  const safe = !s.inspections.length && app.closeCall === null && !s.crew.some(c => c.state === 'fleeing');
+  const safe = !s.inspections.some(i => i.kind === 'sweep') && app.closeCall === null && !s.crew.some(c => c.state === 'fleeing');
   return (
     <div class="panel auction-plan">
       <div class="panel-head">

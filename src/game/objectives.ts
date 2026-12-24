@@ -41,8 +41,8 @@ export const OBJECTIVES: Objective[] = [
     done: (s) => s.stats.goodsCrafted > 0,
   },
   {
-    text: 'Handle a ceiling inspection',
-    hint: 'Open the inspection notice. Move or pack exposed gear. The Bats hide on their own.',
+    text: 'Get through a ceiling inspection',
+    hint: 'The Bats hide on their own. Crates keep Dale from seeing past them.',
     reward: 25,
     done: (s) => s.stats.inspections > 0,
   },

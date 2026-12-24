@@ -129,6 +129,7 @@ export interface Placed {
 export type InspectionKind = 'complaint' | 'power' | 'pest' | 'fire' | 'sweep';
 
 export interface Inspection {
+  pageId?: number;
   id: number;
   room: number;
   x: number;
@@ -145,6 +146,8 @@ export interface Inspection {
   distracted?: boolean;
   cover?: boolean;
   seen?: number[];
+  // Evidence already caught in the moving beam survives a mid-search save.
+  findings?: BuildId[];
   sightingGain?: number;
   exposure?: Record<number, number>;
 }
@@ -154,6 +157,7 @@ export interface RoomState {
   complaintRate?: number;
   culprit?: string;
   smellComplaint?: boolean;
+  complaintCause?: string;
   power: number;
   vacant: boolean;
   popup: boolean;
@@ -292,6 +296,8 @@ export interface GameState {
   parts: number;
   goods: number;
   mood: number;
+  memories?: Record<string, { label: string; value: number; until: number }>;
+  lastMeal?: { time: number; need: number; eaten: number; loss: number };
   missedMeals: number;
   miserable: number;
   totalEarned: number;
@@ -312,7 +318,7 @@ export interface GameState {
   log: LogEntry[];
   pager?: LogEntry[];
   readPages?: number[];
-  contacts?: { name: string; day: number }[];
+  contacts?: { name: string; day: number; due?: number }[];
   modals: Modal[];
   flags: Record<string, number>;
   gary: { affinity: number; recruited: boolean; insider: boolean; replaced: boolean; coverWeek: number };

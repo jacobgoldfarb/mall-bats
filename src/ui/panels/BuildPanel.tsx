@@ -185,7 +185,7 @@ function SetsPanel({ s }: { s: GameState }) {
             </h4>
             <p>
               {n.items.map((t, i) => (
-                <span class="nook-piece" key={t}>{i > 0 && ' + '}{BUILD[t].name}</span>
+                <span class={'nook-piece ' + (s.objects.some(o => o.type === t && o.powered) ? 'good' : '')} key={t}>{i > 0 && ' + '}{BUILD[t].name}</span>
               ))}
             </p>
             <div class="nook-bonus">{n.bonus}</div>
@@ -203,11 +203,11 @@ function PopupLease({ s, i }: { s: GameState; i: number }) {
     <>
       <p class="ok-line">{popupName(s)} in the old {LAYOUT.rooms[i].name}</p>
       <p>Rent ${rent}/day{salesBonus > 0 && ` · Sales +${salesBonus}%`}</p>
-      <p class={walkIns < rent ? 'bad' : 'good'}>About ${walkIns} from walk-ins today.</p>
+      <p class={walkIns < rent ? 'bad' : 'good'}>About ${walkIns} from walk-ins with stock, 1 Good per open hour.</p>
     </>
   );
   return (
-    <PurchaseButton stock={s} cost={cost} title={`About $${walkIns} from walk-ins today. Rent is $${rent} a day.`}
+    <PurchaseButton stock={s} cost={cost} title={`About $${walkIns} from walk-ins with stock, 1 Good per open hour. Rent is $${rent} a day.`}
       onClick={() => {
         const err = openPopup(s, i);
         if (err) toast(err, 'bad');

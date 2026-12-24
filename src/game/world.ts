@@ -1,7 +1,7 @@
 import { BUILD, NOOKS, NOOK_RADIUS, type BuildId, type NookDef, type NookId } from './defs';
 import { C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds } from './layout';
 import type { GameState, Placed } from './state';
-import { dayOf, isCold, mallHours, minuteOfDay, phaseAt } from './time';
+import { dayOf, mallHours, minuteOfDay, phaseAt } from './time';
 
 export interface Derived {
   objAt: Map<number, Placed>;
@@ -15,6 +15,7 @@ export interface Derived {
   partsCap: number;
   goodsCap: number;
   comfort: number;
+  bedComfort: number[];
   hotPlates: Placed[];
   workbenches: Placed[];
   leisure: Placed[];
@@ -38,6 +39,7 @@ let derived: Derived | null = null;
 let derivedFor: GameState | null = null;
 let dirty = true;
 let version = 0;
+let lastBlackout = false;
 
 export function markDirty() {
   dirty = true;
@@ -51,7 +53,9 @@ export function addObject(s: GameState, type: BuildId, x: number, y: number, fli
 }
 
 export function getDerived(s: GameState): Derived {
-  if (!dirty && derived && derivedFor === s) return derived;
+  const dark = s.flags.blackoutUntil > s.time;
+  if (!dirty && derived && derivedFor === s && lastBlackout === dark) return derived;
+  lastBlackout = dark;
   derived = computeDerived(s);
   derivedFor = s;
   dirty = false;
@@ -70,7 +74,7 @@ function allocatePower(s: GameState, objects: Placed[]) {
   for (const src of sources) {
     src.supplyLoad = 0;
     const room = LAYOUT.roomAt[idx(src.x, src.y)];
-    const live = !lightsOut && (BUILD[src.type].offGrid || storeHasPower(s, room));
+    const live = !lightsOut && (BUILD[src.type].offGrid || (!(s.flags.blackoutUntil > s.time) && storeHasPower(s, room)));
     src.powered = live;
     src.tapRoom = BUILD[src.type].offGrid ? -1 : room;
     remaining.set(src.id, live ? BUILD[src.type].supply! : 0);
@@ -128,7 +132,22 @@ export function previewPower(s: GameState, type: BuildId, x: number, y: number, 
   return result;
 }
 
-function computeDerived(s: GameState): Derived {
+// Run power and furnishing previews on copies, never on the live board.
+export function powerLoss(s: GameState, remove?: number): Placed[] {
+  const objects = s.objects.filter(o => o.id !== remove).map(o => ({ ...o }));
+  allocatePower(remove === undefined ? { ...s, flags: { ...s.flags, blackoutUntil: s.time + 1 } } : s, objects);
+  return objects.filter(o => BUILD[o.type].power && !o.powered && s.objects.some(old => old.id === o.id && old.powered));
+}
+
+export function previewHome(s: GameState, type: BuildId, x: number, y: number, moving: number | null) {
+  const objects = s.objects.map(o => ({ ...o }));
+  const old = objects.find(o => o.id === moving);
+  if (old) Object.assign(old, { x, y });
+  else objects.push({ id: -1, type, x, y, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0 });
+  return computeDerived({ ...s, objects }, true);
+}
+
+function computeDerived(s: GameState, preview = false): Derived {
   const objAt = new Map<number, Placed>();
   const drops = new Set<number>();
   const insulation = new Float32Array(N).fill(1);
@@ -147,6 +166,7 @@ function computeDerived(s: GameState): Derived {
     partsCap: 50,
     goodsCap: 30,
     comfort: 0,
+    bedComfort: [],
     hotPlates: [],
     workbenches: [],
     leisure: [],
@@ -158,15 +178,15 @@ function computeDerived(s: GameState): Derived {
     nooks: [],
     nookSet: new Set(),
     nookOf: new Map(),
-    version: ++version,
+    version: preview ? version : ++version,
   };
 
   for (const o of s.objects) (BUILD[o.type].floor ? d.floorAt : objAt).set(idx(o.x, o.y), o);
-  markFloorAvoid(s);
+  if (!preview) markFloorAvoid(s);
 
   allocatePower(s, s.objects);
 
-  const cold = isCold(dayOf(s.time));
+  const copies = new Map<BuildId, number>();
   const spencersRi = LAYOUT.roomIndex['spenceleys'];
   for (const o of s.objects) {
     const def = BUILD[o.type];
@@ -175,9 +195,16 @@ function computeDerived(s: GameState): Derived {
     if (def.foodCap && o.powered) d.foodCap += def.foodCap;
     if (def.partsCap) d.partsCap += def.partsCap;
     if (def.goodsCap) d.goodsCap += def.goodsCap;
-    if (def.comfort && o.powered && (!def.seasonalComfort || cold)) {
+    if (def.comfort && o.powered) {
       const spencersBonus = !s.rooms[spencersRi].vacant && LAYOUT.roomAt[idx(o.x, o.y)] === spencersRi ? 1 : 0;
-      d.comfort += def.comfort + spencersBonus;
+      const comfort = def.comfort + spencersBonus;
+      if (def.beds) {
+        for (let i = 0; i < def.beds; i++) d.bedComfort.push(comfort / def.beds);
+      } else {
+        const n = copies.get(o.type) ?? 0;
+        copies.set(o.type, n + 1);
+        d.comfort += comfort * (!n ? 1 : n === 1 ? 0.5 : n < 4 ? 0.25 : 0);
+      }
     }
     if (o.type === 'hot_plate' && o.powered) d.hotPlates.push(o);
     if (o.type === 'workbench' && o.powered) d.workbenches.push(o);
@@ -194,14 +221,15 @@ function computeDerived(s: GameState): Derived {
       const r = def.fanRadius;
       for (let y = o.y - r; y <= o.y + r; y++) for (let x = o.x - r; x <= o.x + r; x++) if (inBounds(x, y)) fanAt[idx(x, y)] += 1;
     }
-    if (def.periscope) {
+    if (def.periscope && o.powered) {
       for (let y = o.y - 6; y <= o.y + 6; y++) for (let x = o.x - 6; x <= o.x + 6; x++) if (inBounds(x, y) && Math.hypot(x - o.x, y - o.y) <= 6) periscopeAt[idx(x, y)] = 1;
     }
     if (def.deterRadius && (!def.floor || o.delivered)) d.signs.push(o);
   }
+  // Score the best sleeping places without changing the order used for pathfinding.
+  d.bedComfort.sort((a, b) => b - a);
   findNooks(s, d);
   for (const n of d.nooks) {
-    d.comfort += n.def.comfort;
     d.nookSet.add(n.def.id);
   }
   return d;
@@ -234,10 +262,10 @@ function findNooks(s: GameState, d: Derived) {
   for (const def of NOOKS) {
     const [anchorType, ...rest] = def.items;
     for (const anchor of s.objects) {
-      if (anchor.type !== anchorType || d.nookOf.has(anchor.id)) continue;
+      if (!anchor.powered || anchor.type !== anchorType || d.nookOf.has(anchor.id)) continue;
       const members = [anchor];
       for (const type of rest) {
-        const pick = s.objects.find((o) => o.type === type && !members.includes(o) && !d.nookOf.has(o.id) && Math.max(Math.abs(o.x - anchor.x), Math.abs(o.y - anchor.y)) <= NOOK_RADIUS);
+        const pick = s.objects.find((o) => o.powered && o.type === type && !members.includes(o) && !d.nookOf.has(o.id) && Math.max(Math.abs(o.x - anchor.x), Math.abs(o.y - anchor.y)) <= NOOK_RADIUS);
         if (!pick) break;
         members.push(pick);
       }

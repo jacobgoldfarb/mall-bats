@@ -26,7 +26,7 @@ import {
   nodeOf,
   roomTiles,
 } from './world';
-import { INSPECTORS, SEARCH_MINUTES, sweepCrew, activeDale, bearing, inZone, revealInspection } from './inspect';
+import { INSPECTORS, SEARCH_MINUTES, sweepCrew, revealInspection } from './inspect';
 
 export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extra: Partial<Npc> = {}): Npc {
   const look = makeLook(null);
@@ -577,9 +577,7 @@ export const KNOCK_RANGE = 16;
 
 export function knockBlocked(s: GameState): string | null {
   const p = phaseAt(s.time);
-  const dale = activeDale(s);
-  if (dale?.distracted) return 'Dale already followed a knock';
-  if (!dale && p !== 'night' && p !== 'closing') return 'Knock after hours or when Dale arrives';
+  if (p !== 'night' && p !== 'closing') return 'Knock after hours to distract a guard';
   if (!s.crew.some((c) => c.layer === 1 && c.state !== 'away')) return 'Nobody is upstairs to knock';
   const left = Math.ceil((s.flags.knockCooldown ?? 0) - s.time);
   if (left > 0) return `Wait ${left}m to knock again`;
@@ -588,9 +586,6 @@ export function knockBlocked(s: GameState): string | null {
 
 export function knockTargetError(s: GameState, x: number, y: number): string | null {
   if (!inBounds(x, y)) return 'Out of bounds';
-  const dale = activeDale(s);
-  if (dale && x === dale.x && y === dale.y) return 'Pick a tile away from the ladder';
-  if (dale && !inZone(dale, x, y)) return 'Pick a highlighted tile near the ladder';
   const onDeck = s.deck[idx(x, y)] > 0 || (x === LAYOUT.hatch.x && y === LAYOUT.hatch.y);
   const ri = LAYOUT.roomAt[idx(x, y)];
   if (ri < 0 || !LAYOUT.rooms[ri].ceiling) return 'No ceiling access here';
@@ -601,7 +596,6 @@ export function knockTargetError(s: GameState, x: number, y: number): string | n
 export function knockCeiling(s: GameState, x: number, y: number): string | null {
   const err = knockBlocked(s) ?? knockTargetError(s, x, y);
   if (err) return err;
-  const dale = activeDale(s);
   const ri = LAYOUT.roomAt[idx(x, y)];
   const pt = mallWalkable(idx(x, y)) ? { x, y } : nearestWalkableInRoom(ri, x, y);
   s.flags.knockCooldown = s.time + KNOCK_COOLDOWN;
@@ -610,15 +604,6 @@ export function knockCeiling(s: GameState, x: number, y: number): string | null 
   s.flags.knockUntil = s.time + 12;
   if (!s.rooms[ri].vacant && !s.rooms[ri].popup) s.rooms[ri].complaint = Math.min(99, s.rooms[ri].complaint + 6);
   sfx('huh');
-  if (dale) {
-    dale.facing = bearing(dale, { x, y });
-    dale.distracted = true;
-    const npc = s.npcs.find(n => n.id === dale.npcId);
-    if (npc) npc.bubble = { text: 'Over there?', until: s.time + 12, tone: 'info' };
-    log(s, 'Tap, tap. Dale turned his flashlight toward the knock.', 'good', { x, y, layer: 1 });
-    return null;
-  }
-
   const guards = s.npcs.filter(
     (n) =>
       n.kind === 'guard' &&
@@ -782,7 +767,7 @@ export function detection(s: GameState, dt: number) {
           guard.bubble = { text: '!?', until: s.time + 12, tone: 'alert' };
         }
       }
-      notify(`${c.name} was spotted! Running for the ceiling...`, tile);
+      notify(`${c.name} was spotted! Running for the ceiling...`);
       startFlee(s, c);
     }
   }
