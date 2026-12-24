@@ -1159,7 +1159,18 @@ export function install(opts: { cut: string; clean: boolean; fps: number }) {
 
 type Layout = 'left' | 'top' | 'none' | 'only';
 
-const POSTERS: Record<string, { scene: () => Scene; layout: Layout; zoom: number }> = {
+const POSTERS: Record<string, { scene: () => Scene | Promise<Scene>; layout: Layout; zoom: number }> = {
+  social: {
+    scene: async () => {
+      const { furnished } = await import('./one-more');
+      const s = furnished(dayWorld(DAY, 52));
+      const split = 11;
+      s.npcs = s.npcs.filter((n) => n.y > split + 1);
+      return { s, split, cam: () => ({ x: 25.55, y: 11.25, z: 3.31 }) };
+    },
+    layout: 'left',
+    zoom: 1.1,
+  },
   hero: { scene: () => ({ s: day(), split: 10.5, cam: () => ({ x: 23, y: 9.8, z: 1.3 }) }), layout: 'none', zoom: 1 },
   'hero-night': { scene: () => ({ s: night(), split: 10.5, cam: () => ({ x: 23, y: 9.8, z: 1.3 }) }), layout: 'none', zoom: 1 },
   wide: { scene: () => ({ s: day(), split: 10.5, cam: () => ({ x: 21.5, y: 9.4, z: 1.5 }) }), layout: 'left', zoom: 1 },
@@ -1180,7 +1191,7 @@ html.poster.only #world { display: none; }
 .cine-poster.only .title-logo { margin: 0; }
 `;
 
-export function poster(name: string, titleOnly = false) {
+export async function poster(name: string, titleOnly = false) {
   const def = POSTERS[name];
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -1189,7 +1200,7 @@ export function poster(name: string, titleOnly = false) {
   const style = document.createElement('style');
   style.textContent = CSS + POSTER_CSS;
   document.head.appendChild(style);
-  const sc = def.scene();
+  const sc = await def.scene();
   app.state = sc.s;
   app.screen = 'game';
   document.body.className = 'cine-hud-none';

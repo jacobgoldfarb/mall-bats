@@ -141,7 +141,7 @@ if (opt.audio) {
 if (opt.poster) {
   if (opt.poster === 'logo') await send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
   await evaluate(
-    `(async () => { const d = await import('/scripts/marketing/director.ts'); d.poster(${
+    `(async () => { const d = await import('/scripts/marketing/director.ts'); await d.poster(${
       JSON.stringify(opt.poster)
     }, ${opt.clean}); await new Promise((r) => setTimeout(r, 300)); })()`,
   );
