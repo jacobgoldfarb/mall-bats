@@ -21,7 +21,10 @@ npm run dev          # http://localhost:5173
 | `npm run check` | Deterministic checks for placement, jobs, suspicion, inspections, and saves ([Bun](https://bun.sh)) |
 | `npm run desktop` | Build and open the Electron app |
 | `npm run dist:mac` / `dist:win` | Package desktop builds into `release/` |
+| `npm run steam:run` | Refresh the production game, rebuild the local Steam package if stale, and open it standalone |
+| `npm run steam:check` | Compare both unpacked Steam games with a fresh production build |
 | `npm run steam:build -- --win --mac` | Build Windows x64 and universal macOS [Steam depots](scripts/steam/README.md) on a Mac |
+| `npm run build:sync` | On a Mac, rebuild the web game and both Steam depots together, then refresh all three game ZIPs |
 | `npm run balance -- normal <seed>` | Play a full game with the balance bot ([Bun](https://bun.sh) required) |
 
 ## Reviewing a change

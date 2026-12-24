@@ -2,6 +2,22 @@
 
 Run from the game repository on macOS with npm dependencies installed, including steamworks.js. The store art, captures, and builds stay under ignored directories. Keep the store kit backed up separately.
 
+## Play and check the current build
+
+Quit any running copy before rebuilding. Use `npm run steam:run` on macOS or Windows to open the local package. It builds the production web game, compares it with the package for this machine, and repackages only when needed. Opening the app directly always runs whatever was last packaged. Steam features require a launch through Steam.
+
+`npm run steam:check` refreshes `dist/` and checks both unpacked depots. It compares game files and Electron scripts inside each `app.asar` byte for byte, checks the native modules, and compares a fingerprint of the packaging configuration and dependency lockfile. Missing or stale files fail the check. SteamPipe manifest generation runs the same check before writing files.
+
+## Refresh local downloads
+
+On a Mac, run `npm run build:sync` to build both depots from one production build and create fresh ZIPs. It uses the system `zip` and `unzip` tools, preserves Mac symlinks and tests the archives before replacing the previous downloads.
+
+- `mall-bats-web.zip` contains the web build with `index.html` at the root.
+- `release/steam/Mall-Bats-Windows-x64.zip` and `release/steam/Mall-Bats-macOS-Universal-TEST.zip` contain the unpacked games.
+- `release/steam/SHA256SUMS.txt` covers both desktop ZIPs and the existing Steam store ZIP if present.
+
+Only `build:sync` refreshes those downloads. It leaves store art and trailers alone. These commands run locally and never deploy the website or upload to Steam.
+
 ## Build and configure
 
 ```sh
@@ -31,7 +47,7 @@ spctl --assess --type execute --verbose=4 "$app"
 lipo -archs "$app/Contents/MacOS/Mall Bats"
 ```
 
-An ad hoc signature only permits local testing. Confirm the Developer ID authority, both architectures and accepted notarization before marking notarization in Steamworks. Recheck the overlay on a clean Steam install. Test Windows on actual Windows, including its first launch and any signing warnings.
+When electron-builder leaves the Mac bundle unsigned, the build applies an ad hoc signature for local testing only. Confirm the Developer ID authority, both architectures and accepted notarization before marking notarization in Steamworks. Recheck the overlay on a clean Steam install. Test Windows on actual Windows, including its first launch and any signing warnings.
 
 ## Generate SteamPipe files
 

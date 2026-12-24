@@ -1,4 +1,5 @@
 // Local generation only. Never log in, upload, or publish a branch.
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -15,6 +16,8 @@ if (
   );
 }
 const [app, win, mac] = args;
+// Check both depots before writing even the first VDF.
+execFileSync('npm', ['run', 'steam:check'], { stdio: 'inherit', shell: process.platform === 'win32' });
 const dir = resolve('release/steam/steampipe');
 mkdirSync(dir + '/output', { recursive: true });
 for (const [id, folder, launch] of [
