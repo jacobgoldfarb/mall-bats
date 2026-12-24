@@ -78,7 +78,8 @@ export const dayFor = (month: number, date: number) =>
 export function homeAll(s: GameState) {
   for (const c of s.crew) {
     if (c.state === 'away') continue;
-    Object.assign(c, { layer: 1, x: LAYOUT.hatch.x + 0.5, y: LAYOUT.hatch.y + 0.5, path: [], pathI: 0, goal: -1, state: 'idle', timer: 0, useObj: -1, hiding: false, detect: 0, climb: 0 });
+    Object.assign(c, { layer: 1, x: LAYOUT.hatch.x + 0.5, y: LAYOUT.hatch.y + 0.5, path: [], pathI: 0, goal: -1, state: 'idle', timer: 0,
+      useObj: -1, hiding: false, detect: 0, climb: 0 });
     c.carrying = { cash: 0, food: 0, parts: 0, goods: 0 };
   }
 }
@@ -160,7 +161,8 @@ export function triggerInspection(s: GameState, kind: InspectionKind, now: boole
   return ins ?? null;
 }
 
-export const closableStores = (s: GameState) => LAYOUT.rooms.map((r, i) => ({ id: r.id, name: r.name, i })).filter((r) => LAYOUT.rooms[r.i].closable && !s.rooms[r.i].vacant);
+export const closableStores = (s: GameState) =>
+  LAYOUT.rooms.map((r, i) => ({ id: r.id, name: r.name, i })).filter((r) => LAYOUT.rooms[r.i].closable && !s.rooms[r.i].vacant);
 
 export const SITUATIONS: { name: string; desc: string; run: (s: GameState) => string | void }[] = [
   {
@@ -172,7 +174,8 @@ export const SITUATIONS: { name: string; desc: string; run: (s: GameState) => st
       crewCaught(s, c, 'Gary');
     },
   },
-  { name: 'Visitor at ladder', desc: 'A recruit shows up', run: (s) => offerCandidate(s, makeCandidate(s), 'Someone is waiting at the bottom of your ladder. (dev tools)') },
+  { name: 'Visitor at ladder', desc: 'A recruit shows up',
+    run: (s) => offerCandidate(s, makeCandidate(s), 'Someone is waiting at the bottom of your ladder. (dev tools)') },
   { name: 'Starving', desc: 'No food, 2 missed meals', run: (s) => void Object.assign(s, { food: 0, missedMeals: 2 }) },
   { name: 'About to quit', desc: 'Misery one day from someone leaving', run: (s) => void Object.assign(s, { miserable: 17, mood: 8 }) },
   {
@@ -205,13 +208,16 @@ export const fireHijinx = (s: GameState, key: string) => forceHijinx(s, key);
 export type StageId = 'fresh' | 'early' | 'mid' | 'late' | 'endgame';
 
 // Instant stages start at 11 PM so the mall is always closed and Gary is on his rounds.
-export const STAGES: { id: StageId; name: string; desc: string; day: number; hour: number; level: number; crew: number; cash: number; decks: number }[] = [
-  { id: 'fresh', name: 'Fresh', desc: 'Night one, intro skipped', day: 0, hour: 21, level: 1, crew: 1, cash: 110, decks: 0 },
-  { id: 'early', name: 'Early', desc: 'Day 5 · Lv 2 · 2 Bats', day: 5, hour: 23, level: 2, crew: 2, cash: 180, decks: 40 },
-  { id: 'mid', name: 'Mid', desc: 'Day 30 (Halloween) · Lv 5 · 4 Bats', day: 30, hour: 23, level: 5, crew: 4, cash: 1400, decks: 90 },
-  { id: 'late', name: 'Late', desc: 'Day 60 (Holiday rush) · Lv 8 · 6 Bats', day: 60, hour: 23, level: 8, crew: 6, cash: 6000, decks: Infinity },
-  { id: 'endgame', name: 'Endgame', desc: 'Dec 30 · Lv 10 · 8 Bats', day: dayFor(12, 30), hour: 23, level: 10, crew: 8, cash: 20000, decks: Infinity },
-];
+export const STAGES: { id: StageId; name: string; desc: string; day: number; hour: number; level: number; crew: number; cash: number;
+  decks: number }[] = [
+    { id: 'fresh', name: 'Fresh', desc: 'Night one, intro skipped', day: 0, hour: 21, level: 1, crew: 1, cash: 110, decks: 0 },
+    { id: 'early', name: 'Early', desc: 'Day 5 · Lv 2 · 2 Bats', day: 5, hour: 23, level: 2, crew: 2, cash: 180, decks: 40 },
+    { id: 'mid', name: 'Mid', desc: 'Day 30 (Halloween) · Lv 5 · 4 Bats', day: 30, hour: 23, level: 5, crew: 4, cash: 1400, decks: 90 },
+    { id: 'late', name: 'Late', desc: 'Day 60 (Holiday rush) · Lv 8 · 6 Bats', day: 60, hour: 23, level: 8, crew: 6, cash: 6000,
+      decks: Infinity },
+    { id: 'endgame', name: 'Endgame', desc: 'Dec 30 · Lv 10 · 8 Bats', day: dayFor(12, 30), hour: 23, level: 10, crew: 8, cash: 20000,
+      decks: Infinity },
+  ];
 
 export interface ScenarioOptions {
   stage: StageId;

@@ -196,8 +196,9 @@ export interface Layout {
   roomIndex: Record<string, number>;
 }
 
-type RoomSpec = Omit<RoomDef, 'ceiling' | 'traffic' | 'powerCap' | 'blurb' | 'floorColor'> &
-  Partial<Pick<RoomDef, 'ceiling' | 'traffic' | 'powerCap' | 'blurb' | 'floorColor'>>;
+type RoomSpec = Omit<RoomDef, 'ceiling' | 'traffic' | 'powerCap' | 'blurb' | 'floorColor'> & Partial<
+  Pick<RoomDef, 'ceiling' | 'traffic' | 'powerCap' | 'blurb' | 'floorColor'>
+>;
 
 function room(spec: RoomSpec): RoomDef {
   return {
@@ -211,45 +212,186 @@ function room(spec: RoomSpec): RoomDef {
 }
 
 const ROOM_SPECS: RoomDef[] = [
-  room({ id: 'outside', kind: 'outside', name: 'Parking Lot', x0: 0, y0: 23, x1: 47, y1: 27, floor: 'asphalt', floorColor: '#2b2b33', accent: '#555', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false }),
-  room({ id: 'janitor', kind: 'maint', name: 'Janitor Closet', x0: 6, y0: 0, x1: 7, y1: 1, floor: 'concrete', floorColor: '#6d6a66', accent: '#7d7a74', noiseMask: 0.3, smellMask: 0.8, sensitivity: 0.3, blurb: 'Smells like bleach. Masks smells nicely.' }),
-  room({ id: 'maint', kind: 'maint', name: 'Maintenance', x0: 8, y0: 0, x1: 13, y1: 1, floor: 'concrete', floorColor: '#6d6a66', accent: '#7d7a74', noiseMask: 0.35, smellMask: 0.4, sensitivity: 0.9, blurb: 'Where Dale keeps his ladders. Dale checks ceilings for a living.' }),
-  room({ id: 'stock', kind: 'maint', name: 'Stockroom', x0: 14, y0: 0, x1: 21, y1: 1, floor: 'concrete', floorColor: '#706b63', accent: '#7d7a74', noiseMask: 0.3, smellMask: 0.3, sensitivity: 0.35, blurb: 'Overflow inventory nobody counts.' }),
-  room({ id: 'mgmt', kind: 'office', name: 'Mall Management', x0: 22, y0: 0, x1: 27, y1: 1, floor: 'office', floorColor: '#5d6b7a', accent: '#3d4b5c', noiseMask: 0.05, smellMask: 0.1, sensitivity: 1.8, blurb: 'Ms. Pruitt, General Manager. She hears everything between 9 and 5.' }),
-  room({ id: 'mech', kind: 'maint', name: 'Mechanical', x0: 28, y0: 0, x1: 29, y1: 1, floor: 'concrete', floorColor: '#5f5b57', accent: '#7d7a74', noiseMask: 0.95, smellMask: 0.5, sensitivity: 0.2, blurb: 'The HVAC roars in here. Nobody hears a thing.' }),
-  room({ id: 'security', kind: 'security', name: 'Security Office', x0: 30, y0: 0, x1: 35, y1: 1, floor: 'office', floorColor: '#4f5866', accent: '#22304a', noiseMask: 0, smellMask: 0, sensitivity: 2.2, blurb: 'Camera monitors, a Lost & Found bin, and a guard who is always here.' }),
-  room({ id: 'electrical', kind: 'maint', name: 'Electrical Room', x0: 36, y0: 0, x1: 41, y1: 1, floor: 'concrete', floorColor: '#66625c', accent: '#7d7a74', noiseMask: 0.5, smellMask: 0.3, sensitivity: 0.3, powerCap: 30, blurb: 'The main panels hum. A generous place to splice.' }),
-  room({ id: 'corridor', kind: 'service', name: 'Service Corridor', x0: 6, y0: 2, x1: 41, y1: 3, floor: 'concrete', floorColor: '#77736c', accent: '#8a867e', noiseMask: 0.3, smellMask: 0.35, sensitivity: 0.4, powerCap: 18, blurb: 'The utility hallway. Your ladder is here. Staff pass through all day.' }),
-  room({ id: 'dock', kind: 'dock', name: 'Loading Dock', x0: 42, y0: 0, x1: 47, y1: 3, floor: 'asphalt', floorColor: '#2b2b33', accent: '#666', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false }),
+  room({ id: 'outside', kind: 'outside', name: 'Parking Lot', x0: 0, y0: 23, x1: 47, y1: 27, floor: 'asphalt', floorColor: '#2b2b33',
+    accent: '#555', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false }),
+  room({ id: 'janitor', kind: 'maint', name: 'Janitor Closet', x0: 6, y0: 0, x1: 7, y1: 1, floor: 'concrete', floorColor: '#6d6a66',
+    accent: '#7d7a74', noiseMask: 0.3, smellMask: 0.8, sensitivity: 0.3, blurb: 'Smells like bleach. Masks smells nicely.' }),
+  room({ id: 'maint', kind: 'maint', name: 'Maintenance', x0: 8, y0: 0, x1: 13, y1: 1, floor: 'concrete', floorColor: '#6d6a66',
+    accent: '#7d7a74', noiseMask: 0.35, smellMask: 0.4, sensitivity: 0.9,
+    blurb: 'Where Dale keeps his ladders. Dale checks ceilings for a living.' }),
+  room({ id: 'stock', kind: 'maint', name: 'Stockroom', x0: 14, y0: 0, x1: 21, y1: 1, floor: 'concrete', floorColor: '#706b63',
+    accent: '#7d7a74', noiseMask: 0.3, smellMask: 0.3, sensitivity: 0.35, blurb: 'Overflow inventory nobody counts.' }),
+  room({ id: 'mgmt', kind: 'office', name: 'Mall Management', x0: 22, y0: 0, x1: 27, y1: 1, floor: 'office', floorColor: '#5d6b7a',
+    accent: '#3d4b5c', noiseMask: 0.05, smellMask: 0.1, sensitivity: 1.8,
+    blurb: 'Ms. Pruitt, General Manager. She hears everything between 9 and 5.' }),
+  room({ id: 'mech', kind: 'maint', name: 'Mechanical', x0: 28, y0: 0, x1: 29, y1: 1, floor: 'concrete', floorColor: '#5f5b57',
+    accent: '#7d7a74', noiseMask: 0.95, smellMask: 0.5, sensitivity: 0.2, blurb: 'The HVAC roars in here. Nobody hears a thing.' }),
+  room({ id: 'security', kind: 'security', name: 'Security Office', x0: 30, y0: 0, x1: 35, y1: 1, floor: 'office', floorColor: '#4f5866',
+    accent: '#22304a', noiseMask: 0, smellMask: 0, sensitivity: 2.2,
+    blurb: 'Camera monitors, a Lost & Found bin, and a guard who is always here.' }),
+  room({ id: 'electrical', kind: 'maint', name: 'Electrical Room', x0: 36, y0: 0, x1: 41, y1: 1, floor: 'concrete', floorColor: '#66625c',
+    accent: '#7d7a74', noiseMask: 0.5, smellMask: 0.3, sensitivity: 0.3, powerCap: 30,
+    blurb: 'The main panels hum. A generous place to splice.' }),
+  room({ id: 'corridor', kind: 'service', name: 'Service Corridor', x0: 6, y0: 2, x1: 41, y1: 3, floor: 'concrete', floorColor: '#77736c',
+    accent: '#8a867e', noiseMask: 0.3, smellMask: 0.35, sensitivity: 0.4, powerCap: 18,
+    blurb: 'The utility hallway. Your ladder is here. Staff pass through all day.' }),
+  room({ id: 'dock', kind: 'dock', name: 'Loading Dock', x0: 42, y0: 0, x1: 47, y1: 3, floor: 'asphalt', floorColor: '#2b2b33',
+    accent: '#666', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false }),
 
-  room({ id: 'samgroovy', kind: 'store', name: 'Sunrise Records', x0: 6, y0: 4, x1: 9, y1: 10, floor: 'tile', floorColor: '#e4dccb', accent: '#ff8c1a', noiseMask: 0.5, smellMask: 0.1, sensitivity: 0.8, traffic: 0.8, closable: true, blurb: 'CDs, cassingles, and a clerk who will judge your taste.', closingLine: 'Sunrise Records is closing. Apparently everyone has an iPod now.' }),
-  room({ id: 'hotspot', kind: 'store', name: 'West 49', x0: 10, y0: 4, x1: 13, y1: 10, floor: 'black', floorColor: '#1c1a22', accent: '#f5c400', noiseMask: 0.75, smellMask: 0.25, sensitivity: 0.5, traffic: 1.1, blurb: 'Skate videos at volume 11, all day. Excellent noise cover.' }),
-  room({ id: 'radiohut', kind: 'store', name: 'The Source', x0: 14, y0: 4, x1: 17, y1: 10, floor: 'tile', floorColor: '#e9e6e0', accent: '#e8202a', noiseMask: 0.15, smellMask: 0.1, sensitivity: 1.1, traffic: 0.5, closable: true, blurb: 'Batteries, cables, and a back room full of "defective" parts.', closingLine: 'The Source is closing. The clerk says nobody needs a 9-volt anymore.' }),
-  room({ id: 'hall', kind: 'hall', name: 'Restroom Hall', x0: 18, y0: 4, x1: 19, y1: 10, floor: 'tile', floorColor: '#cfd8d6', accent: '#9fb3b0', noiseMask: 0.35, smellMask: 0.9, sensitivity: 0.3, blurb: 'Payphones, restrooms, and the EMPLOYEES ONLY door.' }),
-  room({ id: 'sbarrito', kind: 'food', name: 'A&W', x0: 20, y0: 4, x1: 21, y1: 5, floor: 'tile', floorColor: '#e6d6c0', accent: '#e87722', noiseMask: 0.6, smellMask: 0.92, sensitivity: 0.6, traffic: 0.5, blurb: 'Burgers and onion rings. The grill smell gets into everything.' }),
-  room({ id: 'teriyaki', kind: 'food', name: 'Tan Tan Wok', x0: 22, y0: 4, x1: 23, y1: 5, floor: 'tile', floorColor: '#e6d6c0', accent: '#c8102e', noiseMask: 0.6, smellMask: 0.92, sensitivity: 0.6, traffic: 0.5, blurb: 'Free samples on toothpicks. While supplies last.' }),
-  room({ id: 'jubilee', kind: 'food', name: 'Dairy Queen', x0: 24, y0: 4, x1: 25, y1: 5, floor: 'tile', floorColor: '#e6d6c0', accent: '#ff671f', noiseMask: 0.65, smellMask: 0.85, sensitivity: 0.6, traffic: 0.4, blurb: 'The blenders never stop. Neither does the noise.' }),
-  room({ id: 'cinnabomb', kind: 'food', name: 'NY Fries', x0: 26, y0: 4, x1: 27, y1: 5, floor: 'tile', floorColor: '#e6d6c0', accent: '#e10600', noiseMask: 0.55, smellMask: 0.98, sensitivity: 0.6, traffic: 0.5, blurb: 'The fryer never stops. Nothing else gets through.' }),
-  room({ id: 'foodcourt', kind: 'foodcourt', name: 'Food Court', x0: 20, y0: 6, x1: 27, y1: 10, floor: 'checker', floorColor: '#e8e2d4', accent: '#2aa6a0', noiseMask: 0.65, smellMask: 0.78, sensitivity: 0.55, traffic: 1.2, blurb: 'Loud, greasy, perfect cover.' }),
-  room({ id: 'ebgamez', kind: 'store', name: 'EB Games', x0: 28, y0: 4, x1: 31, y1: 10, floor: 'carpet', floorColor: '#2b3a6e', accent: '#1d3f9e', noiseMask: 0.45, smellMask: 0.1, sensitivity: 0.8, traffic: 0.9, blurb: 'Halo 2 preorders and demo kiosks that never shut up.' }),
-  room({ id: 'funzone', kind: 'store', name: 'Galaxy', x0: 32, y0: 4, x1: 36, y1: 10, floor: 'arcade', floorColor: '#141433', accent: '#ff2bd6', noiseMask: 0.92, smellMask: 0.3, sensitivity: 0.45, powerCap: 30, traffic: 1.0, blurb: 'DDR, skee-ball, screaming children. The best noise cover in the mall.' }),
-  room({ id: 'spenceleys', kind: 'store', name: "Spencer's", x0: 37, y0: 4, x1: 41, y1: 10, floor: 'black', floorColor: '#1e1428', accent: '#a24bff', noiseMask: 0.6, smellMask: 0.6, sensitivity: 0.6, traffic: 0.9, blurb: 'Blacklight posters, lava lamps, and enough incense to hide anything.' }),
+  room({
+    id: 'samgroovy',
+    kind: 'store',
+    name: 'Sunrise Records',
+    x0: 6,
+    y0: 4,
+    x1: 9,
+    y1: 10,
+    floor: 'tile',
+    floorColor: '#e4dccb',
+    accent: '#ff8c1a',
+    noiseMask: 0.5,
+    smellMask: 0.1,
+    sensitivity: 0.8,
+    traffic: 0.8,
+    closable: true,
+    blurb: 'CDs, cassingles, and a clerk who will judge your taste.',
+    closingLine: 'Sunrise Records is closing. Apparently everyone has an iPod now.',
+  }),
+  room({ id: 'hotspot', kind: 'store', name: 'West 49', x0: 10, y0: 4, x1: 13, y1: 10, floor: 'black', floorColor: '#1c1a22',
+    accent: '#f5c400', noiseMask: 0.75, smellMask: 0.25, sensitivity: 0.5, traffic: 1.1,
+    blurb: 'Skate videos at volume 11, all day. Excellent noise cover.' }),
+  room({
+    id: 'radiohut',
+    kind: 'store',
+    name: 'The Source',
+    x0: 14,
+    y0: 4,
+    x1: 17,
+    y1: 10,
+    floor: 'tile',
+    floorColor: '#e9e6e0',
+    accent: '#e8202a',
+    noiseMask: 0.15,
+    smellMask: 0.1,
+    sensitivity: 1.1,
+    traffic: 0.5,
+    closable: true,
+    blurb: 'Batteries, cables, and a back room full of "defective" parts.',
+    closingLine: 'The Source is closing. The clerk says nobody needs a 9-volt anymore.',
+  }),
+  room({ id: 'hall', kind: 'hall', name: 'Restroom Hall', x0: 18, y0: 4, x1: 19, y1: 10, floor: 'tile', floorColor: '#cfd8d6',
+    accent: '#9fb3b0', noiseMask: 0.35, smellMask: 0.9, sensitivity: 0.3, blurb: 'Payphones, restrooms, and the EMPLOYEES ONLY door.' }),
+  room({ id: 'sbarrito', kind: 'food', name: 'A&W', x0: 20, y0: 4, x1: 21, y1: 5, floor: 'tile', floorColor: '#e6d6c0', accent: '#e87722',
+    noiseMask: 0.6, smellMask: 0.92, sensitivity: 0.6, traffic: 0.5,
+    blurb: 'Burgers and onion rings. The grill smell gets into everything.' }),
+  room({ id: 'teriyaki', kind: 'food', name: 'Tan Tan Wok', x0: 22, y0: 4, x1: 23, y1: 5, floor: 'tile', floorColor: '#e6d6c0',
+    accent: '#c8102e', noiseMask: 0.6, smellMask: 0.92, sensitivity: 0.6, traffic: 0.5,
+    blurb: 'Free samples on toothpicks. While supplies last.' }),
+  room({ id: 'jubilee', kind: 'food', name: 'Dairy Queen', x0: 24, y0: 4, x1: 25, y1: 5, floor: 'tile', floorColor: '#e6d6c0',
+    accent: '#ff671f', noiseMask: 0.65, smellMask: 0.85, sensitivity: 0.6, traffic: 0.4,
+    blurb: 'The blenders never stop. Neither does the noise.' }),
+  room({ id: 'cinnabomb', kind: 'food', name: 'NY Fries', x0: 26, y0: 4, x1: 27, y1: 5, floor: 'tile', floorColor: '#e6d6c0',
+    accent: '#e10600', noiseMask: 0.55, smellMask: 0.98, sensitivity: 0.6, traffic: 0.5,
+    blurb: 'The fryer never stops. Nothing else gets through.' }),
+  room({ id: 'foodcourt', kind: 'foodcourt', name: 'Food Court', x0: 20, y0: 6, x1: 27, y1: 10, floor: 'checker', floorColor: '#e8e2d4',
+    accent: '#2aa6a0', noiseMask: 0.65, smellMask: 0.78, sensitivity: 0.55, traffic: 1.2, blurb: 'Loud, greasy, perfect cover.' }),
+  room({ id: 'ebgamez', kind: 'store', name: 'EB Games', x0: 28, y0: 4, x1: 31, y1: 10, floor: 'carpet', floorColor: '#2b3a6e',
+    accent: '#1d3f9e', noiseMask: 0.45, smellMask: 0.1, sensitivity: 0.8, traffic: 0.9,
+    blurb: 'Halo 2 preorders and demo kiosks that never shut up.' }),
+  room({ id: 'funzone', kind: 'store', name: 'Galaxy', x0: 32, y0: 4, x1: 36, y1: 10, floor: 'arcade', floorColor: '#141433',
+    accent: '#ff2bd6', noiseMask: 0.92, smellMask: 0.3, sensitivity: 0.45, powerCap: 30, traffic: 1.0,
+    blurb: 'DDR, skee-ball, screaming children. The best noise cover in the mall.' }),
+  room({ id: 'spenceleys', kind: 'store', name: "Spencer's", x0: 37, y0: 4, x1: 41, y1: 10, floor: 'black', floorColor: '#1e1428',
+    accent: '#a24bff', noiseMask: 0.6, smellMask: 0.6, sensitivity: 0.6, traffic: 0.9,
+    blurb: 'Blacklight posters, lava lamps, and enough incense to hide anything.' }),
 
-  room({ id: 'concourse', kind: 'concourse', name: 'Main Concourse', x0: 6, y0: 11, x1: 41, y1: 15, floor: 'terrazzo', floorColor: '#ded3c2', accent: '#b9ab96', noiseMask: 0.5, smellMask: 0.5, sensitivity: 0.5, powerCap: 25, traffic: 0.6, blurb: 'Shoppers drown out a lot. Mall Management hears the rest.' }),
-  room({ id: 'court', kind: 'court', name: 'Center Court', x0: 20, y0: 11, x1: 27, y1: 17, floor: 'court', floorColor: '#d9cdb8', accent: '#2aa6a0', noiseMask: 0.6, smellMask: 0.6, sensitivity: 0.4, traffic: 1.0, blurb: 'The fountain. The skylight. The heart of Northgate.' }),
+  room({ id: 'concourse', kind: 'concourse', name: 'Main Concourse', x0: 6, y0: 11, x1: 41, y1: 15, floor: 'terrazzo',
+    floorColor: '#ded3c2', accent: '#b9ab96', noiseMask: 0.5, smellMask: 0.5, sensitivity: 0.5, powerCap: 25, traffic: 0.6,
+    blurb: 'Shoppers drown out a lot. Mall Management hears the rest.' }),
+  room({ id: 'court', kind: 'court', name: 'Center Court', x0: 20, y0: 11, x1: 27, y1: 17, floor: 'court', floorColor: '#d9cdb8',
+    accent: '#2aa6a0', noiseMask: 0.6, smellMask: 0.6, sensitivity: 0.4, traffic: 1.0,
+    blurb: 'The fountain. The skylight. The heart of Northgate.' }),
 
-  room({ id: 'abercromp', kind: 'store', name: 'American Eagle', x0: 6, y0: 16, x1: 10, y1: 22, floor: 'wood', floorColor: '#5a4330', accent: '#1a4b8c', noiseMask: 0.8, smellMask: 0.97, sensitivity: 0.55, traffic: 1.1, blurb: 'Pop radio and a cologne fog so thick you could cook a turkey up there.' }),
-  room({ id: 'boundaries', kind: 'store', name: 'Coles', x0: 11, y0: 16, x1: 14, y1: 22, floor: 'carpet', floorColor: '#5b3a3a', accent: '#c8102e', noiseMask: 0.05, smellMask: 0.35, sensitivity: 1.4, traffic: 0.7, blurb: 'Silent as a library.' }),
-  room({ id: 'blockbusted', kind: 'store', name: 'Blockbuster', x0: 15, y0: 16, x1: 19, y1: 22, floor: 'carpet', floorColor: '#22306b', accent: '#1747a6', noiseMask: 0.35, smellMask: 0.2, sensitivity: 0.9, traffic: 0.8, closable: true, blurb: 'Be kind, rewind.', closingLine: 'Blockbuster is closing. Something about DVDs in red envelopes.' }),
-  room({ id: 'claire', kind: 'store', name: "Claire's", x0: 20, y0: 18, x1: 21, y1: 22, floor: 'tile', floorColor: '#f3d9e6', accent: '#ff5fa8', noiseMask: 0.45, smellMask: 0.3, sensitivity: 0.8, traffic: 0.7, closable: true, blurb: 'Ear piercing guns and the screams that go with them.', closingLine: "Claire's is closing. They did not see it coming." }),
-  room({ id: 'entrance', kind: 'entrance', name: 'South Entrance', x0: 22, y0: 18, x1: 25, y1: 23, floor: 'terrazzo', floorColor: '#ded3c2', accent: '#b9ab96', noiseMask: 0.45, smellMask: 0.5, sensitivity: 0.4, blurb: 'Automatic doors and a rack of free apartment guides.' }),
-  room({ id: 'petpalace', kind: 'store', name: 'Pet Palace', x0: 26, y0: 18, x1: 27, y1: 22, floor: 'tile', floorColor: '#d8ead8', accent: '#2fae66', noiseMask: 0.55, smellMask: 0.88, sensitivity: 0.7, traffic: 0.6, blurb: 'Parakeets, hamsters, and a very convenient smell. Sells raccoon-shaped things.' }),
-  room({ id: 'bbw', kind: 'store', name: 'Bath & Body Works', x0: 28, y0: 16, x1: 31, y1: 22, floor: 'wood', floorColor: '#c9a27a', accent: '#6aa7ff', noiseMask: 0.3, smellMask: 0.98, sensitivity: 0.8, traffic: 0.8, blurb: 'Cucumber Melon. Cucumber Melon everywhere.' }),
-  room({ id: 'kbtoyz', kind: 'store', name: 'KB Toys', x0: 32, y0: 16, x1: 36, y1: 22, floor: 'tile', floorColor: '#eae4d0', accent: '#ffb000', noiseMask: 0.6, smellMask: 0.2, sensitivity: 0.75, traffic: 0.8, closable: true, blurb: 'Toys that make noise, demonstrated constantly.', closingLine: 'KB Toys has filed for bankruptcy. The Furbies are 90% off.' }),
-  room({ id: 'zalez', kind: 'store', name: 'Charm Diamond Centres', x0: 37, y0: 16, x1: 41, y1: 22, floor: 'luxe', floorColor: '#f1ece0', accent: '#c9a23a', noiseMask: 0.05, smellMask: 0.1, sensitivity: 1.6, traffic: 0.5, blurb: 'Hushed, carpeted, and full of motion sensors. Do not build here.' }),
+  room({ id: 'abercromp', kind: 'store', name: 'American Eagle', x0: 6, y0: 16, x1: 10, y1: 22, floor: 'wood', floorColor: '#5a4330',
+    accent: '#1a4b8c', noiseMask: 0.8, smellMask: 0.97, sensitivity: 0.55, traffic: 1.1,
+    blurb: 'Pop radio and a cologne fog so thick you could cook a turkey up there.' }),
+  room({ id: 'boundaries', kind: 'store', name: 'Coles', x0: 11, y0: 16, x1: 14, y1: 22, floor: 'carpet', floorColor: '#5b3a3a',
+    accent: '#c8102e', noiseMask: 0.05, smellMask: 0.35, sensitivity: 1.4, traffic: 0.7, blurb: 'Silent as a library.' }),
+  room({
+    id: 'blockbusted',
+    kind: 'store',
+    name: 'Blockbuster',
+    x0: 15,
+    y0: 16,
+    x1: 19,
+    y1: 22,
+    floor: 'carpet',
+    floorColor: '#22306b',
+    accent: '#1747a6',
+    noiseMask: 0.35,
+    smellMask: 0.2,
+    sensitivity: 0.9,
+    traffic: 0.8,
+    closable: true,
+    blurb: 'Be kind, rewind.',
+    closingLine: 'Blockbuster is closing. Something about DVDs in red envelopes.',
+  }),
+  room({
+    id: 'claire',
+    kind: 'store',
+    name: "Claire's",
+    x0: 20,
+    y0: 18,
+    x1: 21,
+    y1: 22,
+    floor: 'tile',
+    floorColor: '#f3d9e6',
+    accent: '#ff5fa8',
+    noiseMask: 0.45,
+    smellMask: 0.3,
+    sensitivity: 0.8,
+    traffic: 0.7,
+    closable: true,
+    blurb: 'Ear piercing guns and the screams that go with them.',
+    closingLine: "Claire's is closing. They did not see it coming.",
+  }),
+  room({ id: 'entrance', kind: 'entrance', name: 'South Entrance', x0: 22, y0: 18, x1: 25, y1: 23, floor: 'terrazzo', floorColor: '#ded3c2',
+    accent: '#b9ab96', noiseMask: 0.45, smellMask: 0.5, sensitivity: 0.4, blurb: 'Automatic doors and a rack of free apartment guides.' }),
+  room({ id: 'petpalace', kind: 'store', name: 'Pet Palace', x0: 26, y0: 18, x1: 27, y1: 22, floor: 'tile', floorColor: '#d8ead8',
+    accent: '#2fae66', noiseMask: 0.55, smellMask: 0.88, sensitivity: 0.7, traffic: 0.6,
+    blurb: 'Parakeets, hamsters, and a very convenient smell. Sells raccoon-shaped things.' }),
+  room({ id: 'bbw', kind: 'store', name: 'Bath & Body Works', x0: 28, y0: 16, x1: 31, y1: 22, floor: 'wood', floorColor: '#c9a27a',
+    accent: '#6aa7ff', noiseMask: 0.3, smellMask: 0.98, sensitivity: 0.8, traffic: 0.8,
+    blurb: 'Cucumber Melon. Cucumber Melon everywhere.' }),
+  room({
+    id: 'kbtoyz',
+    kind: 'store',
+    name: 'KB Toys',
+    x0: 32,
+    y0: 16,
+    x1: 36,
+    y1: 22,
+    floor: 'tile',
+    floorColor: '#eae4d0',
+    accent: '#ffb000',
+    noiseMask: 0.6,
+    smellMask: 0.2,
+    sensitivity: 0.75,
+    traffic: 0.8,
+    closable: true,
+    blurb: 'Toys that make noise, demonstrated constantly.',
+    closingLine: 'KB Toys has filed for bankruptcy. The Furbies are 90% off.',
+  }),
+  room({ id: 'zalez', kind: 'store', name: 'Charm Diamond Centres', x0: 37, y0: 16, x1: 41, y1: 22, floor: 'luxe', floorColor: '#f1ece0',
+    accent: '#c9a23a', noiseMask: 0.05, smellMask: 0.1, sensitivity: 1.6, traffic: 0.5,
+    blurb: 'Hushed, carpeted, and full of motion sensors. Do not build here.' }),
 
-  room({ id: 'searz', kind: 'anchor', name: 'Sears', x0: 0, y0: 4, x1: 5, y1: 22, floor: 'tile', floorColor: '#d6d8dc', accent: '#1c4fa0', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false, traffic: 1.0, blurb: 'Anchor. Its own firewall. Walmart is through the store, on the other side. Generous return policy.' }),
-  room({ id: 'dillmans', kind: 'anchor', name: 'Zellers', x0: 42, y0: 4, x1: 47, y1: 22, floor: 'tile', floorColor: '#d8d4d0', accent: '#c41230', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false, traffic: 1.0, blurb: 'Discount department store. Its own firewall. Returns leave through the dock.' }),
+  room({ id: 'searz', kind: 'anchor', name: 'Sears', x0: 0, y0: 4, x1: 5, y1: 22, floor: 'tile', floorColor: '#d6d8dc', accent: '#1c4fa0',
+    noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false, traffic: 1.0,
+    blurb: 'Anchor. Its own firewall. Walmart is through the store, on the other side. Generous return policy.' }),
+  room({ id: 'dillmans', kind: 'anchor', name: 'Zellers', x0: 42, y0: 4, x1: 47, y1: 22, floor: 'tile', floorColor: '#d8d4d0',
+    accent: '#c41230', noiseMask: 0, smellMask: 0, sensitivity: 0, ceiling: false, traffic: 1.0,
+    blurb: 'Discount department store. Its own firewall. Returns leave through the dock.' }),
 ];
 
 function setEdge(layout: Layout, ax: number, ay: number, bx: number, by: number, type: number) {
@@ -426,19 +568,69 @@ export function buildLayout(): Layout {
   const wp = (x: number, y: number, wait = 0): Waypoint => ({ x, y, wait });
   layout.nightRoutes = [
     [
-      wp(33, 1, 40), wp(30, 3), wp(19, 3), wp(18, 7), wp(18, 11), wp(12, 12), wp(7, 12, 4), wp(7, 14), wp(16, 14),
-      wp(21, 15), wp(25, 16, 3), wp(26, 13), wp(24, 9, 5), wp(21, 8), wp(28, 11), wp(40, 12, 4), wp(40, 14), wp(29, 14),
-      wp(25, 11), wp(19, 12), wp(18, 6), wp(19, 3), wp(40, 3), wp(44, 2, 6), wp(36, 3),
+      wp(33, 1, 40),
+      wp(30, 3),
+      wp(19, 3),
+      wp(18, 7),
+      wp(18, 11),
+      wp(12, 12),
+      wp(7, 12, 4),
+      wp(7, 14),
+      wp(16, 14),
+      wp(21, 15),
+      wp(25, 16, 3),
+      wp(26, 13),
+      wp(24, 9, 5),
+      wp(21, 8),
+      wp(28, 11),
+      wp(40, 12, 4),
+      wp(40, 14),
+      wp(29, 14),
+      wp(25, 11),
+      wp(19, 12),
+      wp(18, 6),
+      wp(19, 3),
+      wp(40, 3),
+      wp(44, 2, 6),
+      wp(36, 3),
     ],
     [
-      wp(31, 3, 10), wp(34, 6), wp(34, 8, 3), wp(34, 6), wp(39, 3), wp(39, 8, 3), wp(39, 3), wp(29, 3), wp(30, 8, 3),
-      wp(29, 3), wp(15, 3), wp(15, 7, 3), wp(15, 3), wp(11, 3), wp(11, 8, 3), wp(11, 3), wp(8, 3), wp(8, 6, 3), wp(8, 3),
-      wp(23, 3), wp(24, 1, 6),
+      wp(31, 3, 10),
+      wp(34, 6),
+      wp(34, 8, 3),
+      wp(34, 6),
+      wp(39, 3),
+      wp(39, 8, 3),
+      wp(39, 3),
+      wp(29, 3),
+      wp(30, 8, 3),
+      wp(29, 3),
+      wp(15, 3),
+      wp(15, 7, 3),
+      wp(15, 3),
+      wp(11, 3),
+      wp(11, 8, 3),
+      wp(11, 3),
+      wp(8, 3),
+      wp(8, 6, 3),
+      wp(8, 3),
+      wp(23, 3),
+      wp(24, 1, 6),
     ],
   ];
   layout.dayRoute = [
-    wp(7, 12, 8), wp(19, 12), wp(22, 12), wp(25, 15, 10), wp(29, 14), wp(40, 14, 8), wp(40, 12), wp(29, 12),
-    wp(25, 11), wp(22, 17, 10), wp(18, 14), wp(7, 14),
+    wp(7, 12, 8),
+    wp(19, 12),
+    wp(22, 12),
+    wp(25, 15, 10),
+    wp(29, 14),
+    wp(40, 14, 8),
+    wp(40, 12),
+    wp(29, 12),
+    wp(25, 11),
+    wp(22, 17, 10),
+    wp(18, 14),
+    wp(7, 14),
   ];
   layout.janitorRoutes = [
     [wp(8, 11), wp(40, 11), wp(40, 12), wp(8, 12), wp(8, 14), wp(40, 14), wp(40, 15), wp(8, 15)],
@@ -531,7 +723,9 @@ function furnish(layout: Layout) {
 
   const music = R('samgroovy');
   add('counter', music.x0, 5, { w: 2, color: music.accent, color2: '#222' });
-  for (const y of [7, 9]) for (const x of [music.x0 + 1, music.x0 + 2]) add('cdbin', x, y, { color: '#3b2a1a', color2: rng.pick(['#ff8c1a', '#2a7fff', '#ff3355', '#2fd17a']) });
+  for (const y of [7, 9])
+    for (const x of [music.x0 + 1, music.x0 + 2])
+      add('cdbin', x, y, { color: '#3b2a1a', color2: rng.pick(['#ff8c1a', '#2a7fff', '#ff3355', '#2fd17a']) });
 
   const hot = R('hotspot');
   for (let y = 5; y <= 9; y += 2) add('rack', hot.x0, y, { color: '#111', color2: rng.pick(['#d1003f', '#222', '#6a00ff']) });
@@ -550,7 +744,9 @@ function furnish(layout: Layout) {
   add('cabinet', eb.x0 + 2, 7, { color: '#222', color2: '#2fd17a' });
   add('counter', eb.x0 + 2, 5, { color: '#1d3f9e', color2: '#eee' });
 
-  for (const x of [32, 33, 35, 36]) add('cabinet', x, 5, { color: rng.pick(['#2a1a5a', '#5a1a2a', '#1a3a5a']), color2: rng.pick(['#ff2bd6', '#2bfff0', '#ffe52b', '#7cff2b']) });
+  for (const x of [32, 33, 35, 36])
+    add('cabinet', x, 5, { color: rng.pick(['#2a1a5a', '#5a1a2a', '#1a3a5a']),
+      color2: rng.pick(['#ff2bd6', '#2bfff0', '#ffe52b', '#7cff2b']) });
   add('ddr', 32, 7, { color: '#222', color2: '#ff2bd6' });
   add('airhockey', 36, 7, { color: '#ddd', color2: '#2b6bff' });
   add('prize', 32, 9, { w: 2, color: '#ff2bd6', color2: '#ffe52b' });
@@ -558,7 +754,8 @@ function furnish(layout: Layout) {
 
   const sp = R('spenceleys');
   for (let y = 5; y <= 9; y += 2) add('shelf', sp.x0, y, { color: '#221133', color2: rng.pick(['#a24bff', '#39ff14', '#ff2bd6']) });
-  for (let y = 6; y <= 9; y++) add('display', sp.x1, y, { color: '#221133', color2: rng.pick(['#a24bff', '#39ff14', '#ff6600', '#ff2bd6']) });
+  for (let y = 6; y <= 9; y++)
+    add('display', sp.x1, y, { color: '#221133', color2: rng.pick(['#a24bff', '#39ff14', '#ff6600', '#ff2bd6']) });
   add('counter', sp.x0 + 2, 5, { color: '#221133', color2: '#a24bff' });
 
   const ab = R('abercromp');
@@ -573,13 +770,15 @@ function furnish(layout: Layout) {
   add('counter', 10, 22, { color: '#2a1f17', color2: '#c9b79f' });
 
   const bd = R('boundaries');
-  for (let y = 17; y <= 22; y++) add('bookshelf', bd.x0, y, { color: '#5a3a22', color2: rng.pick(['#c84b3a', '#3a6ac8', '#e8c33a', '#3ac86a']) });
+  for (let y = 17; y <= 22; y++)
+    add('bookshelf', bd.x0, y, { color: '#5a3a22', color2: rng.pick(['#c84b3a', '#3a6ac8', '#e8c33a', '#3ac86a']) });
   for (const y of [20, 22]) add('bookshelf', 13, y, { color: '#5a3a22', color2: rng.pick(['#c84b3a', '#3a6ac8', '#e8c33a']) });
   add('table', 14, 18, { color: '#5a3a22', color2: '#7a1f2b' });
   add('counter', 14, 21, { color: '#7a1f2b', color2: '#eee' });
 
   const bb = R('blockbusted');
-  for (const y of [18, 20]) for (const x of [16, 17, 18]) add('shelf', x, y, { color: '#1747a6', color2: rng.pick(['#ffd000', '#ff3355', '#2a2a2a']) });
+  for (const y of [18, 20])
+    for (const x of [16, 17, 18]) add('shelf', x, y, { color: '#1747a6', color2: rng.pick(['#ffd000', '#ff3355', '#2a2a2a']) });
   for (let y = 17; y <= 22; y++) add('shelf', bb.x1, y, { color: '#1747a6', color2: '#ffd000' });
   add('counter', 15, 22, { w: 2, color: '#ffd000', color2: '#1747a6' });
 
@@ -607,7 +806,8 @@ function furnish(layout: Layout) {
   ])
     add('toybin', x, y, { color: '#ffb000', color2: rng.pick(['#ff3355', '#2a7fff', '#2fd17a']) });
   // Low displays break up the two banks of shelving on this shared wall.
-  for (let y = 17; y <= 22; y++) add(y === 19 || y === 22 ? 'toybin' : 'shelf', 32, y, { color: '#ddd', color2: rng.pick(['#ff3355', '#2a7fff', '#ffd000']) });
+  for (let y = 17; y <= 22; y++)
+    add(y === 19 || y === 22 ? 'toybin' : 'shelf', 32, y, { color: '#ddd', color2: rng.pick(['#ff3355', '#2a7fff', '#ffd000']) });
 
   for (const [x, y] of [
     [38, 18],
@@ -697,7 +897,9 @@ function furnish(layout: Layout) {
   // One car per painted bay. Leave the pedestrian crossing clear.
   for (const x of [1, 4, 10, 13, 19, 28, 34, 40, 43]) {
     const y = 26;
-    if (free(x, y)) add('car', x, y, { color: rng.pick(['#c84b3a', '#3a6ac8', '#e8e8e8', '#2a2a2a', '#c8b43a', '#3a8a5a', '#8a3ac8']), color2: '#9fc8e8' });
+    if (free(x, y))
+      add('car', x, y, { color: rng.pick(['#c84b3a', '#3a6ac8', '#e8e8e8', '#2a2a2a', '#c8b43a', '#3a8a5a', '#8a3ac8']),
+        color2: '#9fc8e8' });
   }
   for (const x of [8, 20, 32, 44]) if (free(x, 25)) add('lamppost', x, 25, { color: '#555', color2: '#ffe8a0' });
 
@@ -713,6 +915,6 @@ export const LAYOUT = buildLayout();
 // existing counter, or repurpose a display if this shop didn't have one.
 export const popupFixtures = LAYOUT.rooms.map((room, ri) => {
   if (room.kind !== 'store') return [];
-  const fixtures = LAYOUT.fixtures.filter(f => f.room === ri && f.blocks);
+  const fixtures = LAYOUT.fixtures.filter((f) => f.room === ri && f.blocks);
   return fixtures.sort((a, b) => Number(b.kind === 'counter') - Number(a.kind === 'counter') || a.y - b.y || a.x - b.x);
 });

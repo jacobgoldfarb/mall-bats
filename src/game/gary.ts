@@ -7,7 +7,8 @@ export function garyBreakfast(s: GameState) {
   if (!s.flags.garyDinner) return;
   delete s.flags.garyDinner;
   s.flags.garyCookiesUntil = s.time + 1440;
-  log(s, 'A washed container by the hatch. Twelve cookies and a note. “I DIDN’T KNOW HOW MANY OF YOU THERE WERE. SO I MADE TWELVE. — GARY”', 'good', { ...LAYOUT.hatch, layer: 1 });
+  log(s, 'A washed container by the hatch. Twelve cookies and a note. “I DIDN’T KNOW HOW MANY OF YOU THERE WERE. SO I MADE TWELVE. — GARY”',
+    'good', { ...LAYOUT.hatch, layer: 1 });
 }
 
 export function knockBack(s: GameState, n: Npc, x: number, y: number) {
@@ -52,24 +53,27 @@ export function onWayToWork(s: GameState) {
     const dx = commute[i][0] - x;
     const dy = commute[i][1] - y;
     const minutes = walkTime[i - 1];
-    if (elapsed < minutes) return {
-      x: x + 0.5 + dx * elapsed / minutes, y: y + 0.5 + dy * elapsed / minutes,
-      facing: Math.atan2(dy, dx), listening: false,
-    };
+    if (elapsed < minutes)
+      return {
+        x: x + 0.5 + dx * elapsed / minutes,
+        y: y + 0.5 + dy * elapsed / minutes,
+        facing: Math.atan2(dy, dx),
+        listening: false,
+      };
     elapsed -= minutes;
   }
 }
 
 export function rememberBusker(s: GameState) {
   if (s.gary.replaced || s.flags.garyShows >= 2 || s.flags.garyShowDay === dayOf(s.time)) return;
-  if (!s.crew.some(c => c.state === 'working' && c.activeJob === 'busk' && c.layer === 0) || !onWayToWork(s)?.listening) return;
+  if (!s.crew.some((c) => c.state === 'working' && c.activeJob === 'busk' && c.layer === 0) || !onWayToWork(s)?.listening) return;
   s.flags.garyShowDay = dayOf(s.time);
   s.flags.garyShows = (s.flags.garyShows ?? 0) + 1;
 }
 
 export function offDutyGary(s: GameState) {
   if (s.flags.garyPetAt === undefined) return;
-  const gary = s.crew.find(c => c.archetype === 'gary');
+  const gary = s.crew.find((c) => c.archetype === 'gary');
   if (gary && gary.layer === 1 && (gary.state === 'leisure' || gary.state === 'idle') && !gary.hiding && gary.timer >= 3) {
     feedPet(s, gary, gary.timer);
   }

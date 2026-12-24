@@ -63,7 +63,7 @@ export function serveMeal(s: GameState) {
   s.cash -= bought * MEALTIME_PRICE;
   const eaten = fromStash + bought;
   const d = getDerived(s);
-  const plate = d.hotPlates.find(o => d.nookOf.get(o.id) === 'kitchen') ?? d.hotPlates[0];
+  const plate = d.hotPlates.find((o) => d.nookOf.get(o.id) === 'kitchen') ?? d.hotPlates[0];
   const before = s.mood;
   if (eaten < need) {
     const loss = Math.round((s.missedMeals && s.lastMeal?.eaten === 0 ? 40 : 30) * (need - eaten) / need);
@@ -77,7 +77,9 @@ export function serveMeal(s: GameState) {
       plate.usedUntil = s.time + 30;
       remember(s, 'meal', 'Hot meals', d.nookOf.get(plate.id) === 'kitchen' ? 6 : 4, 0.5);
     }
-    if (bought) log(s, `The stash ran short, so someone grabbed ${bought} burger${bought === 1 ? '' : 's'} at A&W for $${bought * MEALTIME_PRICE}.`, 'warn');
+    if (bought)
+      log(s, `The stash ran short, so someone grabbed ${bought} burger${bought === 1 ? '' : 's'} at A&W for $${bought * MEALTIME_PRICE}.`,
+        'warn');
   }
   s.lastMeal = { time: s.time, need, eaten, loss: Math.round(before - s.mood) };
   if (fromStash < need) freeFoodTip(s);
@@ -124,7 +126,7 @@ export function moodReport(s: GameState, d: Derived = getDerived(s), guest?: Can
   const residents = guest ? [...crew, guest] : crew;
   const count = Math.max(1, residents.length);
   const beds = d.beds.reduce((a, b) => a + b.slots, 0);
-  const cold = isCold(dayOf(s.time)) && ![...d.objAt.values()].some(o => o.type === 'heater' && o.powered);
+  const cold = isCold(dayOf(s.time)) && ![...d.objAt.values()].some((o) => o.type === 'heater' && o.powered);
   const lines: { label: string; value: number; until?: number }[] = [];
   const add = (label: string, value: number, until?: number) => {
     if (Math.round(value)) lines.push({ label, value: Math.round(value), until });
@@ -135,12 +137,12 @@ export function moodReport(s: GameState, d: Derived = getDerived(s), guest?: Can
   add('Furnishings', Math.min(26, 3.5 * (d.comfort + bedding) / count));
   for (const n of NOOKS) if (d.nookSet.has(n.id)) add(n.name, n.comfort);
   add('Roommates', roommateMood(residents));
-  if (residents.some(c => c.traits.includes('jolly'))) add('Good company', 6);
+  if (residents.some((c) => c.traits.includes('jolly'))) add('Good company', 6);
   if (cold) add('Freezing ducts', -14);
-  const tired = crew.filter(c => c.energy < TIRED_MOOD_ENERGY);
+  const tired = crew.filter((c) => c.energy < TIRED_MOOD_ENERGY);
   const fatigue = tired.reduce((v, c) => v + (1 - c.energy / TIRED_MOOD_ENERGY), 0);
   add('Tired crew', -22 * fatigue / count);
-  const memories = Object.values(s.memories ?? {}).filter(m => m.until > s.time);
+  const memories = Object.values(s.memories ?? {}).filter((m) => m.until > s.time);
   const total = memories.reduce((v, m) => v + m.value, 0);
   for (const m of memories) add(m.label, m.value, m.until);
   const adjustment = Math.abs(total) > 18 ? Math.round(Math.sign(total) * 18 - total) : 0;

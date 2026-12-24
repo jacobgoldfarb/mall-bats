@@ -96,7 +96,8 @@ export function fixtureEffects(ctx: Ctx, f: Fixture, t: number, cook?: Npc) {
       const id = LAYOUT.rooms[f.room].id;
       if (id === 'jubilee') {
         halo(ctx, x, y - 30, cooking ? 42 : 25, '#9dc9ff88');
-        for (let i = 0; i < (cooking ? 6 : 3); i++) glint(ctx, x - 10 + (i % 3) * 9, y - 38 - (i % 2) * 8 - Math.floor(i / 3) * 10, (t * 0.021 + i / 3) % 1, '#a9eedf');
+        for (let i = 0; i < (cooking ? 6 : 3); i++)
+          glint(ctx, x - 10 + (i % 3) * 9, y - 38 - (i % 2) * 8 - Math.floor(i / 3) * 10, (t * 0.021 + i / 3) % 1, '#a9eedf');
       } else grill(ctx, x, y - 31, t + offset * 60, id === 'cinnabomb' || id === 'teriyaki', cooking);
       break;
     }
@@ -370,10 +371,10 @@ export function dozingGuard(ctx: Ctx, x: number, y: number, t: number) {
     ctx.fillRect(x, y, w, h);
   };
   const ink = '#191832';
-  rect(-10,-26,17,21,ink);
-  rect(-9,-24,15,18,'#784246');
-  rect(-8,-7,3,8,ink);
-  rect(4,-7,3,8,ink);
+  rect(-10, -26, 17, 21, ink);
+  rect(-9, -24, 15, 18, '#784246');
+  rect(-8, -7, 3, 8, ink);
+  rect(4, -7, 3, 8, ink);
   const guard = characterSprite('char.npc.guard');
   if (guard) {
     // Use Gary's own uniform, shoes and cap. Tuck the chin into the collar.
@@ -386,17 +387,18 @@ export function dozingGuard(ctx: Ctx, x: number, y: number, t: number) {
     rect(2, -23 + nod, 4, 1, ink);
     rect(9, -23 + nod, 2, 1, ink);
   } else {
-    rect(-6,-22,14,16,'#354871');
-    rect(-4,-31,13,11,'#dda273');
-    rect(-5,-34,17,6,'#314263');
-    rect(0,-26,3,1,ink);
-    rect(6,-26,3,1,ink);
+    rect(-6, -22, 14, 16, '#354871');
+    rect(-4, -31, 13, 11, '#dda273');
+    rect(-5, -34, 17, 6, '#314263');
+    rect(0, -26, 3, 1, ink);
+    rect(6, -26, 3, 1, ink);
   }
-  rect(-9,-12,8,3,'#b28b71');
-  rect(-9,-10,8,2,'#553645');
+  rect(-9, -12, 8, 3, '#b28b71');
+  rect(-9, -10, 8, 2, '#553645');
   const z = Math.floor(t / 12) % 9;
   ctx.globalAlpha = (9 - z) / 9;
-  for (const [a,b,w] of [[0,0,5],[3,1,2],[2,2,1],[0,3,2],[0,4,5]]) rect(11 + a + Math.floor(z / 3), -34 + b - z, w, 1, '#ddf4ff');
+  for (const [a, b, w] of [[0, 0, 5], [3, 1, 2], [2, 2, 1], [0, 3, 2], [0, 4, 5]])
+    rect(11 + a + Math.floor(z / 3), -34 + b - z, w, 1, '#ddf4ff');
   ctx.restore();
 }
 

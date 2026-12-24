@@ -4,7 +4,8 @@ import { garyCommute, drawGaryCookies, drawTamagotchi } from './gary';
 import { drawHomeFloor, drawCakePlate } from './homeDetails';
 import { borrowedCabinet, farewellNote, lightsOutForGood, mallDetails, mallFixtureDetails } from './mallDetails';
 import { BUILD, CARPETS, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type JobId } from '../game/defs';
-import { C_AC, C_DUCT, C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, type RoomDef } from '../game/layout';
+import { C_AC, C_DUCT, C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds,
+  type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { flickering } from '../game/events';
 import { RAID_DURATION, visibleBandit } from '../game/bandit';
@@ -25,7 +26,8 @@ import { dayOf, minuteOfDay, phaseAt } from '../game/time';
 import { SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
 import { noiseCoverFactor, noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
-import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx, type WorkMotion } from './draw';
+import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx,
+  type WorkMotion } from './draw';
 import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
 import { drawBuildable, drawFixture, drawFloorSleeper, sleeperSprite } from './objects';
 import { drawPropSprite, texture, type Texture } from './sprites';
@@ -107,7 +109,9 @@ function floorLook(id: string, x: number, y: number, color?: string): FloorLook 
   return { tex, mul, flip: !tex.tint && hash2(x, y, 21) > 0.5 };
 }
 
-function bakeIso(width: number, height: number, originX: number, lookAt: (tx: number, ty: number) => FloorLook | null, originY = 0): ImageData {
+function bakeIso(width: number, height: number, originX: number, lookAt: (tx: number, ty: number) => FloorLook | null,
+  originY = 0): ImageData
+{
   const img = new ImageData(width, height);
   const cache = new Map<number, FloorLook | null>();
   for (let py = 0; py < height; py++) {
@@ -267,9 +271,11 @@ export class Renderer {
           if (!inBounds(x, y)) continue;
           const i = idx(x, y);
           const eN = LAYOUT.edgeN[i];
-          if ((eN === E_GATE || eN === E_GLASS) && (LAYOUT.roomAt[i] === ri || (y > 0 && LAYOUT.roomAt[idx(x, y - 1)] === ri))) fronts.push({ x: x + 0.5, y, dir: 'x' });
+          if ((eN === E_GATE || eN === E_GLASS) && (LAYOUT.roomAt[i] === ri || (y > 0 && LAYOUT.roomAt[idx(x, y - 1)] === ri)))
+            fronts.push({ x: x + 0.5, y, dir: 'x' });
           const eW = LAYOUT.edgeW[i];
-          if ((eW === E_GATE || eW === E_GLASS) && (LAYOUT.roomAt[i] === ri || (x > 0 && LAYOUT.roomAt[idx(x - 1, y)] === ri))) fronts.push({ x, y: y + 0.5, dir: 'y' });
+          if ((eW === E_GATE || eW === E_GLASS) && (LAYOUT.roomAt[i] === ri || (x > 0 && LAYOUT.roomAt[idx(x - 1, y)] === ri)))
+            fronts.push({ x, y: y + 0.5, dir: 'y' });
         }
       }
       const xs = fronts.filter((f) => f.dir === 'x');
@@ -327,7 +333,9 @@ export class Renderer {
     const lookAt = (tx: number, ty: number) => (inBounds(tx, ty) ? (looks.get(idx(tx, ty)) ?? null) : null);
     const c = this.floorCanvas;
     const fctx = c.getContext('2d')!;
-    const regions = previous.length === sig.length ? LAYOUT.rooms.filter((_, ri) => previous[ri] !== sig[ri]).map(roomScreenRect) : [{ left: 0, top: 0, width: MAP_W, height: MAP_H }];
+    const regions = previous.length === sig.length
+      ? LAYOUT.rooms.filter((_, ri) => previous[ri] !== sig[ri]).map(roomScreenRect)
+      : [{ left: 0, top: 0, width: MAP_W, height: MAP_H }];
     if (previous.length !== sig.length) {
       c.width = MAP_W;
       c.height = MAP_H;
@@ -389,8 +397,10 @@ export class Renderer {
       diamondPath(this.add(this.floor, '#3d4655'), x, y, 1, 1.7);
       for (let i = 1; i < 13; i++) diamondPath(this.add(this.floor, '#5a6574'), x, y + i / 8, 1, 0.05);
     }
-    if (r.floor === 'asphalt' && y >= 25 && x > 0 && x % 3 === 0 && (x <= 21 || x >= 27)) diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
-    if (r.floor === 'luxe' && (x === r.x0 || x === r.x1 || y === r.y0 || y === r.y1)) diamondPath(this.add(this.floor, '#c9a23a'), x, y, 1, 1, 0, 0.35);
+    if (r.floor === 'asphalt' && y >= 25 && x > 0 && x % 3 === 0 && (x <= 21 || x >= 27))
+      diamondPath(this.add(this.floor, '#d8d8d8'), x, y, 0.06, 1);
+    if (r.floor === 'luxe' && (x === r.x0 || x === r.x1 || y === r.y0 || y === r.y1))
+      diamondPath(this.add(this.floor, '#c9a23a'), x, y, 1, 1, 0, 0.35);
   }
 
   private floorTile(r: RoomDef, x: number, y: number, vacant: boolean) {
@@ -534,7 +544,8 @@ export class Renderer {
       for (let x = 0; x < W; x++) {
         const k = LAYOUT.ceilingKind[idx(x, y)];
         if (k === C_OPEN || k === C_DUCT || k === C_AC) {
-          diamondPath(this.add(this.ceilingTiles, hash2(x, y, 4) > 0.85 ? '#4a4652' : (x + y) % 2 ? '#3f3c46' : '#43404a'), x, y, 1, 1, 0, 0.03);
+          diamondPath(this.add(this.ceilingTiles, hash2(x, y, 4) > 0.85 ? '#4a4652' : (x + y) % 2 ? '#3f3c46' : '#43404a'), x, y, 1, 1, 0,
+            0.03);
           if (hash2(x, y, 9) > 0.9) diamondPath(this.add(this.ceilingTiles, '#5a4a3a'), x + 0.3, y + 0.3, 0.3, 0.25);
         }
       }
@@ -641,7 +652,11 @@ export class Renderer {
           }
           if (e === E_OPEN) continue;
           const here = inb ? LAYOUT.roomAt[idx(x, y)] : -1;
-          const other = dir === 'N' ? (y > 0 && x < W ? LAYOUT.roomAt[idx(x, y - 1)] : -1) : x > 0 && y < H ? LAYOUT.roomAt[idx(x - 1, y)] : -1;
+          const other = dir === 'N'
+            ? (y > 0 && x < W ? LAYOUT.roomAt[idx(x, y - 1)] : -1)
+            : x > 0 && y < H
+            ? LAYOUT.roomAt[idx(x - 1, y)]
+            : -1;
           if ((here < 0 && other < 0) || !this.visible(x, y, 52)) continue;
           const hereRoom = here >= 0 ? LAYOUT.rooms[here] : null;
           const front = here < 0 || hereRoom!.kind === 'outside';
@@ -748,9 +763,12 @@ export class Renderer {
     const lunch = !dark && minute >= 11 * 60 && minute < 14 * 60 && phaseAt(s.time) === 'open';
     const kitchens = new Map<number, Npc>();
     const diners = new Map<number, Npc>();
-    if (!dark) for (const n of s.npcs) {
-      if (n.kind === 'clerk' && LAYOUT.rooms[n.route].kind === 'food' && (n.state === 'tending' || n.state === 'serving')) kitchens.set(n.route, n);
-      if (n.state === 'eating') diners.set(n.goal, n);
+    if (!dark) {
+      for (const n of s.npcs) {
+        if (n.kind === 'clerk' && LAYOUT.rooms[n.route].kind === 'food' && (n.state === 'tending' || n.state === 'serving'))
+          kitchens.set(n.route, n);
+        if (n.state === 'eating') diners.set(n.goal, n);
+      }
     }
     for (const f of LAYOUT.fixtures) {
       if (!this.visible(f.x + f.w / 2, f.y + f.d / 2, 128)) continue;
@@ -779,7 +797,9 @@ export class Renderer {
       items.push({
         depth: 11 + 13 + 1,
         order: 1,
-        fn: () => drawFixture(ctx, { id: -1, kind: 'kiosk', x: 11, y: 13, w: 1, d: 1, room: -1, blocks: false, color: '#2aa6a0', color2: '#fff', seed: 3, label: 'PHONE CHARMZ' }, t, dark, false, stock),
+        fn: () =>
+          drawFixture(ctx, { id: -1, kind: 'kiosk', x: 11, y: 13, w: 1, d: 1, room: -1, blocks: false, color: '#2aa6a0', color2: '#fff',
+            seed: 3, label: 'PHONE CHARMZ' }, t, dark, false, stock),
       });
     }
     s.cameras.forEach((c, i) => {
@@ -933,7 +953,7 @@ export class Renderer {
       const pos = haulPose(s, c) ?? c;
       const px = isoX(pos.x, pos.y);
       const py = isoY(pos.x, pos.y, c.state === 'sleeping' ? 14 : 36);
-      const lit = layer === 1 && s.inspections.some(i => i.state === 'climbing' && (i.exposure?.[c.id] ?? 0) > 0);
+      const lit = layer === 1 && s.inspections.some((i) => i.state === 'climbing' && (i.exposure?.[c.id] ?? 0) > 0);
       if (lit || (layer === 0 && c.detect <= 0.02 && (!c.bubble || c.bubble.until <= s.time))) {
         ctx.save();
         ctx.translate(Math.round(px), Math.round(py - 11));
@@ -1149,9 +1169,11 @@ export class Renderer {
       const ay = sg.dir === 'x' ? sg.y : sg.y - len / 2;
       const bx = sg.dir === 'x' ? sg.x + len / 2 : sg.x;
       const by = sg.dir === 'x' ? sg.y : sg.y + len / 2;
-      const powerFlicker = lightsOutForGood(s, sg.room) || !vacant && powerProjectRatio(s, sg.room) >= 0.9 && Math.sin(t * 2.4 + sg.room * 7) > 0.78;
+      const powerFlicker = lightsOutForGood(s, sg.room)
+        || !vacant && powerProjectRatio(s, sg.room) >= 0.9 && Math.sin(t * 2.4 + sg.room * 7) > 0.78;
       const panel = vacant ? '#2a2a2a' : mix('#181820', accent, 0.12);
-      const letters = powerFlicker ? '#6a6370' : blackout ? '#aba7c0' : vacant ? '#aaa'
+      const letters = powerFlicker ? '#6a6370' : blackout ? '#aba7c0' : vacant
+        ? '#aaa'
         : mix(accent, '#fff3d9', neon ? 0.45 : night ? 0.9 : 0.67);
       faceQuad(ctx, ax, ay, bx, by, z - size * 0.9, z + size * 0.9, panel);
       isoText(ctx, name.toUpperCase(), sg.x, sg.y, z, sg.dir, size, letters, {
@@ -1269,7 +1291,8 @@ export class Renderer {
       const x = i % W;
       const y = Math.floor(i / W);
       if (k === C_DUCT) {
-        const horiz = (x > 0 && LAYOUT.ceilingKind[idx(x - 1, y)] === C_DUCT) || (x < W - 1 && LAYOUT.ceilingKind[idx(x + 1, y)] === C_DUCT);
+        const horiz = (x > 0 && LAYOUT.ceilingKind[idx(x - 1, y)] === C_DUCT)
+          || (x < W - 1 && LAYOUT.ceilingKind[idx(x + 1, y)] === C_DUCT);
         items.push({
           depth: x + y + 1,
           order: 1,
@@ -1289,7 +1312,9 @@ export class Renderer {
             ctx.stroke();
           },
         });
-      } else if (k === C_AC && (x === 0 || LAYOUT.ceilingKind[idx(x - 1, y)] !== C_AC) && (y === 0 || LAYOUT.ceilingKind[idx(x, y - 1)] !== C_AC)) {
+      } else if (k === C_AC && (x === 0 || LAYOUT.ceilingKind[idx(x - 1, y)] !== C_AC)
+        && (y === 0 || LAYOUT.ceilingKind[idx(x, y - 1)] !== C_AC))
+      {
         items.push({
           depth: x + y + 2,
           order: 1,
@@ -1321,18 +1346,22 @@ export class Renderer {
       if (BUILD[o.type].floor || stashed.includes(o)) continue;
       const target = o.haul;
       if (target) {
-        const mover = target.lifting && s.crew.find(c => c.id === target.bat);
+        const mover = target.lifting && s.crew.find((c) => c.id === target.bat);
         const distance = mover ? Math.hypot(mover.x - target.x - 0.5, mover.y - target.y - 0.5) : 2;
-        if (distance > 1) items.push({ depth: target.x + target.y + 1, order: 2, fn: () => {
-          ctx.save();
-          ctx.globalAlpha = 0.42 * Math.min(1, distance - 1);
-          drawBuildable(ctx, o.type, target.x, target.y, t, { powered: o.powered, inUse: false, flip: o.flipped });
-          ctx.restore();
-        } });
+        if (distance > 1)
+          items.push({ depth: target.x + target.y + 1, order: 2, fn: () => {
+            ctx.save();
+            ctx.globalAlpha = 0.42 * Math.min(1, distance - 1);
+            drawBuildable(ctx, o.type, target.x, target.y, t, { powered: o.powered, inUse: false, flip: o.flipped });
+            ctx.restore();
+          } });
         if (target.lifting) continue;
       }
       const inUse = o.usedUntil > s.time;
-      items.push({ depth: o.x + o.y + 1, order: 2, fn: () => drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered && !lampAsleep(s, o), inUse, flip: o.flipped, alert: o.jammed, sleepers: sleepersIn(s, o), upgraded: o.upgraded, home: { s, o } }) });
+      items.push({ depth: o.x + o.y + 1, order: 2,
+        fn: () =>
+          drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered && !lampAsleep(s, o), inUse, flip: o.flipped, alert: o.jammed,
+            sleepers: sleepersIn(s, o), upgraded: o.upgraded, home: { s, o } }) });
     }
     this.collectAgents(s, items, t, 1);
     items.sort((a, b) => a.depth - b.depth || a.order - b.order);
@@ -1391,7 +1420,8 @@ export class Renderer {
         ctx.lineWidth = 1.5;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.ellipse(isoX(o.x + 0.5, o.y + 0.5), isoY(o.x + 0.5, o.y + 0.5), def.radius! * TW * 0.707, def.radius! * TH * 0.707, 0, 0, Math.PI * 2);
+        ctx.ellipse(isoX(o.x + 0.5, o.y + 0.5), isoY(o.x + 0.5, o.y + 0.5), def.radius! * TW * 0.707, def.radius! * TH * 0.707, 0, 0,
+          Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
@@ -1448,11 +1478,10 @@ export class Renderer {
 
         const n = noiseField[i];
         if (n * (1 - noiseMask) >= 0.45 && presence(s, ri, phase) > 0) {
-          const isPeak =
-            (x === 0 || n >= noiseField[idx(x - 1, y)]) &&
-            (x === W - 1 || n >= noiseField[idx(x + 1, y)]) &&
-            (y === 0 || n >= noiseField[idx(x, y - 1)]) &&
-            (y === H - 1 || n >= noiseField[idx(x, y + 1)]);
+          const isPeak = (x === 0 || n >= noiseField[idx(x - 1, y)])
+            && (x === W - 1 || n >= noiseField[idx(x + 1, y)])
+            && (y === 0 || n >= noiseField[idx(x, y - 1)])
+            && (y === H - 1 || n >= noiseField[idx(x, y + 1)]);
           if (isPeak) {
             const px = isoX(x + 0.5, y + 0.5);
             const py = isoY(x + 0.5, y + 0.5, 2);
@@ -1468,11 +1497,10 @@ export class Renderer {
 
         const sm = s.smell[i];
         if (sm >= 6 && smellMask < 0.85) {
-          const isPeak =
-            (x === 0 || sm >= s.smell[idx(x - 1, y)]) &&
-            (x === W - 1 || sm >= s.smell[idx(x + 1, y)]) &&
-            (y === 0 || sm >= s.smell[idx(x, y - 1)]) &&
-            (y === H - 1 || sm >= s.smell[idx(x, y + 1)]);
+          const isPeak = (x === 0 || sm >= s.smell[idx(x - 1, y)])
+            && (x === W - 1 || sm >= s.smell[idx(x + 1, y)])
+            && (y === 0 || sm >= s.smell[idx(x, y - 1)])
+            && (y === H - 1 || sm >= s.smell[idx(x, y + 1)]);
           if (isPeak) {
             const px = isoX(x + 0.5, y + 0.5);
             const py = isoY(x + 0.5, y + 0.5, 8);
@@ -1544,7 +1572,8 @@ export class Renderer {
       const py = isoY(cxw, cyw, 2);
       const small = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) < 12;
       if (small && this.cam.zoom < 0.9 && !rs.complaint) return;
-      const hovered = !!v.hover && LAYOUT.roomAt[idx(Math.max(0, Math.min(W - 1, v.hover.x)), Math.max(0, Math.min(H - 1, v.hover.y)))] === ri;
+      const hovered = !!v.hover
+        && LAYOUT.roomAt[idx(Math.max(0, Math.min(W - 1, v.hover.x)), Math.max(0, Math.min(H - 1, v.hover.y)))] === ri;
       const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
       const name = rs.popup ? `${popupName(s)} (yours)` : tenantName ? `${tenantName} (tenant)` : rs.vacant ? `${r.name} (vacant)` : r.name;
       const showBar = !rs.vacant && !rs.popup && rs.complaint >= 5;
@@ -1580,7 +1609,9 @@ export class Renderer {
       }
       if (!rs.vacant && !rs.popup && (v.overlay === 'noise' || v.overlay === 'smell')) {
         const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
-        const mask = v.overlay === 'noise' ? `NOISE COVER ${Math.round((tenant?.noiseMask ?? r.noiseMask) * cover * 100)}%` : `SMELL COVER ${Math.round((tenant?.smellMask ?? r.smellMask) * 100)}%`;
+        const mask = v.overlay === 'noise'
+          ? `NOISE COVER ${Math.round((tenant?.noiseMask ?? r.noiseMask) * cover * 100)}%`
+          : `SMELL COVER ${Math.round((tenant?.smellMask ?? r.smellMask) * 100)}%`;
         ctx.font = `600 9px ${BODY_FONT}`;
         ctx.fillStyle = '#9fe0ff';
         ctx.fillText(mask, px, py + (showBar ? 19 : 13));
@@ -1595,7 +1626,7 @@ export class Renderer {
       const checking = ins.state === 'climbing';
       if (!checking && ins.kind !== 'sweep') continue;
       const f = forecastInspection(s, ins);
-      const npc = s.npcs.find(n => n.id === ins.npcId);
+      const npc = s.npcs.find((n) => n.id === ins.npcId);
       const progress = checking && npc ? 1 - npc.timer / SEARCH_MINUTES : 0;
       const angle = beamAngle(ins, (1 - progress) * SEARCH_MINUTES);
       const px = isoX(ins.x + 0.5, ins.y + 0.5);
@@ -1647,16 +1678,24 @@ export class Renderer {
         ctx.beginPath();
         ctx.rect(px - 16, py - 35, 32, 39);
         ctx.clip();
-        drawPerson(ctx, px, py + 15 + Math.max(0, 1 - progress * 7) * 18, npc.look,
-          { sprite: npcSprite(npc), t, walking: false, facing: angle, facingScreen: Math.cos(angle) - Math.sin(angle) });
+        drawPerson(ctx, px, py + 15 + Math.max(0, 1 - progress * 7) * 18, npc.look, { sprite: npcSprite(npc), t, walking: false,
+          facing: angle, facingScreen: Math.cos(angle) - Math.sin(angle) });
         ctx.restore();
       }
       if (dale && npc) {
-        const target = f.exposed.find(o => inBeam(ins, o, npc.timer));
+        const target = f.exposed.find((o) => inBeam(ins, o, npc.timer));
         const name = target?.type === 'pc' ? 'A computer' : target && BUILD[target.type].name;
-        const reaction = ins.seen?.length ? 'Hey!' : f.verdict === 'raccoon' ? 'Raccoon!' :
-          f.verdict === 'sign' ? 'Nope.' : name ? name + '?' :
-          progress < 0.3 ? 'Hmm…' : progress > 0.85 ? 'Right.' : '';
+        const reaction = ins.seen?.length ? 'Hey!' : f.verdict === 'raccoon'
+          ? 'Raccoon!'
+          : f.verdict === 'sign'
+          ? 'Nope.'
+          : name
+          ? name + '?'
+          : progress < 0.3
+          ? 'Hmm…'
+          : progress > 0.85
+          ? 'Right.'
+          : '';
         if (reaction) bubble(ctx, px, py - 40, reaction, ins.seen?.length ? 'alert' : 'info');
       }
       ctx.restore();
@@ -1747,7 +1786,9 @@ export class Renderer {
         const y1 = Math.max(v.dragStart.y, y);
         for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) tiles.push([xx, yy]);
       } else tiles.push([x, y]);
-      const drag = tiles.length > 1 && (v.build === 'deck' || v.build === 'carpet' || v.build === 'foam') ? previewDrag(s, v.build, tiles) : null;
+      const drag = tiles.length > 1 && (v.build === 'deck' || v.build === 'carpet' || v.build === 'foam')
+        ? previewDrag(s, v.build, tiles)
+        : null;
       const single = drag ? null : previewPlacement(s, v.build, x, y, v.moving);
       for (const [tx, ty] of tiles) {
         const price = drag?.get(idx(tx, ty));
@@ -1768,7 +1809,8 @@ export class Renderer {
         ctx.save();
         ctx.globalAlpha = 0.7;
         const plan = previewPower(s, v.build, x, y, v.moving);
-        drawBuildable(ctx, v.build, x, y, t, { powered: plan?.candidate.powered ?? true, inUse: false, alpha: 0.7, flip: v.flip && canRotate(v.build) });
+        drawBuildable(ctx, v.build, x, y, t, { powered: plan?.candidate.powered ?? true, inUse: false, alpha: 0.7,
+          flip: v.flip && canRotate(v.build) });
         ctx.restore();
         const def = BUILD[v.build];
         const rad = def.radius ?? def.insulationRadius ?? def.deterRadius ?? (def.periscope ? 6 : def.fanRadius);
@@ -1819,9 +1861,11 @@ export class Renderer {
 }
 
 const bedUnder = (s: GameState, c: Crew) => s.objects.find((o) => o.id === c.bedId && o.x === Math.floor(c.x) && o.y === Math.floor(c.y));
-const sleepersIn = (s: GameState, bed: Placed) => s.crew.filter((c) => c.state === 'sleeping' && c.layer === 1 && bedUnder(s, c) === bed).length;
+const sleepersIn = (s: GameState, bed: Placed) =>
+  s.crew.filter((c) => c.state === 'sleeping' && c.layer === 1 && bedUnder(s, c) === bed).length;
 
-export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) => (c.costume && COSTUMES[c.costume.id].sprite) || c.sprite || `char.crew.${c.archetype}`;
+export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) =>
+  (c.costume && COSTUMES[c.costume.id].sprite) || c.sprite || `char.crew.${c.archetype}`;
 
 function npcSprite(n: Npc): string {
   if (n.kind === 'clerk') {

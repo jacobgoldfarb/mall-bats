@@ -1,4 +1,5 @@
-import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray, speedLocked, SPEEDS } from './app';
+import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
+  speedLocked, SPEEDS } from './app';
 import { audio } from './audio/audio';
 import { BUILD, CARPETS, canRotate } from './game/defs';
 import { knockCeiling } from './game/npc';
@@ -292,7 +293,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
         const jobs = app.menu === 'jobs';
         if (!jobs && e.key.startsWith('Arrow')) break;
         e.preventDefault();
-        const cur = crew.findIndex(c => c.id === (jobs ? app.jobsCrew : app.view.selectedCrew));
+        const cur = crew.findIndex((c) => c.id === (jobs ? app.jobsCrew : app.view.selectedCrew));
         const next = cur < 0 ? (dir > 0 ? 0 : crew.length - 1) : (cur + dir + crew.length) % crew.length;
         if (jobs) app.jobsCrew = crew[next].id;
         else app.view.selectedCrew = app.crewExpanded = crew[next].id;

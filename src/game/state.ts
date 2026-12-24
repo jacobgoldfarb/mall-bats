@@ -27,7 +27,8 @@ export interface Agent {
   bubble?: { text: string; until: number; tone?: 'alert' | 'info' | 'happy' };
 }
 
-export type CrewState = 'idle' | 'toWork' | 'working' | 'toHome' | 'sleeping' | 'eating' | 'leisure' | 'toLeisure' | 'toBed' | 'fleeing' | 'evacuating' | 'ducking' | 'hauling' | 'toErrand' | 'errand' | 'away';
+export type CrewState = 'idle' | 'toWork' | 'working' | 'toHome' | 'sleeping' | 'eating' | 'leisure' | 'toLeisure' | 'toBed' | 'fleeing'
+  | 'evacuating' | 'ducking' | 'hauling' | 'toErrand' | 'errand' | 'away';
 
 export interface Carry {
   cash: number;

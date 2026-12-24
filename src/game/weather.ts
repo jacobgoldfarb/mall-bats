@@ -23,7 +23,8 @@ export function weatherAt(time: number, seed: number) {
   const b = front(slot, seed);
   const f = Math.min(1, (time - slot * 360) / 45);
   const mix = (key: Exclude<keyof typeof a, 'label'>) => a[key] + (b[key] - a[key]) * f;
-  return { label: (f < 0.5 ? a : b).label, cloud: mix('cloud'), wind: mix('wind'), snow: mix('snow'), rain: mix('rain'), storm: mix('storm') };
+  return { label: (f < 0.5 ? a : b).label, cloud: mix('cloud'), wind: mix('wind'), snow: mix('snow'), rain: mix('rain'),
+    storm: mix('storm') };
 }
 export type Weather = ReturnType<typeof weatherAt>;
 export const stormClock = (t: number) => (t + 230) % 577;

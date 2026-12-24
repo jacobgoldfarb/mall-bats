@@ -11,7 +11,13 @@ export const tapeNames: Record<Tape, string> = {
 };
 
 export const cueNames: Record<Cue, string> = {
-  title: 'Title', morning: 'Morning', open: 'Open', closing: 'Closing', night: 'Night', won: 'Won', lost: 'Lost',
+  title: 'Title',
+  morning: 'Morning',
+  open: 'Open',
+  closing: 'Closing',
+  night: 'Night',
+  won: 'Won',
+  lost: 'Lost',
 };
 
 const effects = {
@@ -37,9 +43,15 @@ class MusicControls implements MusicPreview {
   effect: keyof typeof effects = 'Game';
   layer: keyof typeof layers = 'Game';
 
-  get mix() { return { ...effects[this.effect], ...layers[this.layer] }; }
-  get track() { return this.suspended ?? audio.nowPlaying.track; }
-  get active() { return !!(this.loading || this.cue || this.hold || this.effect !== 'Game' || this.layer !== 'Game'); }
+  get mix() {
+    return { ...effects[this.effect], ...layers[this.layer] };
+  }
+  get track() {
+    return this.suspended ?? audio.nowPlaying.track;
+  }
+  get active() {
+    return !!(this.loading || this.cue || this.hold || this.effect !== 'Game' || this.layer !== 'Game');
+  }
 
   private clearTransport() {
     this.loading = undefined;

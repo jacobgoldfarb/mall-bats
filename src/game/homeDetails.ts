@@ -13,7 +13,7 @@ export function markDeck(s: GameState, tile: number) {
   if (s.carpetMarks) delete s.carpetMarks[tile];
   if (s.flags.stashTile === tile && s.deck[tile] === 1) delete s.flags.stashTile;
   if (s.deck[tile] > 1) {
-    const existing = s.objects.find(o => !BUILD[o.type].floor && idx(o.x, o.y) === tile);
+    const existing = s.objects.find((o) => !BUILD[o.type].floor && idx(o.x, o.y) === tile);
     if (existing) existing.movedAt = s.time;
   } else if (s.flags.firstBoard === undefined) {
     s.flags.firstBoard = tile;
@@ -51,7 +51,8 @@ export function screenSaver(s: GameState, pc: Placed) {
   const time = s.time - Math.floor(pc.placedAt ?? 0) + 97;
   const bounce = (period: number) => 1 - Math.abs((time / period) % 2 - 1);
   return {
-    x: bounce(X), y: bounce(Y),
+    x: bounce(X),
+    y: bounce(Y),
     color: (Math.floor(time / X) + Math.floor(time / Y)) % 4,
     corner: Math.floor(time) % (X * Y) === 0,
   };
@@ -72,14 +73,14 @@ export function homeMinute(s: GameState) {
   }
   if (s.pet && s.flags.ferret && !s.flags.stashFound && minute % 5 === 0) {
     const pet = s.pet;
-    if (!s.objects.some(o => o.id === s.flags.stashBehind)) {
-      const nearby = s.objects.find(o => furniture(o) && !o.haul && Math.hypot(pet.x - o.x - 0.5, pet.y - o.y - 0.5) <= 2);
+    if (!s.objects.some((o) => o.id === s.flags.stashBehind)) {
+      const nearby = s.objects.find((o) => furniture(o) && !o.haul && Math.hypot(pet.x - o.x - 0.5, pet.y - o.y - 0.5) <= 2);
       if (nearby) s.flags.stashBehind = nearby.id;
     }
   }
   if (s.flags.blackoutUntil > s.time) {
     getDerived(s);
-    if (s.objects.some(o => o.type === 'pc' && !o.powered)) s.flags.pcOutageEnd = s.flags.blackoutUntil;
+    if (s.objects.some((o) => o.type === 'pc' && !o.powered)) s.flags.pcOutageEnd = s.flags.blackoutUntil;
     if (s.flags.outageEnd !== s.flags.blackoutUntil) {
       s.flags.outageEnd = s.flags.blackoutUntil;
       s.flags.outageStart = s.time;

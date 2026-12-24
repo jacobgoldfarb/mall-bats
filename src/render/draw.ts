@@ -12,7 +12,9 @@ export function diamondPath(p: Path2D | Ctx, x: number, y: number, w = 1, d = 1,
   p.closePath();
 }
 
-export function box(ctx: Ctx, x: number, y: number, w: number, d: number, h: number, color: string, z0 = 0, opts: { top?: string; left?: string; right?: string; stroke?: boolean } = {}) {
+export function box(ctx: Ctx, x: number, y: number, w: number, d: number, h: number, color: string, z0 = 0,
+  opts: { top?: string; left?: string; right?: string; stroke?: boolean } = {})
+{
   const ax = isoX(x, y);
   const bx = isoX(x + w, y);
   const cx = isoX(x + w, y + d);
@@ -53,12 +55,16 @@ export function box(ctx: Ctx, x: number, y: number, w: number, d: number, h: num
   }
 }
 
-export function centeredBox(ctx: Ctx, tx: number, ty: number, size: number, h: number, color: string, z0 = 0, opts?: Parameters<typeof box>[8]) {
+export function centeredBox(ctx: Ctx, tx: number, ty: number, size: number, h: number, color: string, z0 = 0,
+  opts?: Parameters<typeof box>[8])
+{
   const o = (1 - size) / 2;
   box(ctx, tx + o, ty + o, size, size, h, color, z0, opts);
 }
 
-export function rectBox(ctx: Ctx, tx: number, ty: number, w: number, d: number, h: number, color: string, z0 = 0, opts?: Parameters<typeof box>[8]) {
+export function rectBox(ctx: Ctx, tx: number, ty: number, w: number, d: number, h: number, color: string, z0 = 0,
+  opts?: Parameters<typeof box>[8])
+{
   box(ctx, tx + (1 - w) / 2, ty + (1 - d) / 2, w, d, h, color, z0, opts);
 }
 
@@ -429,7 +435,9 @@ export function bubble(ctx: Ctx, px: number, py: number, text: string, tone?: 'a
   ctx.fillText(text, px, py - 10.2);
 }
 
-export function isoText(ctx: Ctx, text: string, x: number, y: number, z: number, dir: 'x' | 'y', size: number, color: string, opts: { glow?: string; maxWidth?: number } = {}) {
+export function isoText(ctx: Ctx, text: string, x: number, y: number, z: number, dir: 'x' | 'y', size: number, color: string,
+  opts: { glow?: string; maxWidth?: number } = {})
+{
   ctx.save();
   ctx.translate(isoX(x, y), isoY(x, y, z));
   ctx.transform(1, dir === 'x' ? 0.5 : -0.5, 0, 1, 0, 0);

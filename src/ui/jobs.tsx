@@ -57,8 +57,10 @@ export function openJobs(crewId: number | null, shift?: Shift) {
 }
 
 function shiftJobs(s: GameState, shift: Shift): JobDef[] {
-  return JOBS.filter((j) => j.id !== 'rest' && (j.shift === shift || j.shift === 'both')
-    && (!(j.only || isTipJob(j.id)) || orderDay(s, j.id) !== null));
+  return JOBS.filter((j) =>
+    j.id !== 'rest' && (j.shift === shift || j.shift === 'both')
+    && (!(j.only || isTipJob(j.id)) || orderDay(s, j.id) !== null)
+  );
 }
 
 function eventLabel(def: JobDef) {
@@ -69,14 +71,14 @@ function eventLabel(def: JobDef) {
 
 export function JobsMenu({ s }: { s: GameState }) {
   const crew = s.crew.filter((c) => c.state !== 'away');
-  const selected = crew.find(c => c.id === (draggedCrew ?? app.jobsCrew)) ?? null;
+  const selected = crew.find((c) => c.id === (draggedCrew ?? app.jobsCrew)) ?? null;
   const shift = app.jobsShift!;
   const level = levelOf(s);
   const jobs = shiftJobs(s, shift);
   const unlocked = (j: JobDef) => level >= j.level || isTipJob(j.id);
   const open = jobs.filter(unlocked).sort((a, b) => Number(!!eventLabel(b)) - Number(!!eventLabel(a)));
   const locked = jobs.filter((j) => !unlocked(j));
-  const nextLevel = Math.min(...locked.map(j => j.level));
+  const nextLevel = Math.min(...locked.map((j) => j.level));
   const otherEvent = shiftJobs(s, shift === 'day' ? 'night' : 'day').find((j) => unlocked(j) && eventLabel(j));
   const close = () => ((app.menu = 'none'), (draggedCrew = null), refresh());
   return (
@@ -86,7 +88,9 @@ export function JobsMenu({ s }: { s: GameState }) {
           <h2>Job Board</h2>
           <div class="shift-tabs" title="Switch shift (Tab)">
             {(['day', 'night'] as const).map((sh) => (
-              <button aria-pressed={shift === sh} class={`shift-tab ${sh} ${shift === sh ? 'on' : ''}`} onClick={() => ((app.jobsShift = sh), audio.play('click'), refresh())}>
+              <button aria-pressed={shift === sh} class={`shift-tab ${sh} ${shift === sh ? 'on' : ''}`}
+                onClick={() => ((app.jobsShift = sh), audio.play('click'), refresh())}
+              >
                 <b>
                   {sh === 'day' ? 'Day shift' : 'Night shift'}
                   {shift !== sh && <kbd>Tab</kbd>}
@@ -96,25 +100,25 @@ export function JobsMenu({ s }: { s: GameState }) {
               </button>
             ))}
           </div>
-          {shift === 'day' && s.flags.crackdownUntil > s.time &&
-            <span class="event-tag">Double Heat · {Math.ceil((s.flags.crackdownUntil - s.time) / 60)}h left</span>}
+          {shift === 'day' && s.flags.crackdownUntil > s.time
+            && <span class="event-tag">Double Heat · {Math.ceil((s.flags.crackdownUntil - s.time) / 60)}h left</span>}
           <button class="btn small ghost" onClick={close}>
             Done<kbd>J</kbd>
           </button>
         </div>
         <CrewTray s={s} crew={crew} selected={selected} shift={shift} />
         <div class="staff-grid" key={shift}>
-          {open.map((def) => (
-            <StaffCard key={def.id} s={s} def={def} crew={crew} selected={selected} shift={shift} />
-          ))}
-          {locked.filter(j => j.level === nextLevel).map(j =>
+          {open.map((def) => <StaffCard key={def.id} s={s} def={def} crew={crew} selected={selected} shift={shift} />)}
+          {locked.filter((j) => j.level === nextLevel).map((j) => (
             <div key={j.id} class="staff-card next-job" title={j.desc}>
-              <b>{j.name}</b><LockedLevel level={j.level} />
-            </div>)}
+              <b>{j.name}</b>
+              <LockedLevel level={j.level} />
+            </div>
+          ))}
         </div>
-        {locked.some(j => j.level > nextLevel) && (
+        {locked.some((j) => j.level > nextLevel) && (
           <div class="locked-row">
-            {locked.filter(j => j.level > nextLevel).map((def) => (
+            {locked.filter((j) => j.level > nextLevel).map((def) => (
               <span title={def.desc}>
                 {def.name} <i>· LV {def.level}</i>
               </span>
@@ -128,16 +132,28 @@ export function JobsMenu({ s }: { s: GameState }) {
 
 function BreakerEffects({ s }: { s: GameState }) {
   const plan = blackoutPlan(s);
-  const offline = plan?.active ? s.objects.filter(o => BUILD[o.type].power && !o.powered) : powerLoss(s);
-  const names = [...new Set(offline.map(o => BUILD[o.type].name))];
-  if (s.objects.some(o => o.type === 'pc')) names.push('eBay');
-  return <>
-    {plan && <div class="jc-limit">{plan.active ? `Until ${formatClock(plan.until)}` :
-      plan.overlap ? `~${formatClock(plan.cut)}–${formatClock(plan.until)}` : 'Too late this shift'}</div>}
-    {names.length > 0 && <div class="jc-limit" title={names.join(', ')}>
-      {plan?.active ? 'Offline' : 'Going offline'} · {names.slice(0, 2).join(', ')}{names.length > 2 && ` +${names.length - 2}`}
-    </div>}
-  </>;
+  const offline = plan?.active ? s.objects.filter((o) => BUILD[o.type].power && !o.powered) : powerLoss(s);
+  const names = [...new Set(offline.map((o) => BUILD[o.type].name))];
+  if (s.objects.some((o) => o.type === 'pc')) names.push('eBay');
+  return (
+    <>
+      {plan && (
+        <div class="jc-limit">
+          {plan.active
+            ? `Until ${formatClock(plan.until)}`
+            : plan.overlap
+            ? `~${formatClock(plan.cut)}–${formatClock(plan.until)}`
+            : 'Too late this shift'}
+        </div>
+      )}
+      {names.length > 0 && (
+        <div class="jc-limit" title={names.join(', ')}>
+          {plan?.active ? 'Offline' : 'Going offline'} · {names.slice(0, 2).join(', ')}
+          {names.length > 2 && ` +${names.length - 2}`}
+        </div>
+      )}
+    </>
+  );
 }
 
 function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; selected: Crew | null; shift: Shift }) {
@@ -155,7 +171,10 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
             </>
           )}
         </span>
-        <button class="btn small" disabled={!selected || scheduledJob(s, selected, shift) === 'rest'} onClick={() => selected && setJob(s, selected, shift, 'rest')} title={selected ? `Take ${selected.name} off this shift` : 'Select a Bat'}>
+        <button class="btn small" disabled={!selected || scheduledJob(s, selected, shift) === 'rest'}
+          onClick={() => selected && setJob(s, selected, shift, 'rest')}
+          title={selected ? `Take ${selected.name} off this shift` : 'Select a Bat'}
+        >
           Rest{selected ? ` ${selected.name}` : ''}
         </button>
         <button class="btn small" disabled={resting === crew.length} onClick={() => crew.forEach((c) => setJob(s, c, shift, 'rest'))}>
@@ -181,7 +200,9 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
                   <b title={`Heat ${Math.floor(c.heat)}/100 · Wanted at 60 · risk of arrest at 100`}>{c.name}</b>
                   {cover !== 'clean' && <i class={`cover-badge ${cover}`}>{cover === 'wanted' ? 'WANTED' : 'NOTICED'}</i>}
                 </div>
-                <small class={status ? 'waiting' : ''} title={status ? `${JOB[job].name} · ${status}` : JOB[job].name}>{status ?? JOB[job].name}</small>
+                <small class={status ? 'waiting' : ''} title={status ? `${JOB[job].name} · ${status}` : JOB[job].name}>
+                  {status ?? JOB[job].name}
+                </small>
                 <div class="chip-stats">
                   {STATS.map((st) => (
                     <span title={st}>
@@ -213,15 +234,18 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
   const staff = crew.filter((c) => scheduledJob(s, c, shift) === def.id);
   const cap = maxStaffFor(s, def);
   const once = orderDay(s, def.id) !== null;
-  const reserved = once ? 0 : crew.filter(c => routine(c, shift) === def.id && !staff.includes(c) && c !== selected).length;
+  const reserved = once ? 0 : crew.filter((c) => routine(c, shift) === def.id && !staff.includes(c) && c !== selected).length;
   const atCap = staff.length + reserved >= cap;
   const preview = selected ?? staff[0] ?? crew[0];
   const e = preview ? jobEstimate(s, preview, def.id) : null;
   const blocked = preview && !def.only ? (shiftNow(s) === shift ? e?.blocked : jobBlocked(s, preview, def.id)) : null;
   const assigned = !!selected && staff.includes(selected);
   const off = selected && shiftNow(s) === shift && selected.calledOff === shiftKey(s);
-  const unavailable = off && once && onlyToday(s, def.id) ? `${selected.name} is off this shift`
-    : atCap ? 'Full' : null;
+  const unavailable = off && once && onlyToday(s, def.id)
+    ? `${selected.name} is off this shift`
+    : atCap
+    ? 'Full'
+    : null;
   const canAdd = !!selected && !assigned && !unavailable;
   const score = isTipJob(def.id) ? s.score : null;
   const event = eventLabel(def);
@@ -231,7 +255,9 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
   const art = (score && jobArt(score.id)) || jobArt(def.id);
   return (
     <div
-      class={`staff-card risk-${def.risk} ${event ? 'event-job' : ''} ${art ? 'has-art' : ''} ${over && draggedCrew !== null && canAdd ? 'over' : ''} ${canAdd ? 'can-add' : unavailable && !assigned ? 'closed' : ''} ${assigned ? 'has-pick' : ''}`}
+      class={`staff-card risk-${def.risk} ${event ? 'event-job' : ''} ${art ? 'has-art' : ''} ${
+        over && draggedCrew !== null && canAdd ? 'over' : ''
+      } ${canAdd ? 'can-add' : unavailable && !assigned ? 'closed' : ''} ${assigned ? 'has-pick' : ''}`}
       onDragOver={(ev) => {
         if (!canAdd || selected?.id !== draggedCrew) return;
         ev.preventDefault();
@@ -265,16 +291,19 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
         </div>
         {e && <div class="jc-yield">{e.yields}</div>}
         {e?.darkYield && <div class="jc-limit good">In darkness · {e.darkYield}</div>}
-        {shift === 'day' && preview && <div class="jc-limit">
-          {def.id === 'returns' ? '↑↑ Heat' : def.sketch > 0 ? '↑ Heat' :
-            def.home || def.sketch < 0 || def.id === 'boundaries' ? '↓ Heat' : 'Steady Heat'}
-        </div>}
+        {shift === 'day' && preview && (
+          <div class="jc-limit">
+            {def.id === 'returns' ? '↑↑ Heat' : def.sketch > 0
+              ? '↑ Heat'
+              : def.home || def.sketch < 0 || def.id === 'boundaries'
+              ? '↓ Heat'
+              : 'Steady Heat'}
+          </div>
+        )}
         <div class="jc-meta">
           <span>
             <SkillIcon stat={statKey} /> {statKey}
-            {preview && (
-              <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} />
-            )}
+            {preview && <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} />}
           </span>
           {Number.isFinite(cap) && (
             <span>
@@ -301,9 +330,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
             <span>{c.name}</span>
           </button>
         ))}
-        {!assigned && prompt && (
-          <span class={`slot-empty ${unavailable ? 'closed' : schedule ? 'schedule' : ''}`}>{prompt}</span>
-        )}
+        {!assigned && prompt && <span class={`slot-empty ${unavailable ? 'closed' : schedule ? 'schedule' : ''}`}>{prompt}</span>}
       </div>
     </div>
   );

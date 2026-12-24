@@ -6,7 +6,8 @@ import { getDerived } from './world';
 
 export const rand = new Rng(1);
 
-export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'pagerClose' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
+export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'pagerClose'
+  | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
 
 export const sfxQueue: Sfx[] = [];
 export const sfx = (name: Sfx) => {
@@ -18,7 +19,8 @@ export const levelUpQueue: number[] = [];
 
 // Illustrated updates never pause the simulation or interrupt fast-forward.
 export interface Moment {
-  art: 'crackdown' | 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | 'hot-tip' | InspectionKind;
+  art: 'crackdown' | 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | 'hot-tip'
+    | InspectionKind;
   title: string;
   detail: string;
   bat?: Crew;
@@ -41,11 +43,11 @@ export function notify(text: string) {
 export function log(s: GameState, text: string, kind: LogKind = 'info', focus?: { x: number; y: number; layer: 0 | 1 }, from?: string) {
   const entry = { id: s.nextId++, t: s.time, text, kind, focus, from };
   if (kind === 'phone') {
-    const pager = s.pager ??= s.log.filter(l => l.kind === 'phone').slice(-23);
+    const pager = s.pager ??= s.log.filter((l) => l.kind === 'phone').slice(-23);
     pager.push(entry);
     if (pager.length > 24) {
       const removed = pager.shift()!;
-      if (s.readPages) s.readPages = s.readPages.filter(id => id !== removed.id);
+      if (s.readPages) s.readPages = s.readPages.filter((id) => id !== removed.id);
     }
   }
   s.log.push(entry);
@@ -147,8 +149,8 @@ export function suspicionDecay(s: GameState, cleanNight: boolean): number {
 const DIFF_SUSPICION = { easy: 0.7, normal: 1, hard: 1.3 };
 
 export function suspicionGain(amount: number) {
-  return (amount > 0 ? '+' : amount < 0 ? '−' : '') +
-    (amount && Math.abs(amount) < 0.05 ? '<0.1' : Number(Math.abs(amount).toFixed(1)));
+  return (amount > 0 ? '+' : amount < 0 ? '−' : '')
+    + (amount && Math.abs(amount) < 0.05 ? '<0.1' : Number(Math.abs(amount).toFixed(1)));
 }
 
 export function projectedSuspicion(s: GameState, amount: number) {

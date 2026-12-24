@@ -32,16 +32,18 @@ function artReview(): Plugin {
         };
         if (req.url === '/candidates') {
           const list: Record<string, string[]> = {};
-          if (existsSync('art/raw'))
+          if (existsSync('art/raw')) {
             for (const id of readdirSync('art/raw')) {
               if (!existsSync(`art/raw/${id}`) || id.includes('.log')) continue;
               list[id] = readdirSync(`art/raw/${id}`)
                 .filter((f) => /^\d+(\.png)?$/.test(f))
                 .sort((a, b) => parseInt(a) - parseInt(b));
             }
+          }
           return send(list);
         }
-        if (req.url === '/selections' && req.method === 'GET') return send(existsSync(SELECTIONS) ? JSON.parse(readFileSync(SELECTIONS, 'utf8')) : {});
+        if (req.url === '/selections' && req.method === 'GET')
+          return send(existsSync(SELECTIONS) ? JSON.parse(readFileSync(SELECTIONS, 'utf8')) : {});
         if (req.url === '/selections' && req.method === 'POST') {
           writeFileSync(SELECTIONS, JSON.stringify(await readBody(req), null, 2));
           return send({ ok: true });

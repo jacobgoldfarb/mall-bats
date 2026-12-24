@@ -8,8 +8,7 @@ import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs';
 import { DogPhoto } from '../art';
 
-const unread = (s: GameState, page: LogEntry) =>
-  page.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(page.id);
+const unread = (s: GameState, page: LogEntry) => page.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(page.id);
 
 export function openPager(id?: number) {
   app.pagerView = { id };
@@ -25,17 +24,22 @@ function closePager() {
 }
 
 function Envelope() {
-  return <svg width="18" height="14" viewBox="0 0 16 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-    <path fill-rule="evenodd" d="M0 0h16v12H0zM2 2v1h2v2h2v1h4V5h2V3h2V2zm0 3v5h12V5h-2v2h-2v1H6V7H4V5z"/>
-  </svg>;
+  return (
+    <svg width="18" height="14" viewBox="0 0 16 12" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+      <path fill-rule="evenodd" d="M0 0h16v12H0zM2 2v1h2v2h2v1h4V5h2V3h2V2zm0 3v5h12V5h-2v2h-2v1H6V7H4V5z" />
+    </svg>
+  );
 }
 
 function PagerFace({ lit }: { lit: boolean }) {
-  return <>
-    <i class={'pager-led' + (lit ? ' lit' : '')} />
-    <strong>NORTHGATE</strong><span>PG–04</span>
-    <i class="pager-speaker" />
-  </>;
+  return (
+    <>
+      <i class={'pager-led' + (lit ? ' lit' : '')} />
+      <strong>NORTHGATE</strong>
+      <span>PG–04</span>
+      <i class="pager-speaker" />
+    </>
+  );
 }
 
 interface Mail {
@@ -47,13 +51,13 @@ interface Mail {
 
 function Pager({ s, pages, fresh, tip }: Mail) {
   const id = app.pagerView?.id ?? fresh[fresh.length - 1]?.id;
-  const index = pages.findIndex(p => p.id === id);
+  const index = pages.findIndex((p) => p.id === id);
   const i = index < 0 ? pages.length - 1 : index;
   const page = pages[i];
-  const others = fresh.filter(p => p !== page);
+  const others = fresh.filter((p) => p !== page);
   const next = others[others.length - 1];
-  const order = page && s.inspections.find(ins => ins.pageId === page.id && ins.state === 'scheduled');
-  const visitor = page && s.ladder.find(v => v.pageId === page.id);
+  const order = page && s.inspections.find((ins) => ins.pageId === page.id && ins.state === 'scheduled');
+  const visitor = page && s.ladder.find((v) => v.pageId === page.id);
   useEffect(() => {
     // Pin the displayed page even if another comes in while reading.
     if (!app.pagerView || !page) return;
@@ -68,7 +72,11 @@ function Pager({ s, pages, fresh, tip }: Mail) {
       <div class="pager-case">
         <div class="pager-brand">
           <PagerFace lit={!!next} />
-          {tip && tip !== page && <button class="tip-link" onClick={() => openPager(tip.id)}><Envelope /> Hot tip</button>}
+          {tip && tip !== page && (
+            <button class="tip-link" onClick={() => openPager(tip.id)}>
+              <Envelope /> Hot tip
+            </button>
+          )}
           <button class="pager-close" onClick={closePager} title="Put away (P)" aria-label="Close pager">×</button>
         </div>
         <div class="pager-screen" aria-live="polite">
@@ -95,19 +103,33 @@ function Pager({ s, pages, fresh, tip }: Mail) {
             if (!page?.focus) return;
             focusTile(page.focus.x, page.focus.y, page.focus.layer);
             closePager();
-          }}>Locate</button>
-          {page && page === tip && <button class="pager-action" onClick={() => {
-            closePager();
-            openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night');
-          }}>Assign</button>}
-          {order && garyCanCover(s, order) && <button class="pager-action" title="Once a week" onClick={() => {
-            coverInspection(s, order);
-            closePager();
-          }}>Ask Gary</button>}
-          {visitor && <button class="pager-action" onClick={() => {
-            showVisitor(s, visitor);
-            closePager();
-          }}>Reply</button>}
+          }}>
+            Locate
+          </button>
+          {page && page === tip && (
+            <button class="pager-action" onClick={() => {
+              closePager();
+              openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night');
+            }}>
+              Assign
+            </button>
+          )}
+          {order && garyCanCover(s, order) && (
+            <button class="pager-action" title="Once a week" onClick={() => {
+              coverInspection(s, order);
+              closePager();
+            }}>
+              Ask Gary
+            </button>
+          )}
+          {visitor && (
+            <button class="pager-action" onClick={() => {
+              showVisitor(s, visitor);
+              closePager();
+            }}>
+              Reply
+            </button>
+          )}
         </div>
       </div>
     </section>
@@ -124,8 +146,13 @@ function Pocket({ s, pages, fresh, tip }: Mail) {
   return (
     <div class={'pocket pager' + (incoming ? ' incoming' : '')} key={recent?.id}>
       <div class="pager-case">
-        <button class="pocket-open" title="Open pocket pager (P)" aria-label={'Open pager, ' + fresh.length + ' unread'} onClick={() => openPager(preview?.id)}>
-          <span class="pager-brand"><PagerFace lit={!!fresh.length} /><kbd>P</kbd></span>
+        <button class="pocket-open" title="Open pocket pager (P)" aria-label={'Open pager, ' + fresh.length + ' unread'}
+          onClick={() => openPager(preview?.id)}
+        >
+          <span class="pager-brand">
+            <PagerFace lit={!!fresh.length} />
+            <kbd>P</kbd>
+          </span>
           <span class="pager-screen">
             <span class="pager-line">
               <i class="pager-signal" />
@@ -137,7 +164,11 @@ function Pocket({ s, pages, fresh, tip }: Mail) {
             <span class="pager-snippet">{preview?.text ?? 'No messages'}</span>
           </span>
         </button>
-        {tip && <button class="tip-link" onClick={() => openPager(tip.id)} title={tip.text}><Envelope /> Hot tip</button>}
+        {tip && (
+          <button class="tip-link" onClick={() => openPager(tip.id)} title={tip.text}>
+            <Envelope /> Hot tip
+          </button>
+        )}
       </div>
     </div>
   );
@@ -152,48 +183,59 @@ function Entry({ s, entry: l }: { s: GameState; entry: LogEntry }) {
       refresh();
     }
   };
-  const content = <>
-    <time>{dayOf(l.t) !== dayOf(s.time) ? 'D' + (dayOf(l.t) + 1) + ' ' : ''}{formatClock(l.t)}</time>
-    {l.kind === 'pa' && <b class="pa">PA</b>}
-    {message && <b class="phone">{l.from}</b>}
-    {l.id === s.flags.dogCard && <DogPhoto size={32} />}
-    <span>{l.text}</span>
-    {(message || l.focus) && <i class="go">{message ? 'Read' : 'Look'}</i>}
-  </>;
+  const content = (
+    <>
+      <time>{dayOf(l.t) !== dayOf(s.time) ? 'D' + (dayOf(l.t) + 1) + ' ' : ''}{formatClock(l.t)}</time>
+      {l.kind === 'pa' && <b class="pa">PA</b>}
+      {message && <b class="phone">{l.from}</b>}
+      {l.id === s.flags.dogCard && <DogPhoto size={32} />}
+      <span>{l.text}</span>
+      {(message || l.focus) && <i class="go">{message ? 'Read' : 'Look'}</i>}
+    </>
+  );
   return message || l.focus
     ? <button class={'entry has-focus ' + l.kind} onClick={look}>{content}</button>
     : <div class={'entry ' + l.kind}>{content}</div>;
 }
 
 export function LogPanel({ s }: { s: GameState }) {
-  const pages = s.pager ?? s.log.filter(l => l.kind === 'phone');
-  const fresh = pages.filter(p => unread(s, p));
+  const pages = s.pager ?? s.log.filter((l) => l.kind === 'phone');
+  const fresh = pages.filter((p) => unread(s, p));
   const score = s.score;
   // Older saves predate the link between a score and its message.
-  const tip = score && score.usesLeft > 0 ? pages.slice().reverse().find(p =>
-    score.pageId ? p.id === score.pageId : p.from === 'Hot Tip' && p.text.startsWith(score.name)) : undefined;
+  const tip = score && score.usesLeft > 0
+    ? pages.slice().reverse().find((p) => score.pageId ? p.id === score.pageId : p.from === 'Hot Tip' && p.text.startsWith(score.name))
+    : undefined;
   if (app.pagerView) {
     // History can still contain a message that rolled off the device.
     const id = app.pagerView.id;
-    const archived = id && !pages.some(p => p.id === id) && s.log.find(l => l.id === id && l.kind === 'phone');
+    const archived = id && !pages.some((p) => p.id === id) && s.log.find((l) => l.id === id && l.kind === 'phone');
     return <Pager s={s} pages={archived ? [archived, ...pages] : pages} fresh={fresh} tip={tip} />;
   }
   const last = s.log[s.log.length - 1];
   return (
     <section class={'logpanel pocket-dock' + (app.logOpen ? '' : ' mini')}>
       {app.logOpen
-        ? <div class="log panel" aria-label="Mall history">
-            {s.log.slice().reverse().map(l => <Entry s={s} entry={l} key={l.id} />)}
+        ? (
+          <div class="log panel" aria-label="Mall history">
+            {s.log.slice().reverse().map((l) => <Entry s={s} entry={l} key={l.id} />)}
           </div>
-        : last && last.kind !== 'phone' && last.kind !== 'pa' && !app.toasts.some(t => t.moment) &&
-          <div class="activity-line" key={last.id}><Entry s={s} entry={last} /></div>}
+        )
+        : last && last.kind !== 'phone' && last.kind !== 'pa' && !app.toasts.some((t) => t.moment)
+          && (
+            <div class="activity-line" key={last.id}>
+              <Entry s={s} entry={last} />
+            </div>
+          )}
       <div class="dock-row">
         <Pocket s={s} pages={pages} fresh={fresh} tip={tip} />
         <button class="history-toggle" aria-expanded={app.logOpen} onClick={() => {
           app.logOpen = !app.logOpen;
           audio.play('click');
           refresh();
-        }}>History {app.logOpen ? '▾' : '▴'}</button>
+        }}>
+          History {app.logOpen ? '▾' : '▴'}
+        </button>
       </div>
     </section>
   );

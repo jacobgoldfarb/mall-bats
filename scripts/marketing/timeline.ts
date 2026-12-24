@@ -128,7 +128,8 @@ const POST: ShotSpec[] = [
     id: 'chaos-raccoon',
     beats: 6,
     captions: [
-      { at: 0, dur: 6, style: 'pa', text: 'Maintenance update: the noises in Galaxy were a RACCOON. Pest control has been notified. Carry on, shoppers.' },
+      { at: 0, dur: 6, style: 'pa',
+        text: 'Maintenance update: the noises in Galaxy were a RACCOON. Pest control has been notified. Carry on, shoppers.' },
       { at: 2, dur: 4, style: 'slam', text: 'It was raccoons.' },
     ],
     cues: [[0, 'chime'], [2, 'squeak']],
@@ -136,7 +137,9 @@ const POST: ShotSpec[] = [
   {
     id: 'gag-hotdog-card',
     beats: 3,
-    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.hotdog', title: 'The Hot Dog Suit', text: 'Someone threw a six-foot foam hot dog costume into the dumpster behind the Food Court. Kayla is already wearing it.', button: 'Wear it around the mall' }],
+    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.hotdog', title: 'The Hot Dog Suit',
+      text: 'Someone threw a six-foot foam hot dog costume into the dumpster behind the Food Court. Kayla is already wearing it.',
+      button: 'Wear it around the mall' }],
     cues: [[0, 'phone'], [2, 'click']],
   },
   {
@@ -148,27 +151,33 @@ const POST: ShotSpec[] = [
   {
     id: 'gag-ferret-card',
     beats: 3,
-    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.ferret', title: 'A Ferret in the Ducts', text: 'He has stolen a spork, two AA batteries, and your left sock. He is staring at you. He is vibrating.', button: 'Keep him. His name is Bandit.' }],
+    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.ferret', title: 'A Ferret in the Ducts',
+      text: 'He has stolen a spork, two AA batteries, and your left sock. He is staring at you. He is vibrating.',
+      button: 'Keep him. His name is Bandit.' }],
     cues: [[0, 'phone'], [2, 'click']],
   },
   { id: 'gag-bandit', beats: 3, cues: [[0.5, 'squeak'], [2, 'squeak']] },
   {
     id: 'gag-furby-card',
     beats: 3,
-    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.furby', title: 'The Furby Knows', text: 'A Furby fell through a KB Toys vent. It will not stop talking. It has learned "Tyler."', button: 'Teach it to say "ceiling empty"' }],
+    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.furby', title: 'The Furby Knows',
+      text: 'A Furby fell through a KB Toys vent. It will not stop talking. It has learned "Tyler."',
+      button: 'Teach it to say "ceiling empty"' }],
     cues: [[0, 'phone'], [2, 'click']],
   },
   {
     id: 'gag-vent-card',
     beats: 3,
-    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.vent', title: 'The Ceiling Speaks', text: 'A kid playing the Halo 2 demo just asked the ceiling if it was God.', button: 'Speak as the Voice of the Ceiling' }],
+    captions: [{ at: 0, dur: 3, style: 'card', art: 'art.vent', title: 'The Ceiling Speaks',
+      text: 'A kid playing the Halo 2 demo just asked the ceiling if it was God.', button: 'Speak as the Voice of the Ceiling' }],
     cues: [[0, 'phone'], [2, 'click']],
   },
   {
     id: 'stakes',
     beats: 8,
     captions: [
-      { at: 0, dur: 4, style: 'card', art: '/marketing/art/developer.png', title: 'December 31, 2004', text: 'Northgate Mall goes to auction. The developer wants it for condos. The bulldozers come in March.', button: 'Outbid him' },
+      { at: 0, dur: 4, style: 'card', art: '/marketing/art/developer.png', title: 'December 31, 2004',
+        text: 'Northgate Mall goes to auction. The developer wants it for condos. The bulldozers come in March.', button: 'Outbid him' },
       { at: 4, dur: 4, style: 'slam', text: 'Buy the mall.' },
     ],
     cues: [[0, 'chime'], [2, 'click'], [4, 'coin'], [4.5, 'coin'], [5, 'coin'], [5.5, 'coin'], [6, 'stamp'], [6.5, 'riser']],

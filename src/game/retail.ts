@@ -192,20 +192,28 @@ export function shoppingStop(s: GameState, shopper: Npc, tile: number) {
 
 const exchanges: Record<string, string[][]> = {
   sbarrito: [
-    ['Root beer?', 'Two straws.'], ['Onion rings?', 'Biggest you got.'],
-    ['Frosted mug?', 'I’ve got time.'], ['For here?', 'Till my ride comes.'],
+    ['Root beer?', 'Two straws.'],
+    ['Onion rings?', 'Biggest you got.'],
+    ['Frosted mug?', 'I’ve got time.'],
+    ['For here?', 'Till my ride comes.'],
   ],
   teriyaki: [
-    ['Free sample?', 'One more.'], ['Usual?', 'Extra sauce.'],
-    ['Chopsticks?', 'Better give me a fork.'], ['How spicy?', 'I’ve got a shift.'],
+    ['Free sample?', 'One more.'],
+    ['Usual?', 'Extra sauce.'],
+    ['Chopsticks?', 'Better give me a fork.'],
+    ['How spicy?', 'I’ve got a shift.'],
   ],
   cinnabomb: [
-    ['Gravy?', 'Drown it.'], ['Fork?', 'Two, please.'],
-    ['Vinegar?', 'Pass the bottle.'], ['Sharing?', 'Absolutely not.'],
+    ['Gravy?', 'Drown it.'],
+    ['Fork?', 'Two, please.'],
+    ['Vinegar?', 'Pass the bottle.'],
+    ['Sharing?', 'Absolutely not.'],
   ],
   jubilee: [
-    ['Dip it?', 'Chocolate.'], ['Small?', 'It’s payday.'],
-    ['Cone or cup?', 'Both. It melts.'], ['Extra spoon?', 'She said just a bite.'],
+    ['Dip it?', 'Chocolate.'],
+    ['Small?', 'It’s payday.'],
+    ['Cone or cup?', 'Both. It melts.'],
+    ['Extra spoon?', 'She said just a bite.'],
   ],
   samgroovy: [['Gift receipt?', 'It’s for me.'], ['Want the single?', 'I need the B-side.'], ['Heard this one?', 'It’s in my Discman.']],
   blockbusted: [['Late fees.', 'Again?'], ['DVD or tape?', 'Tape. Grandma’s.'], ['Back by noon.', 'This time, yeah.']],
@@ -219,8 +227,13 @@ const exchanges: Record<string, string[][]> = {
   zalez: [['Know the size?', 'I brought a ring.'], ['Big day?', 'If she says yes.']],
 };
 const standard = [
-  ['Need a bag?', 'Please.'], ['Gift wrap?', 'Sure.'], ['Cash or card?', 'Debit.'], ['Last one.', 'I’ll take it.'],
-  ['Gift receipt?', 'Slip it in the bag.'], ['Exact change?', 'Somewhere in here.'], ['On hold?', 'Under my mom’s name.'],
+  ['Need a bag?', 'Please.'],
+  ['Gift wrap?', 'Sure.'],
+  ['Cash or card?', 'Debit.'],
+  ['Last one.', 'I’ll take it.'],
+  ['Gift receipt?', 'Slip it in the bag.'],
+  ['Exact change?', 'Somewhere in here.'],
+  ['On hold?', 'Under my mom’s name.'],
 ];
 
 // Leave room for the other half of an exchange, especially at adjacent tills.
@@ -294,7 +307,16 @@ export function sitDown(s: GameState, n: Npc) {
   n.timer = 46 + n.id % 27;
   const friend = s.npcs.find((a) => a.state === 'eating' && a.goal === 2 * table - n.goal);
   if (friend && friend.timer > 9 && roomToTalk(s, friend)) {
-    const lines = ['Try one.', 'You want these?', 'Trade you.', 'Five more minutes.', 'Still on break?', 'Save my seat.', 'Got a napkin?', 'Your straw’s in the bag.'];
+    const lines = [
+      'Try one.',
+      'You want these?',
+      'Trade you.',
+      'Five more minutes.',
+      'Still on break?',
+      'Save my seat.',
+      'Got a napkin?',
+      'Your straw’s in the bag.',
+    ];
     friend.bubble = { text: lines[n.id % lines.length], until: s.time + 8 };
   }
 }

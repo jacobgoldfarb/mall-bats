@@ -104,7 +104,10 @@ export function ventOfferings(s: GameState) {
   if (until === undefined) return;
   if (!storeOpen(s, 'ebgamez') || dayOf(s.time) > until) {
     delete s.flags.ventOfferingsUntil;
-    log(s, storeOpen(s, 'ebgamez') ? 'No Bagel Bites under the EB Games vent this morning. The kids have moved on to a new god.' : 'EB Games is dark. No more Bagel Bites under the vent.', 'info');
+    log(s,
+      storeOpen(s, 'ebgamez')
+        ? 'No Bagel Bites under the EB Games vent this morning. The kids have moved on to a new god.'
+        : 'EB Games is dark. No more Bagel Bites under the vent.', 'info');
     return;
   }
   const food = Math.min(OFFERING_FOOD, freeSpace(s, 'food'));
@@ -128,7 +131,8 @@ const HIJINX: Hijinx[] = [
           if (!s.flags.dogCard) s.flags.walletThanks ??= dayOf(s.time) + 3;
           raiseSuspicion(s, -3, 'good deed');
           addMood(s, 4);
-          if (s.gary.replaced) return good(s, 'Turned in the wallet. Officer Kowalski logged it without looking up. Things feel a bit lighter anyway.');
+          if (s.gary.replaced)
+            return good(s, 'Turned in the wallet. Officer Kowalski logged it without looking up. Things feel a bit lighter anyway.');
           s.gary.affinity = Math.min(100, s.gary.affinity + WALLET_GOODWILL);
           good(s, `Turned in the wallet. Gary was touched. Gary's goodwill +${WALLET_GOODWILL}.`);
         },
@@ -151,7 +155,8 @@ const HIJINX: Hijinx[] = [
           if (passes(s, c, 'stealth')) {
             gain(s, { goods: 5 });
             addMood(s, 3);
-            good(s, `${c.name} held perfectly still for six hours. A teen took their picture for LiveJournal. They walked out at closing still wearing the $60 hoodie.`);
+            good(s,
+              `${c.name} held perfectly still for six hours. A teen took their picture for LiveJournal. They walked out at closing still wearing the $60 hoodie.`);
           } else {
             raiseSuspicion(s, 8, 'mannequin sneezed');
             complain(s, 'abercromp', 25);
@@ -181,7 +186,8 @@ const HIJINX: Hijinx[] = [
     title: 'Runaway Pretzel Cart',
     where: 'mall',
     hours: [10, 20],
-    body: () => `The pretzel cart lost a wheel at the top of the Center Court ramp. It is rolling toward the fountain at alarming speed. The vendor is chasing it, yelling "MY SALT!"`,
+    body: () =>
+      `The pretzel cart lost a wheel at the top of the Center Court ramp. It is rolling toward the fountain at alarming speed. The vendor is chasing it, yelling "MY SALT!"`,
     choices: [
       {
         label: (c) => `${c.name} dives in front of it`,
@@ -195,7 +201,8 @@ const HIJINX: Hijinx[] = [
             const coins = rand.int(8, 20);
             earn(s, coins);
             c.energy = Math.max(0, c.energy - 30);
-            bad(s, `${c.name} and the cart both went into the fountain. The crowd applauded. ${c.name} climbed out with $${coins} in quarters stuck to them.`);
+            bad(s,
+              `${c.name} and the cart both went into the fountain. The crowd applauded. ${c.name} climbed out with $${coins} in quarters stuck to them.`);
           }
         },
       },
@@ -216,7 +223,8 @@ const HIJINX: Hijinx[] = [
     title: 'A Ferret in the Ducts',
     where: 'home',
     when: (s) => !s.flags.ferret && storeOpen(s, 'petpalace'),
-    body: (_s, c) => `A ferret escaped from Pet Palace and moved into your ceiling. So far he has stolen a spork, two AA batteries, and ${c.name}'s left sock. He is staring at you. He is vibrating.`,
+    body: (_s, c) =>
+      `A ferret escaped from Pet Palace and moved into your ceiling. So far he has stolen a spork, two AA batteries, and ${c.name}'s left sock. He is staring at you. He is vibrating.`,
     choices: [
       {
         label: () => 'Keep him. His name is Bandit.',
@@ -243,7 +251,8 @@ const HIJINX: Hijinx[] = [
     title: 'Madame Zelda Senses Something',
     where: 'mall',
     hours: [10, 20],
-    body: (_s, c) => `The psychic at the Center Court kiosk grabs ${c.name}'s wrist as they walk by.\n\n“There’s something above you. Something expensive.”\n\nShe turns over a card, looks at it, and covers it with her hand.\n\n“Twenty dollars.”`,
+    body: (_s, c) =>
+      `The psychic at the Center Court kiosk grabs ${c.name}'s wrist as they walk by.\n\n“There’s something above you. Something expensive.”\n\nShe turns over a card, looks at it, and covers it with her hand.\n\n“Twenty dollars.”`,
     choices: [
       {
         label: () => 'Pay $20 for a reading',
@@ -269,7 +278,8 @@ const HIJINX: Hijinx[] = [
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
             s.rooms.forEach((r) => (r.complaint = Math.max(0, r.complaint - 20)));
-            good(s, `Madame Zelda, insulted, tells every store manager the mall is haunted. Now every thump in the ceiling is "probably just the ghost."`);
+            good(s,
+              `Madame Zelda, insulted, tells every store manager the mall is haunted. Now every thump in the ceiling is "probably just the ghost."`);
           } else {
             c.energy = Math.max(0, c.energy - 25);
             addMood(s, -5);
@@ -293,7 +303,8 @@ const HIJINX: Hijinx[] = [
         run: (s, c) => {
           if (rand.chance(0.25 + c.energy / 250)) {
             raiseSuspicion(s, -4, 'mallwalker approved');
-            good(s, `${c.name} edged out Doris by a visor. The Mallwalkers now walk in formation around ${c.name} every morning, like a tiny teal Secret Service.`);
+            good(s,
+              `${c.name} edged out Doris by a visor. The Mallwalkers now walk in formation around ${c.name} every morning, like a tiny teal Secret Service.`);
           } else {
             c.energy = Math.max(0, c.energy - 40);
             s.cash = Math.max(0, s.cash - 8);
@@ -320,7 +331,8 @@ const HIJINX: Hijinx[] = [
     where: 'home',
     hours: [10, 20],
     when: (s) => storeOpen(s, 'ebgamez'),
-    body: (_s, c) => `The vent over EB Games carries ${c.name}'s voice straight down. A kid playing the Halo 2 demo just asked the ceiling if it was God.`,
+    body: (_s, c) =>
+      `The vent over EB Games carries ${c.name}'s voice straight down. A kid playing the Halo 2 demo just asked the ceiling if it was God.`,
     choices: [
       {
         label: () => 'Speak as the Voice of the Ceiling',
@@ -352,7 +364,8 @@ const HIJINX: Hijinx[] = [
     art: 'hotdog',
     title: 'The Hot Dog Suit',
     where: 'any',
-    body: (_s, c) => `Someone threw a six-foot foam hot dog costume into the dumpster behind the Food Court. ${c.name} is already wearing it. You did not see them put it on.`,
+    body: (_s, c) =>
+      `Someone threw a six-foot foam hot dog costume into the dumpster behind the Food Court. ${c.name} is already wearing it. You did not see them put it on.`,
     choices: [
       {
         label: () => 'Wear it around the mall',
@@ -361,7 +374,8 @@ const HIJINX: Hijinx[] = [
           c.heat = 0;
           earn(s, tips);
           wear(s, c, 'hotdog', HOTDOG_DAYS);
-          good(s, `Nobody recognizes a hot dog. ${c.name} posed for photos with toddlers all afternoon and made $${tips}. The suit is staying on.`);
+          good(s,
+            `Nobody recognizes a hot dog. ${c.name} posed for photos with toddlers all afternoon and made $${tips}. The suit is staying on.`);
         },
       },
       {
@@ -373,7 +387,9 @@ const HIJINX: Hijinx[] = [
       },
       {
         label: () => 'Hang it in the ceiling',
-        disabled: (s) => (s.objects.some((o) => o.type === 'hotdog') ? 'One hot dog is enough' : !hotdogSpot(s) ? 'No free deck space' : undefined),
+        disabled: (
+          s,
+        ) => (s.objects.some((o) => o.type === 'hotdog') ? 'One hot dog is enough' : !hotdogSpot(s) ? 'No free deck space' : undefined),
         run: (s) => {
           const at = hangHotdog(s)!;
           good(s, 'The hot dog hangs from the rafters now. It watches over the crew. They salute it before bed.', at);
@@ -387,17 +403,20 @@ const HIJINX: Hijinx[] = [
     title: 'The Furby Knows',
     where: 'home',
     when: (s) => storeOpen(s, 'kbtoyz'),
-    body: (_s, c) => `A Furby fell through a KB Toys vent and landed in your ceiling. It will not stop talking. It is learning words. It has learned "${c.name}."`,
+    body: (_s, c) =>
+      `A Furby fell through a KB Toys vent and landed in your ceiling. It will not stop talking. It is learning words. It has learned "${c.name}."`,
     choices: [
       {
         label: () => 'Teach it to say "ceiling empty"',
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
             raiseSuspicion(s, -5, 'the Furby vouched for you');
-            good(s, 'A clerk found the Furby in the morning. It said "CEILING EMPTY" and everyone laughed. Rumors of ceiling people sound sillier now.');
+            good(s,
+              'A clerk found the Furby in the morning. It said "CEILING EMPTY" and everyone laughed. Rumors of ceiling people sound sillier now.');
           } else {
             raiseSuspicion(s, 6, 'snitch Furby');
-            bad(s, `A clerk found the Furby in the morning. It said "HI ${c.name.toUpperCase()}! ${c.name.toUpperCase()} UP THERE!" The clerk looked up for a long time.`);
+            bad(s,
+              `A clerk found the Furby in the morning. It said "HI ${c.name.toUpperCase()}! ${c.name.toUpperCase()} UP THERE!" The clerk looked up for a long time.`);
           }
         },
       },
@@ -426,7 +445,8 @@ const HIJINX: Hijinx[] = [
           s.cash -= 15;
           c.heat = Math.max(0, c.heat - 40);
           addMood(s, 5);
-          good(s, `The crew framed ${c.name}'s soft-focus portrait over the futon. ${c.name} keeps the frosted tips. The mall cops don't recognize them at all.`);
+          good(s,
+            `The crew framed ${c.name}'s soft-focus portrait over the futon. ${c.name} keeps the frosted tips. The mall cops don't recognize them at all.`);
         },
       },
       {
@@ -449,7 +469,8 @@ function inHours(s: GameState, h: Hijinx, hour: number): boolean {
   return !!open && hour >= h.hours[0] && hour < Math.min(h.hours[1], open.close / 60);
 }
 
-const isAt = (c: Crew, where: Where) => c.state !== 'away' && c.state !== 'fleeing' && c.state !== 'sleeping' && (where === 'any' || (where === 'mall') === (c.layer === 0));
+const isAt = (c: Crew, where: Where) =>
+  c.state !== 'away' && c.state !== 'fleeing' && c.state !== 'sleeping' && (where === 'any' || (where === 'mall') === (c.layer === 0));
 
 export function startHijinx(s: GameState, hour: number) {
   const eligible = HIJINX.filter((h) => inHours(s, h, hour) && (!h.when || h.when(s)) && s.crew.some((c) => isAt(c, h.where)));

@@ -6,9 +6,9 @@ const args = process.argv.slice(2);
 const release = args.at(-1) === '--upload-config';
 if (release) args.pop();
 if (
-  args.length !== 3 ||
-  new Set(args).size !== 3 ||
-  args.some((value) => !/^[1-9]\d*$/.test(value) || Number(value) > 4294967295 || value === '480')
+  args.length !== 3
+  || new Set(args).size !== 3
+  || args.some((value) => !/^[1-9]\d*$/.test(value) || Number(value) > 4294967295 || value === '480')
 ) {
   throw Error(
     'Supply three distinct real Steamworks IDs: node scripts/steam/manifests.mjs APP_ID WINDOWS_DEPOT_ID MAC_DEPOT_ID [--upload-config]',

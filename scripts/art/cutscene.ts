@@ -47,13 +47,16 @@ const PANELS: Record<string, Panel> = {
     ref: [112, 118, 80, 106, 'This is the developer. Keep his face, hair and grey pinstripe suit.'],
   },
   doors: {
-    prompt: `View from inside a shopping mall looking out through tall glass front doors into a bright snowy winter noon. ${CREW} walk out together into the daylight, seen from behind, long shadows on the terrazzo. A security guard in a navy uniform and cap holds one glass door open for them. Snowy parking lot outside.`,
+    prompt:
+      `View from inside a shopping mall looking out through tall glass front doors into a bright snowy winter noon. ${CREW} walk out together into the daylight, seen from behind, long shadows on the terrazzo. A security guard in a navy uniform and cap holds one glass door open for them. Snowy parking lot outside.`,
   },
   midnight: {
-    prompt: `A cozy secret hideout built inside a mall's drop ceiling at midnight on New Year's Eve. Plywood decking laid over ceiling tiles, extension cords, a glowing lava lamp, a futon, string lights, milk crates, a hot tub. ${CREW} raise paper cups and cheer. Through an open roof hatch above, fireworks burst over a snowy night sky.`,
+    prompt:
+      `A cozy secret hideout built inside a mall's drop ceiling at midnight on New Year's Eve. Plywood decking laid over ceiling tiles, extension cords, a glowing lava lamp, a futon, string lights, milk crates, a hot tub. ${CREW} raise paper cups and cheer. Through an open roof hatch above, fireworks burst over a snowy night sky.`,
   },
   lastnight: {
-    prompt: `A dim makeshift hideout inside a mall's drop ceiling on New Year's Eve, packed up. Plywood floor, coiled extension cords, taped cardboard boxes. ${CREW} sit quietly in a row on the edge of the plywood with their backs to us, lit only by a single lava lamp. Through a gap in the ceiling tiles, the empty mall below. Melancholy, quiet.`,
+    prompt:
+      `A dim makeshift hideout inside a mall's drop ceiling on New Year's Eve, packed up. Plywood floor, coiled extension cords, taped cardboard boxes. ${CREW} sit quietly in a row on the edge of the plywood with their backs to us, lit only by a single lava lamp. Through a gap in the ceiling tiles, the empty mall below. Melancholy, quiet.`,
   },
   evicted: {
     prompt:
@@ -86,11 +89,13 @@ async function generate(id: string, n: number) {
   const style = id === STYLE_SOURCE ? null : stylePanel();
   const body: Record<string, unknown> = { description, image_size: PANEL, seed, no_background: false };
   if (style) {
-    body.style_image = { image: b64(readFileSync(style)), size: PANEL, usage_description: 'Match this pixel size, outline, shading and colour palette.' };
+    body.style_image = { image: b64(readFileSync(style)), size: PANEL,
+      usage_description: 'Match this pixel size, outline, shading and colour palette.' };
     body.style_options = { color_palette: true, outline: true, detail: true, shading: true };
     if (panel.ref) {
       const [x, y, w, h, usage] = panel.ref;
-      body.reference_images = [{ image: b64(encode(crop(readImg(style), x, y, w, h))), size: { width: w, height: h }, usage_description: usage }];
+      body.reference_images = [{ image: b64(encode(crop(readImg(style), x, y, w, h))), size: { width: w, height: h },
+        usage_description: usage }];
     }
   }
   const job = await api.post<{ background_job_id: string }>('/generate-image-v2', body);

@@ -1,0 +1,18 @@
+{
+  "includes": ["{src,scripts,electron}/**/*.{ts,tsx,js,jsx,cjs,mjs}", "art/assets.ts", "vite.config.ts"],
+  "lineWidth": 140,
+  "indentWidth": 2,
+  "typescript": {
+    "quoteStyle": "preferSingle",
+    "jsx.quoteStyle": "preferDouble",
+    "useBraces": "maintain",
+    "arrowFunction.useParentheses": "force",
+    "preferHanging": true,
+    "arrayExpression.preferHanging": "never",
+    "module.sortImportDeclarations": "maintain",
+    "module.sortExportDeclarations": "maintain",
+    "importDeclaration.sortNamedImports": "maintain",
+    "exportDeclaration.sortNamedExports": "maintain"
+  },
+  "plugins": ["./node_modules/@dprint/typescript/plugin.wasm"]
+}

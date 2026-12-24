@@ -71,7 +71,7 @@ export class AudioEngine {
     // still leaves the music, alerts and synthesized weather working.
     void import('./recordings').then(({ Recordings }) => {
       this.recordings = new Recordings(ctx, this.ambientSfx);
-    }).catch(error => console.warn('Could not load ambient audio', error));
+    }).catch((error) => console.warn('Could not load ambient audio', error));
     this.ambience = ctx.createGain();
     this.ambience.gain.value = 0;
     this.ambience.connect(this.sfxBus);
@@ -170,8 +170,9 @@ export class AudioEngine {
     // The programme can change without any change to the room mix.
     this.scene = next;
     const changedRun = next.run !== prev.run || (next.run === undefined && next.cue !== prev.cue);
-    if (!changedRun && paused === this.paused && next.cue === prev.cue && next.inCeiling === prev.inCeiling &&
-        next.decay === prev.decay && next.danger === prev.danger && next.searching === prev.searching && next.blackout === prev.blackout) return;
+    if (!changedRun && paused === this.paused && next.cue === prev.cue && next.inCeiling === prev.inCeiling
+      && next.decay === prev.decay && next.danger === prev.danger && next.searching === prev.searching && next.blackout === prev.blackout)
+      return;
     if (paused !== this.paused) {
       this.paused = paused;
       this.nextWeather = 0;
@@ -252,8 +253,9 @@ export class AudioEngine {
     // A throttled tab can miss many bars. Resume the phrase without replaying a burst.
     if (this.nextBeat < now) this.nextBeat = now + 0.02;
     while (this.nextBeat < now + 0.25) {
-      if (this.beat % 8 === 0 && !this.preview && this.scene.run !== undefined && !this.paused && !this.muted &&
-          this.volume.music && this.volume.master && this.nextBeat >= this.dangerUntil) {
+      if (this.beat % 8 === 0 && !this.preview && this.scene.run !== undefined && !this.paused && !this.muted
+        && this.volume.music && this.volume.master && this.nextBeat >= this.dangerUntil)
+      {
         this.deck ??= new TapeDeck(this.ctx!, () => this.music);
         const phraseEnd = this.bar.cue !== this.scene.cue || (this.bar.bar + 1) % 4 === 0;
         const resume = this.deck.onBar(this.scene, this.nextBeat, phraseEnd);
@@ -386,7 +388,9 @@ export class AudioEngine {
     }
     if (replacementKeys > 0.05 && now > this.nextReplacementKeys) {
       this.nextReplacementKeys = now + 4.5;
-      [2160, 2900, 2200, 3300].forEach((f, i) => this.tone(f, 0.12, 'sine', replacementKeys * 0.009, i * 0.025, undefined, this.ambientSfx));
+      [2160, 2900, 2200, 3300].forEach((f, i) =>
+        this.tone(f, 0.12, 'sine', replacementKeys * 0.009, i * 0.025, undefined, this.ambientSfx)
+      );
     }
     if (gary > 0.05 && s.flags.garyFeedingUntil > s.time && this.heardPet !== s.flags.garyFedAt) {
       this.heardPet = s.flags.garyFedAt;
@@ -481,7 +485,9 @@ export class AudioEngine {
         }
         break;
       case 'chime':
-        PA_CHIME.forEach((n, i) => this.tone(midi(n), [1.2, 1.6, 1.8][i], 'sine', this.scene.inCeiling ? 0.061 : i === 2 ? 0.1 : 0.12, i * 0.38));
+        PA_CHIME.forEach((n, i) =>
+          this.tone(midi(n), [1.2, 1.6, 1.8][i], 'sine', this.scene.inCeiling ? 0.061 : i === 2 ? 0.1 : 0.12, i * 0.38)
+        );
         break;
       case 'coin':
         this.tone(1568, 0.08, 'square', 0.04);

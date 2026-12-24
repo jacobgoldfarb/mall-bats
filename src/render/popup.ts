@@ -4,7 +4,21 @@ import { isoX, isoY } from './iso';
 import { drawPropSprite } from './sprites';
 
 // Stock is window dressing. Nothing here comes out of the player's ceiling.
-const lots = ['till', 'electronics', 'toys', 'seat', 'gifts', 'appliances', 'tv', 'bedding', 'records', 'lamp', 'fridge', 'games', 'boxes'] as const;
+const lots = [
+  'till',
+  'electronics',
+  'toys',
+  'seat',
+  'gifts',
+  'appliances',
+  'tv',
+  'bedding',
+  'records',
+  'lamp',
+  'fridge',
+  'games',
+  'boxes',
+] as const;
 const stock = new Map<number, typeof lots[number]>();
 for (const fixtures of popupFixtures) {
   fixtures.forEach((f, i) => stock.set(f.id, lots[i] ?? 'boxes'));

@@ -1,5 +1,6 @@
 import { nightOrderDay, scheduledJob, type Shift } from './orders';
-import { panelTravel, LOST_FOUND, charmValue, jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF, baseCycle, costumeOf, has, jobUnavailable } from './crew';
+import { panelTravel, LOST_FOUND, charmValue, jobSkill, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, saleTerms, POOL_OF,
+  baseCycle, costumeOf, has, jobUnavailable } from './crew';
 import { JOB, RAID_BONUS, fastRaid, LOT, type JobDef, type JobId } from './defs';
 import { projectedSuspicion, suspicionGain } from './ops';
 import { moodSalesMult, stat } from './needs';
@@ -124,7 +125,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
 
 function limitText(s: GameState, job: JobId): string | null {
   if (job === 'score' && s.score) {
-    const short = (['goods', 'parts'] as const).filter(k => s.score![k] > freeSpace(s, k));
+    const short = (['goods', 'parts'] as const).filter((k) => s.score![k] > freeSpace(s, k));
     if (short.length) return `Not enough space for all ${short.join(' and ')}`;
   }
   if (job === 'zalez' && s.flags.blackoutUntil > s.time) return `Sensors off · ${Math.ceil(s.flags.blackoutUntil - s.time)} min left`;
@@ -147,7 +148,9 @@ function limitText(s: GameState, job: JobId): string | null {
 
 export function blackoutPlan(s: GameState) {
   const active = s.flags.blackoutUntil > s.time;
-  const worker = s.crew.find(c => c.state !== 'away' && (shiftNow(s) !== 'night' || c.calledOff !== shiftKey(s)) && scheduledJob(s, c, 'night') === 'breakers');
+  const worker = s.crew.find((c) =>
+    c.state !== 'away' && (shiftNow(s) !== 'night' || c.calledOff !== shiftKey(s)) && scheduledJob(s, c, 'night') === 'breakers'
+  );
   if (!worker && !active) return null;
   const day = nightOrderDay(s);
   const today = mallHours(day);
@@ -155,7 +158,10 @@ export function blackoutPlan(s: GameState) {
   const start = today ? day * 1440 + nightStart(today.close) : s.time;
   const end = (day + 1) * 1440 + (tomorrow ? nightEnd(tomorrow.open) : 360);
   const delay = worker && worker.activeJob === 'breakers' && worker.state === 'working'
-    ? worker.workTimer : worker ? panelTravel(s, worker) + baseCycle(s, worker, 'breakers') : 0;
+    ? worker.workTimer
+    : worker
+    ? panelTravel(s, worker) + baseCycle(s, worker, 'breakers')
+    : 0;
   if (!active && !Number.isFinite(delay)) return null;
   const cut = active ? s.time : Math.max(start, s.time) + delay;
   const until = active ? s.flags.blackoutUntil : cut + jobSkill(s, worker!, 'breakers').blackout;
@@ -168,7 +174,8 @@ export function jobEstimate(s: GameState, c: Crew, job: JobId): JobEstimate {
   return {
     yields: yieldText(s, c, job, (60 / baseCycle(s, c, job)) * (fastRaid(job) && s.flags.blackoutUntil > s.time ? 1 + RAID_BONUS : 1)),
     darkYield: fastRaid(job) && !(s.flags.blackoutUntil > s.time) && blackoutPlan(s)?.overlap
-      ? yieldText(s, c, job, 60 * (1 + RAID_BONUS) / baseCycle(s, c, job)) : undefined,
+      ? yieldText(s, c, job, 60 * (1 + RAID_BONUS) / baseCycle(s, c, job))
+      : undefined,
     limit: limitText(s, job),
     risk: def.risk,
     stat: { name: skill.key.toUpperCase(), value: skill.rank },

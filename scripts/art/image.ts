@@ -71,7 +71,11 @@ export function snapToPalette(img: Img, palette: RGB[]): Img {
     const key = (out.data[o] << 16) | (out.data[o + 1] << 8) | out.data[o + 2];
     let best = cache.get(key);
     if (!best) {
-      best = palette.reduce((a, c) => (distance(c, out.data[o], out.data[o + 1], out.data[o + 2]) < distance(a, out.data[o], out.data[o + 1], out.data[o + 2]) ? c : a));
+      best = palette.reduce((a,
+        c) => (distance(c, out.data[o], out.data[o + 1], out.data[o + 2]) < distance(a, out.data[o], out.data[o + 1], out.data[o + 2])
+          ? c
+          : a)
+      );
       cache.set(key, best);
     }
     out.data.set(best, o);
@@ -112,7 +116,7 @@ export function despeckle(img: Img, minPixels = 6): Img {
         stack.push(q);
       }
     }
-    if (component.length < minPixels) for (const p of component) out.data[p * 4 + 3] = 0;
+    if (component.length < minPixels) { for (const p of component) out.data[p * 4 + 3] = 0; }
   }
   return out;
 }

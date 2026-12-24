@@ -3,30 +3,15 @@ import { raidTray } from './bandit';
 import { BUILD, JOB } from './defs';
 import { garyPatrol, knockBack, offDutyGary, rememberBusker } from './gary';
 import { stat } from './needs';
-import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent, spottedHeat, startFlee } from './crew';
+import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent,
+  spottedHeat, startFlee } from './crew';
 import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } from './layout';
 import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx, transmit } from './ops';
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
 import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
 import { dayOf, mallHours, minuteOfDay, phaseAt, type Phase } from './time';
-import {
-  originalStoreOpen,
-  ACCESS_SHOPPER,
-  ACCESS_STAFF,
-  CAMERA_FOV,
-  CAMERA_RANGE,
-  cameraAngle,
-  cameraLive,
-  coneSees,
-  crewDanger,
-  getDerived,
-  lineOfSight,
-  mallWalkable,
-  markDirty,
-  nearestWalkableInRoom,
-  nodeOf,
-  roomTiles,
-} from './world';
+import { originalStoreOpen, ACCESS_SHOPPER, ACCESS_STAFF, CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, coneSees, crewDanger,
+  getDerived, lineOfSight, mallWalkable, markDirty, nearestWalkableInRoom, nodeOf, roomTiles } from './world';
 import { INSPECTORS, SEARCH_MINUTES, sweepCrew, revealInspection } from './inspect';
 
 export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extra: Partial<Npc> = {}): Npc {
@@ -111,9 +96,9 @@ export function spawnShopper(s: GameState) {
   const fromAnchor = rand.chance(0.3);
   const spot = fromAnchor
     ? rand.pick([
-        { x: 2, y: 13 },
-        { x: 45, y: 13 },
-      ])
+      { x: 2, y: 13 },
+      { x: 45, y: 13 },
+    ])
     : rand.pick(LAYOUT.shopperEntrances);
   const n = spawnNpc(s, 'shopper', spot.x, spot.y, { speed: rand.range(0.22, 0.32) });
   const count = rand.int(1, 3);
@@ -152,9 +137,12 @@ function updateShopper(s: GameState, n: Npc, dt: number, phase: Phase) {
     return;
   }
   const open = phase === 'open';
-  if (open && (n.id === s.flags.photographer && s.time - s.flags.photoAt < 6 ||
-      n.id === s.flags.santaKid && s.time - s.flags.shushAt < 9)) {
-    const subject = s.crew.find(c => c.layer === 0 && (n.id === s.flags.photographer ? c.id === s.flags.mascot : c.archetype === 'santa'));
+  if (open && (n.id === s.flags.photographer && s.time - s.flags.photoAt < 6
+    || n.id === s.flags.santaKid && s.time - s.flags.shushAt < 9))
+  {
+    const subject = s.crew.find((c) =>
+      c.layer === 0 && (n.id === s.flags.photographer ? c.id === s.flags.mascot : c.archetype === 'santa')
+    );
     if (subject) {
       n.moving = false;
       n.facing = Math.atan2(subject.y - n.y, subject.x - n.x);
@@ -251,7 +239,11 @@ function guardHear(s: GameState, n: Npc, noise: Float32Array) {
   sfx('huh');
   const ri = LAYOUT.roomAt[i];
   if (ri >= 0) s.rooms[ri].complaint += 12;
-  log(s, `${n.name} stopped under ${LAYOUT.rooms[ri]?.name ?? 'the ceiling'}: "...did that ceiling just creak?"`, 'warn', { x: Math.floor(n.x), y: Math.floor(n.y), layer: 0 });
+  log(s, `${n.name} stopped under ${LAYOUT.rooms[ri]?.name ?? 'the ceiling'}: "...did that ceiling just creak?"`, 'warn', {
+    x: Math.floor(n.x),
+    y: Math.floor(n.y),
+    layer: 0,
+  });
 }
 
 const SECURITY_DESK = { x: 33, y: 1 };
@@ -346,7 +338,8 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
           k.food = Math.floor(k.food / 2);
           k.parts = Math.floor(k.parts / 2);
           k.goods = Math.floor(k.goods / 2);
-          log(s, `${n.name} nearly grabbed ${target.name}—half the haul hit the terrazzo.`, 'bad', { x: Math.floor(target.x), y: Math.floor(target.y), layer: 0 });
+          log(s, `${n.name} nearly grabbed ${target.name}—half the haul hit the terrazzo.`, 'bad', { x: Math.floor(target.x),
+            y: Math.floor(target.y), layer: 0 });
         }
         raiseSuspicion(s, 2, `${n.name} nearly grabbed someone`);
         target.bubble = { text: '!!', until: s.time + 8, tone: 'alert' };
@@ -489,7 +482,8 @@ const CAMERA_DANGER = 3;
 
 function markDanger(cx: number, cy: number, r: number, weight: (x: number, y: number) => number) {
   for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++)
-    for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) crewDanger[idx(x, y)] += weight(x + 0.5, y + 0.5);
+    for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++)
+      crewDanger[idx(x, y)] += weight(x + 0.5, y + 0.5);
 }
 
 export function updateCrewDanger(s: GameState) {
@@ -498,18 +492,22 @@ export function updateCrewDanger(s: GameState) {
   for (const n of s.npcs) {
     if ((n.kind !== 'guard' && n.kind !== 'janitor') || n.state === 'asleep' || n.state === 'offduty') continue;
     const cone = guardCone(n, s);
-    markDanger(n.x, n.y, cone.range + 1, (x, y) => GUARD_SIGHT_DANGER * coneSees(n.x, n.y, n.facing, cone.fov, cone.range + 1, x, y) + (Math.hypot(x - n.x, y - n.y) < 2.5 ? GUARD_NEAR_DANGER : 0));
+    markDanger(n.x, n.y, cone.range + 1, (x, y) =>
+      GUARD_SIGHT_DANGER * coneSees(n.x, n.y, n.facing, cone.fov, cone.range + 1, x, y)
+      + (Math.hypot(x - n.x, y - n.y) < 2.5 ? GUARD_NEAR_DANGER : 0));
     for (const node of n.path.slice(n.pathI, n.pathI + 6)) {
       if (node >= N) continue;
       const px = node % W;
       const py = Math.floor(node / W);
-      markDanger(px + 0.5, py + 0.5, 1.5, (x, y) => (inBounds(Math.floor(x), Math.floor(y)) && Math.hypot(x - px - 0.5, y - py - 0.5) <= 1.5 ? GUARD_AHEAD_DANGER : 0));
+      markDanger(px + 0.5, py + 0.5, 1.5,
+        (x, y) => (inBounds(Math.floor(x), Math.floor(y)) && Math.hypot(x - px - 0.5, y - py - 0.5) <= 1.5 ? GUARD_AHEAD_DANGER : 0));
     }
   }
   if ((s.flags.blackoutUntil ?? 0) > s.time) return;
   for (const cam of s.cameras) {
     if (!cameraLive(s, cam)) continue;
-    markDanger(cam.x, cam.y, CAMERA_RANGE, (x, y) => (coneSees(cam.x, cam.y, cam.angle, CAMERA_FOV + cam.sweep * 2, CAMERA_RANGE, x, y, 0) > 0 ? CAMERA_DANGER : 0));
+    markDanger(cam.x, cam.y, CAMERA_RANGE,
+      (x, y) => (coneSees(cam.x, cam.y, cam.angle, CAMERA_FOV + cam.sweep * 2, CAMERA_RANGE, x, y, 0) > 0 ? CAMERA_DANGER : 0));
   }
 }
 
@@ -524,7 +522,9 @@ function segmentDistance(px: number, py: number, a: Waypoint, b: Waypoint): numb
 }
 
 export function onPatrolRoute(x: number, y: number): boolean {
-  return [...LAYOUT.nightRoutes, LAYOUT.dayRoute].some((route) => route.some((wp, i) => segmentDistance(x, y, wp, route[(i + 1) % route.length]) < BAG_SPOT_RANGE));
+  return [...LAYOUT.nightRoutes, LAYOUT.dayRoute].some((route) =>
+    route.some((wp, i) => segmentDistance(x, y, wp, route[(i + 1) % route.length]) < BAG_SPOT_RANGE)
+  );
 }
 const BAG_SUSPICION = 4;
 const BAG_FEED_NOTICED_PER_HOUR = 0.04;
@@ -538,7 +538,8 @@ export function updateMallItems(s: GameState) {
       if (o.type === 'wet_floor' && getDerived(s).objAt.get(idx(o.x, o.y))?.type === 'drip_bucket') {
         if (!s.flags.wetFloorLeak) {
           s.flags.wetFloorLeak = 1;
-          log(s, 'The janitor checked under the Wet Floor Sign. The floor was wet. He left it there.', 'info', { x: o.x, y: o.y, layer: 0 });
+          log(s, 'The janitor checked under the Wet Floor Sign. The floor was wet. He left it there.', 'info', { x: o.x, y: o.y,
+            layer: 0 });
         }
         continue;
       }
@@ -546,7 +547,10 @@ export function updateMallItems(s: GameState) {
       continue;
     }
     if (o.type === 'out_of_order') {
-      const guard = s.npcs.find((n) => (n.kind === 'guard' || n.kind === 'dayguard') && n.state !== 'asleep' && n.state !== 'offduty' && Math.hypot(n.x - o.x - 0.5, n.y - o.y - 0.5) < BAG_SPOT_RANGE);
+      const guard = s.npcs.find((n) =>
+        (n.kind === 'guard' || n.kind === 'dayguard') && n.state !== 'asleep' && n.state !== 'offduty'
+        && Math.hypot(n.x - o.x - 0.5, n.y - o.y - 0.5) < BAG_SPOT_RANGE
+      );
       if (guard) {
         removeFloorItem(s, o, `${guard.name} tore the bag off a camera.`, 'warn');
         raiseSuspicion(s, BAG_SUSPICION, `${guard.name} found a bagged camera`);
@@ -607,9 +611,9 @@ export function knockCeiling(s: GameState, x: number, y: number): string | null 
   sfx('huh');
   const guards = s.npcs.filter(
     (n) =>
-      n.kind === 'guard' &&
-      (n.state === 'patrol' || n.state === 'wait' || n.state === 'listen') &&
-      Math.hypot(n.x - (pt.x + 0.5), n.y - (pt.y + 0.5)) <= KNOCK_RANGE,
+      n.kind === 'guard'
+      && (n.state === 'patrol' || n.state === 'wait' || n.state === 'listen')
+      && Math.hypot(n.x - (pt.x + 0.5), n.y - (pt.y + 0.5)) <= KNOCK_RANGE,
   );
   const nearest = guards.sort((a, b) => Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y))[0];
   if (nearest && goTo(s, nearest, [nodeOf(0, pt.x, pt.y)], ACCESS_STAFF)) {
@@ -683,8 +687,10 @@ export function detection(s: GameState, dt: number) {
           c.bubble = { text: '...', until: s.time + 6 };
           n.bubble = { text: 'Hey!', until: s.time + 6, tone: 'alert' };
         } else if (!backstage && (n.bubble?.until ?? 0) < s.time) {
-          if (c.heat >= HEAT_WANTED && rand.chance(0.18 * dt)) n.bubble = { text: "Hey—don't I know you?", until: s.time + 8, tone: 'alert' };
-          else if (c.heat >= HEAT_NOTICED && rand.chance(0.06 * dt)) n.bubble = { text: "Haven't I seen you?", until: s.time + 7, tone: 'info' };
+          if (c.heat >= HEAT_WANTED && rand.chance(0.18 * dt))
+            n.bubble = { text: "Hey—don't I know you?", until: s.time + 8, tone: 'alert' };
+          else if (c.heat >= HEAT_NOTICED && rand.chance(0.06 * dt))
+            n.bubble = { text: "Haven't I seen you?", until: s.time + 7, tone: 'info' };
         }
       }
       c.detect = Math.max(0, c.detect - 0.2 * dt);
@@ -695,14 +701,13 @@ export function detection(s: GameState, dt: number) {
     let bestSource: Npc | null = null;
     let bestRate = 0;
     let cameraHit = -1;
-    const stealthMod =
-      (1.3 - stat(s, c, 'stealth') * 0.15) *
-      (c.hiding ? 0.3 + stat(s, c, 'stealth') * 0.03 : c.state === 'working' ? 1.15 : 1) *
-      (d.periscopeAt[idx(Math.floor(c.x), Math.floor(c.y))] ? PERISCOPE_DETECT : 1) *
-      teamRoutes *
-      diff *
-      heatDetectMult(c) *
-      (costumeOf(c)?.nightDetect ?? 1);
+    const stealthMod = (1.3 - stat(s, c, 'stealth') * 0.15)
+      * (c.hiding ? 0.3 + stat(s, c, 'stealth') * 0.03 : c.state === 'working' ? 1.15 : 1)
+      * (d.periscopeAt[idx(Math.floor(c.x), Math.floor(c.y))] ? PERISCOPE_DETECT : 1)
+      * teamRoutes
+      * diff
+      * heatDetectMult(c)
+      * (costumeOf(c)?.nightDetect ?? 1);
     for (const n of s.npcs) {
       if (n.kind !== 'guard' && n.kind !== 'janitor') continue;
       if (n.state === 'asleep' || n.state === 'offduty') continue;
@@ -731,7 +736,8 @@ export function detection(s: GameState, dt: number) {
       });
     }
     const ri = LAYOUT.roomAt[idx(Math.floor(c.x), Math.floor(c.y))];
-    if (lvl >= 4 && c.moving && ri >= 0 && (LAYOUT.rooms[ri].kind === 'concourse' || LAYOUT.rooms[ri].kind === 'court')) rate += 0.25 * diff;
+    if (lvl >= 4 && c.moving && ri >= 0 && (LAYOUT.rooms[ri].kind === 'concourse' || LAYOUT.rooms[ri].kind === 'court'))
+      rate += 0.25 * diff;
     const charmTrip = c.moving && !blackout && ri === charm && originalStoreOpen(s, charm);
 
     if (phase === 'closing') rate *= 0.4;
@@ -746,7 +752,11 @@ export function detection(s: GameState, dt: number) {
       const tile = { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 as const };
       s.stats.spotted++;
       sfx('spotted');
-      const witness = bestSource ? (bestSource.kind === 'guard' ? bestSource.name : 'A janitor') : cameraHit >= 0 ? `Camera ${cameraHit + 1}` : 'A motion sensor';
+      const witness = bestSource
+        ? (bestSource.kind === 'guard' ? bestSource.name : 'A janitor')
+        : cameraHit >= 0
+        ? `Camera ${cameraHit + 1}`
+        : 'A motion sensor';
       if (!s.spottedTonight) {
         s.spottedTonight = true;
         transmit(s, 'security', 'We’ve got somebody on the floor after close. Check the exits.');
@@ -807,12 +817,14 @@ export function ensureStaff(s: GameState) {
   if (nightShift) {
     const garyName = s.gary.replaced ? 'Officer Kowalski' : 'Gary';
     if (!guards.some((g) => g.route === 0)) {
-      const g = spawnNpc(s, 'guard', SECURITY_DESK.x, SECURITY_DESK.y, { name: garyName, isGary: !s.gary.replaced, route: 0, routeI: 0, state: 'patrol' });
+      const g = spawnNpc(s, 'guard', SECURITY_DESK.x, SECURITY_DESK.y, { name: garyName, isGary: !s.gary.replaced, route: 0, routeI: 0,
+        state: 'patrol' });
       g.dog = lvl >= 3;
       if (g.isGary && garyNapping(s)) g.state = 'asleep';
     }
     const wantSecond = lvl >= 2 || (s.flags.traineeNight ?? -1) === dayOf(s.time - 360);
-    if (wantSecond && !guards.some((g) => g.route === 1)) spawnNpc(s, 'guard', 33, 1, { name: lvl >= 2 ? 'Officer Reyes' : 'Trainee Kyle', route: 1, routeI: 0, state: 'patrol' });
+    if (wantSecond && !guards.some((g) => g.route === 1))
+      spawnNpc(s, 'guard', 33, 1, { name: lvl >= 2 ? 'Officer Reyes' : 'Trainee Kyle', route: 1, routeI: 0, state: 'patrol' });
     for (const g of guards) if (g.route === 0) g.dog = lvl >= 3;
   }
   if (phase === 'open' && !s.npcs.some((n) => n.kind === 'dayguard' && n.state !== 'offduty')) {
@@ -820,7 +832,9 @@ export function ensureStaff(s: GameState) {
   }
   if (phase === 'closing') {
     const janitors = s.npcs.filter((n) => n.kind === 'janitor' && n.state !== 'offduty');
-    for (let r = 0; r < 2; r++) if (!janitors.some((j) => j.route === r)) spawnNpc(s, 'janitor', 7, 1, { name: r ? 'Rosa' : 'Earl', route: r, state: 'patrol', speed: 0.18 });
+    for (let r = 0; r < 2; r++)
+      if (!janitors.some((j) => j.route === r))
+        spawnNpc(s, 'janitor', 7, 1, { name: r ? 'Rosa' : 'Earl', route: r, state: 'patrol', speed: 0.18 });
   }
 }
 

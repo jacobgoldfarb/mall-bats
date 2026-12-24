@@ -10,7 +10,9 @@ const LIFE_MS = 1400;
 const MERGE_MS = 500;
 let nextId = 1;
 
-export function Delta({ value, scope, min = 1, format = String }: { value: number; scope: object; min?: number; format?: (n: number) => string }) {
+export function Delta(
+  { value, scope, min = 1, format = String }: { value: number; scope: object; min?: number; format?: (n: number) => string },
+) {
   const prev = useRef<number | null>(null);
   const owner = useRef<object>(scope);
   const floats = useRef<Float[]>([]);

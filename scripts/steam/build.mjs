@@ -8,7 +8,14 @@ const root = 'release/steam';
 const out = root + '/depots';
 const resources = 'release/steam-resources';
 mkdirSync(resources + '/licenses', { recursive: true });
-for (const lib of ['steamworks.js', 'preact', '@vercel/analytics', '@fontsource/jersey-10', '@fontsource/vt323', '@fontsource/pixelify-sans']) {
+for (const lib of [
+  'steamworks.js',
+  'preact',
+  '@vercel/analytics',
+  '@fontsource/jersey-10',
+  '@fontsource/vt323',
+  '@fontsource/pixelify-sans',
+]) {
   copyFileSync('node_modules/' + lib + '/LICENSE', resources + '/licenses/' + lib.split('/').pop() + '.txt');
 }
 copyFileSync('LICENSE', resources + '/licenses/Mall-Bats-GPL.txt');

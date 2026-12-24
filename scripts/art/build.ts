@@ -1,12 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { ASSETS, type CharacterSpec, type FloorSpec, type IconSpec, type PropSpec } from '../../art/assets';
 import { DIRECTIONS } from './pixellab';
-import { blank, blit, bounds, despeckle, encode, flipX, hardenAlpha, loadPalette, readImg, scaleNearest, snapToPalette, trim, type Img, type RGB } from './image';
+import { blank, blit, bounds, despeckle, encode, flipX, hardenAlpha, loadPalette, readImg, scaleNearest, snapToPalette, trim, type Img,
+  type RGB } from './image';
 
 const OUT = 'src/assets/sprites';
 const ICONS = 'src/assets/icons';
 const palette = loadPalette();
-const selections: Record<string, number | number[] | { pick: number | number[]; flip?: boolean }> = existsSync('art/selections.json') ? JSON.parse(readFileSync('art/selections.json', 'utf8')) : {};
+const selections: Record<string, number | number[] | { pick: number | number[]; flip?: boolean }> = existsSync('art/selections.json')
+  ? JSON.parse(readFileSync('art/selections.json', 'utf8'))
+  : {};
 
 export interface PropEntry {
   file: string;
@@ -31,7 +34,11 @@ export interface CharacterEntry {
   footY: number;
 }
 
-const manifest: { props: Record<string, PropEntry[]>; floors: Record<string, FloorEntry>; characters: Record<string, CharacterEntry> } = { props: {}, floors: {}, characters: {} };
+const manifest: { props: Record<string, PropEntry[]>; floors: Record<string, FloorEntry>; characters: Record<string, CharacterEntry> } = {
+  props: {},
+  floors: {},
+  characters: {},
+};
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -69,13 +76,16 @@ function buildFloor(spec: FloorSpec) {
   const px = img.width * img.height;
   const file = `${spec.id}.png`;
   writeFileSync(`${OUT}/${file}`, encode(img));
-  manifest.floors[spec.id] = { file, size: img.width, tint: !!spec.tint, avg: sum.map((v) => Math.round(v / px)) as [number, number, number] };
+  manifest.floors[spec.id] = { file, size: img.width, tint: !!spec.tint,
+    avg: sum.map((v) => Math.round(v / px)) as [number, number, number] };
 }
 
 function colorsOf(imgs: Img[]): RGB[] {
   const seen = new Map<number, RGB>();
   for (const img of imgs)
-    for (let o = 0; o < img.data.length; o += 4) if (img.data[o + 3]) seen.set((img.data[o] << 16) | (img.data[o + 1] << 8) | img.data[o + 2], [img.data[o], img.data[o + 1], img.data[o + 2]]);
+    for (let o = 0; o < img.data.length; o += 4)
+      if (img.data[o + 3])
+        seen.set((img.data[o] << 16) | (img.data[o + 1] << 8) | img.data[o + 2], [img.data[o], img.data[o + 1], img.data[o + 2]]);
   return [...seen.values()];
 }
 
@@ -112,7 +122,8 @@ function buildCharacter(spec: CharacterSpec) {
   const walk = Math.min(...rows.map((r) => r.walk.length));
   const sneak = Math.min(...rows.map((r) => r.sneak.length));
   const sheet = blank(frame * (1 + walk + sneak), frame * DIRECTIONS.length);
-  const place = (img: Img, col: number, row: number) => blit(sheet, img, col * frame + Math.floor((frame - img.width) / 2), row * frame + (frame - img.height));
+  const place = (img: Img, col: number, row: number) =>
+    blit(sheet, img, col * frame + Math.floor((frame - img.width) / 2), row * frame + (frame - img.height));
   rows.forEach((r, row) => {
     place(r.rotation, 0, row);
     r.walk.slice(0, walk).forEach((f, i) => place(f, 1 + i, row));
@@ -145,4 +156,8 @@ for (const spec of ASSETS) {
 }
 
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 1));
-console.log(`Built ${Object.keys(manifest.props).length} props, ${Object.keys(manifest.floors).length} floors, ${Object.keys(manifest.characters).length} characters -> ${OUT}`);
+console.log(
+  `Built ${Object.keys(manifest.props).length} props, ${Object.keys(manifest.floors).length} floors, ${
+    Object.keys(manifest.characters).length
+  } characters -> ${OUT}`,
+);

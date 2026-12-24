@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-duplicate-imports": "error",
+    "no-else-return": "error",
+    "no-unneeded-ternary": "error",
+    "no-useless-rename": "error",
+    "prefer-const": "error"
+  }
+}

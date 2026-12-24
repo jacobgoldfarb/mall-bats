@@ -11,9 +11,9 @@ export interface Listener {
   height: number;
 }
 
-const fountain = LAYOUT.fixtures.find(f => f.kind === 'fountain')!;
-const fan = LAYOUT.fixtures.find(f => f.kind === 'ventfan')!;
-const ovens = LAYOUT.fixtures.filter(f => f.kind === 'oven' && f.room !== LAYOUT.roomIndex.jubilee);
+const fountain = LAYOUT.fixtures.find((f) => f.kind === 'fountain')!;
+const fan = LAYOUT.fixtures.find((f) => f.kind === 'ventfan')!;
+const ovens = LAYOUT.fixtures.filter((f) => f.kind === 'oven' && f.room !== LAYOUT.roomIndex.jubilee);
 const units: { x: number; y: number }[] = [];
 LAYOUT.ceilingKind.forEach((kind, i, tiles) => {
   if (kind === C_AC && tiles[i - 1] !== C_AC && tiles[i - W] !== C_AC) {
@@ -83,7 +83,7 @@ export function soundField(s: GameState, { cam, width, height }: Listener, ceili
       } else if (n.moving && s.gary.replaced) replacementKeys = gain;
     }
     if (ceiling || !powered || phase !== 'open' || !isCooking(n)) continue;
-    const oven = ovens.find(f => f.room === n.route);
+    const oven = ovens.find((f) => f.room === n.route);
     if (!oven || s.rooms[n.route].vacant || s.rooms[n.route].popup) continue;
     const source = point(oven.x + 0.5, oven.y + 0.5, 8);
     const hot = n.route === LAYOUT.roomIndex.sbarrito ? grill : fryer;

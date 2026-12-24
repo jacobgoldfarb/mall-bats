@@ -16,7 +16,9 @@ const api = {
 
 const picksOf = (p: Pick | undefined) => (p === undefined ? [] : [p].flat());
 const backdrop = (spec: AssetSpec) =>
-  spec.category === 'ceiling' ? 'repeating-conic-gradient(#c49a68 0 25%, #b88d5c 0 50%) 0 0 / 24px 24px' : 'repeating-conic-gradient(#ded3c2 0 25%, #d2c6b2 0 50%) 0 0 / 24px 24px';
+  spec.category === 'ceiling'
+    ? 'repeating-conic-gradient(#c49a68 0 25%, #b88d5c 0 50%) 0 0 / 24px 24px'
+    : 'repeating-conic-gradient(#ded3c2 0 25%, #d2c6b2 0 50%) 0 0 / 24px 24px';
 
 function touchesEdge(img: HTMLImageElement) {
   const c = document.createElement('canvas');
@@ -31,26 +33,37 @@ function touchesEdge(img: HTMLImageElement) {
   return false;
 }
 
-function Candidate({ spec, file, selected, onClick, tick }: { spec: AssetSpec; file: string; selected: boolean; onClick: () => void; tick: number }) {
+function Candidate(
+  { spec, file, selected, onClick, tick }: { spec: AssetSpec; file: string; selected: boolean; onClick: () => void; tick: number },
+) {
   const [clipped, setClipped] = useState(false);
   const base = `/art/raw/${spec.id}/${file}`;
   let body;
   if (spec.category === 'character') {
     body = (
       <div class="char">
-        {DIRS.map((d) => (
-          <img src={`${base}/rotations/${d}.png`} style={{ height: `${48 * SCALE}px` }} />
-        ))}
-        <img src={`${base}/walking-6-frames/south/${tick % 6}.png`} style={{ height: `${48 * SCALE}px` }} onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+        {DIRS.map((d) => <img src={`${base}/rotations/${d}.png`} style={{ height: `${48 * SCALE}px` }} />)}
+        <img src={`${base}/walking-6-frames/south/${tick % 6}.png`} style={{ height: `${48 * SCALE}px` }}
+          onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')}
+        />
       </div>
     );
   } else if (spec.category === 'floor') {
     const px = spec.size * SCALE;
-    body = <div style={{ width: `${px * 3}px`, height: `${px * 3}px`, background: `url(${base}) 0 0 / ${px}px ${px}px`, imageRendering: 'pixelated' }} />;
+    body = (
+      <div
+        style={{ width: `${px * 3}px`, height: `${px * 3}px`, background: `url(${base}) 0 0 / ${px}px ${px}px`,
+          imageRendering: 'pixelated' }}
+      />
+    );
   } else if (spec.category === 'icon') {
     body = <img src={base} style={{ height: `${spec.size * SCALE}px`, background: '#1b1d3a', imageRendering: 'pixelated' }} />;
   } else {
-    body = <img src={base} style={{ height: `${spec.canvas[1] * SCALE}px`, background: backdrop(spec) }} onLoad={(e) => setClipped(touchesEdge(e.currentTarget))} />;
+    body = (
+      <img src={base} style={{ height: `${spec.canvas[1] * SCALE}px`, background: backdrop(spec) }}
+        onLoad={(e) => setClipped(touchesEdge(e.currentTarget))}
+      />
+    );
   }
   return (
     <figure class={selected ? 'selected' : ''} onClick={onClick}>
@@ -133,7 +146,13 @@ function Review() {
             </h2>
             <p>{'quirk' in spec ? `${spec.subject} — ${spec.quirk}` : spec.subject}</p>
             <div class="row">
-              {files.length ? files.map((f) => <Candidate spec={spec} file={f} selected={picks.includes(parseInt(f))} onClick={() => toggle(spec, parseInt(f))} tick={tick} />) : <em>no candidates yet</em>}
+              {files.length
+                ? files.map((f) => (
+                  <Candidate spec={spec} file={f} selected={picks.includes(parseInt(f))} onClick={() => toggle(spec, parseInt(f))}
+                    tick={tick}
+                  />
+                ))
+                : <em>no candidates yet</em>}
             </div>
           </section>
         );

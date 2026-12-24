@@ -37,12 +37,12 @@ export class Recordings {
     if (!ready && this.ctx.currentTime >= (this.retry.get(id) ?? 0)) {
       this.retry.set(id, Infinity);
       void fetch(files[id])
-        .then(response => {
+        .then((response) => {
           if (!response.ok) throw new Error(response.statusText);
           return response.arrayBuffer();
         })
-        .then(data => this.ctx.decodeAudioData(data))
-        .then(decoded => this.buffers.set(id, decoded))
+        .then((data) => this.ctx.decodeAudioData(data))
+        .then((decoded) => this.buffers.set(id, decoded))
         .catch(() => this.retry.set(id, this.ctx.currentTime + 30));
     }
     return ready;
@@ -130,6 +130,8 @@ export class Recordings {
     source.connect(filter).connect(gain).connect(this.output);
     source.start(ctx.currentTime + 0.34 + distance * 1.2);
     this.thunder = { source, gain, filter, strength };
-    source.onended = () => { if (this.thunder?.source === source) this.thunder = undefined; };
+    source.onended = () => {
+      if (this.thunder?.source === source) this.thunder = undefined;
+    };
   }
 }

@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { clearSave, loadGame, newGame, saveGame, saveOnExit } from '../src/game/create';
-import { addCrew, agentNode, callAllHome, callOff, crewCaught, goTo, heatTick, jobBlocked, jobTarget, makeCandidate, planJob, shiftKey, startFlee, updateCrew } from '../src/game/crew';
+import { addCrew, agentNode, callAllHome, callOff, crewCaught, goTo, heatTick, jobBlocked, jobTarget, makeCandidate, planJob, shiftKey,
+  startFlee, updateCrew } from '../src/game/crew';
 import { JOB, type BuildId } from '../src/game/defs';
 import { leaseTenant, resolveAuction } from '../src/game/ending';
 import { closeStore, resolveModal, rollNightScore, runScript } from '../src/game/events';
@@ -20,8 +21,8 @@ function fixture(day = 15, minute = 1380) {
   clearFeedback();
   crewDanger.fill(0);
   const s = newGame({ name: 'Em' }, 'normal', 2004);
-  Object.assign(s, { time: day * 1440 + minute, level: 10, totalEarned: 99999, cash: 3000, objective: 8,
-    modals: [], flags: { auctionKnown: 1 } });
+  Object.assign(s, { time: day * 1440 + minute, level: 10, totalEarned: 99999, cash: 3000, objective: 8, modals: [],
+    flags: { auctionKnown: 1 } });
   s.lastDay = dayOf(s.time - 360);
   return s;
 }
@@ -44,7 +45,7 @@ function calendar() {
     const s = fixture(16, 359.5);
     s.gary.affinity = affinity;
     tick(s, 0.5);
-    assert.equal(s.modals.some(m => m.art === 'gary'), affinity === 100);
+    assert.equal(s.modals.some((m) => m.art === 'gary'), affinity === 100);
     assert.equal(s.achievements.includes('GARY'), affinity === 100);
   }
 
@@ -73,7 +74,7 @@ function calendar() {
   const last = fixture(16, 359.5);
   Object.assign(last, { mood: 0, miserable: 20, missedMeals: 2, food: 0, cash: 0 });
   tick(last, 0.5);
-  const choice = last.modals.find(m => m.art === 'laststand')!;
+  const choice = last.modals.find((m) => m.art === 'laststand')!;
   resolveModal(last, choice.id, 'laststand');
   for (let day = 17; day <= 23; day++) {
     last.time = day * 1440 + 359.5;
@@ -101,7 +102,9 @@ function winningSave() {
   resolveAuction(s);
   const write = localStorage.setItem;
   try {
-    localStorage.setItem = () => { throw new Error('quota'); };
+    localStorage.setItem = () => {
+      throw new Error('quota');
+    };
     assert(!saveOnExit(s, 1));
     assert(s.over?.endless && !s.flags.owner);
     assert.equal(loadGame(1)?.cash, auctionBid(s) + 1001);
@@ -139,7 +142,7 @@ function storesAndStorage() {
   closeStore(bill, 'hotspot', true);
   assert.equal(powerProjected(bill, ri), 0);
   tick(bill, 0.5);
-  assert(!bill.inspections.some(i => i.kind === 'power' && i.room === ri));
+  assert(!bill.inspections.some((i) => i.kind === 'power' && i.room === ri));
 
   for (const raid of [false, true]) {
     const stash = fixture(15, 700);
@@ -220,7 +223,7 @@ function routes() {
   mover.energy = 20;
   tick(shortcut, 1);
   assert.equal(mover.state, 'toBed');
-  assert(mover.layer === 1 && mover.path.every(n => n >= N));
+  assert(mover.layer === 1 && mover.path.every((n) => n >= N));
   shortcut.time += 11;
   Object.assign(mover, { state: 'leisure', timer: 70, energy: 90 });
   assert.equal(moveObject(shortcut, bed, 24, 3), null);
@@ -234,7 +237,7 @@ function routes() {
     const goal = idx(spot.x, spot.y);
     Object.assign(addCrew(s, makeCandidate(s, 'techie')), { state: 'working', activeJob: job, goal });
     const targets = jobTarget(s, s.crew[0], job)!;
-    assert(targets.length && targets.every(n => n !== goal && L.roomAt[n] === L.roomAt[goal]));
+    assert(targets.length && targets.every((n) => n !== goal && L.roomAt[n] === L.roomAt[goal]));
   }
 }
 

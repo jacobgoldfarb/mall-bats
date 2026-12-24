@@ -15,7 +15,7 @@ function ease(n: number) {
 // and load, closing it up at both ends so the furniture lands on its tile.
 export function haulPose(s: GameState, c: Crew) {
   if (c.state !== 'hauling') return;
-  const item = s.objects.find(o => o.haul?.bat === c.id && o.haul.lifting);
+  const item = s.objects.find((o) => o.haul?.bat === c.id && o.haul.lifting);
   if (!item?.haul) return;
   const target = item.haul;
   const side = isoX(target.x - item.x, target.y - item.y) >= 0 ? 1 : -1;

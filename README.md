@@ -24,6 +24,12 @@ npm run dev          # http://localhost:5173
 | `npm run steam:build -- --win --mac` | Build Windows x64 and universal macOS [Steam depots](scripts/steam/README.md) on a Mac |
 | `npm run balance -- normal <seed>` | Play a full game with the balance bot ([Bun](https://bun.sh) required) |
 
+## Reviewing a change
+
+`npm run review` checks formatting, lint and game types without writing files. Run `npm run format -- src/game/jobs.ts` to format one file, or `npm run format` for all TypeScript and JavaScript. dprint wraps long lines at about 140 columns and keeps related values together. Oxlint checks for mistakes like duplicate imports and redundant branches. Both tools are installed locally. Nothing runs on commit.
+
+To trace a tuning change, try Fountain Fishing. Search for `'fountain'` in [the job definitions](src/game/defs.ts) for the base duration, [`doCycle`](src/game/crew.ts) for the actual payout and [`yieldText`](src/game/jobs.ts) for the hourly estimate. [The Job Board](src/ui/jobs.tsx) displays that estimate. For the order of updates, see [One tick](docs/SYSTEMS.md#one-tick).
+
 ## Layout
 
 | Path | Contents |

@@ -8,7 +8,10 @@ import { drawBuildable } from '../render/objects';
 import { characterSprite, drawCharacterFrame, drawPortrait } from '../render/sprites';
 import { shortfall } from './format';
 
-export function Portrait({ look, sprite, size = 44, bg = '#1a2040', full = false }: { look?: Look; sprite?: string; size?: number; bg?: string | null; full?: boolean }) {
+export function Portrait(
+  { look, sprite, size = 44, bg = '#1a2040', full = false }: { look?: Look; sprite?: string; size?: number; bg?: string | null;
+    full?: boolean },
+) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!;
@@ -85,14 +88,20 @@ export function Dots({ n, color = '#2ad4c8', bonus = 0 }: { n: number; color?: s
   return (
     <span class="dots" title={bonus ? `${bonus > 0 ? '+1 from great mood' : '−1 from low mood'}` : undefined}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <i class={bonus > 0 && i === shown && i > n ? 'up' : bonus < 0 && i === n && i > shown ? 'down' : ''} style={{ background: i <= shown ? color : 'rgba(255,255,255,0.12)' }} />
+        <i class={bonus > 0 && i === shown && i > n ? 'up' : bonus < 0 && i === n && i > shown ? 'down' : ''}
+          style={{ background: i <= shown ? color : 'rgba(255,255,255,0.12)' }}
+        />
       ))}
     </span>
   );
 }
 
 export function LockedLevel({ level }: { level: number }) {
-  return <span class="locked-level"><i class="padlock" role="img" aria-label="Locked" />Level {level}</span>;
+  return (
+    <span class="locked-level">
+      <i class="padlock" role="img" aria-label="Locked" />Level {level}
+    </span>
+  );
 }
 
 export function PurchaseButton({ stock, cost, parts, small, title, children, onClick }: {

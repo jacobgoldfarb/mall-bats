@@ -1,11 +1,13 @@
 import type { AssetSpec } from '../../art/assets';
 import type { StyleParams } from './pixellab';
 
-const PROP_SUFFIX = 'isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text';
+const PROP_SUFFIX =
+  'isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text';
 const CEILING_SUFFIX = `${PROP_SUFFIX}, scavenged, makeshift, lived-in`;
 const CHARACTER_SUFFIX = 'pixel art game character, full body, 2004 fashion, cozy quirky';
 const FLOOR_SUFFIX = 'top-down seamless floor texture, flat, no perspective, no objects, pixel art';
-const ICON_SUFFIX = 'pixel art game ui icon, bold chunky readable silhouette, centered, fills the frame, 2004 shopping mall, quirky, light from upper left, transparent background, no text';
+const ICON_SUFFIX =
+  'pixel art game ui icon, bold chunky readable silhouette, centered, fills the frame, 2004 shopping mall, quirky, light from upper left, transparent background, no text';
 
 export const STYLE: Record<AssetSpec['category'], StyleParams> = {
   prop: { outline: 'selective outline', shading: 'medium shading', detail: 'medium detail', isometric: true },

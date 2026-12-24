@@ -148,7 +148,7 @@ while (!s.over) {
       pressure.watchful += Number(s.suspicion >= 20);
       pressure.concerned += Number(s.suspicion >= 40);
       pressure.peak = Math.max(pressure.peak, s.suspicion);
-      pressure.wanted += Number(s.crew.some(c => c.state !== 'away' && c.heat >= 60));
+      pressure.wanted += Number(s.crew.some((c) => c.state !== 'away' && c.heat >= 60));
       pressure.mood += s.mood;
       pressure.low += Number(s.mood < 30);
       pressure.great += Number(s.mood >= 80);
@@ -159,7 +159,11 @@ while (!s.over) {
   if (process.argv.includes('-l')) {
     for (const l of s.log)
       if (l.id > logSeen && (l.kind === 'bad' || l.kind === 'warn'))
-        console.log(`    ${formatDate(dayOf(l.t))} ${Math.floor((l.t % 1440) / 60)}:${String(Math.floor(l.t % 60)).padStart(2, '0')} ${l.text} ${l.focus ? `@${l.focus.x},${l.focus.y}` : ''}`);
+        console.log(
+          `    ${formatDate(dayOf(l.t))} ${Math.floor((l.t % 1440) / 60)}:${String(Math.floor(l.t % 60)).padStart(2, '0')} ${l.text} ${
+            l.focus ? `@${l.focus.x},${l.focus.y}` : ''
+          }`,
+        );
     logSeen = s.log.at(-1)?.id ?? logSeen;
   }
   const d = dayOf(s.time);
@@ -167,16 +171,24 @@ while (!s.over) {
     lastDay = d;
     if (verbose || d % 7 === 0)
       console.log(
-        `${formatDate(d).padEnd(18)} cash=$${s.cash.toFixed(0).padStart(6)} earned=$${s.totalEarned.toFixed(0).padStart(6)} yday=$${(s.dailyIncome.at(-1) ?? 0).toString().padStart(5)} lv=${levelOf(s)} food=${String(s.food).padStart(3)} parts=${s.parts} goods=${s.goods} sus=${s.suspicion.toFixed(1).padStart(5)} crew=${s.crew.length} bid=$${auctionBid(s)} caught=${s.stats.caught} spotted=${s.stats.spotted} insp=${s.stats.inspections}`,
+        `${formatDate(d).padEnd(18)} cash=$${s.cash.toFixed(0).padStart(6)} earned=$${s.totalEarned.toFixed(0).padStart(6)} yday=$${
+          (s.dailyIncome.at(-1) ?? 0).toString().padStart(5)
+        } lv=${levelOf(s)} food=${String(s.food).padStart(3)} parts=${s.parts} goods=${s.goods} sus=${
+          s.suspicion.toFixed(1).padStart(5)
+        } crew=${s.crew.length} bid=$${auctionBid(s)} caught=${s.stats.caught} spotted=${s.stats.spotted} insp=${s.stats.inspections}`,
       );
   }
 }
-console.log('OVER:', s.over.title, `cash=$${s.cash.toFixed(0)} bid=$${auctionBid(s)} day=${dayOf(s.time)}${s.over.margin !== undefined ? ` margin=${Math.round(s.over.margin * 100)}%` : ''}`);
+console.log('OVER:', s.over.title,
+  `cash=$${s.cash.toFixed(0)} bid=$${auctionBid(s)} day=${dayOf(s.time)}${
+    s.over.margin !== undefined ? ` margin=${Math.round(s.over.margin * 100)}%` : ''
+  }`);
 console.log('stats', s.stats);
 console.log(
   'complaints',
   s.rooms.map((r, i) => [LAYOUT.rooms[i].id, Math.round(r.complaint)]).filter((x) => (x[1] as number) > 5),
 );
 console.log('mood', s.mood.toFixed(0), 'missedMeals', s.missedMeals, s.crew.map((c) => `${c.name}: fam${c.heat.toFixed(0)}`).join(' '));
-if (verbose) for (const l of s.log.slice(-60)) console.log(`  [${l.kind}] ${l.text}`);
-if (report) console.log('REPORT', JSON.stringify({ seed, result: s.over.title, cash: s.cash, caught: s.stats.caught, visits, ...pressure }));
+if (verbose) { for (const l of s.log.slice(-60)) console.log(`  [${l.kind}] ${l.text}`); }
+if (report)
+  console.log('REPORT', JSON.stringify({ seed, result: s.over.title, cash: s.cash, caught: s.stats.caught, visits, ...pressure }));

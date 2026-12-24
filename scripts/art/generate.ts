@@ -21,7 +21,9 @@ const rawDir = (id: string) => `art/raw/${id}`;
 const existing = (id: string) => (existsSync(rawDir(id)) ? readdirSync(rawDir(id)).filter((f) => /^\d+(\.png)?$/.test(f)).length : 0);
 
 const targets = ASSETS.filter(
-  (a) => (!only || only.some((o) => a.id === o || a.id.startsWith(`${o}.`))) && !skip.includes(a.id) && (!category || a.category === category) && (!flag('missing') || existing(a.id) === 0),
+  (a) =>
+    (!only || only.some((o) => a.id === o || a.id.startsWith(`${o}.`))) && !skip.includes(a.id) && (!category || a.category === category)
+    && (!flag('missing') || existing(a.id) === 0),
 );
 
 if (!targets.length) {
@@ -45,9 +47,11 @@ async function generateImage(spec: PropSpec | FloorSpec | IconSpec) {
   await Promise.all(
     Array.from({ length: n }, async (_, k) => {
       const seed = Math.floor(Math.random() * 1e9);
-      const png = await pixflux({ ...STYLE[spec.category], description: prompt, width, height, palette, seed, noBackground: spec.category !== 'floor' });
+      const png = await pixflux({ ...STYLE[spec.category], description: prompt, width, height, palette, seed,
+        noBackground: spec.category !== 'floor' });
       writeFileSync(`${rawDir(spec.id)}/${start + k}.png`, png);
-      writeFileSync(`${rawDir(spec.id)}/${start + k}.json`, JSON.stringify({ prompt, seed, width, height, style: STYLE[spec.category] }, null, 2));
+      writeFileSync(`${rawDir(spec.id)}/${start + k}.json`,
+        JSON.stringify({ prompt, seed, width, height, style: STYLE[spec.category] }, null, 2));
     }),
   );
   log(`${spec.id}: +${n} candidates`);
@@ -58,7 +62,8 @@ const walkTemplate = (spec: CharacterSpec) => (spec.template === 'dog' ? 'walk-6
 async function generateCharacter(spec: CharacterSpec) {
   if (spec.sheet) return;
   const style = STYLE.character;
-  const id = await createCharacter({ description: promptFor(spec), size: 48, outline: style.outline!, detail: style.detail!, view: style.view!, template: spec.template });
+  const id = await createCharacter({ description: promptFor(spec), size: 48, outline: style.outline!, detail: style.detail!,
+    view: style.view!, template: spec.template });
   log(`${spec.id}: character ${id} created`);
   const templates = [spec.walk && walkTemplate(spec), spec.sneak && 'sneaking'].filter(Boolean) as string[];
   for (const t of templates) {

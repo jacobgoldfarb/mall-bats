@@ -15,10 +15,11 @@ export const GUIDE_LEN = 4;
 
 export const OBJECTIVES: Objective[] = [
   { text: 'Lay 6 deck tiles', hint: 'Build menu (B), Plywood Deck. Drag out from the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
-  { text: 'Set up a bed', hint: 'Place a Sleeping Bag on a deck. Any bed counts.', reward: 5, done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
+  { text: 'Set up a bed', hint: 'Place a Sleeping Bag on a deck. Any bed counts.', reward: 5,
+    done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
   {
     text: 'Earn your first dollar after closing',
-    hint: "Open the Job Board (J). Pick Fountain Fishing on the night shift.",
+    hint: 'Open the Job Board (J). Pick Fountain Fishing on the night shift.',
     reward: 10,
     done: (s) => !!s.flags.firstHaul,
   },

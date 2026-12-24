@@ -11,7 +11,9 @@ const BOTTOMS = ['#2f4a7a', '#3a5a8a', '#22304a', '#5a5a5a', '#c8b48a', '#1a1a1a
 const SHOES = ['#eee', '#222', '#6a4a2a', '#c84b3a', '#3a3a3a'];
 
 export function makeLook(arch: (typeof ARCHETYPES)[number] | null): Look {
-  const top = arch ? rand.pick(arch.look.top) : rand.pick(['#ff8fb8', '#8fd0ff', '#b0ff8f', '#ffe08a', '#c84b3a', '#3a6ac8', '#eeeeee', '#222', '#a24bff', '#2aa6a0', '#ff9e1b']);
+  const top = arch
+    ? rand.pick(arch.look.top)
+    : rand.pick(['#ff8fb8', '#8fd0ff', '#b0ff8f', '#ffe08a', '#c84b3a', '#3a6ac8', '#eeeeee', '#222', '#a24bff', '#2aa6a0', '#ff9e1b']);
   const hair = arch ? rand.pick(arch.look.hair) : rand.pick(['#3a2a1a', '#e8c87a', '#111', '#7a4a2a', '#b03a1a', '#ddd', '#5a4a3a']);
   const hat = arch ? arch.look.hat : rand.chance(0.2) ? rand.pick(['trucker', 'cap', 'beanie', 'visor']) : undefined;
   return {
@@ -28,20 +30,20 @@ export function makeLook(arch: (typeof ARCHETYPES)[number] | null): Look {
 }
 
 function availableNames(s: GameState, pool: readonly string[]) {
-  const used = new Set([...s.crew.map(c => c.name), ...s.ladder.map(v => v.candidate.name)]);
-  const free = pool.filter(name => !used.has(name));
+  const used = new Set([...s.crew.map((c) => c.name), ...s.ladder.map((v) => v.candidate.name)]);
+  const free = pool.filter((name) => !used.has(name));
   return free.length ? free : pool;
 }
 
 // Older saves rolled every recruit from a mixed list. Leave the player and
 // custom names alone and never consume simulation randomness during load.
-const generatedNames = new Set(ARCHETYPES.flatMap(a => a.names));
+const generatedNames = new Set(ARCHETYPES.flatMap((a) => a.names));
 
 export function repairRecruitNames(s: GameState) {
   function repair(c: Pick<Candidate, 'name' | 'archetype' | 'sprite'>, id: number) {
     if (c.archetype === 'drifter' || !generatedNames.has(c.name)) return;
     if (c.sprite && c.sprite !== `char.crew.${c.archetype}`) return;
-    const arch = ARCHETYPES.find(a => a.id === c.archetype);
+    const arch = ARCHETYPES.find((a) => a.id === c.archetype);
     if (!arch || arch.names.includes(c.name)) return;
     const choices = availableNames(s, arch.names);
     c.name = choices[Math.floor(hash2(id, s.seed) * choices.length)];

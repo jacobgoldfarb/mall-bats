@@ -481,18 +481,37 @@ export async function renderScore(cut: string): Promise<string> {
         lead(t0 + e * E8, n, E8 * len * 0.95);
       }
     }
-    if (sec === 'build')
+    if (sec === 'build') {
       for (let s16 = 0; s16 < 16; s16++) {
         const n = c.tones[[0, 1, 2, 1][s16 % 4]] + (s16 >= 8 ? 12 : 0);
         lead(t0 + (s16 * BEAT) / 4, n, BEAT / 4.5, 0.22);
       }
+    }
   }
 
   const clock = { now: 0 };
   const sfxOut = ctx.createGain();
   sfxOut.connect(sfxBus);
   const engine = wireEngine(ctx, sfxOut, clock);
-  const GAME_SFX = new Set<Cue>(['chime', 'coin', 'cash', 'build', 'demolish', 'alert', 'spotted', 'caught', 'escape', 'click', 'phone', 'squeak', 'bad', 'good', 'levelup', 'climb', 'huh']);
+  const GAME_SFX = new Set<Cue>([
+    'chime',
+    'coin',
+    'cash',
+    'build',
+    'demolish',
+    'alert',
+    'spotted',
+    'caught',
+    'escape',
+    'click',
+    'phone',
+    'squeak',
+    'bad',
+    'good',
+    'levelup',
+    'climb',
+    'huh',
+  ]);
 
   for (const { t, cue } of cues) {
     clock.now = t;

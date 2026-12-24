@@ -5,7 +5,7 @@ import type { GameState } from '../game/state';
 import { canPlace } from '../game/world';
 
 export function previewPlacement(s: GameState, type: BuildId, x: number, y: number, movingId: number | null) {
-  const moving = movingId === null ? undefined : s.objects.find(o => o.id === movingId);
+  const moving = movingId === null ? undefined : s.objects.find((o) => o.id === movingId);
   const error = moving ? moveBlocked(s, moving, x, y) : canPlace(s, type, x, y);
   const cost = moving ? moveCost(s, moving, x, y) : buildCost(s, type, x, y);
   const parts = moving ? 0 : BUILD[type].parts ?? 0;

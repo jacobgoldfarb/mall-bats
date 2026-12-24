@@ -16,7 +16,10 @@ function householdBalance() {
   const home = newGame({ name: 'Drew' }, 'normal', 123);
   home.time = 62 * 1440;
   addCrew(home, makeCandidate(home, 'goth'));
-  home.crew.forEach(c => { c.traits = []; c.energy = 80; });
+  home.crew.forEach((c) => {
+    c.traits = [];
+    c.energy = 80;
+  });
   const target = () => moodReport(home).target;
   addObject(home, 'bunk', 10, 3);
   addObject(home, 'splice', 11, 3);
@@ -43,7 +46,7 @@ function householdBalance() {
   assert.equal(target(), rested);
   for (let i = 0; i < 6; i++) addCrew(home, makeCandidate(home, 'goth')).traits = [];
   assert(target() < rested - 15, 'the same space is too small for eight');
-  for (const x of [14,15]) addObject(home, 'bunk', x, 4);
+  for (const x of [14, 15]) addObject(home, 'bunk', x, 4);
   addObject(home, 'splice', 11, 5);
   const basic = target();
   addObject(home, 'arcade', 12, 5);
@@ -75,7 +78,7 @@ function policeScanner() {
 
   const scene = scannerTrial();
   assert(scene.radio?.security && scene.radio.tenants && scene.radio.maintenance);
-  assert(Object.keys(scene.tally.suspicion).some(reason => reason.includes('Workbench and PC')));
+  assert(Object.keys(scene.tally.suspicion).some((reason) => reason.includes('Workbench and PC')));
   assert(saveGame(scene, 2));
   const restored = loadGame(2)!;
   assert.deepEqual(restored.radio, scene.radio);
@@ -91,7 +94,7 @@ export function checkKingdom() {
   const s = newGame({ name: 'Drew' }, 'normal', 123);
   s.modals = [];
   addCrew(s, makeCandidate(s, 'goth'));
-  s.crew.forEach(c => c.traits = []);
+  s.crew.forEach((c) => c.traits = []);
   addObject(s, 'bunk', 10, 3);
   s.food = s.cash = 0;
   s.mood = 75;
@@ -155,7 +158,7 @@ export function checkKingdom() {
   assert.equal(room.culprit, 'Workbench');
   const initial = trial.suspicion;
   tick(trial, 25);
-  const order = trial.inspections.find(i => i.kind === 'complaint')!;
+  const order = trial.inspections.find((i) => i.kind === 'complaint')!;
   const risk = forecastInspection(trial, order);
   assert.equal(risk.confiscated.length, 0);
   assert.equal(risk.exposed[0].type, 'workbench');
@@ -174,39 +177,39 @@ export function checkKingdom() {
   assert(!forecastInspection(trial, order).exposed.includes(item));
 
   const scene = daleTrial();
-  const equipment = scene.objects.map(o => o.id);
+  const equipment = scene.objects.map((o) => o.id);
   const beforeSearch = scene.suspicion;
   const dale = scene.inspections[0];
   let hid = false;
   for (let i = 0; i < 90; i++) {
     tick(scene, 1);
-    hid ||= scene.crew.some(c => c.hiding && c.state === 'evacuating');
+    hid ||= scene.crew.some((c) => c.hiding && c.state === 'evacuating');
   }
   assert(hid && dale.state === 'done' && dale.findings?.includes('workbench'));
-  assert.deepEqual(scene.objects.map(o => o.id), equipment);
+  assert.deepEqual(scene.objects.map((o) => o.id), equipment);
   assert.equal(scene.suspicion - beforeSearch, 4);
-  assert(scene.log.some(l => l.text.includes('Dale above Coles') && l.text.includes('Workbench')));
+  assert(scene.log.some((l) => l.text.includes('Dale above Coles') && l.text.includes('Workbench')));
   assert(!scene.modals.length);
 
   const heist = kingdomTrial();
   const [electrician, thief] = heist.crew;
   setAssignment(heist, electrician, 'night', 'breakers');
-  setAssignment(heist, heist.crew.find(c => c.id === runner.id)!, 'night', 'zalez');
+  setAssignment(heist, heist.crew.find((c) => c.id === runner.id)!, 'night', 'zalez');
   assert(blackoutPlan(heist)!.overlap > 60);
   assert(jobEstimate(heist, thief, 'stockroom').darkYield);
   assert.equal(jobBlocked(heist, electrician, 'breakers'), null);
   let staged = false;
   for (let minute = 0; minute < 840 && !heist.over; minute++) {
     const modal = heist.modals[0];
-    if (modal) resolveModal(heist, modal.id, modal.choices.find(c => !c.disabled)!.action);
+    if (modal) resolveModal(heist, modal.id, modal.choices.find((c) => !c.disabled)!.action);
     tick(heist, 1);
-    staged ||= heist.crew.some(c => c.layer === 1 && c.activeJob === 'zalez' && c.thought.includes('Waiting for lights'));
+    staged ||= heist.crew.some((c) => c.layer === 1 && c.activeJob === 'zalez' && c.thought.includes('Waiting for lights'));
   }
   assert(staged);
   assert.equal(heist.pools.zalez, 0);
-  assert.equal(heist.log.filter(l => l.text.includes('threw the main breaker')).length, 1);
-  assert.equal(heist.inspections.filter(i => i.kind === 'power').length, 0);
-  assert.equal(heist.inspections.filter(i => i.kind === 'complaint').length, 1);
+  assert.equal(heist.log.filter((l) => l.text.includes('threw the main breaker')).length, 1);
+  assert.equal(heist.inspections.filter((i) => i.kind === 'power').length, 0);
+  assert.equal(heist.inspections.filter((i) => i.kind === 'complaint').length, 1);
   assert(!heist.rooms[LAYOUT.roomIndex.boundaries].vacant);
   assert(moodReport(heist).lines.length > 2);
 

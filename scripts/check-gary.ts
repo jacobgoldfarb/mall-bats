@@ -47,7 +47,7 @@ function petAndKeys() {
   later.npcs = [];
   later.time += 15 * 1440;
   ensureStaff(later);
-  const guard = later.npcs.find(n => n.isGary)!;
+  const guard = later.npcs.find((n) => n.isGary)!;
   updateNpcs(later, 0.5, new Float32Array(N));
   assert.equal(later.flags.garyFedAt, later.time);
   assert.equal(guard.bubble?.text, 'Still hungry, pal?');
@@ -58,7 +58,7 @@ function petAndKeys() {
   const bat = addCrew(later, makeCandidate(later, 'gary'));
   bat.moving = true;
   ensureStaff(later);
-  const replacement = later.npcs.find(n => n.kind === 'guard')!;
+  const replacement = later.npcs.find((n) => n.kind === 'guard')!;
   replacement.moving = true;
   assert.equal(hear(later, 33.5, 1.5).replacementKeys, 1);
   assert.equal(hear(later, 33.5, 1.5).keys, 0);
@@ -98,7 +98,7 @@ function cookies() {
   s.time = 86 * 1440 + 359.5;
   tick(s, 0.5);
   assert.ok(s.flags.garyCookiesUntil > s.time);
-  assert.equal(s.log.find(l => l.text.includes('Twelve cookies'))?.focus?.x, LAYOUT.hatch.x);
+  assert.equal(s.log.find((l) => l.text.includes('Twelve cookies'))?.focus?.x, LAYOUT.hatch.x);
 }
 
 function arcade() {

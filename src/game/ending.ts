@@ -24,7 +24,8 @@ function crewNames(s: GameState): string {
   return `${n.slice(0, 3).join(', ')} and ${WORDS[rest] ?? rest} others`;
 }
 
-export const tenants = (s: GameState) => LAYOUT.rooms.filter((r, i) => r.kind === 'store' && !s.rooms[i].vacant && !s.rooms[i].popup).length;
+export const tenants = (s: GameState) =>
+  LAYOUT.rooms.filter((r, i) => r.kind === 'store' && !s.rooms[i].vacant && !s.rooms[i].popup).length;
 
 export function tenantRent(s: GameState, ri: number): number {
   const id = s.rooms[ri].tenant;
@@ -58,7 +59,8 @@ export function leaseTenant(s: GameState, roomIdx: number, tenantId: string): st
   s.mallHealth = Math.min(1, s.mallHealth + 0.04);
   markDirty();
   pa(s, `Welcome ${def.name} to Northgate Mall, now open in the old ${r.name}!`);
-  log(s, `You secretly leased the old ${r.name} to ${def.name} for $${rent}/day in rent.`, 'good', { x: Math.floor((r.x0 + r.x1) / 2), y: Math.floor((r.y0 + r.y1) / 2), layer: 0 });
+  log(s, `You secretly leased the old ${r.name} to ${def.name} for $${rent}/day in rent.`, 'good', { x: Math.floor((r.x0 + r.x1) / 2),
+    y: Math.floor((r.y0 + r.y1) / 2), layer: 0 });
   sfx('cash');
   return null;
 }
@@ -77,18 +79,27 @@ export function resolveAuction(s: GameState) {
     const price = bid + 1;
     const wet = s.stats.fountainCash >= 50 ? ` ${money(s.stats.fountainCash)} of it is still wet.` : '';
     const one = s.crew.length === 1;
-    const wishes = s.crew.filter(c => c.wish);
-    const allHappy = wishes.length > 0 && wishes.every(c => c.wishDone);
-    const santa = wishes.find(c => c.wish === 'hot_tub' && c.wishDone);
-    const memory = santa ? `${santa.name} watches the fireworks from the hot tub. The bubbles drown out the PA.`
-      : allHappy ? 'Upstairs, every last wish on the back of the food court receipt is crossed out.' : null;
-    const door = s.gary.insider && !s.gary.replaced ? 'Gary holds the door. He knew the whole time.' : `${guardName(s)} holds the door. He doesn't ask.`;
+    const wishes = s.crew.filter((c) => c.wish);
+    const allHappy = wishes.length > 0 && wishes.every((c) => c.wishDone);
+    const santa = wishes.find((c) => c.wish === 'hot_tub' && c.wishDone);
+    const memory = santa
+      ? `${santa.name} watches the fireworks from the hot tub. The bubbles drown out the PA.`
+      : allHappy
+      ? 'Upstairs, every last wish on the back of the food court receipt is crossed out.'
+      : null;
+    const door = s.gary.insider && !s.gary.replaced
+      ? 'Gary holds the door. He knew the whole time.'
+      : `${guardName(s)} holds the door. He doesn't ask.`;
     s.over = {
       won: true,
       endless: true,
       margin: (cash - bid) / bid,
       title: 'KING OF NORTHGATE',
-      text: `You bought Northgate Mall for ${money(price)} and kept ${money(cash - price)} in change.\n\nKeep playing and every open store pays you rent. Nobody told Mall Management who the new owners are, so ${guardName(s)} still works nights.`,
+      text: `You bought Northgate Mall for ${money(price)} and kept ${
+        money(cash - price)
+      } in change.\n\nKeep playing and every open store pays you rent. Nobody told Mall Management who the new owners are, so ${
+        guardName(s)
+      } still works nights.`,
       scenes: [
         AUCTION_OPEN,
         { art: 'auction', text: `"I have ${money(bid)} from Prestige Lifestyle. Going once. Going twice."` },
@@ -96,11 +107,16 @@ export function resolveAuction(s: GameState) {
         { art: 'count', text: `The auctioneer counts it twice. ${money(cash)}.${wet}` },
         { art: 'sold', text: `"Sold, for ${money(price)}, to..." The auctioneer looks up. "...the ceiling?"` },
         ...(s.flags.ceilingVoice || s.flags.ventOfferingsUntil !== undefined
-          ? [{ art: 'sold' as const, text: 'A kid in the crowd looks up. “I told you.”' }] : []),
+          ? [{ art: 'sold' as const, text: 'A kid in the crowd looks up. “I told you.”' }]
+          : []),
         { art: 'sold', text: 'Prestige Lifestyle Developers leaves the cake.' },
-        { art: 'doors', label: '12:15 PM', text: `${crewNames(s)} ${one ? 'climbs' : 'climb'} down the ladder and ${one ? 'walks' : 'walk'} out the front doors in broad daylight.` },
+        { art: 'doors', label: '12:15 PM',
+          text: `${crewNames(s)} ${one ? 'climbs' : 'climb'} down the ladder and ${
+            one ? 'walks' : 'walk'
+          } out the front doors in broad daylight.` },
         { art: 'doors', text: door },
-        { art: 'midnight', label: 'SATURDAY, JANUARY 1, 2005 · 12:00 AM', text: 'At midnight the Bats own a whole mall: the fountain, the food court, and every ceiling tile.' },
+        { art: 'midnight', label: 'SATURDAY, JANUARY 1, 2005 · 12:00 AM',
+          text: 'At midnight the Bats own a whole mall: the fountain, the food court, and every ceiling tile.' },
         ...(memory ? [{ art: 'midnight' as const, text: memory }] : []),
         { art: 'midnight', text: one ? 'You still sleep in the ceiling.' : 'Everyone still sleeps in the ceiling.' },
       ],
@@ -118,8 +134,11 @@ export function resolveAuction(s: GameState) {
         { art: 'auction', text: `"I have ${money(bid)} from Prestige Lifestyle. Going once. Going twice."` },
         { art: 'cake', text: `"Sold, for ${money(bid)}, to Prestige Lifestyle Developers." Nobody looks up.` },
         { art: 'cake', text: 'They cut the cake.' },
-        { art: 'lastnight', label: 'NEW YEAR\'S EVE', text: `Up in the ceiling, the shoebox holds ${money(cash)}. It needed ${money(short)} more.` },
-        { art: 'lastnight', text: 'The bulldozers come in March. Tonight the Bats sit on the plywood and listen to the muzak one more time. It sounds slower than it used to.' },
+        { art: 'lastnight', label: "NEW YEAR'S EVE",
+          text: `Up in the ceiling, the shoebox holds ${money(cash)}. It needed ${money(short)} more.` },
+        { art: 'lastnight',
+          text:
+            'The bulldozers come in March. Tonight the Bats sit on the plywood and listen to the muzak one more time. It sounds slower than it used to.' },
       ],
     };
   }
@@ -135,11 +154,14 @@ export function evict(s: GameState) {
       ? 'Northgate Mall still belongs to a numbered company. Nobody is allowed to live in it.'
       : 'Your crew is trespassed from the property for life.',
     scenes: [
-      { art: 'evicted', label: '7:00 AM', text: `Eight police officers and Dale from Maintenance pull down every ceiling tile in Northgate Mall.` },
+      { art: 'evicted', label: '7:00 AM',
+        text: `Eight police officers and Dale from Maintenance pull down every ceiling tile in Northgate Mall.` },
       { art: 'evicted', text: 'They find the plywood. The extension cords. The futon. A LiveJournal printout titled "my kingdom."' },
       owner
-        ? { art: 'evicted', text: 'The deed says the Bats own the building. The fire marshal says nobody lives in its ceiling. The fire marshal wins.' }
-        : { art: 'evicted', text: "The Bats are trespassed from the property for life. Somewhere above Spencer's, a lava lamp is still glowing." },
+        ? { art: 'evicted',
+          text: 'The deed says the Bats own the building. The fire marshal says nobody lives in its ceiling. The fire marshal wins.' }
+        : { art: 'evicted',
+          text: "The Bats are trespassed from the property for life. Somewhere above Spencer's, a lava lamp is still glowing." },
     ],
   };
 }

@@ -32,12 +32,11 @@ const KIOSK_SPRITES: Record<string, string> = {
 function fixtureSprite(f: Fixture, stock: Stock): string | null {
   if (f.kind === 'seasonal' || f.kind === 'clearance' || f.kind === 'giftspot') return 'fixture.' + stock[f.kind];
   const room = f.room >= 0 ? LAYOUT.rooms[f.room] : null;
-  const options =
-    f.kind === 'kiosk'
-      ? [KIOSK_SPRITES[f.label ?? ''], 'fixture.kiosk.charmz']
-      : f.kind === 'counter'
-        ? [room?.kind === 'food' && `fixture.counter.${room.id}`, f.w > 1 ? 'fixture.counter.wide' : 'fixture.counter']
-        : [room && `fixture.${f.kind}.${room.id}`, `fixture.${f.kind}`];
+  const options = f.kind === 'kiosk'
+    ? [KIOSK_SPRITES[f.label ?? ''], 'fixture.kiosk.charmz']
+    : f.kind === 'counter'
+    ? [room?.kind === 'food' && `fixture.counter.${room.id}`, f.w > 1 ? 'fixture.counter.wide' : 'fixture.counter']
+    : [room && `fixture.${f.kind}.${room.id}`, `fixture.${f.kind}`];
   return options.find((id): id is string => !!id && hasProp(id)) ?? null;
 }
 
@@ -71,7 +70,8 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
       for (let k = 0; k < 14; k++) {
         const h = hash2(k, 7, f.seed);
         ctx.fillStyle = h > 0.5 ? '#e8c84a' : '#c9c9c9';
-        ctx.fillRect(isoX(x + 0.4 + h * 1.2, y + 0.4 + hash2(k, 3) * 1.2) - 1, isoY(x + 0.4 + h * 1.2, y + 0.4 + hash2(k, 3) * 1.2, 9) - 0.5, 2, 1);
+        ctx.fillRect(isoX(x + 0.4 + h * 1.2, y + 0.4 + hash2(k, 3) * 1.2) - 1,
+          isoY(x + 0.4 + h * 1.2, y + 0.4 + hash2(k, 3) * 1.2, 9) - 0.5, 2, 1);
       }
       box(ctx, x + 0.82, y + 0.82, 0.36, 0.36, 26, '#e8e0cf');
       ellipse(ctx, isoX(x + 1, y + 1), isoY(x + 1, y + 1, 36), 10, 5, '#d8cfbe');
@@ -122,7 +122,8 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
         box(ctx, x + px, y + py, 0.06, 0.06, 22, '#ddd', 18);
       box(ctx, x - 0.02, y - 0.02, 1.04, 1.04, 5, f.color, 40, { top: shade(f.color, 0.2) });
       if (f.label) isoText(ctx, f.label, x + 0.5, y + 1.02, 42.5, 'x', 6.5, '#fff');
-      for (let i = 0; i < 5; i++) rectBox(ctx, x - 0.25 + i * 0.12, y, 0.08, 0.08, 4, ['#ff3355', '#2a7fff', '#ffd000', '#2fd17a', '#fff'][i], 18);
+      for (let i = 0; i < 5; i++)
+        rectBox(ctx, x - 0.25 + i * 0.12, y, 0.08, 0.08, 4, ['#ff3355', '#2a7fff', '#ffd000', '#2fd17a', '#fff'][i], 18);
       return;
     }
     case 'table':
@@ -164,7 +165,9 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
       return;
     case 'prize':
       box(ctx, x, y + 0.1, f.w, 0.7, 16, '#3a1a5a', 0, { top: '#c8e8ff' });
-      for (let i = 0; i < 8; i++) ellipse(ctx, isoX(x + 0.2 + i * 0.22, y + 0.45), isoY(x + 0.2 + i * 0.22, y + 0.45, 17), 3, 2, ['#ff2bd6', '#ffe52b', '#2bfff0', '#ff8c1a'][i % 4]);
+      for (let i = 0; i < 8; i++)
+        ellipse(ctx, isoX(x + 0.2 + i * 0.22, y + 0.45), isoY(x + 0.2 + i * 0.22, y + 0.45, 17), 3, 2,
+          ['#ff2bd6', '#ffe52b', '#2bfff0', '#ff8c1a'][i % 4]);
       return;
     case 'tokens':
       rectBox(ctx, x, y, 0.5, 0.45, 34, f.color);
@@ -208,11 +211,14 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
     }
     case 'cdbin':
       rectBox(ctx, x, y, 0.75, 0.5, 12, f.color);
-      for (let i = 0; i < 6; i++) faceQuad(ctx, x + 0.18 + i * 0.11, y + 0.5, x + 0.26 + i * 0.11, y + 0.5, 12, 17, i % 2 ? f.color2 : '#eee');
+      for (let i = 0; i < 6; i++)
+        faceQuad(ctx, x + 0.18 + i * 0.11, y + 0.5, x + 0.26 + i * 0.11, y + 0.5, 12, 17, i % 2 ? f.color2 : '#eee');
       return;
     case 'display':
       rectBox(ctx, x, y, 0.75, 0.75, 10, f.color);
-      for (let i = 0; i < 4; i++) rectBox(ctx, x - 0.2 + (i % 2) * 0.4, y - 0.2 + Math.floor(i / 2) * 0.4, 0.22, 0.22, 4 + (i % 3) * 2, i % 2 ? f.color2 : shade(f.color2, 0.3), 10);
+      for (let i = 0; i < 4; i++)
+        rectBox(ctx, x - 0.2 + (i % 2) * 0.4, y - 0.2 + Math.floor(i / 2) * 0.4, 0.22, 0.22, 4 + (i % 3) * 2,
+          i % 2 ? f.color2 : shade(f.color2, 0.3), 10);
       return;
     case 'case':
       rectBox(ctx, x, y, 0.85, 0.5, 14, '#2a2a2a');
@@ -232,7 +238,9 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
       return;
     case 'toybin':
       rectBox(ctx, x, y, 0.8, 0.8, 10, f.color);
-      for (let i = 0; i < 6; i++) ellipse(ctx, cx(x, y) + (hash2(i, x) - 0.5) * 22, cy(x, y, 12) + (hash2(i, y) - 0.5) * 8, 3.5, 3, ['#ff3355', '#2a7fff', '#2fd17a', '#ffd000', '#a24bff', '#fff'][i]);
+      for (let i = 0; i < 6; i++)
+        ellipse(ctx, cx(x, y) + (hash2(i, x) - 0.5) * 22, cy(x, y, 12) + (hash2(i, y) - 0.5) * 8, 3.5, 3,
+          ['#ff3355', '#2a7fff', '#2fd17a', '#ffd000', '#a24bff', '#fff'][i]);
       return;
     case 'desk':
       rectBox(ctx, x, y, 0.85, 0.55, 12, f.color);
@@ -250,7 +258,8 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
       return;
     case 'lostfound':
       rectBox(ctx, x, y, 0.75, 0.6, 16, f.color);
-      for (let i = 0; i < 4; i++) rectBox(ctx, x - 0.2 + i * 0.13, y - 0.05, 0.18, 0.2, 5 + i, ['#c84b3a', '#ffd000', '#2fd17a', '#fff'][i], 16);
+      for (let i = 0; i < 4; i++)
+        rectBox(ctx, x - 0.2 + i * 0.13, y - 0.05, 0.18, 0.2, 5 + i, ['#c84b3a', '#ffd000', '#2fd17a', '#fff'][i], 16);
       return;
     case 'dumpster':
       box(ctx, x - 0.2, y + 0.1, 1.4, 0.8, 20, f.color, 0, { top: '#1a2a1a' });
@@ -258,7 +267,8 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
       return;
     case 'pallet':
       rectBox(ctx, x, y, 0.9, 0.9, 4, f.color);
-      for (let i = 0; i < 3; i++) rectBox(ctx, x - 0.2 + i * 0.22, y - 0.1 + (i % 2) * 0.2, 0.35, 0.35, 9 + i * 2, i % 2 ? '#b08b5a' : '#8a6a40', 4);
+      for (let i = 0; i < 3; i++)
+        rectBox(ctx, x - 0.2 + i * 0.22, y - 0.1 + (i % 2) * 0.2, 0.35, 0.35, 9 + i * 2, i % 2 ? '#b08b5a' : '#8a6a40', 4);
       return;
     case 'ladder': {
       ctx.strokeStyle = '#c9a23a';
@@ -311,7 +321,8 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
       return;
     case 'panel':
       rectBox(ctx, x, y, 0.7, 0.3, 34, f.color);
-      for (let i = 0; i < 3; i++) ellipse(ctx, cx(x, y) - 4 + i * 4, cy(x, y, 24) + 2, 1, 1, i === Math.floor(t * 0.1) % 3 ? '#2fd17a' : '#ffd000');
+      for (let i = 0; i < 3; i++)
+        ellipse(ctx, cx(x, y) - 4 + i * 4, cy(x, y, 24) + 2, 1, 1, i === Math.floor(t * 0.1) % 3 ? '#2fd17a' : '#ffd000');
       return;
     case 'boiler':
       rectBox(ctx, x, y, 0.8, 0.8, 34, f.color);
@@ -347,7 +358,8 @@ function spliceSparks(ctx: Ctx, x: number, y: number, t: number) {
   if (Math.sin(t * 1.7 + x * 5) <= 0.93) return;
   ctx.fillStyle = '#fff6a0';
   const frame = Math.floor(t) * 8;
-  for (let i = 0; i < 4; i++) ctx.fillRect(cx(x, y) + (hash2(x, y, frame + i) - 0.5) * 8, cy(x, y, 8) + (hash2(y, x, frame + i) - 0.5) * 6, 1.5, 1.5);
+  for (let i = 0; i < 4; i++)
+    ctx.fillRect(cx(x, y) + (hash2(x, y, frame + i) - 0.5) * 8, cy(x, y, 8) + (hash2(y, x, frame + i) - 0.5) * 6, 1.5, 1.5);
 }
 
 function weldSparks(ctx: Ctx, x: number, y: number, t: number) {
@@ -391,7 +403,9 @@ function bucketLeak(ctx: Ctx, px: number, py: number, t: number) {
 
 type Glow = (color: string, z: number, r?: number, dx?: number) => void;
 
-function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: number, powered: boolean, inUse: boolean, glow: Glow, alert: boolean) {
+function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: number, powered: boolean, inUse: boolean, glow: Glow,
+  alert: boolean)
+{
   switch (type) {
     case 'drip_bucket':
       bucketLeak(ctx, cx(x, y), cy(x, y), t);
@@ -451,7 +465,8 @@ export function drawBuildable(
   x: number,
   y: number,
   t: number,
-  opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number; upgraded?: boolean; home?: { s: GameState; o: Placed } },
+  opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number; upgraded?: boolean;
+    home?: { s: GameState; o: Placed } },
 ) {
   if (opts.flip) {
     ctx.save();
@@ -741,7 +756,9 @@ export function drawBuildable(
     }
     case 'arcade':
       rectBox(ctx, x, y, 0.6, 0.5, 34, '#1a1a4a');
-      if (powered) faceQuad(ctx, x + 0.28, y + 0.76, x + 0.72, y + 0.76, 18, 28, inUse ? ['#ff2bd6', '#2bfff0', '#ffe52b'][Math.floor(t * 0.2) % 3] : '#2a2a6a');
+      if (powered)
+        faceQuad(ctx, x + 0.28, y + 0.76, x + 0.72, y + 0.76, 18, 28,
+          inUse ? ['#ff2bd6', '#2bfff0', '#ffe52b'][Math.floor(t * 0.2) % 3] : '#2a2a6a');
       rectBox(ctx, x, y, 0.64, 0.54, 6, '#ff2bd6', 34);
       glow('#ff2bd6', 30, 16);
       return;

@@ -114,7 +114,7 @@ export function drawHomeFloor(ctx: Ctx, s: GameState) {
   if (s.deck[tile] && !getDerived(s).objAt.has(tile)) stash(ctx, tile % W, Math.floor(tile / W));
   if (s.flags.stashBehind !== undefined) {
     // Only the red toe pokes out from under the furniture.
-    const hidingPlace = s.objects.find(o => o.id === s.flags.stashBehind);
+    const hidingPlace = s.objects.find((o) => o.id === s.flags.stashBehind);
     if (hidingPlace) {
       const px = isoX(hidingPlace.x, hidingPlace.y) - 13, py = isoY(hidingPlace.x + 0.5, hidingPlace.y + 0.5) + 5;
       ctx.fillStyle = '#ece2d2';

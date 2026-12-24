@@ -9,8 +9,8 @@ import { propSprite } from './sprites';
 const court = LAYOUT.rooms[LAYOUT.roomIndex.court];
 const cx = isoX((court.x0 + court.x1 + 1) / 2, (court.y0 + court.y1 + 1) / 2);
 const cy = isoY((court.x0 + court.x1 + 1) / 2, (court.y0 + court.y1 + 1) / 2);
-const shadowCasters = LAYOUT.fixtures.filter(f => f.kind === 'palm' || f.kind === 'fountain');
-const lotFixtures = LAYOUT.fixtures.filter(f => f.room === LAYOUT.roomIndex.outside || f.room === LAYOUT.roomIndex.dock);
+const shadowCasters = LAYOUT.fixtures.filter((f) => f.kind === 'palm' || f.kind === 'fountain');
+const lotFixtures = LAYOUT.fixtures.filter((f) => f.room === LAYOUT.roomIndex.outside || f.room === LAYOUT.roomIndex.dock);
 const LIGHT_SCALE = 0.25;
 
 // A pixel disc. The terminator follows an ellipse, with the right limb

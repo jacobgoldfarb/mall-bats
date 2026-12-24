@@ -42,7 +42,7 @@ export function hotDogPoster(ctx: Ctx) {
   ctx.fillStyle = '#b43225';
   ctx.fillRect(-2, -23, 4, 16);
   ctx.fillStyle = '#fff3a9';
-  for (let j = 0; j < 9; j++) ctx.fillRect((j % 4 === 1 ? 0 : j % 4 === 3 ? -2 : -1), -19 + j, 2, 1);
+  for (let j = 0; j < 9; j++) ctx.fillRect(j % 4 === 1 ? 0 : j % 4 === 3 ? -2 : -1, -19 + j, 2, 1);
   ctx.fillStyle = '#9b2133';
   ctx.fillRect(-5, -6, 10, 2);
   ctx.restore();
@@ -51,7 +51,7 @@ export function hotDogPoster(ctx: Ctx) {
 export function snapshot(ctx: Ctx, s: GameState, n: Npc) {
   const age = s.time - s.flags.photoAt;
   if (n.id !== s.flags.photographer || age < 0 || age >= 6) return;
-  const target = s.crew.find(c => c.id === s.flags.mascot);
+  const target = s.crew.find((c) => c.id === s.flags.mascot);
   if (!target || target.layer !== 0) return;
   const side = isoX(target.x, target.y) > isoX(n.x, n.y) ? 1 : -1;
   ctx.save();

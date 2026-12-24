@@ -4,7 +4,11 @@ import { dayOf, mallHours } from './time';
 
 // The PA runs the morning after the staff close up for the last time.
 export const closeDays: Record<string, number> = {
-  samgroovy: 12, blockbusted: 38, claire: 60, kbtoyz: 70, radiohut: 80,
+  samgroovy: 12,
+  blockbusted: 38,
+  claire: 60,
+  kbtoyz: 70,
+  radiohut: 80,
 };
 
 export const cleanupMinutes = (room: number) => (LAYOUT.rooms[room].kind === 'food' ? 42 : 24) + room % 17;

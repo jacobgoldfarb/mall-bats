@@ -41,12 +41,12 @@ function callbacks() {
   later.pools.fountain = 100;
   updateCrew(later, fisher, 0.5);
   assert.equal(later.flags.pretzelWheel, undefined);
-  assert(later.log.some(l => l.text.includes('fished a wheel')));
+  assert(later.log.some((l) => l.text.includes('fished a wheel')));
   later.time += 1440;
   morningMail(later);
   morningMail(later);
-  assert(later.log.some(l => l.id === later.flags.dogCard && l.text.includes('Max')));
-  assert.equal(later.log.filter(l => l.text.includes('paw print')).length, 1);
+  assert(later.log.some((l) => l.id === later.flags.dogCard && l.text.includes('Max')));
+  assert.equal(later.log.filter((l) => l.text.includes('paw print')).length, 1);
 
   c.charm = 5;
   rand.state = 7;
@@ -56,13 +56,13 @@ function callbacks() {
   ventOfferings(s);
   assert.equal(s.flags.ventOfferingsUntil, undefined);
   resolveAuction(s);
-  assert(s.over?.scenes?.some(scene => scene.text.includes('I told you.')));
+  assert(s.over?.scenes?.some((scene) => scene.text.includes('I told you.')));
   keepPlaying(s);
-  assert(s.log.some(l => l.text.includes('paper plates')));
+  assert(s.log.some((l) => l.text.includes('paper plates')));
   const other = game();
   resolveHijinx(other, 'vent', 1, other.crew[0].id);
   resolveAuction(other);
-  assert(!other.over?.scenes?.some(scene => scene.text.includes('I told you.')));
+  assert(!other.over?.scenes?.some((scene) => scene.text.includes('I told you.')));
 }
 
 function reunions() {
@@ -75,7 +75,8 @@ function reunions() {
   const clerk = spawnNpc(s, 'clerk', 3, 12, { route: LAYOUT.roomIndex.searz, state: 'tending' });
   const kid = spawnNpc(s, 'shopper', 21, 15);
   while (shopperRole(kid) !== 'kid') kid.id = s.nextId++;
-  Object.assign(s.crew[0], { layer: 0, x: 23.5, y: 6.5, costume: { id: 'hotdog', until: s.time + 60 }, state: 'working', activeJob: 'samples' });
+  Object.assign(s.crew[0], { layer: 0, x: 23.5, y: 6.5, costume: { id: 'hotdog', until: s.time + 60 }, state: 'working',
+    activeJob: 'samples' });
   const shopper = spawnNpc(s, 'shopper', 22, 7);
   mallEncounters(s);
   assert(clerk.bubble?.text.includes(ex.name));
@@ -138,8 +139,8 @@ function decoys() {
   for (const x of [8, 9]) addObject(s, 'raccoon', x, 6);
   getDerived(s);
   revealInspection(s, { kind: 'pest', id: 1, at: s.time, room, x: 8, y: 6, radius: 3, state: 'scheduled', npcId: -1, reason: 'check' });
-  assert(s.log.some(l => l.kind === 'pa' && l.text.includes('breeding pair')));
-  assert.equal(s.objects.filter(o => o.type === 'raccoon').length, 1);
+  assert(s.log.some((l) => l.kind === 'pa' && l.text.includes('breeding pair')));
+  assert.equal(s.objects.filter((o) => o.type === 'raccoon').length, 1);
 }
 
 export function checkEncounters() {

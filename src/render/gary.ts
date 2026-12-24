@@ -53,17 +53,18 @@ export function drawGaryCookies(ctx: Ctx, s: GameState) {
   ctx.fillRect(-13, -8, 26, 15);
   ctx.fillStyle = '#54869f';
   ctx.fillRect(-12, -7, 24, 13);
-  for (let row = 0; row < 3; row++) for (let col = 0; col < 4; col++) {
-    const dx = -11 + col * 6;
-    const dy = -6 + row * 4;
-    ctx.fillStyle = '#9a5327';
-    ctx.fillRect(dx + 1, dy + 2, 3, 2);
-    ctx.fillStyle = '#ffc574';
-    ctx.fillRect(dx + 1, dy, 3, 3);
-    ctx.fillRect(dx, dy + 1, 5, 1);
-    ctx.fillStyle = '#562c1d';
-    ctx.fillRect(dx + 1 + ((row + col) % 3), dy + 1, 1, 1);
-  }
+  for (let row = 0; row < 3; row++)
+    for (let col = 0; col < 4; col++) {
+      const dx = -11 + col * 6;
+      const dy = -6 + row * 4;
+      ctx.fillStyle = '#9a5327';
+      ctx.fillRect(dx + 1, dy + 2, 3, 2);
+      ctx.fillStyle = '#ffc574';
+      ctx.fillRect(dx + 1, dy, 3, 3);
+      ctx.fillRect(dx, dy + 1, 5, 1);
+      ctx.fillStyle = '#562c1d';
+      ctx.fillRect(dx + 1 + ((row + col) % 3), dy + 1, 1, 1);
+    }
   ctx.translate(7, -8);
   ctx.rotate(0.24);
   ctx.fillStyle = '#fffbda';

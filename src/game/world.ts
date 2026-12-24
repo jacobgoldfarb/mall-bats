@@ -82,7 +82,7 @@ export function storeHasPower(s: GameState, roomIdx: number): boolean {
 }
 
 function allocatePower(s: GameState, objects: Placed[]) {
-  const lightsOut = s.inspections.some(i => i.lightsOut && (i.state === 'walking' || i.state === 'climbing'));
+  const lightsOut = s.inspections.some((i) => i.lightsOut && (i.state === 'walking' || i.state === 'climbing'));
   const sources = objects.filter((o) => BUILD[o.type].supply);
   const remaining = new Map<number, number>();
   for (const src of sources) {
@@ -131,11 +131,13 @@ export function previewPower(s: GameState, type: BuildId, x: number, y: number, 
   const def = BUILD[type];
   if (!def.power && !def.supply) return null;
   const { version } = getDerived(s);
-  if (lastPreview?.version === version && lastPreview.type === type && lastPreview.x === x && lastPreview.y === y && lastPreview.moving === moving) return lastPreview.result;
-  const previous = s.objects.find(o => o.id === moving);
+  if (lastPreview?.version === version && lastPreview.type === type && lastPreview.x === x && lastPreview.y === y
+    && lastPreview.moving === moving) return lastPreview.result;
+  const previous = s.objects.find((o) => o.id === moving);
   if (canPlace(s, type, x, y, previous)) return null;
-  const objects = s.objects.map(o => ({ ...o }));
-  const candidate = objects.find(o => o.id === moving) ?? { id: -1, type, x, y, powered: false, supplyLoad: 0, tapRoom: -1, usedUntil: 0 };
+  const objects = s.objects.map((o) => ({ ...o }));
+  const candidate = objects.find((o) => o.id === moving)
+    ?? { id: -1, type, x, y, powered: false, supplyLoad: 0, tapRoom: -1, usedUntil: 0 };
   candidate.x = x;
   candidate.y = y;
   if (!previous) objects.push(candidate);
@@ -148,14 +150,14 @@ export function previewPower(s: GameState, type: BuildId, x: number, y: number, 
 
 // Run power and furnishing previews on copies, never on the live board.
 export function powerLoss(s: GameState, remove?: number): Placed[] {
-  const objects = s.objects.filter(o => o.id !== remove).map(o => ({ ...o }));
+  const objects = s.objects.filter((o) => o.id !== remove).map((o) => ({ ...o }));
   allocatePower(remove === undefined ? { ...s, flags: { ...s.flags, blackoutUntil: s.time + 1 } } : s, objects);
-  return objects.filter(o => BUILD[o.type].power && !o.powered && s.objects.some(old => old.id === o.id && old.powered));
+  return objects.filter((o) => BUILD[o.type].power && !o.powered && s.objects.some((old) => old.id === o.id && old.powered));
 }
 
 export function previewHome(s: GameState, type: BuildId, x: number, y: number, moving: number | null) {
-  const objects = s.objects.map(o => ({ ...o }));
-  const old = objects.find(o => o.id === moving);
+  const objects = s.objects.map((o) => ({ ...o }));
+  const old = objects.find((o) => o.id === moving);
   if (old) Object.assign(old, { x, y });
   else objects.push({ id: -1, type, x, y, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0 });
   return computeDerived({ ...s, objects }, true);
@@ -231,14 +233,17 @@ function computeDerived(s: GameState, preview = false): Derived {
     if (o.type === 'throne' && o.powered) d.hasThrone = true;
     if (def.insulation) {
       const r = def.insulationRadius!;
-      for (let y = o.y - r; y <= o.y + r; y++) for (let x = o.x - r; x <= o.x + r; x++) if (inBounds(x, y)) insulation[idx(x, y)] = Math.min(insulation[idx(x, y)], 1 - def.insulation);
+      for (let y = o.y - r; y <= o.y + r; y++)
+        for (let x = o.x - r; x <= o.x + r; x++)
+          if (inBounds(x, y)) insulation[idx(x, y)] = Math.min(insulation[idx(x, y)], 1 - def.insulation);
     }
     if (def.fanRadius && o.powered) {
       const r = def.fanRadius;
       for (let y = o.y - r; y <= o.y + r; y++) for (let x = o.x - r; x <= o.x + r; x++) if (inBounds(x, y)) fanAt[idx(x, y)] += 1;
     }
     if (def.periscope && o.powered) {
-      for (let y = o.y - 6; y <= o.y + 6; y++) for (let x = o.x - 6; x <= o.x + 6; x++) if (inBounds(x, y) && Math.hypot(x - o.x, y - o.y) <= 6) periscopeAt[idx(x, y)] = 1;
+      for (let y = o.y - 6; y <= o.y + 6; y++)
+        for (let x = o.x - 6; x <= o.x + 6; x++) if (inBounds(x, y) && Math.hypot(x - o.x, y - o.y) <= 6) periscopeAt[idx(x, y)] = 1;
     }
     if (def.deterRadius && (!def.floor || o.delivered)) d.signs.push(o);
   }
@@ -255,12 +260,15 @@ function markFloorAvoid(s: GameState) {
   floorAvoid.fill(0);
   for (const o of s.objects) {
     if (o.type !== 'wet_floor' || !o.delivered) continue;
-    for (let y = o.y - 1; y <= o.y + 1; y++) for (let x = o.x - 1; x <= o.x + 1; x++) if (inBounds(x, y)) floorAvoid[idx(x, y)] += WET_FLOOR_AVOID;
+    for (let y = o.y - 1; y <= o.y + 1; y++)
+      for (let x = o.x - 1; x <= o.x + 1; x++) if (inBounds(x, y)) floorAvoid[idx(x, y)] += WET_FLOOR_AVOID;
   }
 }
 
 export const cameraBagged = (s: GameState, cam: { x: number; y: number }) =>
-  s.objects.some((o) => o.type === 'out_of_order' && o.delivered && Math.hypot(o.x + 0.5 - cam.x, o.y + 0.5 - cam.y) <= OUT_OF_ORDER_REACH + 0.75);
+  s.objects.some((o) =>
+    o.type === 'out_of_order' && o.delivered && Math.hypot(o.x + 0.5 - cam.x, o.y + 0.5 - cam.y) <= OUT_OF_ORDER_REACH + 0.75
+  );
 
 export const cameraLive = (s: GameState, cam: { x: number; y: number; active: boolean }) => cam.active && !cameraBagged(s, cam);
 
@@ -270,7 +278,8 @@ function canPlaceFloor(s: GameState, type: BuildId, x: number, y: number): strin
   const i = idx(x, y);
   if (!mallWalkable(i) || LAYOUT.rooms[LAYOUT.roomAt[i]].kind === 'outside') return 'Needs open mall floor';
   if (getDerived(s).floorAt.has(i)) return 'Something is already set up here';
-  if (type === 'out_of_order' && !s.cameras.some((c) => c.active && Math.hypot(c.x - x - 0.5, c.y - y - 0.5) <= OUT_OF_ORDER_REACH + 0.75)) return 'Must be right next to a camera';
+  if (type === 'out_of_order' && !s.cameras.some((c) => c.active && Math.hypot(c.x - x - 0.5, c.y - y - 0.5) <= OUT_OF_ORDER_REACH + 0.75))
+    return 'Must be right next to a camera';
   return null;
 }
 
@@ -281,7 +290,10 @@ function findNooks(s: GameState, d: Derived) {
       if (!anchor.powered || anchor.type !== anchorType || d.nookOf.has(anchor.id)) continue;
       const members = [anchor];
       for (const type of rest) {
-        const pick = s.objects.find((o) => o.powered && o.type === type && !members.includes(o) && !d.nookOf.has(o.id) && Math.max(Math.abs(o.x - anchor.x), Math.abs(o.y - anchor.y)) <= NOOK_RADIUS);
+        const pick = s.objects.find((o) =>
+          o.powered && o.type === type && !members.includes(o) && !d.nookOf.has(o.id)
+          && Math.max(Math.abs(o.x - anchor.x), Math.abs(o.y - anchor.y)) <= NOOK_RADIUS
+        );
         if (!pick) break;
         members.push(pick);
       }
@@ -301,7 +313,13 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
   const def = BUILD[type];
   const ck = LAYOUT.ceilingKind[i];
   if (ck !== C_OPEN) {
-    return ck === 1 ? 'HVAC duct in the way' : ck === 2 ? 'Skylight: everyone below would see you' : ck === 4 ? 'Rooftop AC unit' : 'No ceiling access here';
+    return ck === 1
+      ? 'HVAC duct in the way'
+      : ck === 2
+      ? 'Skylight: everyone below would see you'
+      : ck === 4
+      ? 'Rooftop AC unit'
+      : 'No ceiling access here';
   }
   const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
   if (i === hatch) return 'Keep the hatch clear';
@@ -318,7 +336,7 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
     return null;
   }
   if (!s.deck[i]) return 'Needs a deck (plywood or carpet)';
-  if (s.objects.some(o => o.haul?.x === x && o.haul.y === y && o !== moving)) return 'Reserved for a move';
+  if (s.objects.some((o) => o.haul?.x === x && o.haul.y === y && o !== moving)) return 'Reserved for a move';
   const here = getDerived(s).objAt.get(i);
   if (here && here !== moving) return 'Something is already here';
   if (def.unique && s.objects.some((o) => o.type === type && o !== moving)) return 'You can only have one';
@@ -328,13 +346,16 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
   }
   if (def.racket) {
     const ri = LAYOUT.roomAt[i];
-    if (!SKIMMABLE.includes(LAYOUT.rooms[ri].kind) || s.rooms[ri].vacant || s.rooms[ri].popup) return 'Needs an open store or restaurant below';
-    if (s.objects.some((o) => o.type === type && o !== moving && LAYOUT.roomAt[idx(o.x, o.y)] === ri)) return 'This store already has a siphon';
+    if (!SKIMMABLE.includes(LAYOUT.rooms[ri].kind) || s.rooms[ri].vacant || s.rooms[ri].popup)
+      return 'Needs an open store or restaurant below';
+    if (s.objects.some((o) => o.type === type && o !== moving && LAYOUT.roomAt[idx(o.x, o.y)] === ri))
+      return 'This store already has a siphon';
   }
   if (def.sabotage) {
     const ri = LAYOUT.roomAt[i];
     if (LAYOUT.rooms[ri].kind !== 'store' || s.rooms[ri].vacant || s.rooms[ri].popup) return 'Needs an open store below';
-    if (s.objects.some((o) => o.type === type && o !== moving && LAYOUT.roomAt[idx(o.x, o.y)] === ri)) return 'Already dripping on this store';
+    if (s.objects.some((o) => o.type === type && o !== moving && LAYOUT.roomAt[idx(o.x, o.y)] === ri))
+      return 'Already dripping on this store';
   }
   if (type === 'rope') {
     const fi = LAYOUT.fixtureAt[i];
@@ -382,7 +403,9 @@ function gatePass(ctx: PathCtx, ax: number, ay: number, bx: number, by: number, 
     const aRi = LAYOUT.roomAt[idx(ax, ay)];
     const bRi = LAYOUT.roomAt[idx(bx, by)];
     const entersCharm = aRi === charm || bRi === charm;
-    const entersVacant = [aRi, bRi].some((ri) => ri >= 0 && (LAYOUT.rooms[ri].kind === 'store' || LAYOUT.rooms[ri].kind === 'food') && ctx.s.rooms[ri].vacant && !ctx.s.rooms[ri].popup);
+    const entersVacant = [aRi, bRi].some((ri) =>
+      ri >= 0 && (LAYOUT.rooms[ri].kind === 'store' || LAYOUT.rooms[ri].kind === 'food') && ctx.s.rooms[ri].vacant && !ctx.s.rooms[ri].popup
+    );
     if (!entersCharm && !entersVacant) return true;
   }
   if (!ctx.gatesOpen) return false;
@@ -479,7 +502,9 @@ const cameFrom = new Int32Array(N * 2);
 const visitStamp = new Uint32Array(N * 2);
 let stamp = 1;
 
-export function findPath(s: GameState, from: number, goals: number[] | ((n: number) => boolean), access: Access, ctxIn?: PathCtx): number[] | null {
+export function findPath(s: GameState, from: number, goals: number[] | ((n: number) => boolean), access: Access, ctxIn?: PathCtx): number[]
+  | null
+{
   const ctx = ctxIn ?? makeCtx(s);
   const goalSet = Array.isArray(goals) ? new Set(goals) : null;
   const isGoal = Array.isArray(goals) ? (n: number) => goalSet!.has(n) : goals;
@@ -531,7 +556,12 @@ export function findPath(s: GameState, from: number, goals: number[] | ((n: numb
       const nn = layer * N + idx(nx, ny);
       if (!nodeWalkable(ctx, nn, access)) continue;
       if (layer === 0 && !edgePassable(ctx, x, y, nx, ny, access)) continue;
-      tryNode(nn, layer === 0 ? 1 + (access === ACCESS_CREW ? crewDanger[nn] : floorAvoid[nn]) : ceilingObstacle(ctx.d, nn - N) && !isGoal(nn) ? 1 + OBSTACLE_COST : 1);
+      tryNode(nn,
+        layer === 0
+          ? 1 + (access === ACCESS_CREW ? crewDanger[nn] : floorAvoid[nn])
+          : ceilingObstacle(ctx.d, nn - N) && !isGoal(nn)
+          ? 1 + OBSTACLE_COST
+          : 1);
     }
     if (access.ceiling && !access.homeOnly) {
       if (i === hatchI || ctx.d.drops.has(i)) {
@@ -632,7 +662,9 @@ export function smoothCeilingPath(s: GameState, path: number[]): number[] {
   let i = 0;
   while (i < path.length - 1) {
     let j = i + 1;
-    if (path[i] >= N && path[j] >= N) while (j + 1 < path.length && path[j + 1] >= N && clearCeilingLine(s, path[i] - N, path[j + 1] - N)) j++;
+    if (path[i] >= N && path[j] >= N) {
+      while (j + 1 < path.length && path[j + 1] >= N && clearCeilingLine(s, path[i] - N, path[j + 1] - N)) j++;
+    }
     out.push(path[j]);
     i = j;
   }
@@ -676,7 +708,9 @@ export function sightFraction(ax: number, ay: number, bx: number, by: number): n
     const nx = corner || nextX < nextY ? x + stepX : x;
     const ny = corner || nextY < nextX ? y + stepY : y;
     if (!inBounds(nx, ny)) return t;
-    const open = corner ? (sightEdge(x, y, nx, y) && sightEdge(nx, y, nx, ny)) || (sightEdge(x, y, x, ny) && sightEdge(x, ny, nx, ny)) : sightEdge(x, y, nx, ny);
+    const open = corner
+      ? (sightEdge(x, y, nx, y) && sightEdge(nx, y, nx, ny)) || (sightEdge(x, y, x, ny) && sightEdge(x, ny, nx, ny))
+      : sightEdge(x, y, nx, ny);
     if (!open) return t;
     if (nx !== x) nextX += deltaX;
     if (ny !== y) nextY += deltaY;
@@ -710,7 +744,9 @@ export function cameraAngle(c: { angle: number; sweep: number; phase: number }, 
 
 export const GUARD_NEAR_FIELD = 0.9;
 
-export function coneSees(nx: number, ny: number, facing: number, fov: number, range: number, x: number, y: number, nearField = GUARD_NEAR_FIELD): number {
+export function coneSees(nx: number, ny: number, facing: number, fov: number, range: number, x: number, y: number,
+  nearField = GUARD_NEAR_FIELD): number
+{
   const dx = x - nx;
   const dy = y - ny;
   const d = Math.hypot(dx, dy);
@@ -729,7 +765,9 @@ export const CAMERA_RANGE = 7;
 
 export function cameraWatching(s: GameState, x: number, y: number): boolean {
   if ((s.flags.blackoutUntil ?? 0) > s.time) return false;
-  return s.cameras.some((c) => cameraLive(s, c) && coneSees(c.x, c.y, cameraAngle(c, s.time), CAMERA_FOV + 0.15, CAMERA_RANGE + 0.5, x, y, 0) > 0);
+  return s.cameras.some((c) =>
+    cameraLive(s, c) && coneSees(c.x, c.y, cameraAngle(c, s.time), CAMERA_FOV + 0.15, CAMERA_RANGE + 0.5, x, y, 0) > 0
+  );
 }
 
 const TALL = new Set([

@@ -72,7 +72,9 @@ export interface StyleParams {
   isometric?: boolean;
 }
 
-export async function pixflux(opts: StyleParams & { description: string; width: number; height: number; palette?: Buffer; seed?: number; noBackground?: boolean }) {
+export async function pixflux(
+  opts: StyleParams & { description: string; width: number; height: number; palette?: Buffer; seed?: number; noBackground?: boolean },
+) {
   const res = await withJobSlot(() => api.post<{ image: { base64: string } }>('/create-image-pixflux', {
     description: opts.description,
     image_size: { width: opts.width, height: opts.height },
@@ -94,7 +96,9 @@ interface CharacterDetail {
   animations: { animation_type: string; animation_group_id: string; directions: { direction: Direction; frames: string[] }[] }[];
 }
 
-export async function createCharacter(opts: { description: string; size: number; outline: string; detail: string; view: string; template?: string; seed?: number }) {
+export async function createCharacter(
+  opts: { description: string; size: number; outline: string; detail: string; view: string; template?: string; seed?: number },
+) {
   return withJobSlot(async () => {
     const res = await api.post<{ background_job_id: string; character_id: string }>('/create-character-v3', {
       description: opts.description,

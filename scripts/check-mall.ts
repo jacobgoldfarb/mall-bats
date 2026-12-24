@@ -17,7 +17,7 @@ export function checkMallDetails() {
   s.time = 2 * 1440 + 14 * 60 - 0.5;
   tick(s, 0.5);
   assert.equal(s.flags.sunfireAt, s.time);
-  assert(s.log.some(line => line.kind === 'pa' && line.text.includes('Sunfire')));
+  assert(s.log.some((line) => line.kind === 'pa' && line.text.includes('Sunfire')));
   resolveHijinx(s, 'pretzel', 1, s.crew[0].id);
   resolveHijinx(s, 'vent', 1, s.crew[0].id);
   assert.equal(s.flags.pretzelWheel, s.time);
@@ -43,7 +43,7 @@ export function checkMallDetails() {
   s.npcs = [];
   s.time = (day + 1) * 1440 + 8 * 60 + 59;
   clockIn(s, (x, y, route) => spawnNpc(s, 'clerk', x, y, { route }));
-  assert(!s.npcs.some(n => n.route === room));
+  assert(!s.npcs.some((n) => n.route === room));
   s.time = (day + 1) * 1440 + 9 * 60;
   runScript(s, day + 1, 9);
   assert.equal(s.flags['closedAt_' + room], s.time);

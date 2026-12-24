@@ -25,20 +25,26 @@ export function showVisitor(s: GameState, v: Visitor) {
   const traits = c.traits.map((t) => `${TRAITS[t].name}: ${TRAITS[t].desc}`).join('\n');
   const short = Math.max(0, 3 - s.food);
   const foodLabel = short ? `3 food: buy ${short} for $${short * FOOD_PRICE}` : '3 food';
-  const crew = s.crew.filter(b => b.state !== 'away');
-  const ties = crew.flatMap(b => {
+  const crew = s.crew.filter((b) => b.state !== 'away');
+  const ties = crew.flatMap((b) => {
     const link = roommateEffect(b, c);
     return link ? [b.name + ' · ' + link.text] : [];
   });
   const mood = roommateMood([...crew, c]) - roommateMood(crew);
   const bed = bedCapacity(s) > s.crew.length ? 'Bed available' : 'Sleeping on the floor';
-  const impact = [bed + ' · ' + mealNeed(s) + ' → ' + mealNeed(s, c) + ' food per meal',
-    'Mood forecast · ' + Math.round(moodReport(s, getDerived(s), c).target), ...ties, ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : [])].join('\n');
+  const impact = [
+    bed + ' · ' + mealNeed(s) + ' → ' + mealNeed(s, c) + ' food per meal',
+    'Mood forecast · ' + Math.round(moodReport(s, getDerived(s), c).target),
+    ...ties,
+    ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : []),
+  ].join('\n');
   const waits = `${c.name} will wait at the ladder until ${formatClock(v.until)} on ${formatDate(dayOf(v.until))}.`;
   pushModal(s, {
     title: `${c.name}, ${arch.title}`,
     art: 'recruit',
-    body: `${v.intro}\n\n"${c.bio}"\n\nStealth ${'●'.repeat(c.stealth)}${'○'.repeat(5 - c.stealth)}   Charm ${'●'.repeat(c.charm)}${'○'.repeat(5 - c.charm)}   Handy ${'●'.repeat(c.handy)}${'○'.repeat(5 - c.handy)}${traits ? `\n\n${traits}` : ''}\n\n${impact}\n${waits}`,
+    body: `${v.intro}\n\n"${c.bio}"\n\nStealth ${'●'.repeat(c.stealth)}${'○'.repeat(5 - c.stealth)}   Charm ${'●'.repeat(c.charm)}${
+      '○'.repeat(5 - c.charm)
+    }   Handy ${'●'.repeat(c.handy)}${'○'.repeat(5 - c.handy)}${traits ? `\n\n${traits}` : ''}\n\n${impact}\n${waits}`,
     data: { visitor: v.id },
     choices: [
       { label: `Welcome to the ceiling (${foodLabel})`, action: `recruit:${v.id}`, disabled: recruitBlocked(s) ?? undefined },
@@ -57,8 +63,7 @@ export function offerCandidate(s: GameState, c: Candidate, intro: string, referr
     'i’ve got a sleeping bag. just need somewhere to put it. got space?',
     'it’s me by the ladder. can we talk about moving in?',
   ];
-  v.pageId = phone(s, referral ? '555-0142' : c.name, referral ?? requests[dayOf(s.time) % requests.length],
-    { ...LAYOUT.hatch, layer: 1 });
+  v.pageId = phone(s, referral ? '555-0142' : c.name, referral ?? requests[dayOf(s.time) % requests.length], { ...LAYOUT.hatch, layer: 1 });
 }
 
 export function visitorsLeave(s: GameState) {
@@ -85,27 +90,36 @@ const NOTICED_BY: { archetype: string; when: (s: GameState) => boolean; intro: (
   {
     archetype: 'theater',
     when: (s) => !!onDayJob(s, 'busk'),
-    intro: (s) => `Someone started harmonizing with ${onDayJob(s, 'busk')!.name} at Center Court, and the tips doubled. Afterward they asked where you all sleep.`,
+    intro: (s) =>
+      `Someone started harmonizing with ${
+        onDayJob(s, 'busk')!.name
+      } at Center Court, and the tips doubled. Afterward they asked where you all sleep.`,
   },
   {
     archetype: 'techie',
     when: (s) => s.objects.some((o) => o.type === 'workbench'),
-    intro: () => 'Someone knocked on the ladder holding a soldering iron. "I could hear that Workbench from the food court. You\'re doing it wrong."',
+    intro: () =>
+      'Someone knocked on the ladder holding a soldering iron. "I could hear that Workbench from the food court. You\'re doing it wrong."',
   },
   {
     archetype: 'searz',
     when: (s) => !!onDayJob(s, 'returns'),
-    intro: (s) => `The clerk at the Sears returns desk has processed a lot of ${onDayJob(s, 'returns')!.name}'s lost receipts. Today they got laid off, and they know exactly where you go.`,
+    intro: (s) =>
+      `The clerk at the Sears returns desk has processed a lot of ${
+        onDayJob(s, 'returns')!.name
+      }'s lost receipts. Today they got laid off, and they know exactly where you go.`,
   },
   {
     archetype: 'kiosk',
     when: (s) => s.business.kiosk || s.business.popupRoom >= 0,
-    intro: () => 'Whoever runs the Dead Sea lotion cart across from yours has watched you sell all week. At closing, they asked where you go.',
+    intro: () =>
+      'Whoever runs the Dead Sea lotion cart across from yours has watched you sell all week. At closing, they asked where you go.',
   },
   {
     archetype: 'goth',
     when: (s) => s.stats.nightsClean >= 3,
-    intro: () => 'Someone in all black has sat on the same food court bench every night after close. Gary has never seen them. They saw you.',
+    intro: () =>
+      'Someone in all black has sat on the same food court bench every night after close. Gary has never seen them. They saw you.',
   },
 ];
 
@@ -140,7 +154,10 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   s.mallHealth = Math.max(0.1, s.mallHealth - 0.045);
   s.stats.storesClosed++;
   markDirty();
-  pa(s, brokeLease ? `${name} has closed its doors. Management thanks them for their years at Northgate.` : (r.closingLine ?? `${name} has closed its doors.`));
+  pa(s,
+    brokeLease
+      ? `${name} has closed its doors. Management thanks them for their years at Northgate.`
+      : (r.closingLine ?? `${name} has closed its doors.`));
   const why = brokeLease ? `${name} broke its lease. The manager blamed "the building."` : `${name} closed for good.`;
   const after = isOwner(s) ? `That's $${lostRent} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
   moment('closed', `${name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
@@ -151,7 +168,10 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   });
   s.flags.salvageUntil = s.time + SALVAGE_DAYS * 1440;
   s.pools.stockroom = (s.pools.stockroom ?? 0) + SALVAGE_STOCK;
-  log(s, `The movers wheeled what was left of ${name} into the back-hall stockroom. Nobody made a list.`, 'good', { ...LAYOUT.spots.stockroom, layer: 0 });
+  log(s, `The movers wheeled what was left of ${name} into the back-hall stockroom. Nobody made a list.`, 'good', {
+    ...LAYOUT.spots.stockroom,
+    layer: 0,
+  });
 }
 
 const HALLOWEEN_NAMES_HEAT = 30;
@@ -187,7 +207,9 @@ const SCRIPT: Scripted[] = [
     hour: 23,
     key: 'garyIntro',
     run: (s) =>
-      log(s, 'Tip: the night guard eats dinner alone in the Security Office. His name tag says GARY. He looks like a man who could use some fries.', 'info'),
+      log(s,
+        'Tip: the night guard eats dinner alone in the Security Office. His name tag says GARY. He looks like a man who could use some fries.',
+        'info'),
   },
   { day: 9, hour: 15, key: 'recruit2', run: offerRecruit },
   { day: closeDays.samgroovy, hour: 9, key: 'closeSam', run: (s) => closeStore(s, 'samgroovy') },
@@ -209,7 +231,9 @@ const SCRIPT: Scripted[] = [
     key: 'halloween',
     run: (s) => {
       const hottest = [...s.crew].filter((c) => c.state !== 'away').sort((a, b) => b.heat - a.heat)[0];
-      const spared = hottest && hottest.heat >= HALLOWEEN_NAMES_HEAT ? `Officer Dana walked right past ${hottest.name} in a Scream mask.` : 'Nobody recognizes anybody today.';
+      const spared = hottest && hottest.heat >= HALLOWEEN_NAMES_HEAT
+        ? `Officer Dana walked right past ${hottest.name} in a Scream mask.`
+        : 'Nobody recognizes anybody today.';
       s.flags.costumeDay = 30;
       s.crew.forEach((c) => (c.heat = 0));
       const room = freeSpace(s, 'food');
@@ -217,7 +241,8 @@ const SCRIPT: Scripted[] = [
       s.food += candy;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
       moment('halloween', 'Halloween at Northgate', candy ? `The candy counts. +${candy} food.` : 'No room in the stash for candy.');
-      log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed ${candy} food in candy${candy < 12 ? ' (stash full)' : ''}.`, 'good');
+      log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed ${candy} food in candy${candy < 12 ? ' (stash full)' : ''}.`,
+        'good');
     },
   },
   { day: 34, hour: 13, key: 'recruit4', run: offerRecruit },
@@ -231,7 +256,9 @@ const SCRIPT: Scripted[] = [
       pa(s, 'Security note: Trainee Kyle shadows the night shift tonight. Welcome aboard, Kyle!');
     },
   },
-  { day: 47, hour: 15, key: 'fire', run: (s) => { if (levelOf(s) >= 7) scheduleNear(s, 'fire', 'Annual fire code inspection.', 2); } },
+  { day: 47, hour: 15, key: 'fire', run: (s) => {
+    if (levelOf(s) >= 7) scheduleNear(s, 'fire', 'Annual fire code inspection.', 2);
+  } },
   { day: 50, hour: 8, key: 'cold', run: (s) => log(s, 'The ducts freeze at night now. The crew wants a Space Heater.', 'warn') },
   {
     day: 48,
@@ -253,7 +280,8 @@ const SCRIPT: Scripted[] = [
       pushModal(s, {
         title: 'Thanksgiving in the Ceiling',
         art: 'feast',
-        body: "The mall is closed for Thanksgiving. The building is silent, except for Gary's radio playing the Lions game.\n\nThe crew is talking about family. Some have one. Some don't.",
+        body:
+          "The mall is closed for Thanksgiving. The building is silent, except for Gary's radio playing the Lions game.\n\nThe crew is talking about family. Some have one. Some don't.",
         choices: [
           { label: 'Throw a feast (10 food)', action: 'feast', disabled: s.food < 10 ? 'Needs 10 food' : undefined },
           { label: 'Ramen as usual', action: 'ok' },
@@ -267,7 +295,8 @@ const SCRIPT: Scripted[] = [
     run: (s) => {
       pa(s, 'BLACK FRIDAY! Doors are OPEN! Doorbusters at Sears and Zellers! Please do not trample your fellow shoppers!');
       moment('blackfriday', 'Black Friday', 'Nobody can hear you upstairs. Zellers shoppers will pay to skip the line.');
-      log(s, 'Black Friday. The mall is deafening. Nobody will hear a thing upstairs, and Zellers shoppers will pay cash to skip the line.', 'good');
+      log(s, 'Black Friday. The mall is deafening. Nobody will hear a thing upstairs, and Zellers shoppers will pay cash to skip the line.',
+        'good');
     },
   },
   { day: closeDays.claire, hour: 9, key: 'closeClaire', run: (s) => closeStore(s, 'claire') },
@@ -298,11 +327,14 @@ const SCRIPT: Scripted[] = [
       s.flags.blackoutUntil = s.time + 8 * 60;
       pa(s, 'Attention: rolling blackout. Emergency lighting only. Cameras are offline until morning.');
       moment('blackout', 'Blackout', 'Cameras and diamond sensors are down until morning.');
-      log(s, "Blackout. The cameras are down tonight, nobody's meter is running, and Charm Diamond Centres' motion sensors are on the same grid.", 'good');
+      log(s,
+        "Blackout. The cameras are down tonight, nobody's meter is running, and Charm Diamond Centres' motion sensors are on the same grid.",
+        'good');
     },
   },
   { day: closeDays.radiohut, hour: 9, key: 'closeRadio', run: (s) => closeStore(s, 'radiohut') },
-  { day: 84, hour: 9, key: 'xmasEve', run: (s) => pa(s, 'Merry Christmas Eve from Northgate Mall! We close at 6 PM. Get home safe, everyone.') },
+  { day: 84, hour: 9, key: 'xmasEve',
+    run: (s) => pa(s, 'Merry Christmas Eve from Northgate Mall! We close at 6 PM. Get home safe, everyone.') },
   {
     day: 85,
     hour: 19,
@@ -312,7 +344,8 @@ const SCRIPT: Scripted[] = [
       pushModal(s, {
         title: 'Gary, Alone on Christmas',
         art: 'christmas',
-        body: 'The mall is closed for Christmas. Through a loose ceiling tile you can see Gary in the Security Office, eating a microwave turkey dinner and watching A Christmas Story on a 9-inch TV.\n\nHe raises his fork to nobody. "Merry Christmas."',
+        body:
+          'The mall is closed for Christmas. Through a loose ceiling tile you can see Gary in the Security Office, eating a microwave turkey dinner and watching A Christmas Story on a 9-inch TV.\n\nHe raises his fork to nobody. "Merry Christmas."',
         choices: [
           { label: 'Leave him a real Christmas dinner (5 food)', action: 'xmasgary', disabled: s.food < 5 ? 'Needs 5 food' : undefined },
           { label: 'Leave him be', action: 'ok' },
@@ -325,7 +358,11 @@ const SCRIPT: Scripted[] = [
     day: 88,
     hour: 9,
     key: 'final',
-    run: (s) => log(s, `Three days until the auction. Developer bid: $${auctionBid(s).toLocaleString()}. Your cash: $${Math.floor(s.cash).toLocaleString()}.`, 'warn'),
+    run: (s) =>
+      log(s,
+        `Three days until the auction. Developer bid: $${auctionBid(s).toLocaleString()}. Your cash: $${
+          Math.floor(s.cash).toLocaleString()
+        }.`, 'warn'),
   },
   { day: AUCTION_DAY, hour: 12, key: 'auctionDay', run: (s) => resolveAuction(s) },
 ];
@@ -337,7 +374,10 @@ export function revealAuction(s: GameState) {
   pushModal(s, {
     title: 'NORTHGATE MALL IN FORECLOSURE',
     art: 'news',
-    body: `The Daily Ledger, page B4:\n\n"The owners of Northgate Mall have defaulted on the mortgage. The property goes to public auction on Friday, December 31. Prestige Lifestyle Developers is expected to bid around $${auctionBid(s).toLocaleString()}. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer on New Year's Eve, the mall is yours. Every store that closes before then drops their bid.`,
+    body:
+      `The Daily Ledger, page B4:\n\n"The owners of Northgate Mall have defaulted on the mortgage. The property goes to public auction on Friday, December 31. Prestige Lifestyle Developers is expected to bid around $${
+        auctionBid(s).toLocaleString()
+      }. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer on New Year's Eve, the mall is yours. Every store that closes before then drops their bid.`,
     choices: [{ label: "Then I'm buying a mall.", action: 'ok' }],
   });
 }
@@ -396,7 +436,9 @@ const RANDOM_EVENTS: RandomEvent[] = [
     when: (s) => !s.gary.replaced,
     run: (s) => {
       s.flags.garyAsleepUntil = s.time + GARY_NAP_HOURS * 60;
-      phone(s, 'Night shift', 'Gary brought a pillow. Security office couch until ' + formatClock(s.flags.garyAsleepUntil) + '. Take the long way past the desk.', { x: 33, y: 1, layer: 0 });
+      phone(s, 'Night shift',
+        'Gary brought a pillow. Security office couch until ' + formatClock(s.flags.garyAsleepUntil) + '. Take the long way past the desk.',
+        { x: 33, y: 1, layer: 0 });
       for (const n of s.npcs) {
         if (!n.isGary) continue;
         n.state = 'toNap';
@@ -440,7 +482,8 @@ const RANDOM_EVENTS: RandomEvent[] = [
       const r = rand.pick(s.objects.filter((o) => o.type === 'rope'));
       const ri = LAYOUT.roomAt[r.y * 48 + r.x];
       s.rooms[ri].complaint += 30;
-      log(s, `A kid in ${LAYOUT.rooms[ri].name} pointed at your loose ceiling tile: "Mommy, there's a hole!" The manager looked up.`, 'warn', { x: r.x, y: r.y, layer: 1 });
+      log(s, `A kid in ${LAYOUT.rooms[ri].name} pointed at your loose ceiling tile: "Mommy, there's a hole!" The manager looked up.`,
+        'warn', { x: r.x, y: r.y, layer: 1 });
     },
   },
   {
@@ -495,7 +538,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'halo2',
     name: 'EB Games Midnight Shipment',
-    desc: 'Unopened boxes of Halo 2 Collector\'s Editions stacked in the Stockroom.',
+    desc: "Unopened boxes of Halo 2 Collector's Editions stacked in the Stockroom.",
     stat: 'stealth',
     roomId: 'stock',
     spot: { x: 17, y: 1 },
@@ -662,9 +705,10 @@ export function dailyCandidates(s: GameState) {
       s.parts += parts;
       contact.due = due - parts;
       if (contact.due) contact.day = today + 1;
-      if (parts) phone(s, contact.name, 'left the good bits from that stereo at the ladder. +' + parts + ' parts', { ...LAYOUT.hatch, layer: 1 });
+      if (parts)
+        phone(s, contact.name, 'left the good bits from that stereo at the ladder. +' + parts + ' parts', { ...LAYOUT.hatch, layer: 1 });
     }
-    s.contacts = s.contacts.filter(c => c.due !== 0);
+    s.contacts = s.contacts.filter((c) => c.due !== 0);
   }
   if (s.gary.affinity >= 100 && !s.flags.garyOffer && !s.gary.recruited) {
     s.flags.garyOffer = 1;
@@ -672,7 +716,8 @@ export function dailyCandidates(s: GameState) {
     pushModal(s, {
       title: 'Gary Knows',
       art: 'gary',
-      body: `This morning there was a note taped to your ladder, in careful block capitals:\n\n"I KNOW YOU'RE UP THERE. I'VE KNOWN FOR A WHILE. THANKS FOR THE FRIES. I HATE THIS JOB. CAN I COME UP? — GARY"\n\nIf Gary quits, he brings his master keyring (stores unlock at night) and speeds up every night job. His replacement has never had NY Fries.\n\nIf he stays, he goes easy on you, marks his route, and makes one routine inspection a week go away.`,
+      body:
+        `This morning there was a note taped to your ladder, in careful block capitals:\n\n"I KNOW YOU'RE UP THERE. I'VE KNOWN FOR A WHILE. THANKS FOR THE FRIES. I HATE THIS JOB. CAN I COME UP? — GARY"\n\nIf Gary quits, he brings his master keyring (stores unlock at night) and speeds up every night job. His replacement has never had NY Fries.\n\nIf he stays, he goes easy on you, marks his route, and makes one routine inspection a week go away.`,
       choices: [
         { label: 'Gary joins the crew', action: 'gary_join' },
         { label: 'Gary stays on the inside', action: 'gary_insider' },
@@ -683,7 +728,7 @@ export function dailyCandidates(s: GameState) {
 
 export function resolveModal(s: GameState, modalId: number, action: string) {
   const modal = s.modals[0];
-  if (modal?.id !== modalId || !modal.choices.some(c => c.action === action && !c.disabled)) return;
+  if (modal?.id !== modalId || !modal.choices.some((c) => c.action === action && !c.disabled)) return;
   s.modals.shift();
   applyChoice(s, action);
   s.rng = rand.state;
@@ -736,7 +781,8 @@ function applyChoice(s: GameState, action: string) {
       const hours = Number(extra || BAIL_HOURS);
       s.cash -= Number(b);
       c.awayUntil = s.time + hours * 60;
-      log(s, `You posted bail for ${c.name}. They're released and will sneak back up the ladder around ${formatClock(c.awayUntil)}.`, 'info');
+      log(s, `You posted bail for ${c.name}. They're released and will sneak back up the ladder around ${formatClock(c.awayUntil)}.`,
+        'info');
       return;
     }
     case 'wait': {

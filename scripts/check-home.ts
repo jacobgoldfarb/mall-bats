@@ -34,7 +34,7 @@ export function checkHomeDetails() {
 
   assert.equal(placeObject(s, 'splice', 10, 3), null);
   assert.equal(placeObject(s, 'pc', 11, 3), null);
-  const pc = s.objects.find(o => o.type === 'pc')!;
+  const pc = s.objects.find((o) => o.type === 'pc')!;
   const c = s.crew[0];
   c.state = 'leisure';
   const start = s.time;

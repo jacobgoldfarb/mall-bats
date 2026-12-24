@@ -31,7 +31,8 @@ const writeIndex = (list: SnapMeta[]) => localStorage.setItem(INDEX_KEY, JSON.st
 export function saveSnap(name: string, s: GameState) {
   s.rng = rand.state;
   localStorage.setItem(slotKey(name), JSON.stringify(s));
-  const meta: SnapMeta = { name, savedAt: Date.now(), date: formatDate(dayOf(s.time)), cash: Math.floor(s.cash), level: s.level, crew: s.crew.length };
+  const meta: SnapMeta = { name, savedAt: Date.now(), date: formatDate(dayOf(s.time)), cash: Math.floor(s.cash), level: s.level,
+    crew: s.crew.length };
   writeIndex([meta, ...listSnaps().filter((m) => m.name !== name)]);
 }
 

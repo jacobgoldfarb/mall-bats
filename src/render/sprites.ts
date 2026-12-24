@@ -103,10 +103,14 @@ function dim(entry: PropEntry, img: HTMLImageElement) {
 
 // Keep the showroom pieces on the same scale as people and existing stock.
 const propScale: Record<string, number> = {
-  'fixture.pegbench': 0.88, 'fixture.toolchest': 0.88, 'fixture.carts': 0.85,
+  'fixture.pegbench': 0.88,
+  'fixture.toolchest': 0.88,
+  'fixture.carts': 0.85,
 };
 
-export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number, opts: { w?: number; d?: number; seed?: number; dim?: boolean; z?: number } = {}): PropSprite | null {
+export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number,
+  opts: { w?: number; d?: number; seed?: number; dim?: boolean; z?: number } = {}): PropSprite | null
+{
   const s = propSprite(id, opts.seed, opts.dim);
   if (!s) return null;
   const w = opts.w ?? 1;

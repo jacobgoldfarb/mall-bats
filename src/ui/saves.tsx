@@ -18,34 +18,42 @@ function savedLabel(at: number) {
   return new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-export function SlotCard({ slot, info, on, current, onClick, disabled }: { slot: number; info: SlotInfo | null; on?: boolean; current?: boolean; onClick: () => void; disabled?: boolean }) {
+export function SlotCard(
+  { slot, info, on, current, onClick, disabled }: { slot: number; info: SlotInfo | null; on?: boolean; current?: boolean;
+    onClick: () => void; disabled?: boolean },
+) {
   return (
     <button aria-pressed={on} class={`slot ${on ? 'on' : ''} ${info ? '' : 'empty'}`} onClick={onClick} disabled={disabled}>
       <span class="slot-num">
         Slot {slot}
         {current && <em>playing</em>}
       </span>
-      {info ? (
-        <span class="slot-body">
-          <Portrait look={info.look} sprite={info.sprite} size={44} bg={on ? '#8a2a6a' : '#2a1d3a'} />
-          <span class="slot-text">
-            <b>{info.name}</b>
-            <small>
-              {formatDate(dayOf(info.time))} · {formatClock(info.time)}
-            </small>
-            <small>
-              ${Math.floor(info.cash).toLocaleString()} · Level {info.level} · {info.crew} {info.crew === 1 ? 'Bat' : 'Bats'} · {diffName(info.difficulty)}
-            </small>
-            {!canLoad(info) ? <small class="slot-warn">From another version of the game</small> : info.savedAt > 0 && <small class="slot-at">Saved {savedLabel(info.savedAt)}</small>}
+      {info
+        ? (
+          <span class="slot-body">
+            <Portrait look={info.look} sprite={info.sprite} size={44} bg={on ? '#8a2a6a' : '#2a1d3a'} />
+            <span class="slot-text">
+              <b>{info.name}</b>
+              <small>
+                {formatDate(dayOf(info.time))} · {formatClock(info.time)}
+              </small>
+              <small>
+                ${Math.floor(info.cash).toLocaleString()} · Level {info.level} · {info.crew} {info.crew === 1 ? 'Bat' : 'Bats'} ·{' '}
+                {diffName(info.difficulty)}
+              </small>
+              {!canLoad(info)
+                ? <small class="slot-warn">From another version of the game</small>
+                : info.savedAt > 0 && <small class="slot-at">Saved {savedLabel(info.savedAt)}</small>}
+            </span>
           </span>
-        </span>
-      ) : (
-        <span class="slot-body">
-          <span class="slot-text">
-            <b>{disabled ? 'Empty' : '+ Empty slot'}</b>
+        )
+        : (
+          <span class="slot-body">
+            <span class="slot-text">
+              <b>{disabled ? 'Empty' : '+ Empty slot'}</b>
+            </span>
           </span>
-        </span>
-      )}
+        )}
     </button>
   );
 }
@@ -96,7 +104,9 @@ export function SlotMenu({ mode, s, onLoad }: { mode: 'load' | 'save'; s?: GameS
             const current = app.screen === 'game' && slot === app.slot;
             return (
               <div class="slot-row">
-                <SlotCard slot={slot} info={info} current={current} on={confirm?.slot === slot} disabled={mode === 'load' && !canLoad(info)} onClick={() => pick(slot, info)} />
+                <SlotCard slot={slot} info={info} current={current} on={confirm?.slot === slot} disabled={mode === 'load' && !canLoad(info)}
+                  onClick={() => pick(slot, info)}
+                />
                 {mode === 'load' && info && (
                   <button class="btn small ghost slot-del" title="Delete this save" onClick={() => setConfirm({ slot, kind: 'delete' })}>
                     Delete
@@ -108,7 +118,11 @@ export function SlotMenu({ mode, s, onLoad }: { mode: 'load' | 'save'; s?: GameS
         </div>
         {confirm && target && (
           <div class="slot-confirm">
-            <span>{confirm.kind === 'delete' ? `Delete ${target.name}'s game in Slot ${confirm.slot}?` : `Save over ${target.name}'s game in Slot ${confirm.slot}?`}</span>
+            <span>
+              {confirm.kind === 'delete'
+                ? `Delete ${target.name}'s game in Slot ${confirm.slot}?`
+                : `Save over ${target.name}'s game in Slot ${confirm.slot}?`}
+            </span>
             <button
               class="btn danger"
               onClick={() => {

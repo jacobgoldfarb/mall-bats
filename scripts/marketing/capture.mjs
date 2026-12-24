@@ -100,7 +100,8 @@ const send = (method, params = {}) => {
 ws.addEventListener('message', (event) => {
   const msg = JSON.parse(event.data);
   if (msg.method === 'Runtime.consoleAPICalled') console.log('[page]', ...msg.params.args.map((a) => a.value ?? a.description));
-  if (msg.method === 'Runtime.exceptionThrown') console.log('[page error]', msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
+  if (msg.method === 'Runtime.exceptionThrown')
+    console.log('[page error]', msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
   if (!msg.id || !pending.has(msg.id)) return;
   const { resolve, reject } = pending.get(msg.id);
   pending.delete(msg.id);
@@ -126,7 +127,11 @@ for (let i = 0; i < 100; i++) {
 
 const film = opt.cut === 'one-more' || opt.cut === 'one-more-steam';
 if (opt.audio) {
-  const wav = await evaluate(`(async () => { const m = await import('/scripts/marketing/${film ? 'one-more-score' : 'score'}.ts'); return m.renderScore(${JSON.stringify(opt.cut)}); })()`);
+  const wav = await evaluate(
+    `(async () => { const m = await import('/scripts/marketing/${film ? 'one-more-score' : 'score'}.ts'); return m.renderScore(${
+      JSON.stringify(opt.cut)
+    }); })()`,
+  );
   writeFileSync(opt.audio, Buffer.from(wav, 'base64'));
   console.log(`wrote ${opt.audio}`);
   chrome.kill('SIGKILL');
@@ -135,7 +140,11 @@ if (opt.audio) {
 
 if (opt.poster) {
   if (opt.poster === 'logo') await send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
-  await evaluate(`(async () => { const d = await import('/scripts/marketing/director.ts'); d.poster(${JSON.stringify(opt.poster)}, ${opt.clean}); await new Promise((r) => setTimeout(r, 300)); })()`);
+  await evaluate(
+    `(async () => { const d = await import('/scripts/marketing/director.ts'); d.poster(${
+      JSON.stringify(opt.poster)
+    }, ${opt.clean}); await new Promise((r) => setTimeout(r, 300)); })()`,
+  );
   const shot = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(opt.out, Buffer.from(shot.data, 'base64'));
   console.log(`wrote ${opt.out}`);
@@ -177,7 +186,8 @@ for (let f = Math.round(from * FPS); f < total; f++) {
   const shot = await send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true });
   writeFileSync(`${OUT}/${String(f).padStart(5, '0')}.png`, Buffer.from(shot.data, 'base64'));
   written++;
-  if (written % 60 === 0) console.log(`${(f / FPS).toFixed(1)}s / ${to.toFixed(1)}s  (${((Date.now() - t0) / written).toFixed(0)} ms/frame)`);
+  if (written % 60 === 0)
+    console.log(`${(f / FPS).toFixed(1)}s / ${to.toFixed(1)}s  (${((Date.now() - t0) / written).toFixed(0)} ms/frame)`);
 }
 
 console.log(`captured ${written} frames to ${OUT} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);

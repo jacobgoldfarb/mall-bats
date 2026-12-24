@@ -21,7 +21,8 @@ const STYLE_IMG: Record<Mood, string> = {
 };
 
 const SUFFIX: Record<Mood, string> = {
-  day: 'Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and quieter open mall background on the left. Warm daytime 2004 Canadian shopping mall: teal and mauve trim, terrazzo floor, skylight daylight.',
+  day:
+    'Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and quieter open mall background on the left. Warm daytime 2004 Canadian shopping mall: teal and mauve trim, terrazzo floor, skylight daylight.',
   night:
     'Crisp late-era SNES / GBA pixel art vignette, hand-placed pixels, medium shading, selective dark outlines, no text, no letters, no logos. Framed with the main subject on the right two-thirds and darker shadowed background on the left. Empty after-hours 2004 Canadian shopping mall at night: deep indigo shadows, teal tiles, dim security lights and neon glow.',
   ceiling:
@@ -160,7 +161,8 @@ const option = (name: string) => {
 
 const rawDir = (id: string) => `art/raw/job.${id}`;
 const existing = (id: string) => (existsSync(rawDir(id)) ? readdirSync(rawDir(id)).filter((f) => /^\d+\.png$/.test(f)).length : 0);
-const picks = () => (existsSync('art/selections.json') ? (JSON.parse(readFileSync('art/selections.json', 'utf8')) as Record<string, unknown>) : {});
+const picks =
+  () => (existsSync('art/selections.json') ? (JSON.parse(readFileSync('art/selections.json', 'utf8')) as Record<string, unknown>) : {});
 const b64 = (buf: Buffer) => ({ type: 'base64', base64: buf.toString('base64') });
 
 async function generate(id: string, n: number) {

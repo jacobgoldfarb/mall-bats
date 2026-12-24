@@ -108,7 +108,8 @@ export const app: AppState = {
   watchDale: localStorage.getItem('dropceiling.watchDale') !== '0',
   uiScale: 1,
   hudSize: savedHudSize >= HUD_SIZE.min && savedHudSize <= HUD_SIZE.max && savedHudSize % HUD_SIZE.step === 0
-    ? savedHudSize : HUD_SIZE.default,
+    ? savedHudSize
+    : HUD_SIZE.default,
 };
 
 export const LEVEL_UP_MS = 5200;
@@ -203,7 +204,11 @@ export function resetView() {
   xrayPeek = false;
   app.view = freshView();
   app.report = undefined;
-  app.selectedObj = app.jobsCrew = app.crewExpanded = app.follow = null;
+  app.selectedObj =
+    app.jobsCrew =
+    app.crewExpanded =
+    app.follow =
+      null;
   app.jobsShift = null;
   app.levelsOpen = app.logOpen = app.auctionOpen = false;
   app.buildCategory = 'structure';

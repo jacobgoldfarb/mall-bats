@@ -281,7 +281,8 @@ function populate(s: GameState, poses = POSES) {
     }
   }
   s.flags.ferret = 1;
-  s.pet = { name: 'Bandit', x: 23.6, y: 8.3, layer: 1, path: [], pathI: 0, goal: -1, facing: 0.8, moving: false, climb: 0, napping: false, timer: 1e9 };
+  s.pet = { name: 'Bandit', x: 23.6, y: 8.3, layer: 1, path: [], pathI: 0, goal: -1, facing: 0.8, moving: false, climb: 0, napping: false,
+    timer: 1e9 };
 }
 
 const crewNamed = (s: GameState, name: string) => s.crew.find((c) => c.name === name)!;
@@ -289,7 +290,7 @@ const crewNamed = (s: GameState, name: string) => s.crew.find((c) => c.name === 
 function warm(s: GameState, minutes: number, crowd: number) {
   for (let i = 0; i < crowd; i++) spawnShopper(s);
   for (let m = 0; m < minutes; m += 1) {
-    if (m % 4 === 0) for (let k = 0; k < crowd / 12; k++) spawnShopper(s);
+    if (m % 4 === 0) { for (let k = 0; k < crowd / 12; k++) spawnShopper(s); }
     tick(s, 1);
     clearQueues(s);
   }
@@ -436,7 +437,9 @@ const SCENES: Record<string, () => Scene> = {
       return y <= 10 && x <= 27;
     });
     const splices = FURNITURE.filter(([t, x]) => (t === 'splice' || t === 'battery') && x <= 27);
-    const items = FURNITURE.filter(([t, x]) => t !== 'splice' && t !== 'battery' && x <= 27 && t !== 'raccoon' && t !== 'tamagotchi' && t !== 'pod');
+    const items = FURNITURE.filter(([t, x]) =>
+      t !== 'splice' && t !== 'battery' && x <= 27 && t !== 'raccoon' && t !== 'tamagotchi' && t !== 'pod'
+    );
     const hotTubsFirst = [...items.filter(([t]) => t === 'hot_tub'), ...items.filter(([t]) => t !== 'hot_tub')];
     let decked = 0;
     let powered = 0;
@@ -585,7 +588,8 @@ const SCENES: Record<string, () => Scene> = {
   'chaos-inspect': () => {
     const s = dayWorld(9 * 60 + 40, 0);
     const raccoon = put(s, 'raccoon', 35, 7);
-    s.inspections.push({ id: 9001, room: LAYOUT.roomIndex.funzone, x: 34, y: 7, radius: 3, kind: 'complaint', at: s.time, state: 'climbing', npcId: -1, reason: '' });
+    s.inspections.push({ id: 9001, room: LAYOUT.roomIndex.funzone, x: 34, y: 7, radius: 3, kind: 'complaint', at: s.time, state: 'climbing',
+      npcId: -1, reason: '' });
     const dale = spawnNpc(s, 'inspector', 35, 8, { name: 'Dale', state: 'climb' });
     dale.x = 35.5;
     dale.y = 8.6;
@@ -614,7 +618,8 @@ const SCENES: Record<string, () => Scene> = {
   'chaos-raccoon': () => {
     const s = dayWorld(9 * 60 + 45, 0);
     const raccoon = put(s, 'raccoon', 35, 7)!;
-    s.inspections.push({ id: 9001, room: LAYOUT.roomIndex.funzone, x: 34, y: 7, radius: 3, kind: 'complaint', at: s.time, state: 'climbing', npcId: -1, reason: '' });
+    s.inspections.push({ id: 9001, room: LAYOUT.roomIndex.funzone, x: 34, y: 7, radius: 3, kind: 'complaint', at: s.time, state: 'climbing',
+      npcId: -1, reason: '' });
     for (const n of ['Tyler', 'Raven', 'Brittany']) {
       const c = crewNamed(s, n);
       c.x = n === 'Tyler' ? 30.2 : n === 'Raven' ? 38.6 : 30.4;
@@ -635,7 +640,8 @@ const SCENES: Record<string, () => Scene> = {
         s.objects = s.objects.filter((o) => o !== raccoon);
         markDirty();
         app.toasts = [{ id: 1, text: '🏆 Achievement: It Was Raccoons', tone: 'achievement', until: performance.now() + 4000 }];
-        for (const n of ['Tyler', 'Raven', 'Brittany']) bubble(crewNamed(s, n), s, n === 'Raven' ? '...' : n === 'Tyler' ? 'nice' : '♪', 'happy');
+        for (const n of ['Tyler', 'Raven', 'Brittany'])
+          bubble(crewNamed(s, n), s, n === 'Raven' ? '...' : n === 'Tyler' ? 'nice' : '♪', 'happy');
       },
     };
   },
@@ -808,7 +814,9 @@ function stinger(reveal: boolean): Scene {
     layer: () => (reveal ? 1 : 0),
     xray: true,
     frozen: () => reveal,
-    cam: reveal ? drift({ x: 22.3, y: 8.4, z: 2.05 }, { x: 22.1, y: 8.2, z: 2.2 }, 2.6) : drift({ x: 21, y: 9.2, z: 2.25 }, { x: 22.2, y: 9.0, z: 2.45 }, 3.2),
+    cam: reveal
+      ? drift({ x: 22.3, y: 8.4, z: 2.05 }, { x: 22.1, y: 8.2, z: 2.2 }, 2.6)
+      : drift({ x: 21, y: 9.2, z: 2.25 }, { x: 22.2, y: 9.0, z: 2.45 }, 3.2),
     update: (t) => {
       if (reveal) return;
       walkTo(g, path, t * 2.6);
@@ -823,8 +831,22 @@ function stinger(reveal: boolean): Scene {
 
 // Reusable sets, actors and camera moves for standalone trailer cuts.
 export const stage = {
-  baseState, dayWorld, nightWorld, warm, deckOrder, put, populate, walkTo, bubble,
-  clearQueues, chase, drift, ease, easeOut, lerp, scene: (id: string) => SCENES[id](),
+  baseState,
+  dayWorld,
+  nightWorld,
+  warm,
+  deckOrder,
+  put,
+  populate,
+  walkTo,
+  bubble,
+  clearQueues,
+  chase,
+  drift,
+  ease,
+  easeOut,
+  lerp,
+  scene: (id: string) => SCENES[id](),
 };
 
 const CSS = `
@@ -935,7 +957,9 @@ function buildCaption(cap: Caption): HTMLElement {
   switch (cap.style) {
     case 'slam':
       el.className = 'cine-slam-wrap';
-      el.innerHTML = `<div class="cine-band"></div><div class="cine-slam">${cap.text!.split('|').map((l) => `<span class="line">${l}</span>`).join('')}</div>`;
+      el.innerHTML = `<div class="cine-band"></div><div class="cine-slam">${
+        cap.text!.split('|').map((l) => `<span class="line">${l}</span>`).join('')
+      }</div>`;
       break;
     case 'tag':
       el.className = 'cine-tag';
@@ -943,7 +967,8 @@ function buildCaption(cap: Caption): HTMLElement {
       break;
     case 'pa':
       el.className = 'cine-pa panel';
-      el.innerHTML = `<div class="panel-head"><span>Northgate Mall PA</span><small>Now playing: muzak</small></div><div class="body"></div>`;
+      el.innerHTML =
+        `<div class="panel-head"><span>Northgate Mall PA</span><small>Now playing: muzak</small></div><div class="body"></div>`;
       break;
     case 'log':
       el.className = 'cine-log panel';
@@ -952,7 +977,8 @@ function buildCaption(cap: Caption): HTMLElement {
     case 'card': {
       el.className = 'cine-cardwrap';
       const src = cap.art!.startsWith('/') ? cap.art! : `/src/assets/icons/${cap.art}.png`;
-      el.innerHTML = `<div class="modal panel"><div class="modal-art"><img src="${src}"></div><h2>${cap.title}</h2><div class="modal-body"><p>${cap.text}</p></div><div class="modal-choices"><button class="btn big">${cap.button}</button></div></div>`;
+      el.innerHTML =
+        `<div class="modal panel"><div class="modal-art"><img src="${src}"></div><h2>${cap.title}</h2><div class="modal-body"><p>${cap.text}</p></div><div class="modal-choices"><button class="btn big">${cap.button}</button></div></div>`;
       break;
     }
     case 'flash':
@@ -960,11 +986,13 @@ function buildCaption(cap: Caption): HTMLElement {
       break;
     case 'logo':
       el.className = 'cine-logo title-screen';
-      el.innerHTML = `<div class="vapor-grid"></div><div class="title-card"><div class="title-sub">Northgate Mall · Fall 2004</div><h1 class="title-logo">MALL<br>BATS</h1><div class="title-tag">Build a kingdom in the ceiling. Come out at night. Don't get caught.</div><div class="cta">Play free in your browser</div><div class="url">mall-bats.vercel.app</div></div>`;
+      el.innerHTML =
+        `<div class="vapor-grid"></div><div class="title-card"><div class="title-sub">Northgate Mall · Fall 2004</div><h1 class="title-logo">MALL<br>BATS</h1><div class="title-tag">Build a kingdom in the ceiling. Come out at night. Don't get caught.</div><div class="cta">Play free in your browser</div><div class="url">mall-bats.vercel.app</div></div>`;
       break;
     case 'end':
       el.className = 'cine-end';
-      el.innerHTML = `<div class="title-card"><h1 class="title-logo">MALL<br>BATS</h1><div class="title-tag">Free in your browser · mall-bats.vercel.app</div></div>`;
+      el.innerHTML =
+        `<div class="title-card"><h1 class="title-logo">MALL<br>BATS</h1><div class="title-tag">Free in your browser · mall-bats.vercel.app</div></div>`;
       break;
   }
   return el;
@@ -1012,7 +1040,8 @@ function auctionBoard(root: HTMLElement, age: number | null) {
   if (!el) {
     el = document.createElement('div');
     el.className = 'cine-board panel';
-    el.innerHTML = `<div class="panel-head"><span>Auction · Dec 31 · Noon</span></div><div class="row"><span>Developer's bid</span><b>$42,500</b></div><div class="row you"><span>Your cash</span><b class="cash"></b></div><div class="sold">SOLD</div>`;
+    el.innerHTML =
+      `<div class="panel-head"><span>Auction · Dec 31 · Noon</span></div><div class="row"><span>Developer's bid</span><b>$42,500</b></div><div class="row you"><span>Your cash</span><b class="cash"></b></div><div class="sold">SOLD</div>`;
     root.appendChild(el);
   }
   const u = Math.min(1, age / (BEAT * 1.9));
@@ -1038,7 +1067,11 @@ export function install(opts: { cut: string; clean: boolean; fps: number }) {
   (app.renderer as unknown as { drawRoomLabels: () => void }).drawRoomLabels = () => {};
   const captions = opts.clean
     ? []
-    : shots.flatMap((shot) => (shot.captions ?? []).map((c) => ({ ...c, t0: shot.start + c.at * shot.unit, t1: shot.start + (c.at + (c.dur ?? shot.dur / shot.unit - c.at)) * shot.unit })));
+    : shots.flatMap((shot) =>
+      (shot.captions ?? []).map((c) => ({ ...c, t0: shot.start + c.at * shot.unit,
+        t1: shot.start + (c.at + (c.dur ?? shot.dur / shot.unit - c.at)) * shot.unit })
+      )
+    );
   const live = new Map<object, Live>();
   const renderer = app.renderer!;
   const area = Math.sqrt((window.innerWidth * window.innerHeight) / (1920 * 1080));
@@ -1106,7 +1139,8 @@ export function install(opts: { cut: string; clean: boolean; fps: number }) {
       animateCaption(live.get(cap)!, T - cap.t0);
     }
     const stakes = shots.find((s) => s.id === 'stakes');
-    auctionBoard(root, !opts.clean && stakes && T >= stakes.start + 4 * BEAT && T < stakes.start + stakes.dur ? T - stakes.start - 4 * BEAT : null);
+    auctionBoard(root,
+      !opts.clean && stakes && T >= stakes.start + 4 * BEAT && T < stakes.start + stakes.dur ? T - stakes.start - 4 * BEAT : null);
   }
 
   (window as unknown as { __director: unknown }).__director = {
@@ -1171,10 +1205,15 @@ export function poster(name: string, titleOnly = false) {
   if (def.layout === 'none') return;
   const root = document.createElement('div');
   root.id = 'cine';
-  root.innerHTML = `<div class="cine-poster ${def.layout}"><div class="title-card"><div class="title-sub">Northgate Mall · Fall 2004</div><h1 class="title-logo">MALL<br>BATS</h1><div class="title-tag">Build a kingdom in the ceiling. Don't get caught.</div></div></div>`;
+  root.innerHTML =
+    `<div class="cine-poster ${def.layout}"><div class="title-card"><div class="title-sub">Northgate Mall · Fall 2004</div><h1 class="title-logo">MALL<br>BATS</h1><div class="title-tag">Build a kingdom in the ceiling. Don't get caught.</div></div></div>`;
   document.body.appendChild(root);
   const card = root.querySelector<HTMLElement>('.title-card')!;
-  const fit = def.layout === 'only' ? Math.min(w / 640, h / 420) : def.layout === 'left' ? Math.min(h / 560, w / 1100) : Math.min(w / 640, h / 900);
+  const fit = def.layout === 'only'
+    ? Math.min(w / 640, h / 420)
+    : def.layout === 'left'
+    ? Math.min(h / 560, w / 1100)
+    : Math.min(w / 640, h / 900);
   card.style.zoom = String(fit * def.zoom);
   if (titleOnly || def.layout === 'only') {
     card.querySelector<HTMLElement>('.title-sub')!.remove();

@@ -148,8 +148,7 @@ function starter(crowd: boolean) {
     lunch(s);
   }
   const floor = stage.deckOrder(
-    (x, y) =>
-      (y === 3 && x >= LAYOUT.hatch.x && x <= 19) || (x === 19 && y >= 4 && y <= 7) || (x >= 20 && x <= 21 && y >= 5 && y <= 7),
+    (x, y) => (y === 3 && x >= LAYOUT.hatch.x && x <= 19) || (x === 19 && y >= 4 && y <= 7) || (x >= 20 && x <= 21 && y >= 5 && y <= 7),
   );
   for (const i of floor) s.deck[i] = 1;
   markDirty();
@@ -294,7 +293,7 @@ function build(): Take {
         lines.forEach((row, j) =>
           [...row].forEach((p, i) => {
             if (p !== '.') box(ctx, i * d, j * d, d, d, p === 'X' ? ink : cream);
-          }),
+          })
         );
         ctx.restore();
         location(ctx, BUILD[id].name.toUpperCase() + '   /   $' + BUILD[id].cost + (purchases[active].drag ? ' EACH' : ''));

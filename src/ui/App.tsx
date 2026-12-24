@@ -14,7 +14,8 @@ import { Icon } from './icons';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
 import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
-import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject, Toasts, Tooltip, TopBar } from './hud';
+import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject,
+  Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
   clearFeedback();
@@ -73,7 +74,11 @@ export function App() {
       <div class="hud" style={{ zoom: app.hudSize / 100 }}>
         <TopBar s={s} />
         <div class="center-stack">
-          {app.advancing && <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>32× · Stop<kbd>Space</kbd></button>}
+          {app.advancing && (
+            <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>
+              32× · Stop<kbd>Space</kbd>
+            </button>
+          )}
           <ObjectiveCard s={s} />
           <MallNotices s={s} />
           <NightWatch s={s} />
@@ -211,7 +216,9 @@ function NewGame() {
         <div class="who">
           <div class="bodies">
             {PLAYER_BODIES.map((b) => (
-              <button aria-pressed={body.id === b.id} class={`body ${body.id === b.id ? 'on' : ''}`} onClick={() => pickBody(b)} title={b.name}>
+              <button aria-pressed={body.id === b.id} class={`body ${body.id === b.id ? 'on' : ''}`} onClick={() => pickBody(b)}
+                title={b.name}
+              >
                 <Portrait sprite={b.sprite} size={58} bg={body.id === b.id ? '#8a2a6a' : '#2a1d3a'} />
               </button>
             ))}
@@ -232,9 +239,7 @@ function NewGame() {
         <div class="field slot-field">
           <span>Save slot</span>
           <div class="slots compact">
-            {slots.map((info, i) => (
-              <SlotCard slot={i + 1} info={info} on={slot === i + 1} onClick={() => setSlot(i + 1)} />
-            ))}
+            {slots.map((info, i) => <SlotCard slot={i + 1} info={info} on={slot === i + 1} onClick={() => setSlot(i + 1)} />)}
           </div>
           <small class="slot-warn">{taken ? `Starting here erases ${taken.name}'s game.` : '\u00a0'}</small>
         </div>
@@ -350,12 +355,16 @@ function Settings() {
         <h2>Settings</h2>
         <div class="hud-size">
           <label class="field">
-            <span>HUD size <b>{app.hudSize}%</b></span>
-            <input type="range" aria-label="HUD size" aria-valuetext={app.hudSize + '%'}
-              min={HUD_SIZE.min} max={HUD_SIZE.max} step={HUD_SIZE.step} value={app.hudSize}
-              onInput={e => setHudSize(e.currentTarget.valueAsNumber)} />
+            <span>
+              HUD size <b>{app.hudSize}%</b>
+            </span>
+            <input type="range" aria-label="HUD size" aria-valuetext={app.hudSize + '%'} min={HUD_SIZE.min} max={HUD_SIZE.max}
+              step={HUD_SIZE.step} value={app.hudSize} onInput={(e) => setHudSize(e.currentTarget.valueAsNumber)}
+            />
           </label>
-          <button class="btn small ghost" disabled={app.hudSize === HUD_SIZE.default} onClick={() => setHudSize(HUD_SIZE.default)}>Reset</button>
+          <button class="btn small ghost" disabled={app.hudSize === HUD_SIZE.default} onClick={() => setHudSize(HUD_SIZE.default)}>
+            Reset
+          </button>
         </div>
         {slider('Master volume', 'master')}
         {slider('Muzak', 'music')}
@@ -411,7 +420,8 @@ function Help() {
               <Icon name="art.intro" /> The Ceiling
             </h4>
             <p>
-              Your kingdom lives above the drop ceiling. Lay <b>plywood</b> out from the hatch in the Service Corridor, then move in. <b>Tab</b> flips between the ceiling and the mall.
+              Your kingdom lives above the drop ceiling. Lay <b>plywood</b> out from the hatch in the Service Corridor, then move in.{' '}
+              <b>Tab</b> flips between the ceiling and the mall.
             </p>
           </section>
           <section>
@@ -427,7 +437,8 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              The pager buzzes before an inspection. The Bats hide on their own, but Dale can still spot a bed from his ladder. Police can tear up your home.
+              The pager buzzes before an inspection. The Bats hide on their own, but Dale can still spot a bed from his ladder. Police can
+              tear up your home.
             </p>
           </section>
           <section>
@@ -475,7 +486,8 @@ function Help() {
               <Icon name="work" /> Jobs
             </h4>
             <p>
-              Give each Bat a day and night job on the <b>Job Board</b> (J). Risky jobs and close calls get a Bat <b>Noticed</b>, then <b>Wanted</b>. Lie low upstairs or work the kiosk before Officer Dana makes an arrest.
+              Give each Bat a day and night job on the <b>Job Board</b> (J). Risky jobs and close calls get a Bat <b>Noticed</b>, then{' '}
+              <b>Wanted</b>. Lie low upstairs or work the kiosk before Officer Dana makes an arrest.
             </p>
           </section>
           <section>
@@ -491,16 +503,27 @@ function Help() {
               <Icon name="cash" /> The Goal
             </h4>
             <p>
-              Northgate Mall goes to auction at noon on <b>Dec 31, 2004</b>. Have more <b>cash</b> than the developer bids. As stores close, the mall dies and the bid drops.
+              Northgate Mall goes to auction at noon on <b>Dec 31, 2004</b>. Have more <b>cash</b>{' '}
+              than the developer bids. As stores close, the mall dies and the bid drops.
             </p>
           </section>
           <section>
-            <h4><Icon name="pager" /> Pager</h4>
-            <p>Press <b>P</b> to read a page. <b>Reply</b> to meet someone at the ladder. A flashing envelope means there's a hot tip for tonight. Open <b>History</b> to catch up on missed pages and PA announcements.</p>
+            <h4>
+              <Icon name="pager" /> Pager
+            </h4>
+            <p>
+              Press <b>P</b> to read a page. <b>Reply</b>{' '}
+              to meet someone at the ladder. A flashing envelope means there's a hot tip for tonight. Open <b>History</b>{' '}
+              to catch up on missed pages and PA announcements.
+            </p>
           </section>
           <section>
             <h4>Controls</h4>
-            <p>Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Pager · B Build · Delete or Backspace to remove · M Move · R Rotate or change carpet colour · K Knock to lure guards · G All home · O cycle overlays · X toggle x-ray (or hold Alt) · Esc for the menu</p>
+            <p>
+              Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Pager · B Build · Delete or Backspace to
+              remove · M Move · R Rotate or change carpet colour · K Knock to lure guards · G All home · O cycle overlays · X toggle x-ray
+              (or hold Alt) · Esc for the menu
+            </p>
           </section>
         </div>
         <div class="modal-choices">

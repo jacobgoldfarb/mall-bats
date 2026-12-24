@@ -2,13 +2,15 @@ import { lastHome, mailedParcel, tiptoeing } from './encounters';
 import { storefront } from './storefronts';
 import { inActiveInspection, activeDale, forecastInspection } from './inspect';
 import { orderDay, scheduledJob, setAssignment } from './orders';
-import { BUILD, RAID_BONUS, fastRaid, COSTUMES, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, isHomeJob, isTipJob, type JobId } from './defs';
+import { BUILD, RAID_BONUS, fastRaid, COSTUMES, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, isHomeJob, isTipJob,
+  type JobId } from './defs';
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { remember, addMood, moodRestMult, moodSalesMult, stat, workMult } from './needs';
 import { earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
 import type { Carry, Crew, GameState, Mover, Npc, Placed } from './state';
 import { dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
-import { ACCESS_CREW, ACCESS_HOME, originalStoreOpen, besideTiles, blocksWalking, cameraWatching, crewDanger, findPath, getDerived, lineOfSight, mallWalkable, markDirty, nodeOf, roomTiles, smoothCeilingPath } from './world';
+import { ACCESS_CREW, ACCESS_HOME, originalStoreOpen, besideTiles, blocksWalking, cameraWatching, crewDanger, findPath, getDerived,
+  lineOfSight, mallWalkable, markDirty, nodeOf, roomTiles, smoothCeilingPath } from './world';
 
 export { makeLook, makeCandidate, addCrew, bedCapacity } from './recruit';
 
@@ -65,7 +67,7 @@ export const agentNode = (a: Mover) => nodeOf(a.layer, Math.floor(a.x), Math.flo
 
 export function goTo(s: GameState, a: Mover, goals: number[] | ((n: number) => boolean), access = ACCESS_CREW): boolean {
   // Indoor trips must never descend through a cheaper rope shortcut.
-  if (access === ACCESS_CREW && a.layer === 1 && Array.isArray(goals) && goals.every(n => n >= N)) access = ACCESS_HOME;
+  if (access === ACCESS_CREW && a.layer === 1 && Array.isArray(goals) && goals.every((n) => n >= N)) access = ACCESS_HOME;
   const path = findPath(s, agentNode(a), goals, access);
   if (!path) return false;
   a.path = smoothCeilingPath(s, path);
@@ -105,16 +107,17 @@ export function jobUnavailable(s: GameState, c: Crew, job: JobId): string | null
 // Stage the runner at the rope while the other Bat gets to Electrical.
 // Keep jobBlocked strict so a live sensor can never pay out.
 function waitingForCut(s: GameState, c: Crew) {
-  return c.layer === 1 && s.score?.id === 'zalez' && s.pools.zalez > 0 && originalStoreOpen(s, LAYOUT.roomIndex.zalez) && !(s.flags.blackoutUntil > s.time) &&
-    s.crew.some(other => other.state !== 'away' && other.calledOff !== shiftKey(s) && scheduledJob(s, other, 'night') === 'breakers') &&
-    s.objects.find(o => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex.zalez);
+  return c.layer === 1 && s.score?.id === 'zalez' && s.pools.zalez > 0 && originalStoreOpen(s, LAYOUT.roomIndex.zalez)
+    && !(s.flags.blackoutUntil > s.time)
+    && s.crew.some((other) => other.state !== 'away' && other.calledOff !== shiftKey(s) && scheduledJob(s, other, 'night') === 'breakers')
+    && s.objects.find((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex.zalez);
 }
 
 export function planJob(s: GameState, c: Crew): JobId {
   const job = assignedJob(s, c);
   if (c.calledOff === shiftKey(s) || job === 'rest') return 'rest';
-  if (job === 'zalez' && waitingForCut(s, c) && c.energy >= TIRED_ENERGY && c.waitUntil <= s.time &&
-    (c.jobCooldown.zalez ?? 0) <= s.time) return job;
+  if (job === 'zalez' && waitingForCut(s, c) && c.energy >= TIRED_ENERGY && c.waitUntil <= s.time
+    && (c.jobCooldown.zalez ?? 0) <= s.time) return job;
   if (jobUnavailable(s, c, job)) return 'rest';
   return job;
 }
@@ -124,7 +127,8 @@ export function currentJob(s: GameState, c: Crew): JobId {
   return committed ? c.activeJob : planJob(s, c);
 }
 
-const othersOn = (s: GameState, c: Crew, job: JobId) => s.crew.filter((o) => o !== c && o.activeJob === job && (o.state === 'working' || o.state === 'toWork')).length;
+const othersOn = (s: GameState, c: Crew, job: JobId) =>
+  s.crew.filter((o) => o !== c && o.activeJob === job && (o.state === 'working' || o.state === 'toWork')).length;
 
 export const onlyToday = (s: GameState, job: JobId) => {
   const only = JOB[job].only;
@@ -142,9 +146,14 @@ function homeObjectReady(s: GameState, job: JobId, o: Placed): boolean {
 
 function homeObjects(s: GameState, c: Crew, job: JobId): Placed[] {
   const types = JOB[job].home!;
-  const open = s.objects.filter((o) => types.includes(o.type) && o.powered && homeObjectReady(s, job, o) && !s.crew.some((x) => x !== c && x.useObj === o.id && x.state === 'working'));
+  const open = s.objects.filter((o) =>
+    types.includes(o.type) && o.powered && homeObjectReady(s, job, o)
+    && !s.crew.some((x) => x !== c && x.useObj === o.id && x.state === 'working')
+  );
   if (job === 'rig' && open.length > 1) {
-    open.sort((a, b) => s.rooms[b.tapRoom].power / LAYOUT.rooms[b.tapRoom].powerCap - s.rooms[a.tapRoom].power / LAYOUT.rooms[a.tapRoom].powerCap);
+    open.sort((a, b) =>
+      s.rooms[b.tapRoom].power / LAYOUT.rooms[b.tapRoom].powerCap - s.rooms[a.tapRoom].power / LAYOUT.rooms[a.tapRoom].powerCap
+    );
     return [open[0]];
   }
   return open;
@@ -234,14 +243,16 @@ export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
     case 'zalez':
       if (closed('zalez')) return 'Charm has closed';
       if ((s.pools.zalez ?? 0) <= 0) return 'Already cleaned out';
-      if (!s.objects.some((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex['zalez'])) return 'Needs a Rope Drop into Charm';
+      if (!s.objects.some((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex['zalez']))
+        return 'Needs a Rope Drop into Charm';
       if ((s.flags.blackoutUntil ?? 0) <= s.time) return 'Motion sensors live';
       break;
     case 'breakers':
       if ((s.flags.blackoutUntil ?? 0) > s.time) return 'Power is already out';
       break;
     case 'score':
-      if (s.score?.needsRope && !s.gary.recruited && !s.objects.some((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === s.score!.room))
+      if (s.score?.needsRope && !s.gary.recruited
+        && !s.objects.some((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === s.score!.room))
         return `Needs a Rope Drop into ${LAYOUT.rooms[s.score.room].name}`;
       break;
   }
@@ -273,7 +284,9 @@ export function useSpots(s: GameState, o: Placed): number[] {
 }
 
 function claimedSpots(s: GameState, c: Crew, job: JobId) {
-  return new Set(s.crew.filter((o) => o !== c && o.activeJob === job && (o.state === 'working' || o.state === 'toWork')).map((o) => o.goal));
+  return new Set(
+    s.crew.filter((o) => o !== c && o.activeJob === job && (o.state === 'working' || o.state === 'toWork')).map((o) => o.goal),
+  );
 }
 
 export function jobTarget(s: GameState, c: Crew, job: JobId): number[] | null {
@@ -289,8 +302,10 @@ export function jobTarget(s: GameState, c: Crew, job: JobId): number[] | null {
     const taken = claimedSpots(s, c, job);
     // In Coles and Pet Palace the shelves box in an empty corner.
     const aisle = (i: number) => LAYOUT.roomAt[i] === room && mallWalkable(i);
-    const spots = roomTiles(room).filter(i => mallWalkable(i) && !taken.has(i) &&
-      [i - 1, i + 1, i - W, i + W].some(aisle));
+    const spots = roomTiles(room).filter((i) =>
+      mallWalkable(i) && !taken.has(i)
+      && [i - 1, i + 1, i - W, i + W].some(aisle)
+    );
     // Stand just off the end of the till, clear of both stock and the register.
     const distance = (i: number) => Math.hypot(i % W - till.x - till.w, Math.floor(i / W) - till.y);
     spots.sort((a, b) => distance(a) - distance(b));
@@ -394,8 +409,10 @@ const pitches = ['It worked yesterday.', 'We have the cord!', 'We can wrap it.',
 
 function pitchPopup(s: GameState, c: Crew) {
   if ((c.bubble?.until ?? 0) > s.time) return;
-  const buyer = s.npcs.find(n => n.kind === 'shopper' && n.layer === 0 &&
-    LAYOUT.roomAt[idx(Math.floor(n.x), Math.floor(n.y))] === s.business.popupRoom && Math.hypot(n.x - c.x, n.y - c.y) < 3);
+  const buyer = s.npcs.find((n) =>
+    n.kind === 'shopper' && n.layer === 0
+    && LAYOUT.roomAt[idx(Math.floor(n.x), Math.floor(n.y))] === s.business.popupRoom && Math.hypot(n.x - c.x, n.y - c.y) < 3
+  );
   if (!buyer) return;
   c.facing = Math.atan2(buyer.y - c.y, buyer.x - c.x);
   c.bubble = { text: pitches[(buyer.id + c.id + dayOf(s.time)) % pitches.length], until: s.time + 7 };
@@ -437,7 +454,8 @@ function deposit(s: GameState, c: Crew) {
   if (k.parts) parts.push(`${k.parts} parts`);
   if (k.goods) parts.push(`${k.goods} goods`);
   const lost = k.food - food + (k.parts - partsIn) + (k.goods - goods);
-  log(s, `${c.name} brought home ${parts.join(', ')}${lost ? ` (${lost} wasted: stash full)` : ''}.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
+  log(s, `${c.name} brought home ${parts.join(', ')}${lost ? ` (${lost} wasted: stash full)` : ''}.`, 'good', { x: Math.floor(c.x),
+    y: Math.floor(c.y), layer: 1 });
   sfx(k.cash ? 'cash' : 'coin');
   c.carrying = { cash: 0, food: 0, parts: 0, goods: 0 };
 }
@@ -463,7 +481,8 @@ export function jobSkill(s: GameState, c: Crew, job: JobId) {
   const key = job === 'score' && s.score ? s.score.stat : JOB[job].stat;
   const rank = stat(s, c, key);
   return {
-    key, rank,
+    key,
+    rank,
     samples: 3 + Math.ceil(rank / 2),
     salvage: 0.2 + rank * 0.08,
     jiggle: rank - 2,
@@ -488,7 +507,8 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
     k[key] += Math.min(freeSpace(s, key), amount);
   };
   const stealthy = 1.3 - stat(s, c, 'stealth') * 0.15;
-  const shrinkage = (roomId: string, amt: number) => raiseSuspicion(s, amt * stealthy, `${LAYOUT.rooms[LAYOUT.roomIndex[roomId]].name} reported missing stock`);
+  const shrinkage = (roomId: string, amt: number) =>
+    raiseSuspicion(s, amt * stealthy, `${LAYOUT.rooms[LAYOUT.roomIndex[roomId]].name} reported missing stock`);
   const crowd = crowdNow(s);
   const [m, d] = md(dayOf(s.time));
   const boxingDay = m === 12 && d === 26;
@@ -508,7 +528,8 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       s.stats.fountainCash += got;
       if (s.time >= s.flags.pretzelWheel + 2 * 1440) {
         delete s.flags.pretzelWheel;
-        log(s, `${c.name} fished a wheel out of the fountain. It still had pretzel salt in the spokes.`, 'info', { ...LAYOUT.spots.fountain, layer: 0 });
+        log(s, `${c.name} fished a wheel out of the fountain. It still had pretzel salt in the spokes.`, 'info', { ...LAYOUT.spots.fountain,
+          layer: 0 });
       }
       if (s.stats.fountainCash >= 100) unlock(s, 'WISHING_WELL');
       if (got) c.bubble = { text: `+$${got}`, until: s.time + 8, tone: 'happy' };
@@ -571,11 +592,15 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       s.food -= 2;
       s.gary.affinity = Math.min(100, s.gary.affinity + 6 + stat(s, c, 'charm') * 2);
       s.flags.garyGiftDay = nightKey(s);
-      log(s, `${c.name} left a sleeve of NY Fries outside the Security Office. Gary's goodwill: ${s.gary.affinity.toFixed(0)}/100.`, 'good');
+      log(s, `${c.name} left a sleeve of NY Fries outside the Security Office. Gary's goodwill: ${s.gary.affinity.toFixed(0)}/100.`,
+        'good');
       return { more: false, cash: 0 };
     }
     case 'busk': {
-      const got = bank((1 + stat(s, c, 'charm')) * Math.min(1.6, crowd) * (has(c, 'performer') ? 1.6 : 1) * (costumeOf(c)?.busk ?? 1) * salesMult * rand.range(0.6, 1.4));
+      const got = bank(
+        (1 + stat(s, c, 'charm')) * Math.min(1.6, crowd) * (has(c, 'performer') ? 1.6 : 1) * (costumeOf(c)?.busk ?? 1) * salesMult
+          * rand.range(0.6, 1.4),
+      );
       if (got) c.bubble = { text: `+$${got}`, until: s.time + 8, tone: 'happy' };
       return { more: true, cash: banked };
     }
@@ -661,7 +686,11 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       remember(s, 'score', 'The Charm job', 12, 3);
       moment('heist', `${c.name} lifted $${got.toLocaleString()} in diamonds`, 'The case is empty. Time to go.');
       c.bubble = { text: `+$${got}`, until: s.time + 10, tone: 'happy' };
-      log(s, `${c.name} emptied a display case at Charm Diamond Centres for $${got.toLocaleString()}. Now get out.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 });
+      log(s, `${c.name} emptied a display case at Charm Diamond Centres for $${got.toLocaleString()}. Now get out.`, 'good', {
+        x: Math.floor(c.x),
+        y: Math.floor(c.y),
+        layer: 0,
+      });
       sfx('cash');
       return { more: false, cash: banked };
     }
@@ -673,7 +702,8 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       markDirty();
       moment('blackout', `${c.name} threw the breaker`, 'Cameras and sensors are off for ' + skill.blackout + ' minutes.');
       pa(s, 'Attention: power fault in the north wing. Security cameras and sensors are offline.');
-      log(s, `${c.name} threw the main breaker in Electrical. Cameras and Charm's sensors are dark for ${skill.blackout} minutes.`, 'good', { x: 38, y: 1, layer: 0 });
+      log(s, `${c.name} threw the main breaker in Electrical. Cameras and Charm's sensors are dark for ${skill.blackout} minutes.`, 'good',
+        { x: 38, y: 1, layer: 0 });
       c.bubble = { text: 'LIGHTS OUT', until: s.time + 10, tone: 'happy' };
       sfx('alert');
       return { more: false, cash: 0 };
@@ -702,13 +732,13 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
 export function baseCycle(s: GameState, c: Crew, job: JobId): number {
   let len = JOB[job].cycle;
   if (job === 'tinker') {
-    const station = s.objects.find((o) => o.id === c.useObj && o.type === 'workbench') ?? s.objects.find((o) => o.type === 'workbench' && o.powered && o.upgraded);
-    len =
-      len /
-      (0.6 + stat(s, c, 'handy') * 0.2) /
-      (has(c, 'gearhead') ? 1.5 : 1) /
-      (getDerived(s).nookOf.get(c.useObj) === 'workshop' ? NOOK_TINKER_SPEED : 1) /
-      (station?.upgraded ? 1.4 : 1);
+    const station = s.objects.find((o) => o.id === c.useObj && o.type === 'workbench')
+      ?? s.objects.find((o) => o.type === 'workbench' && o.powered && o.upgraded);
+    len = len
+      / (0.6 + stat(s, c, 'handy') * 0.2)
+      / (has(c, 'gearhead') ? 1.5 : 1)
+      / (getDerived(s).nookOf.get(c.useObj) === 'workshop' ? NOOK_TINKER_SPEED : 1)
+      / (station?.upgraded ? 1.4 : 1);
   }
   if (JOB[job].shift === 'night' && s.gary.recruited) len *= 0.85;
   if (c.wishDone) len *= 0.9;
@@ -794,7 +824,8 @@ function decide(s: GameState, c: Crew) {
     c.calledOff = shiftKey(s);
     const today = dayOf(s.time);
     if ((s.flags[`tired_${c.id}`] ?? -1) !== today) {
-      log(s, `${c.name} is too tired to go out. They're sleeping this shift off.`, 'warn', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
+      log(s, `${c.name} is too tired to go out. They're sleeping this shift off.`, 'warn', { x: Math.floor(c.x), y: Math.floor(c.y),
+        layer: 1 });
       s.flags[`tired_${c.id}`] = today;
     }
   }
@@ -816,7 +847,7 @@ export const pendingErrands = (s: GameState) => s.objects.filter((o) => BUILD[o.
 function startErrand(s: GameState, c: Crew): boolean {
   if (c.calledOff === shiftKey(s)) return false;
   for (const o of pendingErrands(s)) {
-    if (s.crew.some(x => x.useObj === o.id && onErrand(x))) continue;
+    if (s.crew.some((x) => x.useObj === o.id && onErrand(x))) continue;
     if (!goTo(s, c, [nodeOf(0, o.x, o.y)])) continue;
     c.useObj = o.id;
     c.timer = 0;
@@ -871,12 +902,14 @@ function startSleep(s: GameState, c: Crew) {
 
 function startLeisure(s: GameState, c: Crew) {
   const d = getDerived(s);
-  const options = d.leisure.filter((o) => !s.crew.some((x) => x !== c && x.useObj === o.id && (x.state === 'leisure' || x.state === 'toLeisure')));
+  const options = d.leisure.filter((o) =>
+    !s.crew.some((x) => x !== c && x.useObj === o.id && (x.state === 'leisure' || x.state === 'toLeisure'))
+  );
   if (options.length && rand.chance(0.75)) {
     // Keep the normal activity roll. A favourite only breaks ties between identical seats.
     const pick = rand.pick(options);
     const usual = c.favouriteSeats?.[pick.type];
-    const o = usual === undefined ? pick : options.find(candidate => candidate.id === usual) ?? pick;
+    const o = usual === undefined ? pick : options.find((candidate) => candidate.id === usual) ?? pick;
     const spots = useSpots(s, o);
     if (spots.length && goTo(s, c, spots)) {
       c.useObj = o.id;
@@ -899,7 +932,13 @@ function startLeisure(s: GameState, c: Crew) {
 
 const STROLL_RADIUS = 5;
 const HANGOUT_RADIUS = 1.6;
-const IDLE_THOUGHTS = ['Pacing the plywood', 'Writing in a LiveJournal', 'Listening to the muzak below', 'Counting ceiling tiles', 'Playing Snake on a Nokia'];
+const IDLE_THOUGHTS = [
+  'Pacing the plywood',
+  'Writing in a LiveJournal',
+  'Listening to the muzak below',
+  'Counting ceiling tiles',
+  'Playing Snake on a Nokia',
+];
 
 const lounging = (c: Crew) => c.layer === 1 && c.state === 'leisure';
 
@@ -927,7 +966,9 @@ function openDeckNear(s: GameState, c: Crew, x: number, y: number, maxR: number,
 }
 
 function faceNearestPal(s: GameState, c: Crew) {
-  const pal = s.crew.find((x) => x !== c && x.layer === 1 && x.state !== 'away' && Math.hypot(x.x - c.x, x.y - c.y) <= HANGOUT_RADIUS + 0.5);
+  const pal = s.crew.find((x) =>
+    x !== c && x.layer === 1 && x.state !== 'away' && Math.hypot(x.x - c.x, x.y - c.y) <= HANGOUT_RADIUS + 0.5
+  );
   if (pal) c.facing = Math.atan2(pal.y - c.y, pal.x - c.x);
 }
 
@@ -968,7 +1009,8 @@ function duck(s: GameState, c: Crew, from: Npc): boolean {
     if (n >= N || crewDanger[n] > 0) return false;
     const x = (n % W) + 0.5;
     const y = Math.floor(n / W) + 0.5;
-    return Math.hypot(x - c.x, y - c.y) <= COVER_RADIUS && Math.hypot(x - from.x, y - from.y) >= COVER_GAP && !lineOfSight(from.x, from.y, x, y);
+    return Math.hypot(x - c.x, y - c.y) <= COVER_RADIUS && Math.hypot(x - from.x, y - from.y) >= COVER_GAP
+      && !lineOfSight(from.x, from.y, x, y);
   };
   if (!goTo(s, c, cover)) return false;
   lastDuck.set(c, s.time);
@@ -980,7 +1022,9 @@ function duck(s: GameState, c: Crew, from: Npc): boolean {
 }
 
 const watcherWithin = (s: GameState, c: Crew, r: number) =>
-  s.npcs.some((n) => (n.kind === 'guard' || n.kind === 'janitor') && n.state !== 'asleep' && n.state !== 'offduty' && Math.hypot(n.x - c.x, n.y - c.y) < r);
+  s.npcs.some((n) =>
+    (n.kind === 'guard' || n.kind === 'janitor') && n.state !== 'asleep' && n.state !== 'offduty' && Math.hypot(n.x - c.x, n.y - c.y) < r
+  );
 
 export function updateCrew(s: GameState, c: Crew, dt: number) {
   if (c.state === 'away') {
@@ -1035,12 +1079,14 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
 
   // Never take a detour through the mall to hide. Even a one-tile home
   // has somewhere to duck, and hiding costs no job assignment or loot.
-  if (c.layer === 1 && s.inspections.some(i => i.state === 'climbing')) {
+  if (c.layer === 1 && s.inspections.some((i) => i.state === 'climbing')) {
     if (c.state !== 'evacuating') {
       const dale = activeDale(s);
       const beam = dale && forecastInspection(s, dale).visible;
-      const safe = (n: number) => n >= N && (beam ? !beam.has(n - N) || n - N === idx(LAYOUT.hatch.x, LAYOUT.hatch.y) || getDerived(s).objAt.get(n - N)?.type === 'crate'
-        : !inActiveInspection(s, (n - N) % W, Math.floor((n - N) / W)));
+      const safe = (n: number) =>
+        n >= N && (beam
+          ? !beam.has(n - N) || n - N === idx(LAYOUT.hatch.x, LAYOUT.hatch.y) || getDerived(s).objAt.get(n - N)?.type === 'crate'
+          : !inActiveInspection(s, (n - N) % W, Math.floor((n - N) / W)));
       if (safe(agentNode(c)) || !goTo(s, c, safe, ACCESS_HOME)) c.path = [];
       c.state = 'evacuating';
       c.useObj = -1;
@@ -1049,7 +1095,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
       setThought(c, 'Ladder! Everybody hide!');
     }
     // Duck in place if the ladder beats the Bat to the edge of the room.
-    c.hiding = s.inspections.some(i => i.cover && i.state === 'climbing') || moveAgent(c, crewSpeed(c), dt);
+    c.hiding = s.inspections.some((i) => i.cover && i.state === 'climbing') || moveAgent(c, crewSpeed(c), dt);
     if (c.hiding) {
       c.moving = false;
       setThought(c, 'Hiding until the ladder comes down');
@@ -1174,7 +1220,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
         if (job !== c.activeJob || jobBlocked(s, c, job)) return decide(s, c);
         if (isHomeJob(job)) {
           // The station may have moved or been claimed while we were walking.
-          const station = homeObjects(s, c, job).find(o => besideTiles(s, o).includes(agentNode(c)));
+          const station = homeObjects(s, c, job).find((o) => besideTiles(s, o).includes(agentNode(c)));
           if (!station) return decide(s, c);
           c.useObj = station.id;
           faceObject(c, station);
@@ -1210,7 +1256,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
           else if (o) {
             const seats = c.favouriteSeats ??= {};
             const previous = seats[o.type];
-            if (previous === undefined || !s.objects.some(other => other.id === previous)) seats[o.type] = o.id;
+            if (previous === undefined || !s.objects.some((other) => other.id === previous)) seats[o.type] = o.id;
           }
         } else {
           c.timer = rand.range(12, 35);
@@ -1331,7 +1377,8 @@ function watcherNear(s: GameState, x: number, y: number): string | null {
     if (n.kind !== 'guard' && n.kind !== 'janitor' && n.kind !== 'inspector') continue;
     if (n.state === 'asleep' || n.state === 'gone') continue;
     const d = Math.hypot(n.x - (x + 0.5), n.y - (y + 0.5));
-    if (d < (n.kind === 'guard' ? 10 : 6.5) && lineOfSight(n.x, n.y, x + 0.5, y + 0.5)) return n.kind === 'janitor' ? 'the janitor' : n.name;
+    if (d < (n.kind === 'guard' ? 10 : 6.5) && lineOfSight(n.x, n.y, x + 0.5, y + 0.5))
+      return n.kind === 'janitor' ? 'the janitor' : n.name;
   }
   return null;
 }
@@ -1348,7 +1395,8 @@ export function callOff(s: GameState, c: Crew) {
   }
 }
 
-export const outInTheMall = (c: Crew) => c.state !== 'away' && c.state !== 'fleeing' && (c.layer === 0 || (c.state === 'toWork' && c.goal >= 0 && c.goal < N));
+export const outInTheMall = (c: Crew) =>
+  c.state !== 'away' && c.state !== 'fleeing' && (c.layer === 0 || (c.state === 'toWork' && c.goal >= 0 && c.goal < N));
 
 export function callAllHome(s: GameState): number {
   const out = s.crew.filter(outInTheMall);
@@ -1373,12 +1421,13 @@ function escaped(s: GameState, c: Crew) {
   deposit(s, c);
   log(s, `${c.name} made it back up. That was close.`, 'warn', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
   sfx('escape');
-  for (const n of s.npcs) if (n.chaseId === c.id) {
-    n.state = 'search';
-    n.timer = 20;
-    n.chaseId = -1;
-    n.path = [];
-  }
+  for (const n of s.npcs)
+    if (n.chaseId === c.id) {
+      n.state = 'search';
+      n.timer = 20;
+      n.chaseId = -1;
+      n.path = [];
+    }
 }
 
 export const BAIL_HOURS = 8;
@@ -1387,7 +1436,9 @@ const LOOKAHEAD = 5;
 const GUARD_WAIT_DANGER = 8;
 const MAX_WAIT = 25;
 
-export function crewCaught(s: GameState, c: Crew, byName: string, story = `${byName} caught ${c.name} red-handed in the mall after hours. The police were called.`) {
+export function crewCaught(s: GameState, c: Crew, byName: string,
+  story = `${byName} caught ${c.name} red-handed in the mall after hours. The police were called.`)
+{
   c.state = 'away';
   delete c.workedNight;
   c.awayUntil = Infinity;
@@ -1409,15 +1460,19 @@ export function crewCaught(s: GameState, c: Crew, byName: string, story = `${byN
   s.flags[`arrests_${c.id}`] = prior + 1;
   const bail = Math.round((80 + s.crew.length * 20 + levelOf(s) * 25) * (1 + prior * 0.75));
   const holdHours = BAIL_HOURS + Math.min(24, prior * 8);
-  const repeatNote = prior > 0 ? `\n\nThe desk sergeant knows ${c.name} by name now—bail is steeper and holding takes ${holdHours} hours.` : '';
+  const repeatNote = prior > 0
+    ? `\n\nThe desk sergeant knows ${c.name} by name now—bail is steeper and holding takes ${holdHours} hours.`
+    : '';
   s.modals.push({
     id: s.nextId++,
     title: `${c.name} got caught`,
     art: 'caught',
     data: { crewId: c.id },
-    body: `${story} ${c.name} didn't say a word about the ceiling.${repeatNote}\n\nPost bail and they're out in ${holdHours} hours. Or let them sit it out in county for five days.`,
+    body:
+      `${story} ${c.name} didn't say a word about the ceiling.${repeatNote}\n\nPost bail and they're out in ${holdHours} hours. Or let them sit it out in county for five days.`,
     choices: [
-      { label: `Post bail ($${bail})`, action: `bail:${c.id}:${bail}:${holdHours}`, disabled: s.cash < bail ? `$${Math.ceil(bail - s.cash)} short` : undefined },
+      { label: `Post bail ($${bail})`, action: `bail:${c.id}:${bail}:${holdHours}`,
+        disabled: s.cash < bail ? `$${Math.ceil(bail - s.cash)} short` : undefined },
       { label: 'Let them sit it out (5 days)', action: `wait:${c.id}` },
       ...(s.crew.length > 1 ? [{ label: 'Cut them loose', action: `cut:${c.id}` }] : []),
     ],
@@ -1455,7 +1510,11 @@ export function heatTick(s: GameState, c: Crew, rate: number, dt: number) {
   const before = c.heat;
   addHeat(c, rate * (rate > 0 ? heatGainMult(s, c) : 1) * dt);
   if (before < HEAT_WARNING && c.heat >= HEAT_WARNING)
-    log(s, `Security pinned ${c.name}'s photo behind the desk. Lay low or work the kiosk before Officer Dana makes an arrest.`, 'bad', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 });
+    log(s, `Security pinned ${c.name}'s photo behind the desk. Lay low or work the kiosk before Officer Dana makes an arrest.`, 'bad', {
+      x: Math.floor(c.x),
+      y: Math.floor(c.y),
+      layer: 0,
+    });
   if (c.heat >= 100 && c.state !== 'away') crewArrestedByDay(s, c);
 }
 
@@ -1478,7 +1537,8 @@ export function spottedHeat(c: Crew) {
 export const heatDetectMult = (c: Crew) => 1 + c.heat / 200;
 
 function crewArrestedByDay(s: GameState, c: Crew) {
-  crewCaught(s, c, 'Officer Dana', `Officer Dana has seen ${c.name} in the mall every day for weeks. Today she ran their name, found nothing, and called the police anyway.`);
+  crewCaught(s, c, 'Officer Dana',
+    `Officer Dana has seen ${c.name} in the mall every day for weeks. Today she ran their name, found nothing, and called the police anyway.`);
 }
 
 export function idleBubble(s: GameState, c: Crew) {

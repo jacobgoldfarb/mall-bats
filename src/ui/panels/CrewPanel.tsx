@@ -1,4 +1,4 @@
-import { SkillIcon } from '../icons';
+import { Icon, SkillIcon } from '../icons';
 import { app, refresh, toast } from '../../app';
 import { audio } from '../../audio/audio';
 import { assignedJob, callAllHome, callOff, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
@@ -7,15 +7,13 @@ import { scheduledJob } from '../../game/orders';
 import { BUILD, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { showVisitor } from '../../game/events';
 import { garyCanCover } from '../../game/inspect';
-import { moodStatBonus } from '../../game/needs';
+import { moodStatBonus, roommateEffect } from '../../game/needs';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState } from '../../game/state';
 import { dayOf, formatClock, formatDate } from '../../game/time';
 import { getDerived } from '../../game/world';
 import { crewSprite } from '../../render/renderer';
-import { Icon } from '../icons';
 import { openJobs } from '../jobs';
-import { roommateEffect } from '../../game/needs';
 import { Bar, Dots, Portrait } from '../widgets';
 import { money } from '../format';
 
@@ -37,7 +35,9 @@ export function CrewPanel({ s }: { s: GameState }) {
         <button class="btn small" onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded)}>
           Job Board<kbd>J</kbd>
         </button>
-        <button class={`btn small ${out ? 'danger' : 'ghost'}`} disabled={!out} onClick={() => allHome(s)} title="Everyone in the mall drops what they're doing and comes home. They're off for the rest of the shift.">
+        <button class={`btn small ${out ? 'danger' : 'ghost'}`} disabled={!out} onClick={() => allHome(s)}
+          title="Everyone in the mall drops what they're doing and comes home. They're off for the rest of the shift."
+        >
           All home<kbd>G</kbd>
         </button>
         <small class={shortBeds ? 'warn' : ''}>
@@ -45,9 +45,7 @@ export function CrewPanel({ s }: { s: GameState }) {
         </small>
       </div>
       <div class="crew-list">
-        {s.crew.map((c) => (
-          <CrewCard s={s} c={c} expanded={app.crewExpanded === c.id} />
-        ))}
+        {s.crew.map((c) => <CrewCard s={s} c={c} expanded={app.crewExpanded === c.id} />)}
       </div>
       {s.ladder.map((v) => (
         <button class="ladder-row" onClick={() => (showVisitor(s, v), refresh())}>
@@ -81,10 +79,14 @@ function JobSummary({ s, c }: { s: GameState; c: Crew }) {
         const job = live === shift ? assignedJob(s, c) : scheduledJob(s, c, shift);
         const status = shiftStatus(s, c, shift);
         return (
-          <button class={`job-summary ${shift} ${live === shift ? 'live' : ''}`} onClick={() => openJobs(c.id, shift)} title="Open the Job Board">
+          <button class={`job-summary ${shift} ${live === shift ? 'live' : ''}`} onClick={() => openJobs(c.id, shift)}
+            title="Open the Job Board"
+          >
             <span>{shift === 'day' ? 'DAY' : 'NIGHT'}</span>
             <b>
-              <i title={status ? JOB[job].name : undefined} class={status ? 'waiting' : live === shift && job !== 'rest' ? 'now' : ''}>{status ?? JOB[job].name}</i>
+              <i title={status ? JOB[job].name : undefined} class={status ? 'waiting' : live === shift && job !== 'rest' ? 'now' : ''}>
+                {status ?? JOB[job].name}
+              </i>
             </b>
           </button>
         );
@@ -152,7 +154,9 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
           </div>
         </div>
         {!away && <span class="crew-toggle" aria-hidden="true">{expanded ? '▴' : '▾'}</span>}
-        {c.detect > 0.05 && c.layer === 0 && <div class="detect" style={{ '--d': `${Math.min(1, c.detect) * 360}deg` } as Record<string, string>} />}
+        {c.detect > 0.05 && c.layer === 0 && (
+          <div class="detect" style={{ '--d': `${Math.min(1, c.detect) * 360}deg` } as Record<string, string>} />
+        )}
       </div>
       {!away && <JobSummary s={s} c={c} />}
       {expanded && !away && (
@@ -185,9 +189,14 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             </div>
           )}
           <div class="bio">"{c.bio}"</div>
-          {s.crew.map(other => {
+          {s.crew.map((other) => {
             const link = other !== c && c.state !== 'away' && other.state !== 'away' && roommateEffect(c, other);
-            return link && <div class={link.mood > 0 ? 'good' : 'warn'} title="Crew mood">{other.name} · {link.text} ({link.mood > 0 ? '+' : ''}{link.mood})</div>;
+            return link && (
+              <div class={link.mood > 0 ? 'good' : 'warn'} title="Crew mood">
+                {other.name} · {link.text} ({link.mood > 0 ? '+' : ''}
+                {link.mood})
+              </div>
+            );
           })}
           {c.wish && (c.wishDone || levelOf(s) >= BUILD[c.wish].level - 1) && (
             <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
@@ -195,14 +204,18 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             </div>
           )}
           <div class="row">
-            <button class="btn small" onClick={() => ((app.follow = null), (app.view.layer = c.layer), app.renderer?.centerOn(c.x, c.y), refresh())}>
+            <button class="btn small"
+              onClick={() => ((app.follow = null), (app.view.layer = c.layer), app.renderer?.centerOn(c.x, c.y), refresh())}
+            >
               Find<kbd>F</kbd>
             </button>
             <button class="btn small" onClick={() => openJobs(c.id)}>
               Jobs<kbd>J</kbd>
             </button>
             {shiftNow(s) && c.calledOff !== shiftKey(s) && (c.layer === 0 || assignedJob(s, c) !== 'rest') && (
-              <button class="btn small danger" onClick={() => (callOff(s, c), refresh())} title="Comes home and sits out the rest of this shift.">
+              <button class="btn small danger" onClick={() => (callOff(s, c), refresh())}
+                title="Comes home and sits out the rest of this shift."
+              >
                 {c.layer === 0 ? 'Call home' : 'Off this shift'}
               </button>
             )}

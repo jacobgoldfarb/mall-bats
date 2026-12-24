@@ -5,7 +5,8 @@ import { app, speedLocked, followBat, selectBuild, selectObject, LEVEL_UP_MS, MI
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
 import { firstEmptySlot, loadGame, newGame, saveGame } from './game/create';
-import { auctionBid, ACHIEVEMENTS, achievementQueue, clearFeedback, levelUpQueue, momentQueue, noticeQueue, paQueue, sfxQueue } from './game/ops';
+import { auctionBid, ACHIEVEMENTS, achievementQueue, clearFeedback, levelUpQueue, momentQueue, noticeQueue, paQueue,
+  sfxQueue } from './game/ops';
 import { placeObject, tick } from './game/sim';
 import { courtSound } from './game/retail';
 import { activeDale, scheduleInspection } from './game/inspect';
@@ -78,10 +79,13 @@ function watchNight(s: GameState, now: number) {
   const bat = s.crew[0];
   if (night && bat?.layer === 0 && bat.state === 'toWork' && !s.flags.firstTrip && !s.flags.firstHaul) {
     s.flags.firstTrip = 1;
-    if (s.objective === 2 && !s.flags.auctionKnown && !app.view.build && !app.view.dragStart && !app.view.demolish && !app.view.knock && app.selectedObj === null) followBat(bat);
+    if (s.objective === 2 && !s.flags.auctionKnown && !app.view.build && !app.view.dragStart && !app.view.demolish && !app.view.knock
+      && app.selectedObj === null) followBat(bat);
   }
-  const danger = night && s.crew.find(c => c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing' &&
-    (c.carrying.food || c.carrying.parts || c.carrying.goods) && (c.detect > 0.12 || (c.camWait > 0 && !c.moving)));
+  const danger = night && s.crew.find((c) =>
+    c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing'
+    && (c.carrying.food || c.carrying.parts || c.carrying.goods) && (c.detect > 0.12 || (c.camWait > 0 && !c.moving))
+  );
   if (danger && app.closeCall !== danger.id) {
     app.closeCall = danger.id;
     app.closeUntil = now + 3600;
@@ -116,7 +120,8 @@ function frame(now: number) {
     app.demo.suspicion = 0;
     renderer.cam.zoom = 1.15;
     renderer.centerOn(24 + Math.sin(titleT * 0.05) * 9, 8 + Math.cos(titleT * 0.04) * 3);
-    renderer.draw(app.demo, { ...app.view, layer: Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null, demolish: false, knock: false, overlay: 'none', selectedCrew: null }, now / 33);
+    renderer.draw(app.demo, { ...app.view, layer: Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null, demolish: false,
+      knock: false, overlay: 'none', selectedCrew: null }, now / 33);
     clearFeedback();
   } else if (app.state) {
     const s = app.state;
@@ -135,9 +140,12 @@ function frame(now: number) {
           tick(s, step);
           left -= step;
           watchNight(s, now);
-          if (s.over || s.modals.length || speedLocked(s, now) || s.inspections.some(i => i.kind === 'sweep') || noticeQueue.length || app.closeCall !== null ||
-              (s.score && s.score !== tip) || s.ladder.length > visitors ||
-              Math.floor(s.cash) <= auctionBid(s) || s.crew.some(c => c.state === 'fleeing') || (dayOf(s.time) !== startDate && dayOf(s.time) === AUCTION_DAY)) {
+          if (s.over || s.modals.length || speedLocked(s, now) || s.inspections.some((i) => i.kind === 'sweep') || noticeQueue.length
+            || app.closeCall !== null
+            || (s.score && s.score !== tip) || s.ladder.length > visitors
+            || Math.floor(s.cash) <= auctionBid(s) || s.crew.some((c) => c.state === 'fleeing')
+            || (dayOf(s.time) !== startDate && dayOf(s.time) === AUCTION_DAY))
+          {
             app.advancing = false;
             app.paused = !s.over && !s.modals.length;
             refresh();
@@ -149,9 +157,10 @@ function frame(now: number) {
         const watching = activeDale(s)?.state === 'climbing';
         tick(s, dt * MINUTES_PER_SECOND * (speedLocked(s, now) ? 1 : app.speed));
         const dale = activeDale(s);
-        if (!watching && dale?.state === 'climbing' && app.watchDale && app.follow === null &&
-            !app.view.build && !app.view.demolish && !app.view.dragStart && app.selectedObj === null &&
-            !s.modals.length && !app.report && !app.auctionOpen && !app.pagerView) {
+        if (!watching && dale?.state === 'climbing' && app.watchDale && app.follow === null
+          && !app.view.build && !app.view.demolish && !app.view.dragStart && app.selectedObj === null
+          && !s.modals.length && !app.report && !app.auctionOpen && !app.pagerView)
+        {
           app.view.layer = 1;
           renderer.centerOn(dale.x + 0.5, dale.y + 0.5);
         }
@@ -166,18 +175,20 @@ function frame(now: number) {
         }
         watchNight(s, now);
       }
-      if (!s.flags.wishTip && dayOf(s.time) >= AUCTION_DAY - 30 && s.flags.auctionKnown && !s.flags.owner && s.cash > auctionBid(s) && s.crew.some(c => !c.wishDone && c.wish)) {
+      if (!s.flags.wishTip && dayOf(s.time) >= AUCTION_DAY - 30 && s.flags.auctionKnown && !s.flags.owner && s.cash > auctionBid(s)
+        && s.crew.some((c) => !c.wishDone && c.wish))
+      {
         s.flags.wishTip = 1;
         toast('Ahead of the bid. Click Auction to see the crew’s wishes.', 'good', 6500);
       }
       if (!firstPay && s.flags.firstPay) {
-        const name = s.crew.find(c => c.id === s.flags.firstPayBat)?.name ?? s.playerName;
+        const name = s.crew.find((c) => c.id === s.flags.firstPayBat)?.name ?? s.playerName;
         toast(`First night pay · ${name} put $${s.flags.firstPay} in the stash.`, 'good', 4200);
       }
       animationClock += (dt * 1000) / 33;
     }
     if (app.follow !== null) {
-      const c = s.crew.find(b => b.id === app.follow);
+      const c = s.crew.find((b) => b.id === app.follow);
       if (!c || c.state === 'away' || c.layer === 1 || app.view.layer !== 0 || app.view.build) {
         if (c?.layer === 1 && app.view.layer === 0) app.view.layer = 1;
         app.follow = null;
@@ -189,8 +200,8 @@ function frame(now: number) {
       }
     }
     // An inspection or expiry can remove an object while its tool is open.
-    if (app.view.moving !== null && !s.objects.some(o => o.id === app.view.moving)) selectBuild(null);
-    if (app.selectedObj !== null && !s.objects.some(o => o.id === app.selectedObj)) selectObject(null);
+    if (app.view.moving !== null && !s.objects.some((o) => o.id === app.view.moving)) selectBuild(null);
+    if (app.selectedObj !== null && !s.objects.some((o) => o.id === app.selectedObj)) selectObject(null);
     renderer.clampCamera();
     renderer.draw(s, app.view, animationClock);
 
@@ -213,7 +224,7 @@ function frame(now: number) {
       levelUpQueue.length = 0;
       refresh();
     }
-    if (momentQueue.length && !s.over && !s.modals.length && app.menu === 'none' && !app.toasts.some(t => t.moment && t.until > now)) {
+    if (momentQueue.length && !s.over && !s.modals.length && app.menu === 'none' && !app.toasts.some((t) => t.moment && t.until > now)) {
       const m = momentQueue.shift()!;
       if (!m.tip || (m.tip === s.score && m.tip.usesLeft > 0)) {
         const duration = m.tip ? 8000 : m.art === 'crackdown' || m.art === 'complaint' ? 6000 : 4200;
@@ -254,8 +265,9 @@ window.addEventListener('beforeunload', () => {
 render(<App />, document.getElementById('ui')!);
 renderer.centerOn(LAYOUT.hatch.x, LAYOUT.hatch.y);
 const preview = new URLSearchParams(location.search).get('try');
-if ((import.meta.env.DEV || import.meta.env.VITE_KINGDOM_PREVIEW === '1') &&
-    (preview === 'kingdom' || preview === 'dale' || preview === 'scanner')) {
+if ((import.meta.env.DEV || import.meta.env.VITE_KINGDOM_PREVIEW === '1')
+  && (preview === 'kingdom' || preview === 'dale' || preview === 'scanner'))
+{
   // Reloading this page resumes its trial. A fresh link only uses an empty slot.
   const previous = history.state?.kingdomSlot;
   const saved = previous && loadGame(previous);

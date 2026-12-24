@@ -10,7 +10,11 @@ import { characterSprite, drawCharacterFrame } from './sprites';
 
 export { lightsOutForGood } from '../game/lastShift';
 
-interface Drawable { depth: number; order: number; fn: () => void }
+interface Drawable {
+  depth: number;
+  order: number;
+  fn: () => void;
+}
 
 // Like the lunch regular, these background characters have no collision,
 // conversations or sight lines. World time drives their entrances and exits.
@@ -96,7 +100,7 @@ function reader(ctx: Ctx, items: Drawable[], s: GameState, t: number) {
   const room = LAYOUT.roomIndex.boundaries;
   const store = s.rooms[room];
   if (store.vacant || store.popup || store.tenant) return;
-  const tub = s.objects.find(o => o.type === 'hot_tub' && LAYOUT.roomAt[idx(o.x, o.y)] === room);
+  const tub = s.objects.find((o) => o.type === 'hot_tub' && LAYOUT.roomAt[idx(o.x, o.y)] === room);
   const regular = characterSprite('char.shopper.senior');
   if (!tub || !regular) return;
   const x = tub.x <= 12 ? 12.5 : 13.5;
@@ -139,28 +143,29 @@ function reader(ctx: Ctx, items: Drawable[], s: GameState, t: number) {
 
 function tracks(ctx: Ctx, s: GameState, weather: Weather) {
   ctx.save();
-  for (let y = 18; y < 24; y++) for (let x = 22; x < 26; x++) {
-    if (!(s.flags.slush & bootprints(x, y))) continue;
-    ctx.globalAlpha = (y - 16) / 9 + weather.snow * 0.12;
-    for (let i = 0; i < 3; i++) {
-      const fx = x + 0.33 + ((i + y) % 2) * 0.21 + hash2(y, i, x) * 0.16;
-      const fy = y + (i + 0.5) / 3;
-      const px = Math.round(isoX(fx, fy));
-      const py = Math.round(isoY(fx, fy));
-      ellipse(ctx, px, py, 4 + hash2(i, y, x) * 5, 3, '#5a657465');
-      ctx.fillStyle = '#fbf6ec';
-      ctx.fillRect(px - 4, py - 2, 4, 2);
-      ctx.fillStyle = '#5f5561';
-      ctx.fillRect(px, py - 2, 4, 2);
-      ctx.fillRect(px - 3, py, 2, 2);
+  for (let y = 18; y < 24; y++)
+    for (let x = 22; x < 26; x++) {
+      if (!(s.flags.slush & bootprints(x, y))) continue;
+      ctx.globalAlpha = (y - 16) / 9 + weather.snow * 0.12;
+      for (let i = 0; i < 3; i++) {
+        const fx = x + 0.33 + ((i + y) % 2) * 0.21 + hash2(y, i, x) * 0.16;
+        const fy = y + (i + 0.5) / 3;
+        const px = Math.round(isoX(fx, fy));
+        const py = Math.round(isoY(fx, fy));
+        ellipse(ctx, px, py, 4 + hash2(i, y, x) * 5, 3, '#5a657465');
+        ctx.fillStyle = '#fbf6ec';
+        ctx.fillRect(px - 4, py - 2, 4, 2);
+        ctx.fillStyle = '#5f5561';
+        ctx.fillRect(px, py - 2, 4, 2);
+        ctx.fillRect(px - 3, py, 2, 2);
+      }
     }
-  }
   ctx.restore();
 }
 
 // Start with the aisle cabinet. Leave the service board at the back
 // of the bay so its original collision and sight lines still make sense.
-const cabinets = LAYOUT.fixtures.filter(f => f.kind === 'cabinet' && f.room === LAYOUT.roomIndex.funzone)
+const cabinets = LAYOUT.fixtures.filter((f) => f.kind === 'cabinet' && f.room === LAYOUT.roomIndex.funzone)
   .sort((a, b) => Math.abs(a.x - 34) - Math.abs(b.x - 34));
 
 function serviceBoard(ctx: Ctx, f: Fixture) {
@@ -191,15 +196,17 @@ export function borrowedCabinet(s: GameState, f: Fixture) {
 }
 
 export function mallDetails(ctx: Ctx, s: GameState, items: Drawable[], t: number, weather: Weather) {
-  for (const f of cabinets) if (borrowedCabinet(s, f)) {
-    ctx.beginPath();
-    diamondPath(ctx, f.x, f.y, 1, 1, 0, 0.09);
-    items.push({ depth: f.x + f.y + 0.68, order: 2, fn: () => serviceBoard(ctx, f) });
-    ctx.fillStyle = '#b28dff55';
-    ctx.fill();
-    for (const dx of [0.2, 0.8]) for (const dy of [0.2, 0.8])
-      ellipse(ctx, isoX(f.x + dx, f.y + dy), isoY(f.x + dx, f.y + dy), 2, 1, '#28154f');
-  }
+  for (const f of cabinets)
+    if (borrowedCabinet(s, f)) {
+      ctx.beginPath();
+      diamondPath(ctx, f.x, f.y, 1, 1, 0, 0.09);
+      items.push({ depth: f.x + f.y + 0.68, order: 2, fn: () => serviceBoard(ctx, f) });
+      ctx.fillStyle = '#b28dff55';
+      ctx.fill();
+      for (const dx of [0.2, 0.8])
+        for (const dy of [0.2, 0.8])
+          ellipse(ctx, isoX(f.x + dx, f.y + dy), isoY(f.x + dx, f.y + dy), 2, 1, '#28154f');
+    }
   if (s.flags.slush) tracks(ctx, s, weather);
   const mop = mopAt(s);
   if (mop) passerby(ctx, items, 'char.npc.janitor', mop.x, mop.y, mop.dir, t, Math.min(1, 24 - mop.y));

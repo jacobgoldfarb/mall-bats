@@ -7,7 +7,9 @@ import { dayOf } from '../game/time';
 import { Badge, CrewPhoto } from './art';
 
 const urls = import.meta.glob('../assets/cutscene/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const ART = Object.fromEntries(Object.entries(urls).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url])) as Partial<Record<CutsceneArt, string>>;
+const ART = Object.fromEntries(Object.entries(urls).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url])) as Partial<
+  Record<CutsceneArt, string>
+>;
 
 /** Panels are 400×224. The frame shows a slightly smaller window so the art can drift. */
 const ART_W = 400;
@@ -46,7 +48,9 @@ function fitScale(w: number, h: number) {
   return fit >= 2 ? Math.floor(fit) : Math.max(0.5, fit);
 }
 
-export function Ending({ s, onKeepPlaying, onMenu, onNew }: { s: GameState; onKeepPlaying: () => void; onMenu: () => void; onNew: () => void }) {
+export function Ending(
+  { s, onKeepPlaying, onMenu, onNew }: { s: GameState; onKeepPlaying: () => void; onMenu: () => void; onNew: () => void },
+) {
   const o = s.over!;
   const scenes = (o.scenes ?? []).filter((sc) => ART[sc.art]);
   const [index, setIndex] = useState(scenes.length ? 0 : -1);
@@ -130,9 +134,7 @@ export function Ending({ s, onKeepPlaying, onMenu, onNew }: { s: GameState; onKe
           </p>
           <div class="cut-foot">
             <span class="cut-dots">
-              {scenes.map((_, i) => (
-                <i class={i === index ? 'on' : i < index ? 'seen' : ''} />
-              ))}
+              {scenes.map((_, i) => <i class={i === index ? 'on' : i < index ? 'seen' : ''} />)}
             </span>
             <span class={`cut-next ${typing ? '' : 'ready'}`}>
               {index === scenes.length - 1 ? 'Finish' : 'Next'} <kbd>Space</kbd>
@@ -151,7 +153,11 @@ export function Ending({ s, onKeepPlaying, onMenu, onNew }: { s: GameState; onKe
           Skip<kbd>Esc</kbd>
         </button>
       )}
-      {!scene && <Results s={s} onKeepPlaying={onKeepPlaying} onMenu={onMenu} onNew={onNew} onReplay={scenes.length ? () => (setRun(run + 1), setIndex(0)) : undefined} />}
+      {!scene && (
+        <Results s={s} onKeepPlaying={onKeepPlaying} onMenu={onMenu} onNew={onNew}
+          onReplay={scenes.length ? () => (setRun(run + 1), setIndex(0)) : undefined}
+        />
+      )}
     </div>
   );
 }
@@ -174,7 +180,10 @@ function WinGrade({ s }: { s: GameState }) {
   );
 }
 
-function Results({ s, onKeepPlaying, onMenu, onNew, onReplay }: { s: GameState; onKeepPlaying: () => void; onMenu: () => void; onNew: () => void; onReplay?: () => void }) {
+function Results(
+  { s, onKeepPlaying, onMenu, onNew, onReplay }: { s: GameState; onKeepPlaying: () => void; onMenu: () => void; onNew: () => void;
+    onReplay?: () => void },
+) {
   const o = s.over!;
   const max = Math.max(50, ...s.dailyIncome);
   return (
@@ -184,19 +193,21 @@ function Results({ s, onKeepPlaying, onMenu, onNew, onReplay }: { s: GameState; 
       <CrewPhoto s={s} />
       <div class="modal-body">{o.text.split('\n').map((p) => (p ? <p>{p}</p> : <br />))}</div>
       <div class="chart">
-        {s.dailyIncome.map((v) => (
-          <i style={{ height: `${(v / max) * 100}%` }} title={`$${v}`} />
-        ))}
+        {s.dailyIncome.map((v) => <i style={{ height: `${(v / max) * 100}%` }} title={`$${v}`} />)}
       </div>
       <div class="stats-grid">
         <span>Days survived</span>
         <b>{dayOf(s.time) + 1}</b>
         <span>Total earned</span>
         <b>{money(s.totalEarned)}</b>
-        {o.won && <><span>Crew wishes</span>
-          <b title={s.crew.filter(c => c.wishDone && c.wish).map(c => `${c.name} · ${BUILD[c.wish!].name}`).join('\n')}>
-            {s.crew.filter(c => c.wishDone).length}/{s.crew.filter(c => c.wish).length}
-          </b></>}
+        {o.won && (
+          <>
+            <span>Crew wishes</span>
+            <b title={s.crew.filter((c) => c.wishDone && c.wish).map((c) => `${c.name} · ${BUILD[c.wish!].name}`).join('\n')}>
+              {s.crew.filter((c) => c.wishDone).length}/{s.crew.filter((c) => c.wish).length}
+            </b>
+          </>
+        )}
         <span>Peak crew</span>
         <b>{s.stats.peakCrew}</b>
         <span>Fountain wishes fished</span>

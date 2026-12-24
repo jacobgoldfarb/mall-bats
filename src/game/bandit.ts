@@ -11,7 +11,14 @@ const SCURRY_SPEED = 0.5;
 const WANDER_RADIUS = 6;
 const HEEL_RADIUS = 1.5;
 const NAP_CHANCE = 0.3;
-const SNACKS = ['half a soft pretzel', 'a sleeve of Bagel Bites', 'a single chicken nugget', 'a handful of NY Fries, mostly intact', 'a bag of Funyuns', 'three A&W onion rings'];
+const SNACKS = [
+  'half a soft pretzel',
+  'a sleeve of Bagel Bites',
+  'a single chicken nugget',
+  'a handful of NY Fries, mostly intact',
+  'a bag of Funyuns',
+  'three A&W onion rings',
+];
 
 export const RAID_DURATION = 13;
 const TRAYS: Record<string, [string, string]> = {
@@ -125,8 +132,10 @@ export function banditForage(s: GameState) {
   if (pet) delete pet.raid;
   // On days without a witness downstairs, a nearby Bat can greet him instead.
   if (pet && !raid && !pet.napping) {
-    const bat = s.crew.find(c => c.layer === 1 && !c.hiding && (c.state === 'idle' || c.state === 'leisure' || c.state === 'eating') &&
-      (c.bubble?.until ?? 0) <= s.time && Math.hypot(c.x - pet.x, c.y - pet.y) <= 2);
+    const bat = s.crew.find((c) =>
+      c.layer === 1 && !c.hiding && (c.state === 'idle' || c.state === 'leisure' || c.state === 'eating')
+      && (c.bubble?.until ?? 0) <= s.time && Math.hypot(c.x - pet.x, c.y - pet.y) <= 2
+    );
     if (bat) {
       const lines = ['Good boy, Bandit.', 'Did you pay for that?', 'Drop it. Drop it.'];
       bat.bubble = { text: lines[dayOf(s.time) % lines.length], until: s.time + 9 };

@@ -7,7 +7,7 @@ import type { TenantDef } from './defs';
 function storefrontDistances() {
   const distance = LAYOUT.rooms.map(() => Infinity);
   const steps = new Int16Array(N).fill(-1);
-  const queue = LAYOUT.shopperEntrances.map(p => idx(p.x, p.y));
+  const queue = LAYOUT.shopperEntrances.map((p) => idx(p.x, p.y));
   for (const i of queue) steps[i] = 0;
   for (const i of queue) {
     const x = i % W, y = Math.floor(i / W);
@@ -24,7 +24,7 @@ function storefrontDistances() {
   return distance;
 }
 
-const locations = storefrontDistances().map(steps => {
+const locations = storefrontDistances().map((steps) => {
   const tier = steps < 14 ? 3 : steps < 20 ? 2 : steps < 26 ? 1 : 0;
   return {
     steps,

@@ -39,7 +39,10 @@ function firstFreeMorning(s: GameState): number {
   return at;
 }
 
-export function scheduleInspection(s: GameState, room: number, kind: InspectionKind, reason: string, at?: { x: number; y: number }): Inspection | null {
+export function scheduleInspection(s: GameState, room: number, kind: InspectionKind, reason: string, at?: { x: number; y: number }):
+  | Inspection
+  | null
+{
   if (s.inspections.some((i) => i.room === room && i.state !== 'done' && i.kind === kind)) return null;
   const r = LAYOUT.rooms[room];
   const rs = s.rooms[room];
@@ -61,14 +64,15 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
   };
   if (kind === 'complaint') {
     // Keep the beam steady while the player rearranges the room.
-    const target = s.objects.filter(o => !BUILD[o.type].floor && inZone(ins, o.x, o.y) && (x !== o.x || y !== o.y))
+    const target = s.objects.filter((o) => !BUILD[o.type].floor && inZone(ins, o.x, o.y) && (x !== o.x || y !== o.y))
       .sort((a, b) => distance(ins, a) - distance(ins, b))[0];
     ins.facing = target ? bearing(ins, target) : 0;
     // Under a reported noise Dale lifts the next tile, looking back at the
     // source. A knock can then draw his attention away from the culprit.
     if (!at && rs.hotW > 0) {
       const beside = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].find(([tx, ty]) =>
-        inBounds(tx, ty) && LAYOUT.roomAt[idx(tx, ty)] === room && !getDerived(s).objAt.has(idx(tx, ty)));
+        inBounds(tx, ty) && LAYOUT.roomAt[idx(tx, ty)] === room && !getDerived(s).objAt.has(idx(tx, ty))
+      );
       if (beside) {
         [ins.x, ins.y] = beside;
         ins.facing = bearing(ins, { x, y });
@@ -78,7 +82,11 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
   s.inspections.push(ins);
   const when = morningOf(dayOf(s.time), dayOf(ins.at));
   const store = (rs.tenant && TENANT_BY_ID[rs.tenant]?.name) || r.name;
-  ins.pageId = phone(s, INSPECTORS[kind].label, `${INSPECTORS[kind].who} will check the ceiling above ${store} ${when}. ${reason}`, { x: ins.x, y: ins.y, layer: 1 });
+  ins.pageId = phone(s, INSPECTORS[kind].label, `${INSPECTORS[kind].who} will check the ceiling above ${store} ${when}. ${reason}`, {
+    x: ins.x,
+    y: ins.y,
+    layer: 1,
+  });
   if (kind === 'sweep') sfx('alert');
   return ins;
 }
@@ -86,7 +94,9 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
 const MAX_PENDING_COMPLAINTS = 2;
 const ROUTINE_CHECK_SUSPICION = 20;
 
-export const inspectionChancePerDay = (s: GameState) => (s.suspicion < ROUTINE_CHECK_SUSPICION ? 0 : (0.06 + (s.suspicion - ROUTINE_CHECK_SUSPICION) * 0.008) * pressure(s, 4, 6));
+export const inspectionChancePerDay = (
+  s: GameState,
+) => (s.suspicion < ROUTINE_CHECK_SUSPICION ? 0 : (0.06 + (s.suspicion - ROUTINE_CHECK_SUSPICION) * 0.008) * pressure(s, 4, 6));
 
 export function rollInspection(s: GameState) {
   if (s.inspections.filter((i) => i.kind === 'complaint' && i.state !== 'done').length >= MAX_PENDING_COMPLAINTS) return;
@@ -161,7 +171,7 @@ function splitsHome(s: GameState, torn: Set<number>): boolean {
 }
 
 export const isInspecting = (ins: Inspection) => ins.state === 'walking' || ins.state === 'climbing';
-export const activeDale = (s: GameState) => s.inspections.find(i => i.kind === 'complaint' && isInspecting(i));
+export const activeDale = (s: GameState) => s.inspections.find((i) => i.kind === 'complaint' && isInspecting(i));
 export const HAUL_ENERGY = 8;
 export const SEARCH_MINUTES = 50;
 export const COVER_ENERGY = 5;
@@ -176,16 +186,15 @@ export function takeCover(s: GameState, ins: Inspection) {
   }
 }
 
-export const beamAngle = (ins: Inspection, remaining: number) =>
-  (ins.facing ?? 0) + (0.5 - remaining / SEARCH_MINUTES) * Math.PI / 2;
+export const beamAngle = (ins: Inspection, remaining: number) => (ins.facing ?? 0) + (0.5 - remaining / SEARCH_MINUTES) * Math.PI / 2;
 
 export function inBeam(ins: Inspection, tile: Tile, remaining: number) {
   return (tile.x === ins.x && tile.y === ins.y) || Math.cos(bearing(ins, tile) - beamAngle(ins, remaining)) > 0.97;
 }
 
 export function inDaleSearch(s: GameState, ins: Inspection, report: InspectionForecast, tile: number) {
-  return report.verdict === 'search' && !ins.cover && !ins.lightsOut && tile !== idx(LAYOUT.hatch.x, LAYOUT.hatch.y) &&
-    report.visible.has(tile) && getDerived(s).objAt.get(tile)?.type !== 'crate';
+  return report.verdict === 'search' && !ins.cover && !ins.lightsOut && tile !== idx(LAYOUT.hatch.x, LAYOUT.hatch.y)
+    && report.visible.has(tile) && getDerived(s).objAt.get(tile)?.type !== 'crate';
 }
 
 // The forecast covers the entire arc. Only sustained exposure in the moving beam counts.
@@ -202,13 +211,13 @@ export function sweepCrew(s: GameState, ins: Inspection, remaining: number, dt: 
   const exposure = ins.exposure ??= {};
   const seen = ins.seen ??= [];
   const present = homeCrew(s);
-  for (const id of Object.keys(exposure)) if (!present.some(c => c.id === Number(id))) delete exposure[Number(id)];
+  for (const id of Object.keys(exposure)) if (!present.some((c) => c.id === Number(id))) delete exposure[Number(id)];
   for (const c of present) {
     if (seen.includes(c.id)) continue;
     const x = Math.floor(c.x), y = Math.floor(c.y);
     const tile = idx(x, y);
-    const lit = inDaleSearch(s, ins, report, tile) &&
-      inBeam(ins, { x, y }, remaining);
+    const lit = inDaleSearch(s, ins, report, tile)
+      && inBeam(ins, { x, y }, remaining);
     exposure[c.id] = lit ? (exposure[c.id] ?? 0) + dt : 0;
     if (exposure[c.id] >= 8) {
       seen.push(c.id);
@@ -258,11 +267,16 @@ export const canDecoy = (kind: InspectionKind) => kind === 'complaint' || kind =
 
 function evidence(kind: InspectionKind, type: BuildId) {
   switch (kind) {
-    case 'power': return type === 'splice';
-    case 'fire': return type === 'splice' || type === 'heater' || type === 'hot_plate' || type === 'hot_tub';
-    case 'pest': return BUILD[type].category === 'food';
-    case 'complaint': return type !== 'crate' && type !== 'foam' && type !== 'asbestos' && type !== 'raccoon';
-    case 'sweep': return true;
+    case 'power':
+      return type === 'splice';
+    case 'fire':
+      return type === 'splice' || type === 'heater' || type === 'hot_plate' || type === 'hot_tub';
+    case 'pest':
+      return BUILD[type].category === 'food';
+    case 'complaint':
+      return type !== 'crate' && type !== 'foam' && type !== 'asbestos' && type !== 'raccoon';
+    case 'sweep':
+      return true;
   }
 }
 
@@ -271,21 +285,23 @@ export function forecastInspection(s: GameState, ins: Inspection): InspectionFor
   const helpers = homeCrew(s);
   const crewHome = helpers.length > 0;
   const visible = searchTiles(s, ins);
-  const base = { visible, exposed: [], haulers: [], confiscated: [], stashed: [], decoy: null, sign: null, deckTiles: [], crewHome, value: 0, splits: false };
-  const sign = ins.kind === 'fire' || ins.kind === 'sweep' ? undefined :
-    d.signs.find(o => Math.max(Math.abs(o.x - ins.x), Math.abs(o.y - ins.y)) <= BUILD[o.type].deterRadius!);
+  const base = { visible, exposed: [], haulers: [], confiscated: [], stashed: [], decoy: null, sign: null, deckTiles: [], crewHome,
+    value: 0, splits: false };
+  const sign = ins.kind === 'fire' || ins.kind === 'sweep'
+    ? undefined
+    : d.signs.find((o) => Math.max(Math.abs(o.x - ins.x), Math.abs(o.y - ins.y)) <= BUILD[o.type].deterRadius!);
   const witnessed = !!(ins.findings?.length || ins.seen?.length);
   if (sign && !witnessed) return { ...base, verdict: 'sign', sign };
 
-  const inside = s.objects.filter(o => !BUILD[o.type].floor && visible.has(idx(o.x, o.y)));
-  const found = inside.filter(o => evidence(ins.kind, o.type)).sort((a, b) => distance(ins, a) - distance(ins, b));
-  const available = ins.pack ? helpers.filter(c => c.energy >= HAUL_ENERGY).sort((a, b) => b.energy - a.energy) : [];
-  const carried = found.filter(o => !BUILD[o.type].portable && !BUILD[o.type].drop && o.type !== 'splice')
+  const inside = s.objects.filter((o) => !BUILD[o.type].floor && visible.has(idx(o.x, o.y)));
+  const found = inside.filter((o) => evidence(ins.kind, o.type)).sort((a, b) => distance(ins, a) - distance(ins, b));
+  const available = ins.pack ? helpers.filter((c) => c.energy >= HAUL_ENERGY).sort((a, b) => b.energy - a.energy) : [];
+  const carried = found.filter((o) => !BUILD[o.type].portable && !BUILD[o.type].drop && o.type !== 'splice')
     .sort((a, b) => BUILD[b.type].cost - BUILD[a.type].cost).slice(0, available.length);
-  const stashed = found.filter(o => (crewHome && BUILD[o.type].portable) || carried.includes(o));
-  const exposed = found.filter(o => !stashed.includes(o));
-  const haulers = available.slice(0, carried.length).map(c => c.id);
-  const decoy = canDecoy(ins.kind) && inside.filter(o => BUILD[o.type].decoy).sort((a, b) => distance(ins, a) - distance(ins, b))[0];
+  const stashed = found.filter((o) => (crewHome && BUILD[o.type].portable) || carried.includes(o));
+  const exposed = found.filter((o) => !stashed.includes(o));
+  const haulers = available.slice(0, carried.length).map((c) => c.id);
+  const decoy = canDecoy(ins.kind) && inside.filter((o) => BUILD[o.type].decoy).sort((a, b) => distance(ins, a) - distance(ins, b))[0];
   if (!witnessed && decoy && (!exposed.length || distance(ins, decoy) <= distance(ins, exposed[0]))) {
     return { ...base, verdict: 'raccoon', decoy, haulers, stashed };
   }
@@ -294,11 +310,12 @@ export function forecastInspection(s: GameState, ins: Inspection): InspectionFor
   const confiscated = ins.kind === 'sweep' ? exposed : ins.kind === 'power' ? exposed.slice(0, 1) : [];
   const deckTiles: number[] = [];
   if (ins.kind === 'sweep') {
-    const kept = new Set(stashed.map(o => idx(o.x, o.y)));
+    const kept = new Set(stashed.map((o) => idx(o.x, o.y)));
     const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
     for (const i of visible) if (s.deck[i] && i !== hatch && !kept.has(i)) deckTiles.push(i);
   }
-  const value = confiscated.reduce((a, o) => a + BUILD[o.type].cost, 0) + deckTiles.reduce((sum, i) => sum + (s.deck[i] >= 2 ? BUILD.carpet.cost : BUILD.deck.cost), 0);
+  const value = confiscated.reduce((a, o) => a + BUILD[o.type].cost, 0)
+    + deckTiles.reduce((sum, i) => sum + (s.deck[i] >= 2 ? BUILD.carpet.cost : BUILD.deck.cost), 0);
   return { visible, haulers, verdict: 'search', exposed, confiscated, stashed, deckTiles, value, crewHome, decoy: null, sign: null,
     splits: deckTiles.length > 0 && splitsHome(s, new Set(deckTiles)) };
 }
@@ -339,22 +356,28 @@ export function finding(types: BuildId[], sawBat: boolean) {
   const first = sorted[0];
   if (!first) return { points: 0, evidence: 'Nothing found', quote: 'Dust and a couple of loose tiles.' };
   if (sorted.length > 1 && weight(sorted[1]) >= 4) {
-    return { points: 8, evidence: BUILD[first].name + ' and ' + BUILD[sorted[1]].name, quote: `${BUILD[first].name}. ${BUILD[sorted[1]].name}. Someone lives up here.` };
+    return { points: 8, evidence: BUILD[first].name + ' and ' + BUILD[sorted[1]].name,
+      quote: `${BUILD[first].name}. ${BUILD[sorted[1]].name}. Someone lives up here.` };
   }
   if (first === 'pc' && sorted.includes('workbench')) {
     return { points: 4, evidence: 'Workbench and PC', quote: 'Workbench, computer… Who’s running a shop up here?' };
   }
-  return { points: weight(first), evidence: BUILD[first].name, quote: remarks[first] ?? `${BUILD[first].name}, up in the ceiling. That’s new.` };
+  return { points: weight(first), evidence: BUILD[first].name,
+    quote: remarks[first] ?? `${BUILD[first].name}, up in the ceiling. That’s new.` };
 }
 
 export const garyCanCover = (s: GameState, ins?: Inspection) =>
-  s.gary.insider && !s.gary.replaced && s.gary.coverWeek !== weekOf(dayOf(s.time)) && (!ins || (ins.kind !== 'fire' && ins.kind !== 'sweep'));
+  s.gary.insider && !s.gary.replaced && s.gary.coverWeek !== weekOf(dayOf(s.time))
+  && (!ins || (ins.kind !== 'fire' && ins.kind !== 'sweep'));
 
 export function coverInspection(s: GameState, ins: Inspection) {
   if (!garyCanCover(s, ins) || ins.state !== 'scheduled') return;
   s.gary.coverWeek = weekOf(dayOf(s.time));
   ins.state = 'done';
-  log(s, `Gary told ${INSPECTORS[ins.kind].who === 'Dale' ? 'Dale' : 'the front desk'} the ceiling above ${LAYOUT.rooms[ins.room].name} was already checked. He initialed the form himself.`, 'good', { x: ins.x, y: ins.y, layer: 1 });
+  log(s,
+    `Gary told ${INSPECTORS[ins.kind].who === 'Dale' ? 'Dale' : 'the front desk'} the ceiling above ${
+      LAYOUT.rooms[ins.room].name
+    } was already checked. He initialed the form himself.`, 'good', { x: ins.x, y: ins.y, layer: 1 });
   sfx('good');
 }
 
@@ -387,8 +410,13 @@ export function revealInspection(s: GameState, ins: Inspection) {
       s.objects = s.objects.filter((o) => o !== sign);
       markDirty();
     }
-    const aside = spent ? ' On the way out, they peeled the sign off and took it.' : second ? ' They did squint at it longer this time.' : '';
-    log(s, `${who} shined a flashlight on the ASBESTOS sign above ${room.name}, said "nope," and wrote it up as checked.${aside}`, 'good', focus);
+    const aside = spent
+      ? ' On the way out, they peeled the sign off and took it.'
+      : second
+      ? ' They did squint at it longer this time.'
+      : '';
+    log(s, `${who} shined a flashlight on the ASBESTOS sign above ${room.name}, said "nope," and wrote it up as checked.${aside}`, 'good',
+      focus);
     sfx('good');
     return;
   }
@@ -398,8 +426,10 @@ export function revealInspection(s: GameState, ins: Inspection) {
   }
 
   if (forecast.verdict === 'raccoon') {
-    const pair = s.objects.some(o => o.type === 'raccoon' && o !== forecast.decoy &&
-      forecast.visible.has(idx(o.x, o.y)) && distance(o, forecast.decoy!) <= Math.SQRT2);
+    const pair = s.objects.some((o) =>
+      o.type === 'raccoon' && o !== forecast.decoy
+      && forecast.visible.has(idx(o.x, o.y)) && distance(o, forecast.decoy!) <= Math.SQRT2
+    );
     const again = rs.decoys > 0 && room.id !== 'petpalace';
     const nextPrice = room.id === 'petpalace' ? DECOY_PRICES[0] : DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, rs.decoys + 1)];
     if (room.id !== 'petpalace') rs.decoys++;
@@ -410,8 +440,9 @@ export function revealInspection(s: GameState, ins: Inspection) {
     markDirty();
     unlock(s, 'RACCOONS');
     sfx('squeak');
-    pa(s, pair ? `Pest Control reports a breeding pair of raccoons above ${room.name}. Please do not feed them.` :
-      `Maintenance update: the noises in ${room.name} were a RACCOON. Pest control has been notified. Carry on, shoppers.`);
+    pa(s, pair
+      ? `Pest Control reports a breeding pair of raccoons above ${room.name}. Please do not feed them.`
+      : `Maintenance update: the noises in ${room.name} were a RACCOON. Pest control has been notified. Carry on, shoppers.`);
     log(
       s,
       again
@@ -425,12 +456,13 @@ export function revealInspection(s: GameState, ins: Inspection) {
 
   if (reporting) {
     // Direct resolution and legacy saves may have no recorded sweep.
-    const types = ins.findings ?? forecast.exposed.map(o => o.type);
+    const types = ins.findings ?? forecast.exposed.map((o) => o.type);
     const result = finding(types, !!ins.seen?.length);
     const positive = result.points > 0;
     transmit(s, 'maintenance', `${who} at ${room.name}. ${result.quote}`);
     // Older saves applied a sighting immediately. Never collect that penalty twice.
-    const gain = ins.sightingGain ?? raiseSuspicion(s, positive ? result.points : -2, who + ' above ' + room.name + ' · ' + result.evidence);
+    const gain = ins.sightingGain
+      ?? raiseSuspicion(s, positive ? result.points : -2, who + ' above ' + room.name + ' · ' + result.evidence);
     if (positive) {
       rs.complaint = 0;
       sfx('bad');
@@ -450,24 +482,26 @@ export function revealInspection(s: GameState, ins: Inspection) {
   const lost = new Set(confiscated);
   for (const i of deckTiles) s.deck[i] = 0;
   for (const c of s.crew) {
-    if (confiscated.some(o => o.id === c.bedId)) c.bedId = -1;
-    if (confiscated.some(o => o.id === c.useObj)) c.useObj = -1;
+    if (confiscated.some((o) => o.id === c.bedId)) c.bedId = -1;
+    if (confiscated.some((o) => o.id === c.useObj)) c.useObj = -1;
   }
-  if (stashed.length) log(s, `The Bats scrambled and carried ${count(stashed.length, 'item')} out of the zone before the ladder went up.`, 'info', focus);
+  if (stashed.length)
+    log(s, `The Bats scrambled and carried ${count(stashed.length, 'item')} out of the zone before the ladder went up.`, 'info', focus);
   if (confiscated.length || decks) {
     s.objects = s.objects.filter((o) => !lost.has(o));
     markDirty();
     trimStorage(s);
     const raid = ins.kind === 'sweep';
     if (raid) revalidateRoutes(s);
-    if (confiscated.some(o => s.crew.some(c => Object.values(c.favouriteSeats ?? {}).includes(o.id)))) {
+    if (confiscated.some((o) => s.crew.some((c) => Object.values(c.favouriteSeats ?? {}).includes(o.id)))) {
       remember(s, 'loss', 'Lost a favourite seat', -5, 1);
     }
     const gain = raiseSuspicion(s, raid ? Math.min(13, 4 + confiscated.length * 1.1 + decks * 0.08) : 4, `Evidence above ${room.name}`);
     rs.complaint = 0;
     sfx('bad');
-    moment(ins.kind, raid ? 'Police found evidence' : 'Electrician cut the splice', (raid ? count(decks, 'deck') + ' and ' + count(confiscated.length, 'item') : BUILD[confiscated[0].type].name) +
-      ' lost · $' + value + ' · ' + suspicionGain(gain) + ' Suspicion');
+    moment(ins.kind, raid ? 'Police found evidence' : 'Electrician cut the splice',
+      (raid ? count(decks, 'deck') + ' and ' + count(confiscated.length, 'item') : BUILD[confiscated[0].type].name)
+        + ' lost · $' + value + ' · ' + suspicionGain(gain) + ' Suspicion');
     if (raid) {
       pa(s, `Attention staff. Evidence of trespassers found above ${room.name}.`);
       log(s, `Police tore out ${count(decks, 'deck')} and took ${count(confiscated.length, 'item')} worth $${value} in all.`, 'bad', focus);

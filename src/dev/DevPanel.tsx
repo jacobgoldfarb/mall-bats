@@ -141,30 +141,30 @@ export function DevPanel() {
         ))}
       </div>
       <div class="dev-body">
-        {busy ? (
-          <div class="dev-busy">
-            <div>{busy.label}…</div>
-            <div class="dev-bar">
-              <i style={{ width: `${Math.round(busy.p * 100)}%` }} />
+        {busy
+          ? (
+            <div class="dev-busy">
+              <div>{busy.label}…</div>
+              <div class="dev-bar">
+                <i style={{ width: `${Math.round(busy.p * 100)}%` }} />
+              </div>
             </div>
-          </div>
-        ) : dev.tab === 'start' ? (
-          <StartTab run={run} />
-        ) : dev.tab === 'saves' ? (
-          <SavesTab s={s} />
-        ) : dev.tab === 'music' ? (
-          <MusicTab />
-        ) : !s ? (
-          <p class="dev-note">No game running. Use Start, or load a snapshot from Saves.</p>
-        ) : dev.tab === 'state' ? (
-          <StateTab s={s} />
-        ) : dev.tab === 'time' ? (
-          <TimeTab s={s} run={run} />
-        ) : dev.tab === 'crew' ? (
-          <CrewTab s={s} />
-        ) : (
-          <EventsTab s={s} />
-        )}
+          )
+          : dev.tab === 'start'
+          ? <StartTab run={run} />
+          : dev.tab === 'saves'
+          ? <SavesTab s={s} />
+          : dev.tab === 'music'
+          ? <MusicTab />
+          : !s
+          ? <p class="dev-note">No game running. Use Start, or load a snapshot from Saves.</p>
+          : dev.tab === 'state'
+          ? <StateTab s={s} />
+          : dev.tab === 'time'
+          ? <TimeTab s={s} run={run} />
+          : dev.tab === 'crew'
+          ? <CrewTab s={s} />
+          : <EventsTab s={s} />}
       </div>
       {status && <div class={`dev-status ${status.bad ? 'bad' : ''}`}>{status.text}</div>}
     </div>
@@ -216,7 +216,9 @@ function Seg({ value, options, onPick }: { value: string; options: [string, stri
 }
 
 /** Shows the live value; while focused it holds your draft until Enter/blur. */
-function NumField({ label, value, onSet, step = 1, hint }: { label: string; value: number; onSet: (n: number) => void; step?: number; hint?: string }) {
+function NumField(
+  { label, value, onSet, step = 1, hint }: { label: string; value: number; onSet: (n: number) => void; step?: number; hint?: string },
+) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft !== null && draft.trim() !== '' && !Number.isNaN(Number(draft))) onSet(Number(draft));
@@ -280,13 +282,18 @@ function MusicTab() {
           {track && <span>{elapsed(position)} / {elapsed(track.buffer.duration)}</span>}
         </div>
         {track && (
-          <input type="range" aria-label="Track position" min="0" max={track.buffer.duration} step="0.1"
-            value={position}
-            onInput={e => setDrag(e.currentTarget.valueAsNumber)}
-            onChange={e => { music.seek(e.currentTarget.valueAsNumber); setDrag(null); }} />
+          <input type="range" aria-label="Track position" min="0" max={track.buffer.duration} step="0.1" value={position}
+            onInput={(e) => setDrag(e.currentTarget.valueAsNumber)}
+            onChange={(e) => {
+              music.seek(e.currentTarget.valueAsNumber);
+              setDrag(null);
+            }}
+          />
         )}
         <div class="dev-row">
-          <Btn label={!music.active && track ? 'Skip' : 'Auto'} tone={!music.active && !track ? 'on' : undefined} onClick={() => music.auto()} />
+          <Btn label={!music.active && track ? 'Skip' : 'Auto'} tone={!music.active && !track ? 'on' : undefined}
+            onClick={() => music.auto()}
+          />
           <Btn label={music.paused ? 'Resume' : audio.ctx ? 'Pause' : 'Play'} onClick={() => {
             if (audio.ctx) music.togglePause();
             else audio.start();
@@ -296,36 +303,44 @@ function MusicTab() {
         <label class="dev-row">
           <span class="dev-label">Music</span>
           <input type="range" min="0" max="1" step="0.05" value={audio.volume.music}
-            onInput={e => {
+            onInput={(e) => {
               audio.start();
               audio.volume.music = e.currentTarget.valueAsNumber;
               audio.applyVolume();
               refresh();
-            }} />
+            }}
+          />
           <span>{Math.round(audio.volume.music * 100)}%</span>
         </label>
         {(!audio.volume.master || audio.muted) && <p class="dev-note">Master volume muted</p>}
       </Section>
       <Section title="House tapes">
-        {(Object.keys(tapeNames) as Tape[]).map(id => (
+        {(Object.keys(tapeNames) as Tape[]).map((id) => (
           <button class={`btn small ${track?.tape === id ? 'on' : 'ghost'}`} onClick={() => music.select(id)}>
             {tapeNames[id]}
-            <small>{music.loading?.tape === id ? 'Loading…' : music.failed === id ? 'Retry' :
-              track?.tape === id ? (music.paused ? 'Paused' : 'Playing') : scene.tapes.includes(id) ? 'In rotation' : 'Play'}</small>
+            <small>
+              {music.loading?.tape === id ? 'Loading…' : music.failed === id
+                ? 'Retry'
+                : track?.tape === id
+                ? (music.paused ? 'Paused' : 'Playing')
+                : scene.tapes.includes(id)
+                ? 'In rotation'
+                : 'Play'}
+            </small>
           </button>
         ))}
       </Section>
       <Section title="Live themes">
-        <Seg value={music.cue ?? ''} options={Object.entries(cueNames)} onPick={v => music.theme(v as Cue)} />
+        <Seg value={music.cue ?? ''} options={Object.entries(cueNames)} onPick={(v) => music.theme(v as Cue)} />
       </Section>
       <Section title="Event mix">
-        <Seg value={music.effect} options={effectNames.map(v => [v, v])} onPick={v => {
+        <Seg value={music.effect} options={effectNames.map((v) => [v, v])} onPick={(v) => {
           music.effect = v as typeof music.effect;
           music.applyMix();
         }} />
       </Section>
       <Section title="Listening from">
-        <Seg value={music.layer} options={layerNames.map(v => [v, v])} onPick={v => {
+        <Seg value={music.layer} options={layerNames.map((v) => [v, v])} onPick={(v) => {
           music.layer = v as typeof music.layer;
           music.applyMix();
         }} />
@@ -334,7 +349,8 @@ function MusicTab() {
   );
 }
 
-let startOpts: A.ScenarioOptions & { seedText: string } = { stage: 'mid', difficulty: 'normal', mode: 'instant', style: 'good', seedText: '' };
+let startOpts: A.ScenarioOptions & { seedText: string } = { stage: 'mid', difficulty: 'normal', mode: 'instant', style: 'good',
+  seedText: '' };
 
 function StartTab({ run }: { run: (label: string, fn: (p: (n: number) => void) => Promise<string | void>) => void }) {
   const o = startOpts;
@@ -389,14 +405,18 @@ function StartTab({ run }: { run: (label: string, fn: (p: (n: number) => void) =
         </div>
         <label class="dev-row">
           <span class="dev-label">Seed</span>
-          <input class="dev-input" placeholder="random" value={o.seedText} onInput={(e) => set({ seedText: (e.target as HTMLInputElement).value })} />
+          <input class="dev-input" placeholder="random" value={o.seedText}
+            onInput={(e) => set({ seedText: (e.target as HTMLInputElement).value })}
+          />
           {app.state && <Btn label="Use current" onClick={() => set({ seedText: String(app.state!.seed) })} />}
         </label>
       </Section>
       <div class="dev-actions">
         <Btn label={`Start ${stage.name}`} tone="on" onClick={go} />
       </div>
-      <p class="dev-note">Heads up: the game autosaves daily, so a sandbox overwrites your normal Continue save. Snapshot first if you care.</p>
+      <p class="dev-note">
+        Heads up: the game autosaves daily, so a sandbox overwrites your normal Continue save. Snapshot first if you care.
+      </p>
     </>
   );
 }
@@ -415,9 +435,7 @@ function StateTab({ s }: { s: GameState }) {
       <Section title="Meters">
         <NumField label="Suspicion" value={Math.round(s.suspicion)} step={10} onSet={res('suspicion')} hint={susLvl} />
         <div class="dev-seg dev-indent">
-          {SUSPICION_LEVELS.map((l) => (
-            <Btn label={l.name} title={l.desc} onClick={act((x) => A.setResource(x, 'suspicion', l.at + 2))} />
-          ))}
+          {SUSPICION_LEVELS.map((l) => <Btn label={l.name} title={l.desc} onClick={act((x) => A.setResource(x, 'suspicion', l.at + 2))} />)}
         </div>
         <NumField label="Mood" value={Math.round(s.mood)} step={10} onSet={res('mood')} />
         <NumField label="Misery" value={s.miserable} step={1} onSet={res('miserable')} hint="18 = someone quits" />
@@ -426,7 +444,9 @@ function StateTab({ s }: { s: GameState }) {
       <Section title={`Level ${s.level}: ${LEVELS[s.level - 1].title}`}>
         <div class="dev-seg">
           {LEVELS.map((l, i) => (
-            <button class={`btn small ${s.level === i + 1 ? 'on' : 'ghost'}`} title={`${l.title} ($${l.earned})`} onClick={act((x) => A.setLevel(x, i + 1))}>
+            <button class={`btn small ${s.level === i + 1 ? 'on' : 'ghost'}`} title={`${l.title} ($${l.earned})`}
+              onClick={act((x) => A.setLevel(x, i + 1))}
+            >
               {i + 1}
             </button>
           ))}
@@ -435,9 +455,7 @@ function StateTab({ s }: { s: GameState }) {
       </Section>
       <Section title="Stamps">
         <div class="dev-grid">
-          {A.STAMPS.map((p) => (
-            <Btn label={p.name} title={p.desc} onClick={act(p.apply, p.name)} />
-          ))}
+          {A.STAMPS.map((p) => <Btn label={p.name} title={p.desc} onClick={act(p.apply, p.name)} />)}
         </div>
       </Section>
       <Section title="Cheats (held every frame)">
@@ -451,7 +469,9 @@ function StateTab({ s }: { s: GameState }) {
           ] as [keyof Cheats, string][]
         ).map(([k, label]) => (
           <label class="dev-check">
-            <input type="checkbox" checked={dev.cheats[k]} onChange={(e) => (setCheat(k, (e.target as HTMLInputElement).checked), refresh())} />
+            <input type="checkbox" checked={dev.cheats[k]}
+              onChange={(e) => (setCheat(k, (e.target as HTMLInputElement).checked), refresh())}
+            />
             {label}
           </label>
         ))}
@@ -497,14 +517,18 @@ function TimeTab({ s, run }: { s: GameState; run: (label: string, fn: (p: (n: nu
             {app.paused ? 'Paused' : 'Pause'}
           </button>
           {[...SPEEDS, 20, 60].map((n) => (
-            <button class={`btn small ${app.speed === n ? 'on' : 'ghost'}`} onClick={() => ((app.speed = n), (app.paused = false), refresh())}>
+            <button class={`btn small ${app.speed === n ? 'on' : 'ghost'}`}
+              onClick={() => ((app.speed = n), (app.paused = false), refresh())}
+            >
               {n}×
             </button>
           ))}
         </div>
       </Section>
       <Section title="Fast-forward (the sim really runs)">
-        <p class="dev-note">{style ? `Modals answered as ${style} (autoplay).` : 'Stops at the first modal. Turn on autoplay to push through.'}</p>
+        <p class="dev-note">
+          {style ? `Modals answered as ${style} (autoplay).` : 'Stops at the first modal. Turn on autoplay to push through.'}
+        </p>
         <div class="dev-grid">
           {PHASES.map(([ph, label]) => (
             <Btn
@@ -513,8 +537,7 @@ function TimeTab({ s, run }: { s: GameState; run: (label: string, fn: (p: (n: nu
                 run(`Skipping to ${label}`, async () => {
                   const r = await A.skipToPhase(s, ph, style);
                   return r.stopped ? `Stopped: ${r.stopped}` : `Now ${formatClock(s.time)}`;
-                })
-              }
+                })}
             />
           ))}
           <Btn label="+1 hour" onClick={ff('+1 hour', 60)} />
@@ -526,7 +549,9 @@ function TimeTab({ s, run }: { s: GameState; run: (label: string, fn: (p: (n: nu
         <p class="dev-note">Skipped scripted events don't fire, except store closures, which are replayed. Crew are sent home.</p>
         <div class="dev-row">
           <span class="dev-label">Day</span>
-          <input class="dev-input short" placeholder={String(dayOf(s.time))} value={warpDay} onInput={(e) => (warpDay = (e.target as HTMLInputElement).value)} />
+          <input class="dev-input short" placeholder={String(dayOf(s.time))} value={warpDay}
+            onInput={(e) => (warpDay = (e.target as HTMLInputElement).value)}
+          />
           <span class="dev-label">Hour</span>
           <input class="dev-input short" value={warpHour} onInput={(e) => (warpHour = (e.target as HTMLInputElement).value)} />
           <Btn
@@ -540,7 +565,9 @@ function TimeTab({ s, run }: { s: GameState; run: (label: string, fn: (p: (n: nu
         </div>
         <div class="dev-grid">
           {A.DATES.map((d) => (
-            <Btn label={d.name} title={`${formatDate(d.day)} ${d.hour}:00`} onClick={act((x) => A.warpToDay(x, d.day, d.hour), `Warped to ${d.name}`)} />
+            <Btn label={d.name} title={`${formatDate(d.day)} ${d.hour}:00`}
+              onClick={act((x) => A.warpToDay(x, d.day, d.hour), `Warped to ${d.name}`)}
+            />
           ))}
         </div>
       </Section>
@@ -584,9 +611,7 @@ function CrewTab({ s }: { s: GameState }) {
         <div class="dev-row">
           <select class="dev-input" value={addArchetype} onChange={(e) => (addArchetype = (e.target as HTMLSelectElement).value)}>
             <option value="">random archetype</option>
-            {A.ARCHETYPE_IDS.map((id) => (
-              <option value={id}>{id}</option>
-            ))}
+            {A.ARCHETYPE_IDS.map((id) => <option value={id}>{id}</option>)}
           </select>
           <Btn label="Add" onClick={act((x) => void A.addBat(x, addArchetype), 'Bat added')} />
           <Btn label="+3" onClick={act((x) => void [0, 1, 2].forEach(() => A.addBat(x)), '3 Bats added')} />
@@ -615,9 +640,7 @@ function EventsTab({ s }: { s: GameState }) {
     <>
       <Section title="Situations">
         <div class="dev-grid">
-          {A.SITUATIONS.map((x) => (
-            <Btn label={x.name} title={x.desc} onClick={act(x.run, x.name)} />
-          ))}
+          {A.SITUATIONS.map((x) => <Btn label={x.name} title={x.desc} onClick={act(x.run, x.name)} />)}
         </div>
       </Section>
       <Section title="Inspection over home">
@@ -631,7 +654,10 @@ function EventsTab({ s }: { s: GameState }) {
         />
         <div class="dev-grid">
           {A.INSPECTION_KINDS.map((k: InspectionKind) => (
-            <Btn label={k} onClick={act((x) => (A.triggerInspection(x, k, inspectNow) ? undefined : 'Could not place one (no free room near home?)'), `${k} inspection scheduled`)} />
+            <Btn label={k}
+              onClick={act((x) => (A.triggerInspection(x, k, inspectNow) ? undefined : 'Could not place one (no free room near home?)'),
+                `${k} inspection scheduled`)}
+            />
           ))}
         </div>
       </Section>
@@ -639,24 +665,22 @@ function EventsTab({ s }: { s: GameState }) {
         <div class="dev-row">
           <select class="dev-input" value={storeToClose} onChange={(e) => (storeToClose = (e.target as HTMLSelectElement).value)}>
             <option value="">pick a store…</option>
-            {stores.map((r) => (
-              <option value={r.id}>{r.name}</option>
-            ))}
+            {stores.map((r) => <option value={r.id}>{r.name}</option>)}
           </select>
           <Btn label="Close" onClick={act((x) => (storeToClose ? void closeStore(x, storeToClose) : 'Pick a store'))} />
         </div>
       </Section>
       <Section title="Hijinx">
         <div class="dev-grid">
-          {HIJINX_KEYS.map((k) => (
-            <Btn label={k} onClick={act((x) => (A.fireHijinx(x, k) ? undefined : 'No Bat available'))} />
-          ))}
+          {HIJINX_KEYS.map((k) => <Btn label={k} onClick={act((x) => (A.fireHijinx(x, k) ? undefined : 'No Bat available'))} />)}
         </div>
       </Section>
       <Section title="Random events">
         <div class="dev-grid">
           {devEvents.random().map((k) => (
-            <Btn label={k} onClick={act((x) => (A.fireRandom(x, k) ? undefined : `${k}: conditions weren't met, fired anyway`), `Fired ${k}`)} />
+            <Btn label={k}
+              onClick={act((x) => (A.fireRandom(x, k) ? undefined : `${k}: conditions weren't met, fired anyway`), `Fired ${k}`)}
+            />
           ))}
         </div>
       </Section>
@@ -700,7 +724,9 @@ function SavesTab({ s }: { s: GameState | null }) {
       {s && (
         <Section title="Snapshot current game">
           <div class="dev-row">
-            <input class="dev-input" placeholder={`day${dayOf(s.time)}-lv${s.level}`} value={snapName} onInput={(e) => (snapName = (e.target as HTMLInputElement).value)} />
+            <input class="dev-input" placeholder={`day${dayOf(s.time)}-lv${s.level}`} value={snapName}
+              onInput={(e) => (snapName = (e.target as HTMLInputElement).value)}
+            />
             <Btn
               label="Save"
               tone="on"

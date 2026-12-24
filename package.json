@@ -12,6 +12,10 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
+    "format": "dprint fmt",
+    "format:check": "dprint check",
+    "lint": "oxlint src scripts electron art/assets.ts vite.config.ts",
+    "review": "npm run format:check && npm run lint && tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "desktop": "npm run build && electron .",
@@ -83,6 +87,7 @@
     }
   },
   "devDependencies": {
+    "@dprint/typescript": "0.104.2",
     "@fontsource/jersey-10": "^5.3.0",
     "@fontsource/pixelify-sans": "^5.3.0",
     "@fontsource/vt323": "^5.3.0",
@@ -91,8 +96,10 @@
     "@types/pngjs": "^6.0.5",
     "concurrently": "^10.0.6",
     "cross-env": "^10.1.0",
+    "dprint": "0.67.2",
     "electron": "^45.2.1",
     "electron-builder": "^26.18.0",
+    "oxlint": "1.99.0",
     "pngjs": "^7.0.0",
     "preact": "^11.1.1",
     "typescript": "^7.0.2",

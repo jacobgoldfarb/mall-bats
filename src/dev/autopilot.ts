@@ -86,13 +86,12 @@ export function resolveModals(s: GameState, style: Playstyle) {
   for (let guard = 0; s.modals.length && guard < 20; guard++) {
     const m = s.modals[0];
     const open = m.choices.filter((c) => !c.disabled);
-    const choice =
-      style === 'good'
-        ? (open.find((c) => c.action !== 'gary_insider') ?? open[0])
-        : style === 'bad'
-          ? // takes on mouths it can't feed, leaves jailed Bats to rot, otherwise the last (usually worst) option
-            (open.find((c) => c.action.startsWith('recruit:') || c.action.startsWith('wait:')) ?? open[open.length - 1])
-          : pick(open.length ? open : m.choices);
+    const choice = style === 'good'
+      ? (open.find((c) => c.action !== 'gary_insider') ?? open[0])
+      : style === 'bad'
+      // takes on mouths it can't feed, leaves jailed Bats to rot, otherwise the last (usually worst) option
+      ? (open.find((c) => c.action.startsWith('recruit:') || c.action.startsWith('wait:')) ?? open[open.length - 1])
+      : pick(open.length ? open : m.choices);
     resolveModal(s, m.id, (choice ?? m.choices[0]).action);
   }
 }
@@ -216,7 +215,9 @@ export interface SimResult {
  * Without one, it stops at the first modal so you can answer it yourself.
  * Yields to the browser every half day so the page stays responsive.
  */
-export async function simulate(s: GameState, minutes: number, style: Playstyle | null, onProgress?: (done: number) => void, until?: (s: GameState) => boolean): Promise<SimResult> {
+export async function simulate(s: GameState, minutes: number, style: Playstyle | null, onProgress?: (done: number) => void,
+  until?: (s: GameState) => boolean): Promise<SimResult>
+{
   const start = s.time;
   let lastHour = -1;
   let sinceYield = 0;
