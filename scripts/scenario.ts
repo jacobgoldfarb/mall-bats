@@ -1,3 +1,4 @@
+import { traceCrew, type CrewDecision } from '../src/game/trace';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { newGame } from '../src/game/create';
@@ -15,6 +16,7 @@ const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   save: { type: 'string' },
   inputs: { type: 'string' },
   json: { type: 'boolean' },
+  trace: { type: 'string' },
 } });
 const name = positionals[0] ?? 'opening';
 const seed = Number(values.seed ?? 7);
@@ -63,12 +65,21 @@ const start = state.nextId;
 const inputs: Input[] = values.inputs ? JSON.parse(readFileSync(values.inputs, 'utf8')) : [];
 if (!Array.isArray(inputs)) throw new Error('Expected an array of commands and advances');
 if (values.minutes) inputs.push({ type: 'advance', minutes: Number(values.minutes) });
+const trace: CrewDecision[] | undefined = values.trace === undefined ? undefined : [];
+if (trace) {
+  const filter = values.trace!.toLowerCase();
+  traceCrew(state, (e) => {
+    if (filter === 'all' || String(e.crewId) === filter || e.name.toLowerCase() === filter) trace.push(e);
+  });
+}
 replay(state, inputs);
 const after = summary(state);
 if (values.save) writeFileSync(values.save, serializeGame(state));
 const events = state.log.filter((l) => l.id >= start);
-if (values.json) console.log(JSON.stringify({ before, inputs, events, after }));
+if (values.json) console.log(JSON.stringify({ before, inputs, events, after, trace }));
 else {
   for (const e of events) console.log(e.t, e.text);
+  for (const d of trace ?? [])
+    console.log(d.time, d.name, d.assigned, d.from, '->', d.to, d.blocked ?? '', d.thought, d.retryAt ? 'retry at ' + d.retryAt : '');
   console.log(after);
 }

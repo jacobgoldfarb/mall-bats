@@ -103,6 +103,8 @@ Shoppers leave at closing. Store clerks stay for 24–40 minutes and food staff 
 
 ## Building and moving
 
+A successful build, move or demolition settles objectives immediately. For a drag, `executeDrag` applies all affordable tiles in the same retry order used by the placement preview, then settles objectives once. Rewards become available on the next action. Record the entire drag as one `buildArea` or `demolishArea` command.
+
 `deck` stores 0 for bare ceiling, 1 for plywood, and 2–4 for the carpet colours. Any positive value is walkable flooring. Carpet costs $19, including $6 for the deck, and reduces noise on its tile by 35%. Stronger egg-crate insulation takes precedence. Wall to Wall checks every open ceiling tile except the hatch.
 
 Portable gear and corrections within ten game minutes of purchase move instantly for free. Other moves reserve the destination and charge 10% rounded up. A Bat walks to the old tile and carries the item to the destination for 5 energy. The source remains occupied until delivery. The reservation, fee and carrier survive saving. Interrupted moves refund the fee.

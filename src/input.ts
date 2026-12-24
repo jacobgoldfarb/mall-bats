@@ -1,4 +1,4 @@
-import { execute } from './game/commands';
+import { execute, executeDrag } from './game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
   speedLocked, SPEEDS } from './app';
 import { audio } from './audio/audio';
@@ -6,9 +6,7 @@ import { BUILD, CARPETS } from './game/defs';
 import { openJobs } from './ui/jobs';
 import { allHome } from './ui/hud';
 import { idx, inBounds } from './game/layout';
-import { updateObjectives } from './game/sim';
 import { haulPose } from './render/haul';
-import { visitDrag } from './render/placement';
 import { getDerived } from './game/world';
 
 const keys = new Set<string>();
@@ -23,26 +21,6 @@ function dragTiles(x0: number, y0: number, x1: number, y1: number) {
     for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++)
       if (inBounds(x, y)) pending.push([x, y]);
   return pending;
-}
-
-function placeRect(x0: number, y0: number, x1: number, y1: number) {
-  const s = app.state!;
-  const type = app.view.build!;
-  const pending = dragTiles(x0, y0, x1, y1);
-  let lastErr: string | null = null;
-  let short = false;
-  const placed = visitDrag(pending, (x, y) => {
-    const err = execute(s, { type: 'build', item: type, x, y, swatch: app.view.carpet });
-    if (err === 'Not enough cash') short = true;
-    if (err) lastErr = err;
-    return !err;
-  });
-  if (placed) audio.play('build');
-  else if (lastErr) {
-    toast(lastErr, 'bad');
-    audio.play('bad');
-  }
-  if (placed && short) toast('Not enough cash for every tile', 'bad');
 }
 
 function pickCrew(sx: number, sy: number) {
@@ -185,9 +163,18 @@ export function attachInput(canvas: HTMLCanvasElement) {
         selectBuild(null);
       }
     } else if (app.view.build) {
-      const draggable = app.view.build === 'deck' || app.view.build === 'carpet' || app.view.build === 'foam';
-      if (draggable) placeRect(start.x, start.y, t.x, t.y);
-      else {
+      const item = app.view.build;
+      if (item === 'deck' || item === 'carpet' || item === 'foam') {
+        const tiles = dragTiles(start.x, start.y, t.x, t.y);
+        if (!tiles.length) return;
+        const { count, short, error } = executeDrag(app.state, { type: 'buildArea', item, tiles, swatch: app.view.carpet });
+        if (count) audio.play('build');
+        else if (error) {
+          toast(error, 'bad');
+          audio.play('bad');
+        }
+        if (count && short) toast('Not enough cash for every tile', 'bad');
+      } else {
         const err = execute(app.state, { type: 'build', item: app.view.build, x: t.x, y: t.y, flipped: app.view.flip });
         if (err) {
           toast(err, 'bad');
@@ -198,22 +185,15 @@ export function attachInput(canvas: HTMLCanvasElement) {
         }
       }
     } else if (app.view.demolish) {
-      const s = app.state;
-      let lastErr: string | null = null;
-      // A bridge tile can become removable after the tiles beyond it are gone.
-      // Successful tiles leave the queue so removing gear preserves its deck.
-      const removed = visitDrag(dragTiles(start.x, start.y, t.x, t.y), (x, y) => {
-        const err = execute(s, { type: 'demolish', x, y, layer: app.view.layer });
-        if (err && err !== 'Nothing to remove') lastErr = err;
-        return !err;
-      });
-      if (removed) audio.play('demolish');
-      else if (lastErr) {
-        toast(lastErr, 'bad');
+      const tiles = dragTiles(start.x, start.y, t.x, t.y);
+      if (!tiles.length) return;
+      const { count, error } = executeDrag(app.state, { type: 'demolishArea', layer: app.view.layer, tiles });
+      if (count) audio.play('demolish');
+      else if (error && error !== 'Nothing to remove') {
+        toast(error, 'bad');
         audio.play('bad');
       }
     }
-    updateObjectives(app.state);
     refresh();
   });
 

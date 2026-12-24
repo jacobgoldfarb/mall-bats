@@ -1,12 +1,15 @@
 import { pathScratch } from './navigation';
 import { N } from '../layout';
 import { Rng } from '../rng';
-import type { GameState } from '../state';
+import type { Crew, GameState } from '../state';
 import type { Moment, Sfx } from '../ops';
+
+type DecisionObserver = (crew: Crew, from: Crew['state'], assigned: Crew['activeJob'], blocked: string | null) => void;
 
 function createRuntime(s: GameState) {
   return {
     rand: new Rng(s),
+    onCrewDecision: undefined as DecisionObserver | undefined,
     noiseField: new Float32Array(N),
     crewDanger: new Float32Array(N),
     floorAvoid: new Float32Array(N),

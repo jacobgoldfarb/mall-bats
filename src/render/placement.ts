@@ -1,3 +1,5 @@
+import { visitDrag } from '../game/rules/drag';
+export { visitDrag };
 import { BUILD, type BuildId } from '../game/defs';
 import { idx } from '../game/layout';
 import { buildCost, moveBlocked, moveCost } from '../game/sim';
@@ -10,22 +12,6 @@ export function previewPlacement(s: GameState, type: BuildId, x: number, y: numb
   const cost = moving ? moveCost(s, moving, x, y) : buildCost(s, type, x, y);
   const parts = moving ? 0 : BUILD[type].parts ?? 0;
   return { error, cost, parts, short: !moving && (s.cash < cost || s.parts < parts) };
-}
-
-// A later tile can connect an earlier tile to home. Use the same order for
-// preview and release so a limited budget buys the highlighted tiles first.
-export function visitDrag(tiles: [number, number][], place: (x: number, y: number) => boolean) {
-  const pending = tiles.slice();
-  let progress = true;
-  while (progress && pending.length) {
-    progress = false;
-    for (let i = pending.length - 1; i >= 0; i--) {
-      if (!place(...pending[i])) continue;
-      pending.splice(i, 1);
-      progress = true;
-    }
-  }
-  return tiles.length - pending.length;
 }
 
 export function previewDrag(s: GameState, type: 'deck' | 'carpet' | 'foam', tiles: [number, number][]) {

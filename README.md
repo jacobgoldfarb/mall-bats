@@ -26,6 +26,7 @@ npm run dev          # http://localhost:5173
 | `npm run steam:build -- --win --mac` | Build Windows x64 and universal macOS [Steam depots](scripts/steam/README.md) on a Mac |
 | `npm run build:sync` | On a Mac, rebuild the web game and both Steam depots together, then refresh all three game ZIPs |
 | `npm run balance -- normal <seed>` | Play a full game with the balance bot ([Bun](https://bun.sh) required) |
+| `bun scripts/compare.ts --baseline HEAD --seeds 6` | Compare balance against a Git revision with [paired runs](docs/MECHANICS.md#compare-balance) |
 
 ## Reviewing a change
 

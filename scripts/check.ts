@@ -1,3 +1,4 @@
+import { checkDiagnostics } from './check-diagnostics';
 import { checkArchitecture } from './check-architecture';
 import { runtime } from '../src/game/engine/runtime';
 import { checkTransitions } from './check-transitions';
@@ -1722,6 +1723,7 @@ foodCourtDay();
 foodCourtTalk();
 determinism();
 checkArchitecture();
+checkDiagnostics();
 orchestration();
 newSystems();
 checkHomeDetails();

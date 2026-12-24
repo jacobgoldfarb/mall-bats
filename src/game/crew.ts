@@ -60,13 +60,17 @@ function waitingForCut(s: GameState, c: Crew) {
     && s.objects.find((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex.zalez);
 }
 
+function planBlocker(s: GameState, c: Crew, job: JobId): string | null {
+  if (c.calledOff === shiftKey(s)) return 'Called off';
+  if (job === 'rest') return null;
+  if (job === 'zalez' && waitingForCut(s, c) && c.energy >= TIRED_ENERGY && c.waitUntil <= s.time
+    && (c.jobCooldown.zalez ?? 0) <= s.time) return null;
+  return jobUnavailable(s, c, job);
+}
+
 export function planJob(s: GameState, c: Crew): JobId {
   const job = assignedJob(s, c);
-  if (c.calledOff === shiftKey(s) || job === 'rest') return 'rest';
-  if (job === 'zalez' && waitingForCut(s, c) && c.energy >= TIRED_ENERGY && c.waitUntil <= s.time
-    && (c.jobCooldown.zalez ?? 0) <= s.time) return job;
-  if (jobUnavailable(s, c, job)) return 'rest';
-  return job;
+  return planBlocker(s, c, job) ? 'rest' : job;
 }
 
 export function currentJob(s: GameState, c: Crew): JobId {
@@ -709,18 +713,23 @@ function randomDeck(s: GameState, near?: { x: number; y: number }): number | nul
 }
 
 function decide(s: GameState, c: Crew) {
-  const job = planJob(s, c);
+  const from = c.state;
+  const assigned = assignedJob(s, c);
+  const blocked = planBlocker(s, c, assigned);
+  const job = blocked ? 'rest' : assigned;
+  const routeError = chooseActivity(s, c, job);
+  runtime(s).onCrewDecision?.(c, from, assigned, routeError ?? blocked);
+}
+
+function chooseActivity(s: GameState, c: Crew, job: JobId) {
   const canWork = job !== 'rest';
   const phase = phaseAt(s.time);
 
   if (c.layer === 0) {
-    if (canWork) startWork(s, c, job);
-    else {
-      const assigned = assignedJob(s, c);
-      const why = assigned !== 'rest' && jobUnavailable(s, c, assigned);
-      sendCrewHome(s, c, why ? `Heading home. ${why}` : 'Heading home');
-    }
-    return;
+    if (canWork) return startWork(s, c, job);
+    const assigned = assignedJob(s, c);
+    const why = assigned !== 'rest' && jobUnavailable(s, c, assigned);
+    return sendCrewHome(s, c, why ? `Heading home. ${why}` : 'Heading home');
   }
   if (c.energy > ERRAND_MIN_ENERGY && startErrand(s, c)) return;
   if (canWork) return startWork(s, c, job);
@@ -783,7 +792,7 @@ function startWork(s: GameState, c: Crew, job: JobId) {
     setThought(c, `Can't reach ${JOB[job].name}`);
     c.state = 'idle';
     c.timer = 2;
-    return;
+    return 'No route to job';
   }
   c.activeJob = job;
   c.state = 'toWork';

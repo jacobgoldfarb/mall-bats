@@ -1,3 +1,4 @@
+import { assertInvariants } from './invariants';
 import { newGame } from '../src/game/create';
 import { manage } from '../src/dev/autopilot';
 import { execute } from '../src/game/commands';
@@ -29,6 +30,7 @@ while (!s.over) {
   }
   if (minuteOfDay(s.time) % 60 < 5) manage(s, 'good');
   tick(s, 5);
+  assertInvariants(s);
   if (report) {
     for (const i of s.inspections) {
       if (orders.has(i.id)) continue;

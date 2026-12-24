@@ -7,12 +7,19 @@ import { orderDay, scheduledJob, routine, setAssignment, type Shift } from './or
 import { resolveModal, showVisitor } from './events';
 import { keepPlaying, leaseTenant } from './ending';
 import { placeObject, demolishAt, moveObject, rotateObject, upgradeObject, clearJam } from './rules/construction';
-import { buyFood, leaseKiosk, openPopup } from './sim';
+import { buyFood, leaseKiosk, openPopup, updateObjectives } from './sim';
+import { inBounds, idx, N } from './layout';
+import { visitDrag } from './rules/drag';
 import { forkGame } from './serialization';
 import type { Crew, GameState } from './state';
 import type { ChoiceAction } from './choices';
 
-export type Command =
+type Drag = { tiles: [number, number][] } & (
+  | { type: 'buildArea'; item: 'deck' | 'carpet' | 'foam'; swatch?: number }
+  | { type: 'demolishArea'; layer: 0 | 1 }
+);
+
+type Single =
   | { type: 'assignJob'; crewId: number; shift: Shift; job: JobId }
   | { type: 'build'; item: BuildId; x: number; y: number; flipped?: boolean; swatch?: number }
   | { type: 'move'; objectId: number; x: number; y: number; flipped?: boolean }
@@ -29,6 +36,8 @@ export type Command =
   | { type: 'leaseTenant'; room: number; tenant: string }
   | { type: 'visit'; visitorId: number }
   | { type: 'resolveChoice'; modalId: number; choice: ChoiceAction };
+
+export type Command = Single | Drag;
 
 export function offered(s: GameState, shift: Shift, job: JobId) {
   const def = JOB[job];
@@ -60,7 +69,47 @@ export function staffing(s: GameState, selected: Crew | null, shift: Shift, job:
   return { staff, cap, reserved, once, off, unavailable };
 }
 
+// Check replay input before the first mutation. A repeated demolition coordinate
+// could otherwise remove both the object and the deck underneath.
+function validDrag(a: Drag) {
+  if (a.type === 'buildArea' && !['deck', 'carpet', 'foam'].includes(a.item)) return false;
+  if (a.type === 'demolishArea' && a.layer !== 0 && a.layer !== 1) return false;
+  if (!Array.isArray(a.tiles) || !a.tiles.length || a.tiles.length > N) return false;
+  const seen = new Set<number>();
+  for (const tile of a.tiles) {
+    if (!Array.isArray(tile) || tile.length !== 2) return false;
+    const [x, y] = tile;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inBounds(x, y) || seen.has(idx(x, y))) return false;
+    seen.add(idx(x, y));
+  }
+  return true;
+}
+
+// A drag is one player action. Its reward cannot pay for more tiles in the same drag.
+export function executeDrag(s: GameState, a: Drag) {
+  if (!validDrag(a)) return { count: 0, short: false, error: 'Invalid drag' };
+  let lastError: string | null = null;
+  let short = false;
+  const count = visitDrag(a.tiles, (x, y) => {
+    const error = a.type === 'buildArea'
+      ? apply(s, { type: 'build', item: a.item, swatch: a.swatch, x, y })
+      : apply(s, { type: 'demolish', layer: a.layer, x, y });
+    if (error === 'Not enough cash') short = true;
+    if (error && (error !== 'Nothing to remove' || !lastError)) lastError = error;
+    return !error;
+  });
+  if (count) updateObjectives(s);
+  return { count, short, error: count ? null : lastError ?? 'Out of bounds' };
+}
+
 export function execute(s: GameState, a: Command): string | null {
+  if (a.type === 'buildArea' || a.type === 'demolishArea') return executeDrag(s, a).error;
+  const error = apply(s, a);
+  if (error === null && (a.type === 'build' || a.type === 'move' || a.type === 'demolish')) updateObjectives(s);
+  return error;
+}
+
+function apply(s: GameState, a: Single): string | null {
   if (a.type === 'keepPlaying' && s.over?.endless) {
     keepPlaying(s);
     return null;
