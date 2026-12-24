@@ -1,7 +1,7 @@
 import { coverInspection, garyCanCover } from './inspect';
 import { knockCeiling, feedTamagotchi, feedBlocked } from './npc';
 import { BUILD, canRotate, CARPETS, JOB, KIOSK_LEVEL, POPUP_LEVEL, isTipJob, type JobId, type BuildId } from './defs';
-import { MAX_PER_SPOT, callOff, callAllHome, onlyToday, shiftKey, shiftNow } from './crew';
+import { MAX_PER_SPOT, callOff, callAllHome, shiftKey, shiftNow } from './crew';
 import { levelOf } from './ops';
 import { orderDay, scheduledJob, routine, setAssignment, type Shift } from './orders';
 import { resolveModal, showVisitor } from './events';
@@ -61,7 +61,7 @@ export function staffing(s: GameState, selected: Crew | null, shift: Shift, job:
   const cap = capacity(s, job);
   const reserved = once ? 0 : crew.filter((c) => routine(c, shift) === job && !staff.includes(c) && c !== selected).length;
   const off = selected && shiftNow(s) === shift && selected.calledOff === shiftKey(s);
-  const unavailable = off && once && onlyToday(s, job)
+  const unavailable = off && once
     ? `${selected.name} is off this shift`
     : staff.length + reserved >= cap
     ? 'Full'

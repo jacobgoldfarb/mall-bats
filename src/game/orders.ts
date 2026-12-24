@@ -1,4 +1,4 @@
-import { isTipJob, type JobId } from './defs';
+import { JOB, isTipJob, type JobId } from './defs';
 import type { Crew, GameState } from './state';
 import { dayOf, mallHours, md, minuteOfDay, nightEnd, phaseAt } from './time';
 
@@ -18,12 +18,11 @@ export function nightOrderDay(s: GameState) {
 }
 
 export function orderDay(s: GameState, job: JobId) {
-  if (job === 'doorbuster') {
-    for (let k = 0; k <= 3; k++) {
-      const day = dayOf(s.time) + k;
-      const [m, d] = md(day);
-      if (m === 11 && d === 26 && s.time < day * 1440 + mallHours(day)!.close) return day;
-    }
+  const only = JOB[job].only;
+  if (only) {
+    const day = dayOf(s.time);
+    const [month, date] = md(day);
+    return month === only[0] && date === only[1] && phaseAt(s.time) === 'open' ? day : null;
   }
   if (isTipJob(job) && s.score && s.score.usesLeft > 0) {
     // Charm uses its own work cycle and payout in place of the generic score.

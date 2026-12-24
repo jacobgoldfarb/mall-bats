@@ -45,7 +45,6 @@ export function clearJam(s: GameState, o: Placed): string | null {
 }
 
 const CARPET_UPGRADE = BUILD.carpet.cost - BUILD.deck.cost;
-export const startingCost = (s: GameState, type: BuildId) => type === 'carpet' && s.deck.includes(1) ? CARPET_UPGRADE : BUILD[type].cost;
 
 export const buildCost = (s: GameState, type: BuildId, x: number, y: number) =>
   type === 'carpet' && inBounds(x, y) && s.deck[idx(x, y)] === 1

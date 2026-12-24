@@ -12,8 +12,8 @@ import { moodReport, MEALTIME_PRICE, LOW_MOOD, MEAL_HOURS, mealNeed, moodTarget 
 import { feedBlocked, KNOCK_RANGE, knockBlocked } from '../game/npc';
 import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
 import { suspicionGain, suspicionLevel, auctionBid, levelOf } from '../game/ops';
-import { haulPreview, buildCost, startingCost, moveCost, MOVE_ENERGY, deckRemovalBlocked, removalCash, noiseCoverFactor, powerCap,
-  powerProjected, powerProjectRatio } from '../game/sim';
+import { haulPreview, buildCost, moveCost, MOVE_ENERGY, deckRemovalBlocked, removalCash, noiseCoverFactor, powerCap, powerProjected,
+  powerProjectRatio } from '../game/sim';
 import type { Crew, GameState, Inspection, Placed } from '../game/state';
 import { weatherAt } from '../game/weather';
 import { AUCTION_DAY, guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt,
@@ -488,7 +488,7 @@ export function BottomBar({ s }: { s: GameState }) {
   const knockErr = knockBlocked(s);
   const build = app.view.build;
   const hover = app.view.hover;
-  const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? startingCost(s, build) : 0;
+  const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? BUILD[build].cost : 0;
   const preview = build && app.view.moving === null && shortfall(s, cost, BUILD[build].parts);
   const inMall = s.crew.filter((c) => c.layer === 0 && c.state !== 'away').length;
   return (

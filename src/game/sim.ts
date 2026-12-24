@@ -769,5 +769,5 @@ export function buyFood(s: GameState, n: number): string | null {
   return null;
 }
 
-export { upgradeObject, checkWishes, clearJam, startingCost, buildCost, placeObject, rotateObject, moveCost, MOVE_ENERGY, moveBlocked,
-  haulPreview, moveObject, removalCash, deckRemovalBlocked, demolishAt, deckCount } from './rules/construction';
+export { upgradeObject, checkWishes, clearJam, buildCost, placeObject, rotateObject, moveCost, MOVE_ENERGY, moveBlocked, haulPreview,
+  moveObject, removalCash, deckRemovalBlocked, demolishAt, deckCount } from './rules/construction';

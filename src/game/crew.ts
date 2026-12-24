@@ -36,7 +36,6 @@ export function shiftKey(s: GameState) {
 export function assignedJob(s: GameState, c: Crew): JobId {
   const sh = shiftNow(s);
   if (!sh) return 'rest';
-  if (sh === 'day' && c.dayOrder?.day !== dayOf(s.time)) return c.dayJob;
   return scheduledJob(s, c, sh);
 }
 
@@ -80,13 +79,6 @@ export function currentJob(s: GameState, c: Crew): JobId {
 
 const othersOn = (s: GameState, c: Crew, job: JobId) =>
   s.crew.filter((o) => o !== c && o.activeJob === job && (o.state === 'working' || o.state === 'toWork')).length;
-
-export const onlyToday = (s: GameState, job: JobId) => {
-  const only = JOB[job].only;
-  if (!only) return true;
-  const [m, d] = md(dayOf(s.time));
-  return m === only[0] && d === only[1];
-};
 
 const RIGGABLE_KWH = 0.5;
 
@@ -135,7 +127,7 @@ export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
     if (!s.score || !originalStoreOpen(s, s.score.room) || orderDay(s, job) === null) return 'No score tonight';
     if (othersOn(s, c, job) >= s.score.usesLeft) return 'Last haul claimed';
   } else if (levelOf(s) < def.level) return `Unlocks at Level ${def.level}`;
-  if (!onlyToday(s, job)) return 'Only on Black Friday';
+  if (def.only && orderDay(s, job) === null) return 'Only on Black Friday';
   if (def.spot && othersOn(s, c, job) >= MAX_PER_SPOT) return 'Two Bats are already on it';
   if (def.home) {
     const why = homeBlocked(s, c, job);

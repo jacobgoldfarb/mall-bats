@@ -8,7 +8,7 @@ import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
 import { levelOf } from '../../game/ops';
-import { KIOSK_COST, popupName, popupWalkIns, removalCash, startingCost } from '../../game/sim';
+import { KIOSK_COST, popupName, popupWalkIns, removalCash } from '../../game/sim';
 import { storefront, tenantTerms } from '../../game/storefronts';
 import type { GameState } from '../../game/state';
 import { getDerived } from '../../game/world';
@@ -80,8 +80,7 @@ export function BuildPanel({ s }: { s: GameState }) {
               const on = app.view.build === b.id;
               const moving = on && app.view.moving !== null;
               const owned = b.unique && s.objects.some((o) => o.type === b.id);
-              const price = startingCost(s, b.id);
-              const missing = locked || moving || owned ? '' : shortfall(s, price, b.parts);
+              const missing = locked || moving || owned ? '' : shortfall(s, b.cost, b.parts);
               return (
                 <button
                   key={b.id}
@@ -99,8 +98,8 @@ export function BuildPanel({ s }: { s: GameState }) {
                       {b.name}
                       {moving || owned ? <span class="ok-line">{moving ? 'Moving' : '✓ Built'}</span> : (
                         <b>
-                          <span class={!locked && s.cash < price ? 'short' : ''}>
-                            {(b.id === 'raccoon' || price < b.cost) && 'From '}${price}
+                          <span class={!locked && s.cash < b.cost ? 'short' : ''}>
+                            {b.id === 'raccoon' && 'From '}${b.cost}
                           </span>
                           {b.parts
                             ? (

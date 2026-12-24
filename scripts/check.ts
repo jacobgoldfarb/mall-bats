@@ -20,6 +20,7 @@ import { soundField } from '../src/audio/world';
 import { isoX, isoY } from '../src/render/iso';
 import { newGame, SAVE_VERSION } from '../src/game/create';
 import { loadGame, saveGame, hasSave, clearSave, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/platform/saves';
+import { execute, offered } from '../src/game/commands';
 import { orderDay, scheduledJob, setAssignment, upcomingShift } from '../src/game/orders';
 import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, findPath, mallWalkable, markDirty, previewPower, getDerived,
   roomTiles } from '../src/game/world';
@@ -40,8 +41,8 @@ import { finding, takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLights
 import { LAYOUT, idx, W, N, C_OPEN } from '../src/game/layout';
 import { storefront } from '../src/game/storefronts';
 import { auctionBid, log, phone, suspicionDecay } from '../src/game/ops';
-import { moveCost, buildCost, startingCost, removalCash, powerProjected, noiseCoverFactor, demolishAt, moveObject, openPopup, popupWalkIns,
-  placeObject, tick, upgradeObject } from '../src/game/sim';
+import { moveCost, buildCost, removalCash, powerProjected, noiseCoverFactor, demolishAt, moveObject, openPopup, popupWalkIns, placeObject,
+  tick, upgradeObject } from '../src/game/sim';
 import type { GameState, Inspection } from '../src/game/state';
 import { mallHours, AUCTION_DAY, dayOf, phaseAt } from '../src/game/time';
 
@@ -377,13 +378,14 @@ function placementFeedback() {
 function playerFeedback() {
   const s = game();
   s.totalEarned = 200;
-  check('carpet starts at the full price without plywood', startingCost(s, 'carpet') === 19);
   placeObject(s, 'deck', 10, 3);
   s.cash = 13;
   const tiles: [number, number][] = [[10, 3], [11, 3]];
+  check('carpet costs $19 on bare ceiling and $13 over plywood',
+    buildCost(s, 'carpet', 11, 3) === 19 && buildCost(s, 'carpet', 10, 3) === 13);
   const mixed = previewDrag(s, 'carpet', tiles);
   check('an affordable upgrade stays highlighted after skipping a full-price tile',
-    startingCost(s, 'carpet') === 13 && mixed.get(idx(10, 3)) === 13 && mixed.get(idx(11, 3)) === 32);
+    mixed.get(idx(10, 3)) === 13 && mixed.get(idx(11, 3)) === 32);
   visitDrag(tiles, (x, y) => !placeObject(s, 'carpet', x, y));
   check('the mixed drag only buys the highlighted upgrade', !s.cash && s.deck[idx(10, 3)] === 2 && !s.deck[idx(11, 3)]);
   s.cash = 1000;
@@ -1626,12 +1628,19 @@ function gameplayChecks() {
   s.time += 1440;
   check('next night resumes the routine', planJob(s, c) === 'fountain');
   c.dayJob = 'busk';
-  s.time = 54 * 1440 + 720;
-  setAssignment(s, c, 'day', 'doorbuster');
-  check("prebooking Black Friday preserves today's work", assignedJob(s, c) === 'busk');
-  s.time += 2 * 1440;
-  check('doorbuster is active on Black Friday', assignedJob(s, c) === 'doorbuster');
-  s.time += 1440;
+  const saleDay = 56;
+  const hours = mallHours(saleDay)!;
+  const book = () => execute(s, { type: 'assignJob', crewId: c.id, shift: 'day', job: 'doorbuster' });
+  s.time = (saleDay - 3) * 1440 + 720;
+  check('Black Friday cannot be booked in advance', !offered(s, 'day', 'doorbuster') && book() === 'Unavailable'
+    && !c.dayOrder && assignedJob(s, c) === 'busk');
+  s.time = saleDay * 1440 + hours.open - 1;
+  check('doorbuster waits for the doors to open', !offered(s, 'day', 'doorbuster'));
+  s.time++;
+  check('doorbuster is available at opening', !book() && assignedJob(s, c) === 'doorbuster');
+  s.time = saleDay * 1440 + hours.close;
+  check('doorbuster leaves the board at closing', !offered(s, 'day', 'doorbuster') && scheduledJob(s, c, 'day') === 'busk');
+  s.time = (saleDay + 1) * 1440 + 720;
   check('regular day job resumes the next day', assignedJob(s, c) === 'busk');
   s.time = 65 * 1440 + 720;
   check('December prices use three pop-up attempts', saleTerms(s, c, 'popup', 1).attempts === 3);

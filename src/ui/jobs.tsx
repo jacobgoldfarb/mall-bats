@@ -4,7 +4,7 @@ import { moodStatBonus } from '../game/needs';
 import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
 import { audio } from '../audio/audio';
-import { coverState, jobBlocked, onlyToday, shiftNow } from '../game/crew';
+import { coverState, jobBlocked, shiftNow } from '../game/crew';
 import { BUILD, JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/defs';
 import { powerLoss } from '../game/world';
 import { formatClock } from '../game/time';
@@ -256,7 +256,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
       {event && (
         <div class="event-strip">
           <span class="event-tag">{event}</span>
-          {score ? `${score.usesLeft} left tonight` : onlyToday(s, def.id) ? 'Until closing' : 'Coming up'}
+          {score ? `${score.usesLeft} left tonight` : 'Until closing'}
         </div>
       )}
       <div class="jc-top">
