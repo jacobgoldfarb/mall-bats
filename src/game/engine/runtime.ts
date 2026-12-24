@@ -1,0 +1,32 @@
+import { pathScratch } from './navigation';
+import { N } from '../layout';
+import { Rng } from '../rng';
+import type { GameState } from '../state';
+import type { Moment, Sfx } from '../ops';
+
+function createRuntime(s: GameState) {
+  return {
+    rand: new Rng(s),
+    noiseField: new Float32Array(N),
+    crewDanger: new Float32Array(N),
+    floorAvoid: new Float32Array(N),
+    path: pathScratch(N * 2),
+    sfxQueue: [] as Sfx[],
+    momentQueue: [] as Moment[],
+    noticeQueue: [] as string[],
+    levelUpQueue: [] as number[],
+    achievementQueue: [] as string[],
+    paQueue: [] as { text: string; at: number }[],
+  };
+}
+
+// The save owns the random cursor. Each live game gets its own scratch space and feedback.
+const games = new WeakMap<GameState, ReturnType<typeof createRuntime>>();
+export function runtime(s: GameState) {
+  let game = games.get(s);
+  if (!game) {
+    game = createRuntime(s);
+    games.set(s, game);
+  }
+  return game;
+}

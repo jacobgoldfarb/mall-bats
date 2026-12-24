@@ -21,7 +21,7 @@ export function garyCommute(ctx: Ctx, s: GameState, items: { depth: number; orde
 }
 
 export function drawTamagotchi(ctx: Ctx, s: GameState, a: Npc | Crew, t: number) {
-  if (!(s.flags.garyFeedingUntil > s.time)) return;
+  if (!((s.flags.garyFeedingUntil ?? 0) > s.time)) return;
   if ('isGary' in a ? !a.isGary || a.state !== 'wait' : a.archetype !== 'gary' || a.moving) return;
   const side = Math.cos(a.facing) > Math.sin(a.facing) ? 1 : -1;
   const x = Math.round(isoX(a.x, a.y)) + 10 * side;
@@ -42,7 +42,7 @@ export function drawTamagotchi(ctx: Ctx, s: GameState, a: Npc | Crew, t: number)
 }
 
 export function drawGaryCookies(ctx: Ctx, s: GameState) {
-  if (!(s.flags.garyCookiesUntil > s.time)) return;
+  if (!((s.flags.garyCookiesUntil ?? 0) > s.time)) return;
   const { x, y } = LAYOUT.hatch;
   ctx.save();
   ctx.translate(isoX(x, y) - 14, isoY(x, y) + 15);

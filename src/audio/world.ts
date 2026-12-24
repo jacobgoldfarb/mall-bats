@@ -38,7 +38,7 @@ export function soundField(s: GameState, { cam, width, height }: Listener, ceili
     return { gain: edge * clamp(1 - distance * distance) ** 2, pan: Math.max(-0.8, Math.min(0.8, u * 2)) };
   };
   const phase = phaseAt(s.time);
-  const powered = !(s.flags.blackoutUntil > s.time);
+  const powered = !((s.flags.blackoutUntil ?? 0) > s.time);
   const water = point(fountain.x + fountain.w / 2, fountain.y + fountain.d / 2, 9);
   water.gain *= powered ? detail * (ceiling ? 0.16 : 1) : 0;
 

@@ -28,7 +28,7 @@ interface Hijinx {
   choices: HijinxChoice[];
 }
 
-const passes = (s: GameState, c: Crew, k: Stat) => rand.chance(0.2 + stat(s, c, k) * 0.13);
+const passes = (s: GameState, c: Crew, k: Stat) => rand(s).chance(0.2 + stat(s, c, k) * 0.13);
 
 function gain(s: GameState, k: { food?: number; parts?: number; goods?: number }) {
   for (const key of ['food', 'parts', 'goods'] as const) {
@@ -47,7 +47,7 @@ export const HIJINX_HOURS: [number, number] = [9, 21];
 
 type Focus = { x: number; y: number; layer: 0 | 1 };
 
-const good = (s: GameState, text: string, focus?: Focus) => (log(s, text, 'good', focus), sfx('good'));
+const good = (s: GameState, text: string, focus?: Focus) => (log(s, text, 'good', focus), sfx(s, 'good'));
 const bad = (s: GameState, text: string) => log(s, text, 'warn');
 const MALLWALKER_DAYS = 7;
 const HOTDOG_DAYS = 3;
@@ -124,7 +124,7 @@ const HIJINX: Hijinx[] = [
     where: 'mall',
     body: (_s, c) => `${c.name} found a velcro wallet under a bench. Inside: $40, a Blockbuster card, and a Polaroid of somebody's dog.`,
     choices: [
-      { label: () => 'Keep the $40', run: (s) => (earn(s, 40), sfx('cash')) },
+      { label: () => 'Keep the $40', run: (s) => (earn(s, 40), sfx(s, 'cash')) },
       {
         label: () => 'Turn it in to Lost & Found',
         run: (s) => {
@@ -168,7 +168,7 @@ const HIJINX: Hijinx[] = [
         label: () => 'Offer photos for five bucks',
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
-            const tips = rand.int(25, 55);
+            const tips = rand(s).int(25, 55);
             earn(s, tips);
             heatTick(s, c, 15, 1);
             good(s, `${c.name} made $${tips} posing with shoppers. Someone brought a graduation gown.`);
@@ -198,7 +198,7 @@ const HIJINX: Hijinx[] = [
             good(s, `${c.name} caught the cart by the axle, one-handed. The vendor wept and paid them in pretzels.`);
           } else {
             s.flags.pretzelWheel = s.time;
-            const coins = rand.int(8, 20);
+            const coins = rand(s).int(8, 20);
             earn(s, coins);
             c.energy = Math.max(0, c.energy - 30);
             bad(s,
@@ -259,7 +259,7 @@ const HIJINX: Hijinx[] = [
         disabled: (s) => (s.cash < 20 ? 'Needs $20' : undefined),
         run: (s) => {
           s.cash -= 20;
-          const card = rand.int(0, 2);
+          const card = rand(s).int(0, 2);
           if (card === 0) {
             raiseSuspicion(s, -6, 'the spirits are calm');
             good(s, 'The Moon card. "The eyes that watch will grow tired." Mall security seems strangely relaxed today.');
@@ -301,7 +301,7 @@ const HIJINX: Hijinx[] = [
       {
         label: () => 'Race Doris',
         run: (s, c) => {
-          if (rand.chance(0.25 + c.energy / 250)) {
+          if (rand(s).chance(0.25 + c.energy / 250)) {
             raiseSuspicion(s, -4, 'mallwalker approved');
             good(s,
               `${c.name} edged out Doris by a visor. The Mallwalkers now walk in formation around ${c.name} every morning, like a tiny teal Secret Service.`);
@@ -370,7 +370,7 @@ const HIJINX: Hijinx[] = [
       {
         label: () => 'Wear it around the mall',
         run: (s, c) => {
-          const tips = rand.int(10, 30);
+          const tips = rand(s).int(10, 30);
           c.heat = 0;
           earn(s, tips);
           wear(s, c, 'hotdog', HOTDOG_DAYS);
@@ -477,8 +477,8 @@ export function startHijinx(s: GameState, hour: number) {
   if (!eligible.length) return;
   const lastSeen = (h: Hijinx) => s.flags[`hjx_${h.key}`] ?? -99;
   const stalest = Math.min(...eligible.map(lastSeen));
-  const h = rand.pick(eligible.filter((e) => lastSeen(e) <= stalest + 7));
-  const c = rand.pick(s.crew.filter((x) => isAt(x, h.where)));
+  const h = rand(s).pick(eligible.filter((e) => lastSeen(e) <= stalest + 7));
+  const c = rand(s).pick(s.crew.filter((x) => isAt(x, h.where)));
   showHijinx(s, h, c);
 }
 
@@ -488,7 +488,9 @@ function showHijinx(s: GameState, h: Hijinx, c: Crew) {
     title: h.title,
     art: h.art,
     body: h.body(s, c),
-    choices: h.choices.map((ch, i) => ({ label: ch.label(c), action: `hijinx:${h.key}:${i}:${c.id}`, disabled: ch.disabled?.(s) })),
+    choices: h.choices.map((ch, i) => ({ label: ch.label(c), action: { type: 'hijinx' as const, key: h.key, index: i, crewId: c.id },
+      disabled: ch.disabled?.(s) })
+    ),
   });
 }
 

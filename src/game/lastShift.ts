@@ -28,7 +28,7 @@ export function lastLook(s: GameState, room: number, elapsed: number) {
   if (s.rooms[room].vacant) {
     // A broken lease can cut a shift short without notice.
     if (dayOf(s.time) === closeDay) return -1;
-    const since = s.time - s.flags['closedAt_' + room];
+    const since = s.time - (s.flags[`closedAt_${room}`] ?? NaN);
     return since >= 0 && since < 8 ? since : -1;
   }
   if (dayOf(s.time) + 1 !== closeDay) return -1;

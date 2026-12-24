@@ -1,3 +1,4 @@
+import { runtime } from './engine/runtime';
 import { storefront } from './storefronts';
 import { raidTray } from './bandit';
 import { BUILD, JOB } from './defs';
@@ -10,12 +11,12 @@ import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx, transmit } from
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
 import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
 import { dayOf, mallHours, minuteOfDay, phaseAt, type Phase } from './time';
-import { originalStoreOpen, ACCESS_SHOPPER, ACCESS_STAFF, CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, coneSees, crewDanger,
-  getDerived, lineOfSight, mallWalkable, markDirty, nearestWalkableInRoom, nodeOf, roomTiles } from './world';
+import { originalStoreOpen, ACCESS_SHOPPER, ACCESS_STAFF, CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, coneSees, getDerived,
+  lineOfSight, mallWalkable, removeObjects, markDirty, nearestWalkableInRoom, nodeOf, roomTiles } from './world';
 import { INSPECTORS, SEARCH_MINUTES, sweepCrew, revealInspection } from './inspect';
 
 export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extra: Partial<Npc> = {}): Npc {
-  const look = makeLook(null);
+  const look = makeLook(s, null);
   if (kind === 'guard' || kind === 'dayguard') {
     look.top = '#22304a';
     look.bottom = '#1a2236';
@@ -81,27 +82,27 @@ function randomStoreTile(s: GameState): number | null {
     opts.push({ ri, w });
   });
   const total = opts.reduce((a, o) => a + o.w, 0);
-  let roll = rand.next() * total;
+  let roll = rand(s).next() * total;
   for (const o of opts) {
     roll -= o.w;
     if (roll <= 0) {
       const tiles = roomTiles(o.ri).filter(mallWalkable);
-      return tiles.length ? rand.pick(tiles) : null;
+      return tiles.length ? rand(s).pick(tiles) : null;
     }
   }
   return null;
 }
 
 export function spawnShopper(s: GameState) {
-  const fromAnchor = rand.chance(0.3);
+  const fromAnchor = rand(s).chance(0.3);
   const spot = fromAnchor
-    ? rand.pick([
+    ? rand(s).pick([
       { x: 2, y: 13 },
       { x: 45, y: 13 },
     ])
-    : rand.pick(LAYOUT.shopperEntrances);
-  const n = spawnNpc(s, 'shopper', spot.x, spot.y, { speed: rand.range(0.22, 0.32) });
-  const count = rand.int(1, 3);
+    : rand(s).pick(LAYOUT.shopperEntrances);
+  const n = spawnNpc(s, 'shopper', spot.x, spot.y, { speed: rand(s).range(0.22, 0.32) });
+  const count = rand(s).int(1, 3);
   for (let i = 0; i < count; i++) {
     const t = randomStoreTile(s);
     if (t !== null) n.dests.push(t);
@@ -137,8 +138,8 @@ function updateShopper(s: GameState, n: Npc, dt: number, phase: Phase) {
     return;
   }
   const open = phase === 'open';
-  if (open && (n.id === s.flags.photographer && s.time - s.flags.photoAt < 6
-    || n.id === s.flags.santaKid && s.time - s.flags.shushAt < 9))
+  if (open && (n.id === s.flags.photographer && s.time - (s.flags.photoAt ?? NaN) < 6
+    || n.id === s.flags.santaKid && s.time - (s.flags.shushAt ?? NaN) < 9))
   {
     const subject = s.crew.find((c) =>
       c.layer === 0 && (n.id === s.flags.photographer ? c.id === s.flags.mascot : c.archetype === 'santa')
@@ -175,7 +176,7 @@ function updateShopper(s: GameState, n: Npc, dt: number, phase: Phase) {
   }
   if (n.state === 'browse') {
     n.timer -= dt;
-    if (rand.chance(0.02 * dt)) n.facing = rand.range(-Math.PI, Math.PI);
+    if (rand(s).chance(0.02 * dt)) n.facing = rand(s).range(-Math.PI, Math.PI);
     if (n.timer <= 0) nextShopperDest(s, n);
     return;
   }
@@ -186,7 +187,7 @@ function updateShopper(s: GameState, n: Npc, dt: number, phase: Phase) {
     else if (n.state === 'toTable') sitDown(s, n);
     else if (!startVisit(s, n)) {
       n.state = 'browse';
-      n.timer = rand.range(15, 50);
+      n.timer = rand(s).range(15, 50);
     }
   }
 }
@@ -231,12 +232,12 @@ function guardHear(s: GameState, n: Npc, noise: Float32Array) {
   const i = idx(Math.floor(n.x), Math.floor(n.y));
   const level = noise[i];
   if (level < 1.1) return;
-  if (!rand.chance(Math.min(0.5, level * 0.06))) return;
+  if (!rand(s).chance(Math.min(0.5, level * 0.06))) return;
   n.hearCooldown = s.time + 45;
   n.state = 'listen';
   n.timer = 8;
   n.bubble = { text: '?', until: s.time + 10, tone: 'info' };
-  sfx('huh');
+  sfx(s, 'huh');
   const ri = LAYOUT.roomAt[i];
   if (ri >= 0) s.rooms[ri].complaint += 12;
   log(s, `${n.name} stopped under ${LAYOUT.rooms[ri]?.name ?? 'the ceiling'}: "...did that ceiling just creak?"`, 'warn', {
@@ -300,8 +301,8 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
     case 'search':
       n.timer -= dt;
       if (n.pathI >= n.path.length) {
-        const tx = Math.floor(n.lastSeen.x + rand.range(-4, 4));
-        const ty = Math.floor(n.lastSeen.y + rand.range(-4, 4));
+        const tx = Math.floor(n.lastSeen.x + rand(s).range(-4, 4));
+        const ty = Math.floor(n.lastSeen.y + rand(s).range(-4, 4));
         if (tx >= 0 && ty >= 0 && tx < W && mallWalkable(idx(tx, ty))) goTo(s, n, [nodeOf(0, tx, ty)], ACCESS_STAFF);
         else n.facing += 0.5;
       }
@@ -403,7 +404,7 @@ function updateInspector(s: GameState, n: Npc, dt: number) {
       n.state = 'climb';
       n.timer = SEARCH_MINUTES;
       ins.state = 'climbing';
-      sfx('ladder');
+      sfx(s, 'ladder');
       n.bubble = { text: 'Hmm...', until: s.time + SEARCH_MINUTES, tone: 'info' };
     }
   } else if (n.state === 'climb') {
@@ -434,7 +435,7 @@ export function startInspector(s: GameState, insId: number) {
     n.timer = SEARCH_MINUTES;
     ins.state = 'climbing';
   }
-  if (ins.lightsOut) markDirty();
+  if (ins.lightsOut) markDirty(s);
 }
 
 export function updateNpcs(s: GameState, dt: number, noise: Float32Array) {
@@ -480,33 +481,35 @@ const GUARD_NEAR_DANGER = 10;
 const GUARD_AHEAD_DANGER = 5;
 const CAMERA_DANGER = 3;
 
-function markDanger(cx: number, cy: number, r: number, weight: (x: number, y: number) => number) {
+function markDanger(crewDanger: Float32Array, cx: number, cy: number, r: number, weight: (x: number, y: number) => number) {
   for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++)
     for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++)
       crewDanger[idx(x, y)] += weight(x + 0.5, y + 0.5);
 }
 
 export function updateCrewDanger(s: GameState) {
+  const { crewDanger } = runtime(s);
   crewDanger.fill(0);
   if (phaseAt(s.time) === 'open') return;
   for (const n of s.npcs) {
     if ((n.kind !== 'guard' && n.kind !== 'janitor') || n.state === 'asleep' || n.state === 'offduty') continue;
     const cone = guardCone(n, s);
-    markDanger(n.x, n.y, cone.range + 1, (x, y) =>
-      GUARD_SIGHT_DANGER * coneSees(n.x, n.y, n.facing, cone.fov, cone.range + 1, x, y)
-      + (Math.hypot(x - n.x, y - n.y) < 2.5 ? GUARD_NEAR_DANGER : 0));
+    markDanger(crewDanger, n.x, n.y, cone.range + 1,
+      (x, y) =>
+        GUARD_SIGHT_DANGER * coneSees(n.x, n.y, n.facing, cone.fov, cone.range + 1, x, y)
+        + (Math.hypot(x - n.x, y - n.y) < 2.5 ? GUARD_NEAR_DANGER : 0));
     for (const node of n.path.slice(n.pathI, n.pathI + 6)) {
       if (node >= N) continue;
       const px = node % W;
       const py = Math.floor(node / W);
-      markDanger(px + 0.5, py + 0.5, 1.5,
+      markDanger(crewDanger, px + 0.5, py + 0.5, 1.5,
         (x, y) => (inBounds(Math.floor(x), Math.floor(y)) && Math.hypot(x - px - 0.5, y - py - 0.5) <= 1.5 ? GUARD_AHEAD_DANGER : 0));
     }
   }
   if ((s.flags.blackoutUntil ?? 0) > s.time) return;
   for (const cam of s.cameras) {
     if (!cameraLive(s, cam)) continue;
-    markDanger(cam.x, cam.y, CAMERA_RANGE,
+    markDanger(crewDanger, cam.x, cam.y, CAMERA_RANGE,
       (x, y) => (coneSees(cam.x, cam.y, cam.angle, CAMERA_FOV + cam.sweep * 2, CAMERA_RANGE, x, y, 0) > 0 ? CAMERA_DANGER : 0));
   }
 }
@@ -554,7 +557,7 @@ export function updateMallItems(s: GameState) {
       if (guard) {
         removeFloorItem(s, o, `${guard.name} tore the bag off a camera.`, 'warn');
         raiseSuspicion(s, BAG_SUSPICION, `${guard.name} found a bagged camera`);
-      } else if (night && rand.chance(BAG_FEED_NOTICED_PER_HOUR / 60)) {
+      } else if (night && rand(s).chance(BAG_FEED_NOTICED_PER_HOUR / 60)) {
         removeFloorItem(s, o, 'Someone noticed a dead camera feed. The bag is gone.', 'warn');
         raiseSuspicion(s, BAG_SUSPICION, 'A camera feed went dark');
       }
@@ -574,7 +577,7 @@ export function feedTamagotchi(s: GameState, o: Placed) {
   if (feedBlocked(s, o)) return;
   o.beeping = true;
   log(s, 'The Tamagotchi wants attention. BEEP. BEEP. BEEP.', 'info', { x: o.x, y: o.y, layer: 0 });
-  sfx('huh');
+  sfx(s, 'huh');
 }
 
 const KNOCK_COOLDOWN = 20;
@@ -608,7 +611,7 @@ export function knockCeiling(s: GameState, x: number, y: number): string | null 
   s.flags.knockY = y;
   s.flags.knockUntil = s.time + 12;
   if (!s.rooms[ri].vacant && !s.rooms[ri].popup) s.rooms[ri].complaint = Math.min(99, s.rooms[ri].complaint + 6);
-  sfx('huh');
+  sfx(s, 'huh');
   const guards = s.npcs.filter(
     (n) =>
       n.kind === 'guard'
@@ -648,8 +651,7 @@ function lureGuard(s: GameState, o: Placed) {
 }
 
 function removeFloorItem(s: GameState, o: Placed, text: string, kind: 'info' | 'warn' | 'good' = 'info') {
-  s.objects = s.objects.filter((x) => x !== o);
-  markDirty();
+  removeObjects(s, new Set([o]));
   log(s, text, kind, { x: o.x, y: o.y, layer: 0 });
 }
 
@@ -687,9 +689,9 @@ export function detection(s: GameState, dt: number) {
           c.bubble = { text: '...', until: s.time + 6 };
           n.bubble = { text: 'Hey!', until: s.time + 6, tone: 'alert' };
         } else if (!backstage && (n.bubble?.until ?? 0) < s.time) {
-          if (c.heat >= HEAT_WANTED && rand.chance(0.18 * dt))
+          if (c.heat >= HEAT_WANTED && rand(s).chance(0.18 * dt))
             n.bubble = { text: "Hey—don't I know you?", until: s.time + 8, tone: 'alert' };
-          else if (c.heat >= HEAT_NOTICED && rand.chance(0.06 * dt))
+          else if (c.heat >= HEAT_NOTICED && rand(s).chance(0.06 * dt))
             n.bubble = { text: "Haven't I seen you?", until: s.time + 7, tone: 'info' };
         }
       }
@@ -751,7 +753,7 @@ export function detection(s: GameState, dt: number) {
       spottedHeat(c);
       const tile = { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 as const };
       s.stats.spotted++;
-      sfx('spotted');
+      sfx(s, 'spotted');
       const witness = bestSource
         ? (bestSource.kind === 'guard' ? bestSource.name : 'A janitor')
         : cameraHit >= 0
@@ -780,7 +782,7 @@ export function detection(s: GameState, dt: number) {
           guard.bubble = { text: '!?', until: s.time + 12, tone: 'alert' };
         }
       }
-      notify(`${c.name} was spotted! Running for the ceiling...`);
+      notify(s, `${c.name} was spotted! Running for the ceiling...`);
       startFlee(s, c);
     }
   }

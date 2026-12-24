@@ -63,7 +63,8 @@ export function StoryArt({ s, modal }: { s: GameState; modal: Modal }) {
     );
 
   // Saves from before mugshots still carry the Bat's ID in the bail action.
-  const caught = art === 'caught' && s.crew.find((c) => c.id === (data?.crewId ?? Number(action?.split(':')[1])));
+  const caught = art === 'caught'
+    && s.crew.find((c) => c.id === (data?.crewId ?? (typeof action === 'object' && 'crewId' in action ? action.crewId : undefined)));
   const visitor = art === 'recruit' && s.ladder.find((v) => v.id === data?.visitor)?.candidate;
   return (
     <div class="story" aria-hidden="true">

@@ -1,9 +1,10 @@
+import { execute, staffing, offered } from '../game/commands';
 import { jobArt } from './art';
 import { moodStatBonus } from '../game/needs';
 import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
 import { audio } from '../audio/audio';
-import { MAX_PER_SPOT, coverState, jobBlocked, onlyToday, shiftNow, shiftKey } from '../game/crew';
+import { coverState, jobBlocked, onlyToday, shiftNow } from '../game/crew';
 import { BUILD, JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/defs';
 import { powerLoss } from '../game/world';
 import { formatClock } from '../game/time';
@@ -13,7 +14,7 @@ import type { Crew, GameState } from '../game/state';
 import { crewSprite } from '../render/renderer';
 import { SkillIcon } from './icons';
 import { Bar, Dots, LockedLevel, Portrait } from './widgets';
-import { orderDay, routine, scheduledJob, setAssignment, upcomingShift, type Shift } from '../game/orders';
+import { routine, scheduledJob, upcomingShift, type Shift } from '../game/orders';
 
 const RISK_TEXT: Record<JobDef['risk'], string> = { none: 'Safe', low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
 const STAT_COLOR = { stealth: '#b28dff', charm: '#ff6db3', handy: '#ffc93e' };
@@ -43,7 +44,7 @@ function startDrag(e: DragEvent, c: Crew) {
 }
 
 function setJob(s: GameState, c: Crew, shift: Shift, job: JobId) {
-  setAssignment(s, c, shift, job);
+  if (execute(s, { type: 'assignJob', crewId: c.id, shift, job })) return;
   audio.play('click');
   refresh();
 }
@@ -57,10 +58,7 @@ export function openJobs(crewId: number | null, shift?: Shift) {
 }
 
 function shiftJobs(s: GameState, shift: Shift): JobDef[] {
-  return JOBS.filter((j) =>
-    j.id !== 'rest' && (j.shift === shift || j.shift === 'both')
-    && (!(j.only || isTipJob(j.id)) || orderDay(s, j.id) !== null)
-  );
+  return JOBS.filter((j) => j.id !== 'rest' && offered(s, shift, j.id));
 }
 
 function eventLabel(def: JobDef) {
@@ -100,8 +98,8 @@ export function JobsMenu({ s }: { s: GameState }) {
               </button>
             ))}
           </div>
-          {shift === 'day' && s.flags.crackdownUntil > s.time
-            && <span class="event-tag">Double Heat · {Math.ceil((s.flags.crackdownUntil - s.time) / 60)}h left</span>}
+          {shift === 'day' && (s.flags.crackdownUntil ?? 0) > s.time
+            && <span class="event-tag">Double Heat · {Math.ceil(((s.flags.crackdownUntil ?? 0) - s.time) / 60)}h left</span>}
           <button class="btn small ghost" onClick={close}>
             Done<kbd>J</kbd>
           </button>
@@ -221,31 +219,13 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
   );
 }
 
-function maxStaffFor(s: GameState, def: JobDef): number {
-  if (isTipJob(def.id)) return s.score?.usesLeft ?? 0;
-  if (def.id === 'breakers') return 1;
-  if (def.spot) return MAX_PER_SPOT;
-  if (def.home) return Math.max(1, s.objects.filter((o) => def.home!.includes(o.type) && o.powered).length);
-  return Infinity;
-}
-
 function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDef; crew: Crew[]; selected: Crew | null; shift: Shift }) {
   const [over, setOver] = useState(false);
-  const staff = crew.filter((c) => scheduledJob(s, c, shift) === def.id);
-  const cap = maxStaffFor(s, def);
-  const once = orderDay(s, def.id) !== null;
-  const reserved = once ? 0 : crew.filter((c) => routine(c, shift) === def.id && !staff.includes(c) && c !== selected).length;
-  const atCap = staff.length + reserved >= cap;
+  const { staff, cap, reserved, once, off, unavailable } = staffing(s, selected, shift, def.id);
   const preview = selected ?? staff[0] ?? crew[0];
   const e = preview ? jobEstimate(s, preview, def.id) : null;
   const blocked = preview && !def.only ? (shiftNow(s) === shift ? e?.blocked : jobBlocked(s, preview, def.id)) : null;
   const assigned = !!selected && staff.includes(selected);
-  const off = selected && shiftNow(s) === shift && selected.calledOff === shiftKey(s);
-  const unavailable = off && once && onlyToday(s, def.id)
-    ? `${selected.name} is off this shift`
-    : atCap
-    ? 'Full'
-    : null;
   const canAdd = !!selected && !assigned && !unavailable;
   const score = isTipJob(def.id) ? s.score : null;
   const event = eventLabel(def);

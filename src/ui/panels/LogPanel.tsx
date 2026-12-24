@@ -1,8 +1,8 @@
+import { execute } from '../../game/commands';
 import { useEffect } from 'preact/hooks';
 import { app, focusTile, refresh } from '../../app';
 import { audio } from '../../audio/audio';
-import { coverInspection, garyCanCover } from '../../game/inspect';
-import { showVisitor } from '../../game/events';
+import { garyCanCover } from '../../game/inspect';
 import { dayOf, formatClock, formatDate } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs';
@@ -116,7 +116,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
           )}
           {order && garyCanCover(s, order) && (
             <button class="pager-action" title="Once a week" onClick={() => {
-              coverInspection(s, order);
+              execute(s, { type: 'coverInspection', inspectionId: order.id });
               closePager();
             }}>
               Ask Gary
@@ -124,7 +124,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
           )}
           {visitor && (
             <button class="pager-action" onClick={() => {
-              showVisitor(s, visitor);
+              execute(s, { type: 'visit', visitorId: visitor.id });
               closePager();
             }}>
               Reply

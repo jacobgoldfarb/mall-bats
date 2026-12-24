@@ -102,9 +102,10 @@ export function warpTo(s: GameState, t: number) {
   s.inspections = s.inspections.filter((i) => i.state !== 'scheduled' || i.at >= t);
   s.npcs = s.npcs.filter((n) => n.kind !== 'shopper' && n.kind !== 'clerk');
   homeAll(s);
+  s.pendingMinutes = 0;
   s.time = t;
   s.lastDay = dayOf(t - 360) - 1; // newDay() runs on the next tick: pools refill, the day gets planned
-  markDirty();
+  markDirty(s);
 }
 
 export const warpToDay = (s: GameState, day: number, hour = 22) => warpTo(s, day * 1440 + hour * 60);

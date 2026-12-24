@@ -5,7 +5,7 @@ import { placeObject, tick } from '../game/sim';
 import { resolveModal, rollNightScore } from '../game/events';
 import { remember } from '../game/needs';
 import type { GameState } from '../game/state';
-import { rand, raiseSuspicion } from '../game/ops';
+import { raiseSuspicion } from '../game/ops';
 import { getDerived } from '../game/world';
 import type { BuildId, JobId } from '../game/defs';
 import { addBat, completeObjectives, setLevel, warpToDay } from './actions';
@@ -89,7 +89,6 @@ export function kingdomTrial() {
   bench.usedUntil = s.time + 25;
   remember(s, 'score', 'A big haul from the dock', 5, 1);
   tick(s, 1);
-  s.rng = rand.state;
   return s;
 }
 

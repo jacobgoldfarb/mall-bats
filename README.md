@@ -31,7 +31,7 @@ npm run dev          # http://localhost:5173
 
 `npm run review` checks formatting, lint and game types without writing files. Run `npm run format -- src/game/jobs.ts` to format one file, or `npm run format` for all TypeScript and JavaScript. dprint wraps long lines at about 140 columns and keeps related values together. Oxlint checks for mistakes like duplicate imports and redundant branches. Both tools are installed locally. Nothing runs on commit.
 
-To trace a tuning change, try Fountain Fishing. Search for `'fountain'` in [the job definitions](src/game/defs.ts) for the base duration, [`doCycle`](src/game/crew.ts) for the actual payout and [`yieldText`](src/game/jobs.ts) for the hourly estimate. [The Job Board](src/ui/jobs.tsx) displays that estimate. For the order of updates, see [One tick](docs/SYSTEMS.md#one-tick).
+Use [the mechanics index](docs/MECHANICS.md) to find a rule, its checks and a replay example. For Fountain Fishing, tune the duration in [the job definitions](src/game/defs.ts) and the payout in [cashTerms](src/game/rules/rewards.ts). Both the board and the work cycle read those terms. See [One tick](docs/SYSTEMS.md#one-tick) for update order.
 
 ## Layout
 
@@ -40,6 +40,7 @@ To trace a tuning change, try Fountain Fishing. Search for `'fountain'` in [the 
 | `src/game/` | The simulation: crew AI, NPCs, inspections, economy, events. No DOM. |
 | `src/render/` | Isometric canvas renderer |
 | `src/ui/` | HUD and menus (Preact) |
+| `scripts/scenario.ts` | Replay commands, branch a save and compare results as JSON |
 | `scripts/bot.ts` | Headless bot that plays whole runs for balancing |
 | `scripts/check.ts` | Short deterministic checks. Run before changing rules |
 | `scripts/art/` | Sprite pipeline (generate, review, palette-snap) |

@@ -1,3 +1,5 @@
+import { checkArchitecture } from './check-architecture';
+import { runtime } from '../src/game/engine/runtime';
 import { checkTransitions } from './check-transitions';
 import { checkKingdom } from './check-kingdom';
 import { checkHomeDetails } from './check-home';
@@ -15,8 +17,8 @@ import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score
 import { Rotation } from '../src/audio/tapes';
 import { soundField } from '../src/audio/world';
 import { isoX, isoY } from '../src/render/iso';
-import { newGame, loadGame, saveGame, hasSave, clearSave, SAVE_VERSION, listSlots, slotInfo, canLoad, firstEmptySlot,
-  latestSlot } from '../src/game/create';
+import { newGame, SAVE_VERSION } from '../src/game/create';
+import { loadGame, saveGame, hasSave, clearSave, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/platform/saves';
 import { orderDay, scheduledJob, setAssignment, upcomingShift } from '../src/game/orders';
 import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, findPath, mallWalkable, markDirty, previewPower, getDerived,
   roomTiles } from '../src/game/world';
@@ -36,7 +38,7 @@ import { finding, takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLights
   scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx, W, N, C_OPEN } from '../src/game/layout';
 import { storefront } from '../src/game/storefronts';
-import { auctionBid, log, phone, momentQueue, noticeQueue, suspicionDecay } from '../src/game/ops';
+import { auctionBid, log, phone, suspicionDecay } from '../src/game/ops';
 import { moveCost, buildCost, startingCost, removalCash, powerProjected, noiseCoverFactor, demolishAt, moveObject, openPopup, popupWalkIns,
   placeObject, tick, upgradeObject } from '../src/game/sim';
 import type { GameState, Inspection } from '../src/game/state';
@@ -100,7 +102,7 @@ function storefrontPricing() {
     && saleTerms(s, c, 'kiosk', 1).multiplier === kiosk.multiplier);
   s.time = 76 * 1440 + 359.9;
   s.lastDay = dayOf(s.time - 360);
-  tick(s, 0.2);
+  tick(s, 0.5);
   check('exact rent keeps the front shop open at dawn', s.cash === 0 && s.business.popupRoom === front);
   s.goods = 30;
   const forecast = popupWalkIns(s, front);
@@ -415,13 +417,13 @@ function playerFeedback() {
   check('Dale waits until the report to raise suspicion', !!dale.seen?.length && search.suspicion === 0);
   revealInspection(search, dale);
   check('the inspection result keeps the actual sighting penalty',
-    momentQueue.at(-1)?.detail.includes('+13') === true && search.suspicion === 13);
+    runtime(search).momentQueue.at(-1)?.detail.includes('+13') === true && search.suspicion === 13);
   search.suspicion = 99;
   placeObject(search, 'carpet', 10, 3);
   revealInspection(search, inspectionAt('sweep'));
   check('a sweep counts carpet and caps the reported penalty at 100', search.suspicion === 100
-    && !!momentQueue.at(-1)?.detail.includes('$19 · +1 Suspicion'));
-  momentQueue.length = 0;
+    && !!runtime(search).momentQueue.at(-1)?.detail.includes('$19 · +1 Suspicion'));
+  runtime(search).momentQueue.length = 0;
 
   const jobs = game();
   jobs.totalEarned = 30000;
@@ -502,7 +504,7 @@ function suspicion() {
     s.spottedTonight = !clean;
     s.crew[0].state = 'sleeping';
     const expected = 20 - suspicionDecay(s, clean);
-    tick(s, 0.2);
+    tick(s, 0.5);
     near(`6:00 AM applies ${clean ? 'clean' : 'spotted'} decay`, s.suspicion, expected);
   }
 }
@@ -522,33 +524,34 @@ function illustratedEvents() {
   resolveModal(s, m.id, m.choices[0].action);
   check('unaffordable bail leaves the decision open', s.modals[0] === m && s.cash === 12.75);
   resolveModal(s, m.id, m.choices[1].action);
-  momentQueue.length = noticeQueue.length = 0;
+  runtime(s).momentQueue.length = runtime(s).noticeQueue.length = 0;
   s.time = bat.awayUntil;
   updateCrew(s, bat, 1);
   updateCrew(s, bat, 1);
   check('return from county is illustrated once',
-    momentQueue.length === 1 && momentQueue[0].art === 'returned' && momentQueue[0].bat === bat);
-  momentQueue.length = 0;
+    runtime(s).momentQueue.length === 1 && runtime(s).momentQueue[0].art === 'returned' && runtime(s).momentQueue[0].bat === bat);
+  runtime(s).momentQueue.length = 0;
   closeStore(s, 'samgroovy');
   closeStore(s, 'samgroovy');
   runScript(s, 30, 9);
   runScript(s, 56, 5);
   runScript(s, 75, 22);
-  check('closures and holidays use nonblocking banners', !noticeQueue.length && !s.modals.length
-    && momentQueue.map((m) => m.art).join() === 'closed,halloween,blackfriday,blackout');
-  momentQueue.length = 0;
+  check('closures and holidays use nonblocking banners', !runtime(s).noticeQueue.length && !s.modals.length
+    && runtime(s).momentQueue.map((m) => m.art).join() === 'closed,halloween,blackfriday,blackout');
+  runtime(s).momentQueue.length = 0;
   const clean = game();
   revealInspection(clean, inspectionAt('complaint'));
-  check('a clean inspection gets the all clear', momentQueue.shift()?.art === 'clear');
+  check('a clean inspection gets the all clear', runtime(clean).momentQueue.shift()?.art === 'clear');
   placeObject(clean, 'deck', 10, 3);
   revealInspection(clean, inspectionAt('sweep'));
-  check('a police sweep that takes a deck never gets the all clear', momentQueue.shift()?.art === 'sweep' && !clean.deck[idx(10, 3)]);
+  check('a police sweep that takes a deck never gets the all clear',
+    runtime(clean).momentQueue.shift()?.art === 'sweep' && !clean.deck[idx(10, 3)]);
   s.gary.affinity = 100;
   dailyCandidates(s);
   runScript(s, 85, 19);
   check('Gary’s ladder note and Christmas dinner have distinct art', s.modals.map((m) => m.art).join() === 'gary,christmas');
   crewLeaves(s, bat, 'Heading home.');
-  check('the farewell keeps a portrait after the Bat is removed', !s.crew.includes(bat) && momentQueue.shift()?.bat === bat);
+  check('the farewell keeps a portrait after the Bat is removed', !s.crew.includes(bat) && runtime(s).momentQueue.shift()?.bat === bat);
 }
 
 function inspections() {
@@ -626,17 +629,17 @@ function inspections() {
     forecastInspection(beam, { ...ins, kind: 'power' }).confiscated[0]?.type === 'splice');
   check('pest control ignores the TV and checks the decoy', forecastInspection(beam, { ...ins, kind: 'pest' }).verdict === 'raccoon');
   demolishAt(beam, 11, 3);
-  setLightsOut(ins, true);
+  setLightsOut(beam, ins, true);
   const tv = getDerived(beam).objAt.get(idx(12, 3))!;
   check('planned lights out previews a shorter beam and leaves power on', tv.powered && !forecastInspection(beam, ins).exposed.length);
   startInspector(beam, ins.id);
   getDerived(beam);
   check('home power cuts when the visit starts', !tv.powered);
-  setLightsOut(ins, false);
+  setLightsOut(beam, ins, false);
   check('the night guard knock cannot redirect Dale', !!knockCeiling(beam, 9, 3) && ins.facing === 0);
   sweepCrew(beam, ins, 25, 1);
   check('only what the light crosses goes in the report', !!ins.findings?.includes('tv') && !ins.findings.includes('futon'));
-  setLightsOut(ins, true);
+  setLightsOut(beam, ins, true);
   getDerived(beam);
   saveGame(beam, 1);
   const restored = loadGame(1)!;
@@ -975,9 +978,9 @@ function playtest() {
   const visitor = game();
   addCrew(visitor, makeCandidate(visitor, 'goth'));
   visitor.agenda = [{ key: 'crackdown', hour: 10 }];
-  momentQueue.length = 0;
+  runtime(visitor).momentQueue.length = 0;
   randomHourly(visitor, 10);
-  check('the three-day crackdown gets a banner and a public announcement', momentQueue[0]?.art === 'crackdown'
+  check('the three-day crackdown gets a banner and a public announcement', runtime(visitor).momentQueue[0]?.art === 'crackdown'
     && visitor.flags.crackdownUntil === visitor.time + 4320 && visitor.log.some((l) => l.kind === 'pa'));
   const candidate = makeCandidate(visitor, 'emo');
   check('two night owls share one friendship bonus', roommateMood([...visitor.crew, candidate]) === 2);
@@ -998,7 +1001,7 @@ function playtest() {
   check('private messages outlast the activity log', !visitor.log.some((l) => l.kind === 'phone')
     && visitor.pager?.[2]?.focus?.layer === 1);
   store.clear();
-  momentQueue.length = noticeQueue.length = 0;
+  runtime(visitor).momentQueue.length = runtime(visitor).noticeQueue.length = 0;
 }
 
 function saves() {
@@ -1104,7 +1107,7 @@ function saves() {
 function atSixAM(s: GameState) {
   s.time = 1799.9;
   s.lastDay = 0;
-  tick(s, 0.2);
+  tick(s, 0.5);
 }
 
 function hijinx() {
@@ -1145,14 +1148,14 @@ function ending() {
   const before = won.cash;
   won.time = (AUCTION_DAY + 1) * 1440 + 359.9;
   won.lastDay = dayOf(won.time - 360);
-  tick(won, 0.2);
+  tick(won, 0.5);
   check('owners play past the auction', won.over === null, won.over?.title);
   check('open stores pay rent at 6 AM', open > 0 && won.cash - before >= open * TENANT_RENT, `got ${won.cash - before}, ${open} stores`);
 
   const late = game();
   late.time = (AUCTION_DAY + 1) * 1440 + 359.9;
   late.lastDay = dayOf(late.time - 360);
-  tick(late, 0.2);
+  tick(late, 0.5);
   check('without the mall the run ends after the auction', late.over?.title === 'TIME UP');
 
   const lost = game();
@@ -1169,7 +1172,7 @@ function ending() {
   check('exact tie explains being $1 short', !!tie.over && !tie.over.won && tie.over.text.includes('$1 short'));
 
   won.suspicion = 100;
-  tick(won, 0.2);
+  tick(won, 0.5);
   check('owners can still be shut down', won.over?.title === 'CONDEMNED' && !won.over.endless);
 }
 
@@ -1251,7 +1254,7 @@ function newSystems() {
   // Nightly score & Endless mode tenant leasing
   const sc = game();
   sc.time = 6 * 1440 + 6 * 60;
-  momentQueue.length = 0;
+  runtime(sc).momentQueue.length = 0;
   rollNightScore(sc);
   check('nightly score waits until Level 3', !sc.score);
   sc.totalEarned = 600;
@@ -1261,9 +1264,9 @@ function newSystems() {
     !!sc.score?.pageId && sc.pager?.some((p) => p.id === sc.score?.pageId && p.from === 'Hot Tip') === true);
   rollNightScore(sc);
   check('a new Hot Tip queues one illustration for the paged job',
-    momentQueue.length === 1 && momentQueue[0].art === 'hot-tip'
-      && momentQueue[0].tip === sc.score && momentQueue[0].detail === sc.score?.name);
-  momentQueue.length = 0;
+    runtime(sc).momentQueue.length === 1 && runtime(sc).momentQueue[0].art === 'hot-tip'
+      && runtime(sc).momentQueue[0].tip === sc.score && runtime(sc).momentQueue[0].detail === sc.score?.name);
+  runtime(sc).momentQueue.length = 0;
 
   const own = game();
   own.cash = auctionBid(own) + 5000;
@@ -1575,7 +1578,7 @@ function charmTipChecks() {
   check('Gary cannot bypass the Charm rope', !!jobBlocked(s, c, 'zalez')?.includes('Rope Drop'));
   const { x, y } = LAYOUT.spots.zalez;
   for (let i = 0; i < N; i++) if (LAYOUT.ceilingKind[i] === C_OPEN) s.deck[i] = 1;
-  markDirty();
+  markDirty(s);
   s.cash = 1000;
   check('the marked Charm tile accepts a Rope Drop', placeObject(s, 'rope', x, y) === null);
   check('Charm shows the live sensors without giving away the solution', jobBlocked(s, c, 'zalez') === 'Motion sensors live');
@@ -1617,7 +1620,7 @@ function gameplayChecks() {
   Object.assign(c, { layer: 0, state: 'working', activeJob: 'breakers', workTimer: 0 });
   updateCrew(s, c, 0.5);
   check('breaker trip finishes once and keeps the routine',
-    s.flags.blackoutUntil > s.time && !c.nightOrder && planJob(s, c) === 'rest' && c.nightJob === 'fountain');
+    (s.flags.blackoutUntil ?? 0) > s.time && !c.nightOrder && planJob(s, c) === 'rest' && c.nightJob === 'fountain');
   check('board explains a called-off shift', shiftStatus(s, c, 'night') === 'Off this shift');
   s.time += 1440;
   check('next night resumes the routine', planJob(s, c) === 'fountain');
@@ -1718,6 +1721,7 @@ mallLife();
 foodCourtDay();
 foodCourtTalk();
 determinism();
+checkArchitecture();
 orchestration();
 newSystems();
 checkHomeDetails();

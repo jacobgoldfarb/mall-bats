@@ -86,8 +86,8 @@ const onPlywood = (s: GameState, b: Pet) => {
 
 function wanderTarget(s: GameState, b: Pet): number | null {
   const awake = s.crew.filter((c) => c.layer === 1 && c.state !== 'away' && c.state !== 'sleeping');
-  const heel = awake.length > 0 && rand.chance(0.5);
-  const near = heel ? rand.pick(awake) : b;
+  const heel = awake.length > 0 && rand(s).chance(0.5);
+  const near = heel ? rand(s).pick(awake) : b;
   const radius = heel ? HEEL_RADIUS : WANDER_RADIUS;
   const d = getDerived(s);
   const tiles: number[] = [];
@@ -97,7 +97,7 @@ function wanderTarget(s: GameState, b: Pet): number | null {
     if (o && blocksWalking(o)) continue;
     if (Math.hypot((i % W) + 0.5 - near.x, Math.floor(i / W) + 0.5 - near.y) <= radius) tiles.push(N + i);
   }
-  return tiles.length ? rand.pick(tiles) : null;
+  return tiles.length ? rand(s).pick(tiles) : null;
 }
 
 export function updateBandit(s: GameState, dt: number) {
@@ -111,14 +111,14 @@ export function updateBandit(s: GameState, dt: number) {
   b.moving = false;
   b.timer -= dt;
   if (b.timer > 0) return;
-  b.napping = !b.napping && rand.chance(NAP_CHANCE);
+  b.napping = !b.napping && rand(s).chance(NAP_CHANCE);
   if (b.napping) {
-    b.timer = rand.range(60, 180);
+    b.timer = rand(s).range(60, 180);
     return;
   }
   const target = wanderTarget(s, b);
   if (target !== null && goTo(s, b, [target]) && b.path.some((n) => n < N)) b.path = [];
-  b.timer = rand.range(4, 20);
+  b.timer = rand(s).range(4, 20);
 }
 
 export function banditForage(s: GameState) {
@@ -126,7 +126,7 @@ export function banditForage(s: GameState) {
   const at = s.pet && { x: Math.floor(s.pet.x), y: Math.floor(s.pet.y), layer: 1 as const };
   const raid = s.pet?.raid;
   // Keep the same one random draw each morning, even on a successful raid.
-  const fallback = rand.pick(SNACKS);
+  const fallback = rand(s).pick(SNACKS);
   const snack = raid?.snack ?? fallback;
   const pet = s.pet;
   if (pet) delete pet.raid;

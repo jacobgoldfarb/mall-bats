@@ -3,7 +3,7 @@ import { TENANT_BY_ID } from './defs';
 import { LAYOUT } from './layout';
 import { auctionBid, earn, log, pa, sfx, unlock } from './ops';
 import type { GameState, Scene } from './state';
-import { markDirty } from './world';
+import { changeTenant } from './world';
 
 /** Base daily rent at the far end of the mall. */
 export const TENANT_RENT = 25;
@@ -52,16 +52,12 @@ export function leaseTenant(s: GameState, roomIdx: number, tenantId: string): st
   const { cost, rent } = tenantTerms(roomIdx, def);
   if (s.cash < cost) return `Needs $${cost}`;
   s.cash -= cost;
-  rs.vacant = false;
-  rs.tenant = def.id;
-  rs.complaint = 0;
-  rs.strain = 0;
+  changeTenant(s, roomIdx, def.id);
   s.mallHealth = Math.min(1, s.mallHealth + 0.04);
-  markDirty();
   pa(s, `Welcome ${def.name} to Northgate Mall, now open in the old ${r.name}!`);
   log(s, `You secretly leased the old ${r.name} to ${def.name} for $${rent}/day in rent.`, 'good', { x: Math.floor((r.x0 + r.x1) / 2),
     y: Math.floor((r.y0 + r.y1) / 2), layer: 0 });
-  sfx('cash');
+  sfx(s, 'cash');
   return null;
 }
 
@@ -173,7 +169,7 @@ export function keepPlaying(s: GameState) {
   pa(s, 'Attention shoppers: Northgate Mall is under new ownership. The new owners are very private people.');
   log(s, 'Someone scraped “CONGRATULATIONS” off the cake. There were paper plates in the box.', 'info', { ...LAYOUT.hatch, layer: 1 });
   log(s, 'Northgate is yours. Open stores pay daily rent, and you can lease out vacant storefronts in the Work tab.', 'good');
-  sfx('good');
+  sfx(s, 'good');
 }
 
 /** Morning rent from every store still open. Runs when a new mall-day starts. */

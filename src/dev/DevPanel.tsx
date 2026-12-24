@@ -45,7 +45,7 @@ function act(fn: (s: GameState) => string | void | null | false, ok?: string) {
     if (!s) return say('Start a game first', true);
     try {
       const err = fn(s);
-      markDirty();
+      if (app.state) markDirty(app.state);
       refresh();
       if (typeof err === 'string') say(err, true);
       else if (err === false || err === null) say('Nothing happened', true);
@@ -97,7 +97,7 @@ export function DevPanel() {
     } finally {
       if (app.state === before) app.paused = wasPaused; // a new scenario keeps startGame()'s unpaused state
       setBusy(null);
-      markDirty();
+      if (app.state) markDirty(app.state);
       refresh();
     }
   };
@@ -223,7 +223,7 @@ function NumField(
   const commit = () => {
     if (draft !== null && draft.trim() !== '' && !Number.isNaN(Number(draft))) onSet(Number(draft));
     setDraft(null);
-    markDirty();
+    if (app.state) markDirty(app.state);
     refresh();
   };
   const bump = (d: number) => (onSet(value + d), refresh());

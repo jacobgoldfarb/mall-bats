@@ -1,12 +1,12 @@
+import { execute } from './game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
   speedLocked, SPEEDS } from './app';
 import { audio } from './audio/audio';
-import { BUILD, CARPETS, canRotate } from './game/defs';
-import { knockCeiling } from './game/npc';
+import { BUILD, CARPETS } from './game/defs';
 import { openJobs } from './ui/jobs';
 import { allHome } from './ui/hud';
 import { idx, inBounds } from './game/layout';
-import { updateObjectives, demolishAt, moveObject, placeObject, rotateObject } from './game/sim';
+import { updateObjectives } from './game/sim';
 import { haulPose } from './render/haul';
 import { visitDrag } from './render/placement';
 import { getDerived } from './game/world';
@@ -32,7 +32,7 @@ function placeRect(x0: number, y0: number, x1: number, y1: number) {
   let lastErr: string | null = null;
   let short = false;
   const placed = visitDrag(pending, (x, y) => {
-    const err = placeObject(s, type, x, y, false, app.view.carpet);
+    const err = execute(s, { type: 'build', item: type, x, y, swatch: app.view.carpet });
     if (err === 'Not enough cash') short = true;
     if (err) lastErr = err;
     return !err;
@@ -99,7 +99,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       return;
     }
     if (app.view.knock) {
-      const err = knockCeiling(app.state, t.x, t.y);
+      const err = execute(app.state, { type: 'knock', x: t.x, y: t.y });
       if (err) {
         toast(err, 'bad');
         audio.play('bad');
@@ -176,12 +176,11 @@ export function attachInput(canvas: HTMLCanvasElement) {
       return;
     }
     if (moving) {
-      const err = moveObject(app.state, moving, t.x, t.y);
+      const err = execute(app.state, { type: 'move', objectId: moving.id, flipped: app.view.flip, x: t.x, y: t.y });
       if (err) {
         toast(err, 'bad');
         audio.play('bad');
       } else {
-        if (canRotate(moving.type)) moving.flipped = app.view.flip;
         audio.play('build');
         selectBuild(null);
       }
@@ -189,7 +188,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       const draggable = app.view.build === 'deck' || app.view.build === 'carpet' || app.view.build === 'foam';
       if (draggable) placeRect(start.x, start.y, t.x, t.y);
       else {
-        const err = placeObject(app.state, app.view.build, t.x, t.y, app.view.flip);
+        const err = execute(app.state, { type: 'build', item: app.view.build, x: t.x, y: t.y, flipped: app.view.flip });
         if (err) {
           toast(err, 'bad');
           audio.play('bad');
@@ -204,7 +203,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       // A bridge tile can become removable after the tiles beyond it are gone.
       // Successful tiles leave the queue so removing gear preserves its deck.
       const removed = visitDrag(dragTiles(start.x, start.y, t.x, t.y), (x, y) => {
-        const err = demolishAt(s, x, y, app.view.layer);
+        const err = execute(s, { type: 'demolish', x, y, layer: app.view.layer });
         if (err && err !== 'Nothing to remove') lastErr = err;
         return !err;
       });
@@ -365,7 +364,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
         const obj = app.state.objects.find((o) => o.id === app.selectedObj);
         if (app.view.build === 'carpet') app.view.carpet = ((app.view.carpet ?? 0) + 1) % CARPETS.length;
         else if (app.view.build) app.view.flip = !app.view.flip;
-        else if (obj) rotateObject(obj);
+        else if (obj) execute(app.state, { type: 'rotate', objectId: obj.id });
         break;
       }
       case 'j':

@@ -4,7 +4,7 @@ import { addCrew, makeCandidate } from '../../src/game/crew';
 import type { BuildId } from '../../src/game/defs';
 import { C_OPEN, H, LAYOUT, W, idx } from '../../src/game/layout';
 import { spawnNpc, spawnShopper } from '../../src/game/npc';
-import { achievementQueue, levelUpQueue, noticeQueue, rand, sfxQueue } from '../../src/game/ops';
+import { clearFeedback } from '../../src/game/ops';
 import { tick } from '../../src/game/sim';
 import type { Agent, Crew, GameState, Npc, Placed } from '../../src/game/state';
 import { addObject, canPlace, getDerived, markDirty } from '../../src/game/world';
@@ -43,15 +43,12 @@ function clearQueues(s: GameState) {
   s.over = null;
   s.suspicion = 0;
   s.inspections = s.inspections.filter((i) => i.id >= 9000);
-  sfxQueue.length = 0;
-  noticeQueue.length = 0;
-  levelUpQueue.length = 0;
-  achievementQueue.length = 0;
+  clearFeedback(s);
 }
 
 function baseState(time: number): GameState {
   const s = newGame({ name: 'Jace', sprite: 'char.crew.drifter' }, 'normal', 2004);
-  rand.state = 77;
+  s.rng = 77;
   s.time = time;
   s.lastDay = Math.floor((time - 360) / 1440);
   s.cash = 18420;
@@ -206,13 +203,13 @@ function put(s: GameState, type: BuildId, x: number, y: number, flipped = false)
     return null;
   }
   const o = addObject(s, type, x, y, flipped);
-  markDirty();
+  markDirty(s);
   return o;
 }
 
 function kingdom(s: GameState) {
   for (const i of deckOrder(inKingdom)) s.deck[i] = 1;
-  markDirty();
+  markDirty(s);
   for (const [t, x, y, f] of FURNITURE) put(s, t, x, y, f);
   getDerived(s);
 }
@@ -465,7 +462,7 @@ const SCENES: Record<string, () => Scene> = {
         const b = t / BEAT;
         const wantDeck = Math.floor(order.length * Math.min(1, b / 3.6));
         for (; decked < wantDeck; decked++) s.deck[order[decked]] = 1;
-        if (decked) markDirty();
+        if (decked) markDirty(s);
         view.overlay = b >= 4 && b < 8 ? 'power' : 'none';
         const wantPower = b < 4 ? 0 : Math.min(splices.length, Math.floor((b - 4) * 1.5) + 1);
         for (; powered < wantPower; powered++) put(s, ...splices[powered]);
@@ -638,7 +635,7 @@ const SCENES: Record<string, () => Scene> = {
         done = true;
         s.inspections = [];
         s.objects = s.objects.filter((o) => o !== raccoon);
-        markDirty();
+        markDirty(s);
         app.toasts = [{ id: 1, text: '🏆 Achievement: It Was Raccoons', tone: 'achievement', until: performance.now() + 4000 }];
         for (const n of ['Tyler', 'Raven', 'Brittany'])
           bubble(crewNamed(s, n), s, n === 'Raven' ? '...' : n === 'Tyler' ? 'nice' : '♪', 'happy');

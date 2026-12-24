@@ -1,11 +1,11 @@
+import { execute } from '../../game/commands';
 import { Icon, SkillIcon } from '../icons';
 import { app, refresh, toast } from '../../app';
 import { audio } from '../../audio/audio';
-import { assignedJob, callAllHome, callOff, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
+import { assignedJob, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
 import { BUILD, COSTUMES, JOB, TRAITS } from '../../game/defs';
-import { showVisitor } from '../../game/events';
 import { garyCanCover } from '../../game/inspect';
 import { moodStatBonus, roommateEffect } from '../../game/needs';
 import { levelOf } from '../../game/ops';
@@ -18,9 +18,9 @@ import { Bar, Dots, Portrait } from '../widgets';
 import { money } from '../format';
 
 export function allHome(s: GameState) {
-  const n = callAllHome(s);
-  if (n) audio.play('climb');
-  else toast('Nobody is out in the mall', 'info');
+  const error = execute(s, { type: 'callAllHome' });
+  if (!error) audio.play('climb');
+  else toast(error, 'info');
   refresh();
 }
 
@@ -48,7 +48,7 @@ export function CrewPanel({ s }: { s: GameState }) {
         {s.crew.map((c) => <CrewCard s={s} c={c} expanded={app.crewExpanded === c.id} />)}
       </div>
       {s.ladder.map((v) => (
-        <button class="ladder-row" onClick={() => (showVisitor(s, v), refresh())}>
+        <button class="ladder-row" onClick={() => (execute(s, { type: 'visit', visitorId: v.id }), refresh())}>
           <Portrait look={v.candidate.look} sprite={crewSprite(v.candidate)} size={22} />
           <span>
             {v.candidate.name} is waiting at the ladder · until {formatClock(v.until)} on {formatDate(dayOf(v.until))}
@@ -213,7 +213,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
               Jobs<kbd>J</kbd>
             </button>
             {shiftNow(s) && c.calledOff !== shiftKey(s) && (c.layer === 0 || assignedJob(s, c) !== 'rest') && (
-              <button class="btn small danger" onClick={() => (callOff(s, c), refresh())}
+              <button class="btn small danger" onClick={() => (execute(s, { type: 'callHome', crewId: c.id }), refresh())}
                 title="Comes home and sits out the rest of this shift."
               >
                 {c.layer === 0 ? 'Call home' : 'Off this shift'}

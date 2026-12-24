@@ -1,3 +1,5 @@
+import { shortestPath } from './engine/navigation';
+import { runtime } from './engine/runtime';
 import { BUILD, NOOKS, NOOK_RADIUS, type BuildId, type NookDef, type NookId } from './defs';
 import { C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds } from './layout';
 import type { GameState, Mover, Placed } from './state';
@@ -27,7 +29,6 @@ export interface Derived {
   nooks: Nook[];
   nookSet: Set<NookId>;
   nookOf: Map<number, NookId>;
-  version: number;
 }
 
 export interface Nook {
@@ -35,30 +36,56 @@ export interface Nook {
   members: Placed[];
 }
 
-let derived: Derived | null = null;
-let derivedFor: GameState | null = null;
-let dirty = true;
-let version = 0;
-let lastBlackout = false;
-
-export function markDirty() {
-  dirty = true;
+const cache = new WeakMap<GameState, { derived: Derived; dark: boolean }>();
+export function markDirty(s: GameState) {
+  cache.delete(s);
 }
 
 export function addObject(s: GameState, type: BuildId, x: number, y: number, flipped = false): Placed {
   const o: Placed = { id: s.nextId++, placedAt: s.time, type, x, y, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0, flipped };
   s.objects.push(o);
-  markDirty();
+  markDirty(s);
   return o;
 }
 
+export function setDeckTile(s: GameState, i: number, value: number) {
+  s.deck[i] = value;
+  markDirty(s);
+}
+
+export function removeObjects(s: GameState, removed: ReadonlySet<Placed>) {
+  s.objects = s.objects.filter((o) => !removed.has(o));
+  markDirty(s);
+}
+
+export function relocateObject(s: GameState, o: Placed, x: number, y: number) {
+  o.x = x;
+  o.y = y;
+  markDirty(s);
+}
+
+export function changeTenant(s: GameState, room: number, tenant: string | undefined) {
+  const rs = s.rooms[room];
+  rs.vacant = tenant === undefined;
+  rs.tenant = tenant;
+  rs.power = 0;
+  rs.complaint = 0;
+  rs.strain = 0;
+  markDirty(s);
+}
+
+export function setPopup(s: GameState, room: number, open: boolean) {
+  s.rooms[room].popup = open;
+  s.business.popupRoom = open ? room : -1;
+  markDirty(s);
+}
+
 export function getDerived(s: GameState): Derived {
-  const dark = s.flags.blackoutUntil > s.time;
-  if (!dirty && derived && derivedFor === s && lastBlackout === dark) return derived;
-  lastBlackout = dark;
-  derived = computeDerived(s);
-  derivedFor = s;
-  dirty = false;
+  const dark = (s.flags.blackoutUntil ?? 0) > s.time;
+  const hit = cache.get(s);
+  if (hit && hit.dark === dark) return hit.derived;
+  const derived = computeDerived(s);
+  cache.set(s, { derived, dark });
   return derived;
 }
 
@@ -88,7 +115,7 @@ function allocatePower(s: GameState, objects: Placed[]) {
   for (const src of sources) {
     src.supplyLoad = 0;
     const room = LAYOUT.roomAt[idx(src.x, src.y)];
-    const live = !lightsOut && (BUILD[src.type].offGrid || (!(s.flags.blackoutUntil > s.time) && storeHasPower(s, room)));
+    const live = !lightsOut && (BUILD[src.type].offGrid || (!((s.flags.blackoutUntil ?? 0) > s.time) && storeHasPower(s, room)));
     src.powered = live;
     src.tapRoom = BUILD[src.type].offGrid ? -1 : room;
     remaining.set(src.id, live ? BUILD[src.type].supply! : 0);
@@ -123,15 +150,17 @@ function allocatePower(s: GameState, objects: Placed[]) {
   }
 }
 
-let lastPreview: { version: number; type: BuildId; x: number; y: number; moving: number | null;
-  result: { candidate: Placed; disconnected: Placed[]; objects: Placed[] } } | undefined;
+const previews = new WeakMap<Derived,
+  { type: BuildId; x: number; y: number; moving: number | null;
+    result: { candidate: Placed; disconnected: Placed[]; objects: Placed[] } }>();
 
 // Use the live priority and distance rules on copies. Never disturb the derived cache.
 export function previewPower(s: GameState, type: BuildId, x: number, y: number, moving: number | null) {
   const def = BUILD[type];
   if (!def.power && !def.supply) return null;
-  const { version } = getDerived(s);
-  if (lastPreview?.version === version && lastPreview.type === type && lastPreview.x === x && lastPreview.y === y
+  const derived = getDerived(s);
+  const lastPreview = previews.get(derived);
+  if (lastPreview && lastPreview.type === type && lastPreview.x === x && lastPreview.y === y
     && lastPreview.moving === moving) return lastPreview.result;
   const previous = s.objects.find((o) => o.id === moving);
   if (canPlace(s, type, x, y, previous)) return null;
@@ -144,7 +173,7 @@ export function previewPower(s: GameState, type: BuildId, x: number, y: number, 
   allocatePower(s, objects);
   const disconnected = s.objects.filter((o, i) => o.id !== moving && o.powered && !objects[i].powered);
   const result = { candidate, disconnected, objects };
-  lastPreview = { version, type, x, y, moving, result };
+  previews.set(derived, { type, x, y, moving, result });
   return result;
 }
 
@@ -196,7 +225,6 @@ function computeDerived(s: GameState, preview = false): Derived {
     nooks: [],
     nookSet: new Set(),
     nookOf: new Map(),
-    version: preview ? version : ++version,
   };
 
   for (const o of s.objects) (BUILD[o.type].floor ? d.floorAt : objAt).set(idx(o.x, o.y), o);
@@ -257,6 +285,7 @@ function computeDerived(s: GameState, preview = false): Derived {
 }
 
 function markFloorAvoid(s: GameState) {
+  const { floorAvoid } = runtime(s);
   floorAvoid.fill(0);
   for (const o of s.objects) {
     if (o.type !== 'wet_floor' || !o.delivered) continue;
@@ -439,8 +468,6 @@ export function makeCtx(s: GameState): PathCtx {
 
 export const nodeOf = (layer: number, x: number, y: number) => layer * N + idx(x, y);
 
-export const crewDanger = new Float32Array(N);
-export const floorAvoid = new Float32Array(N);
 const WET_FLOOR_AVOID = 8;
 
 export function nodeWalkable(ctx: PathCtx, node: number, access: Access): boolean {
@@ -451,56 +478,18 @@ export function nodeWalkable(ctx: PathCtx, node: number, access: Access): boolea
   return mallWalkable(node);
 }
 
-class Heap {
-  items: number[] = [];
-  pri: number[] = [];
-  push(item: number, p: number) {
-    const a = this.items;
-    const pr = this.pri;
-    a.push(item);
-    pr.push(p);
-    let i = a.length - 1;
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (pr[parent] <= pr[i]) break;
-      [a[i], a[parent]] = [a[parent], a[i]];
-      [pr[i], pr[parent]] = [pr[parent], pr[i]];
-      i = parent;
-    }
-  }
-  pop(): number {
-    const a = this.items;
-    const pr = this.pri;
-    const top = a[0];
-    const last = a.pop()!;
-    const lp = pr.pop()!;
-    if (a.length) {
-      a[0] = last;
-      pr[0] = lp;
-      let i = 0;
-      for (;;) {
-        const l = i * 2 + 1;
-        const r = l + 1;
-        let m = i;
-        if (l < a.length && pr[l] < pr[m]) m = l;
-        if (r < a.length && pr[r] < pr[m]) m = r;
-        if (m === i) break;
-        [a[i], a[m]] = [a[m], a[i]];
-        [pr[i], pr[m]] = [pr[m], pr[i]];
-        i = m;
-      }
-    }
-    return top;
-  }
-  get size() {
-    return this.items.length;
-  }
-}
+export const agentNode = (a: Mover) => nodeOf(a.layer, Math.floor(a.x), Math.floor(a.y));
 
-const gScore = new Float32Array(N * 2);
-const cameFrom = new Int32Array(N * 2);
-const visitStamp = new Uint32Array(N * 2);
-let stamp = 1;
+export function goTo(s: GameState, a: Mover, goals: number[] | ((n: number) => boolean), access = ACCESS_CREW): boolean {
+  // Indoor trips must never descend through a cheaper rope shortcut.
+  if (access === ACCESS_CREW && a.layer === 1 && Array.isArray(goals) && goals.every((n) => n >= N)) access = ACCESS_HOME;
+  const path = findPath(s, agentNode(a), goals, access);
+  if (!path) return false;
+  a.path = smoothCeilingPath(s, path);
+  a.pathI = 1;
+  a.goal = path[path.length - 1];
+  return true;
+}
 
 export function findPath(s: GameState, from: number, goals: number[] | ((n: number) => boolean), access: Access, ctxIn?: PathCtx): number[]
   | null
@@ -517,38 +506,12 @@ export function findPath(s: GameState, from: number, goals: number[] | ((n: numb
     const layerCost = Math.floor(n / N) !== Math.floor(single / N) ? 3 : 0;
     return Math.abs((a % W) - (b % W)) + Math.abs(Math.floor(a / W) - Math.floor(b / W)) + layerCost;
   };
-  stamp++;
-  const heap = new Heap();
-  gScore[from] = 0;
-  cameFrom[from] = -1;
-  visitStamp[from] = stamp;
-  heap.push(from, hx(from));
-  let expanded = 0;
-  while (heap.size) {
-    const cur = heap.pop();
-    if (isGoal(cur)) {
-      const path: number[] = [];
-      let c = cur;
-      while (c !== -1) {
-        path.push(c);
-        c = cameFrom[c];
-      }
-      return path.reverse();
-    }
-    if (++expanded > 6000) return null;
+  const { path, crewDanger, floorAvoid } = runtime(s);
+  return shortestPath(path, from, isGoal, hx, (cur, tryNode) => {
     const layer = cur >= N ? 1 : 0;
     const i = cur % N;
     const x = i % W;
     const y = Math.floor(i / W);
-    const g = gScore[cur];
-    const tryNode = (nn: number, cost: number) => {
-      const ng = g + cost;
-      if (visitStamp[nn] === stamp && gScore[nn] <= ng) return;
-      visitStamp[nn] = stamp;
-      gScore[nn] = ng;
-      cameFrom[nn] = cur;
-      heap.push(nn, ng + hx(nn));
-    };
     for (const [dx, dy] of DIRS) {
       const nx = x + dx;
       const ny = y + dy;
@@ -569,8 +532,7 @@ export function findPath(s: GameState, from: number, goals: number[] | ((n: numb
         if (nodeWalkable(ctx, other, access)) tryNode(other, 3);
       }
     }
-  }
-  return null;
+  });
 }
 
 export const blocksWalking = (o: Placed) => !BUILD[o.type].walkable && !BUILD[o.type].drop && !BUILD[o.type].floor;

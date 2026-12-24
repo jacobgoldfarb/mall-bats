@@ -4,7 +4,7 @@ import { C_AC, LAYOUT, N, W, idx, inBounds } from './layout';
 import { log, moment, pa, phone, pressure, rand, raiseSuspicion, suspicionGain, sfx, transmit, unlock } from './ops';
 import type { GameState, Inspection, InspectionKind, Placed } from './state';
 import { dayOf, minuteOfDay, morningOf, weekOf } from './time';
-import { getDerived, markDirty, roomTiles, revalidateRoutes, trimStorage } from './world';
+import { getDerived, markDirty, removeObjects, setDeckTile, roomTiles, revalidateRoutes, trimStorage } from './world';
 
 const RADIUS: Record<InspectionKind, number> = { complaint: 3, power: 2, pest: 3, fire: 4, sweep: 5 };
 
@@ -46,8 +46,8 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
   if (s.inspections.some((i) => i.room === room && i.state !== 'done' && i.kind === kind)) return null;
   const r = LAYOUT.rooms[room];
   const rs = s.rooms[room];
-  let x = at?.x ?? (rs.hotW > 0 ? rs.hotX : rand.int(r.x0, r.x1));
-  let y = at?.y ?? (rs.hotW > 0 ? rs.hotY : rand.int(r.y0, r.y1));
+  let x = at?.x ?? (rs.hotW > 0 ? rs.hotX : rand(s).int(r.x0, r.x1));
+  let y = at?.y ?? (rs.hotW > 0 ? rs.hotY : rand(s).int(r.y0, r.y1));
   x = Math.max(r.x0, Math.min(r.x1, x));
   y = Math.max(r.y0, Math.min(r.y1, y));
   const ins: Inspection = {
@@ -87,7 +87,7 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
     y: ins.y,
     layer: 1,
   });
-  if (kind === 'sweep') sfx('alert');
+  if (kind === 'sweep') sfx(s, 'alert');
   return ins;
 }
 
@@ -100,7 +100,7 @@ export const inspectionChancePerDay = (
 
 export function rollInspection(s: GameState) {
   if (s.inspections.filter((i) => i.kind === 'complaint' && i.state !== 'done').length >= MAX_PENDING_COMPLAINTS) return;
-  if (!rand.chance(inspectionChancePerDay(s) / 24)) return;
+  if (!rand(s).chance(inspectionChancePerDay(s) / 24)) return;
   scheduleNear(s, 'complaint', 'Management ordered a routine ceiling check.', 1);
 }
 
@@ -111,12 +111,12 @@ export function scheduleNear(s: GameState, kind: InspectionKind, reason: string,
     let x: number;
     let y: number;
     if (decks.length) {
-      const t = rand.pick(decks);
-      x = (t % W) + rand.int(-3, 3);
-      y = Math.floor(t / W) + rand.int(-3, 3);
+      const t = rand(s).pick(decks);
+      x = (t % W) + rand(s).int(-3, 3);
+      y = Math.floor(t / W) + rand(s).int(-3, 3);
     } else {
-      x = rand.int(8, 40);
-      y = rand.int(4, 21);
+      x = rand(s).int(8, 40);
+      y = rand(s).int(4, 21);
     }
     if (!inBounds(x, y)) continue;
     const room = LAYOUT.roomAt[idx(x, y)];
@@ -223,7 +223,7 @@ export function sweepCrew(s: GameState, ins: Inspection, remaining: number, dt: 
       seen.push(c.id);
       exposure[c.id] = 0;
       c.bubble = { text: '!', until: s.time + 12, tone: 'alert' };
-      if (seen.length === 1) sfx('huh');
+      if (seen.length === 1) sfx(s, 'huh');
     }
   }
 }
@@ -232,11 +232,11 @@ type Tile = { x: number; y: number };
 const distance = (from: Tile, to: Tile) => Math.hypot(to.x - from.x, to.y - from.y);
 export const bearing = (from: Tile, to: Tile) => Math.atan2(to.y - from.y, to.x - from.x);
 
-export function setLightsOut(ins: Inspection, off: boolean) {
+export function setLightsOut(s: GameState, ins: Inspection, off: boolean) {
   if (ins.kind !== 'complaint' || ins.state === 'done') return;
   ins.lightsOut = off;
   if (off) ins.exposure = {};
-  if (isInspecting(ins)) markDirty();
+  if (isInspecting(ins)) markDirty(s);
 }
 
 // Dale checks the ladder tile and a 90-degree arc. Trace in tile space so
@@ -378,13 +378,13 @@ export function coverInspection(s: GameState, ins: Inspection) {
     `Gary told ${INSPECTORS[ins.kind].who === 'Dale' ? 'Dale' : 'the front desk'} the ceiling above ${
       LAYOUT.rooms[ins.room].name
     } was already checked. He initialed the form himself.`, 'good', { x: ins.x, y: ins.y, layer: 1 });
-  sfx('good');
+  sfx(s, 'good');
 }
 
 export function revealInspection(s: GameState, ins: Inspection) {
   const forecast = forecastInspection(s, ins);
   ins.state = 'done';
-  if (ins.lightsOut) markDirty();
+  if (ins.lightsOut) markDirty(s);
   s.stats.inspections++;
   const rs = s.rooms[ins.room];
   const room = rs.tenant ? TENANT_BY_ID[rs.tenant] : LAYOUT.rooms[ins.room];
@@ -396,7 +396,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
   const reporting = ins.kind === 'complaint' || ins.kind === 'pest' || ins.kind === 'fire';
   if (forecast.verdict !== 'search') {
     const detail = forecast.verdict === 'sign' ? 'They saw the sign and left.' : 'They blamed the raccoon.';
-    moment('clear', title, detail);
+    moment(s, 'clear', title, detail);
   }
 
   if (forecast.verdict === 'sign') {
@@ -407,8 +407,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
     sign.deterred = (sign.deterred ?? 0) + 1;
     const spent = signUsesLeft(sign) <= 0;
     if (spent) {
-      s.objects = s.objects.filter((o) => o !== sign);
-      markDirty();
+      removeObjects(s, new Set([sign]));
     }
     const aside = spent
       ? ' On the way out, they peeled the sign off and took it.'
@@ -417,7 +416,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
       : '';
     log(s, `${who} shined a flashlight on the ASBESTOS sign above ${room.name}, said "nope," and wrote it up as checked.${aside}`, 'good',
       focus);
-    sfx('good');
+    sfx(s, 'good');
     return;
   }
 
@@ -436,10 +435,9 @@ export function revealInspection(s: GameState, ins: Inspection) {
     rs.complaint = 0;
     s.stats.raccoons++;
     transmit(s, 'maintenance', `Found a raccoon above ${room.name}. Tell the staff they can stop calling.`);
-    s.objects = s.objects.filter((o) => o !== forecast.decoy);
-    markDirty();
+    if (forecast.decoy) removeObjects(s, new Set([forecast.decoy]));
     unlock(s, 'RACCOONS');
-    sfx('squeak');
+    sfx(s, 'squeak');
     pa(s, pair
       ? `Pest Control reports a breeding pair of raccoons above ${room.name}. Please do not feed them.`
       : `Maintenance update: the noises in ${room.name} were a RACCOON. Pest control has been notified. Carry on, shoppers.`);
@@ -465,22 +463,22 @@ export function revealInspection(s: GameState, ins: Inspection) {
       ?? raiseSuspicion(s, positive ? result.points : -2, who + ' above ' + room.name + ' · ' + result.evidence);
     if (positive) {
       rs.complaint = 0;
-      sfx('bad');
+      sfx(s, 'bad');
     } else {
       rs.complaint = Math.max(0, rs.complaint - 20);
       s.stats.inspectionsFoundNothing++;
       unlock(s, 'NOTHING');
-      sfx('good');
+      sfx(s, 'good');
     }
     const detail = '“' + result.quote + '” · ' + suspicionGain(gain) + ' Suspicion';
-    moment(positive ? ins.kind : 'clear', title, detail);
+    moment(s, positive ? ins.kind : 'clear', title, detail);
     log(s, who + ' above ' + room.name + ' · ' + detail, positive ? 'warn' : 'good', focus);
     return;
   }
 
   const decks = deckTiles.length;
   const lost = new Set(confiscated);
-  for (const i of deckTiles) s.deck[i] = 0;
+  for (const i of deckTiles) setDeckTile(s, i, 0);
   for (const c of s.crew) {
     if (confiscated.some((o) => o.id === c.bedId)) c.bedId = -1;
     if (confiscated.some((o) => o.id === c.useObj)) c.useObj = -1;
@@ -488,8 +486,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
   if (stashed.length)
     log(s, `The Bats scrambled and carried ${count(stashed.length, 'item')} out of the zone before the ladder went up.`, 'info', focus);
   if (confiscated.length || decks) {
-    s.objects = s.objects.filter((o) => !lost.has(o));
-    markDirty();
+    removeObjects(s, lost);
     trimStorage(s);
     const raid = ins.kind === 'sweep';
     if (raid) revalidateRoutes(s);
@@ -498,8 +495,8 @@ export function revealInspection(s: GameState, ins: Inspection) {
     }
     const gain = raiseSuspicion(s, raid ? Math.min(13, 4 + confiscated.length * 1.1 + decks * 0.08) : 4, `Evidence above ${room.name}`);
     rs.complaint = 0;
-    sfx('bad');
-    moment(ins.kind, raid ? 'Police found evidence' : 'Electrician cut the splice',
+    sfx(s, 'bad');
+    moment(s, ins.kind, raid ? 'Police found evidence' : 'Electrician cut the splice',
       (raid ? count(decks, 'deck') + ' and ' + count(confiscated.length, 'item') : BUILD[confiscated[0].type].name)
         + ' lost · $' + value + ' · ' + suspicionGain(gain) + ' Suspicion');
     if (raid) {
@@ -510,7 +507,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
     }
     if (splits) log(s, 'The missing deck tiles cut home in two. Lay a new path back to the hatch.', 'warn', focus);
   } else {
-    moment('clear', title, 'Nothing found.');
+    moment(s, 'clear', title, 'Nothing found.');
     s.stats.inspectionsFoundNothing++;
     if (ins.kind === 'sweep') {
       log(s, `The police swept the ceiling above ${room.name} and came up empty. They left boot marks on the drywall.`, 'info', focus);
@@ -519,7 +516,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
       raiseSuspicion(s, -2, 'nothing found');
       unlock(s, 'NOTHING');
       log(s, `${who} poked a head into the ceiling above ${room.name}. "Nothing up here but dust. Must be the pipes."`, 'good', focus);
-      sfx('good');
+      sfx(s, 'good');
     }
   }
 }

@@ -6,6 +6,7 @@ import { isoX, isoY } from './iso';
 
 export function flyingPillow(ctx: Ctx, s: GameState) {
   const { pillowAt, pillowFrom, pillowTo } = s.flags;
+  if (pillowAt === undefined || pillowFrom === undefined || pillowTo === undefined) return;
   const age = s.time - pillowAt;
   if (!(age >= 0 && age < 6)) return;
   const p = Math.min(1, age / 4);
@@ -49,7 +50,7 @@ export function hotDogPoster(ctx: Ctx) {
 }
 
 export function snapshot(ctx: Ctx, s: GameState, n: Npc) {
-  const age = s.time - s.flags.photoAt;
+  const age = s.time - (s.flags.photoAt ?? NaN);
   if (n.id !== s.flags.photographer || age < 0 || age >= 6) return;
   const target = s.crew.find((c) => c.id === s.flags.mascot);
   if (!target || target.layer !== 0) return;
@@ -72,7 +73,7 @@ export function snapshot(ctx: Ctx, s: GameState, n: Npc) {
 }
 
 export function shush(ctx: Ctx, s: GameState, c: Crew, px: number, py: number) {
-  const age = s.time - s.flags.shushAt;
+  const age = s.time - (s.flags.shushAt ?? NaN);
   if (c.archetype !== 'santa' || c.layer !== 0 || !(age > 2 && age < 12)) return;
   ctx.save();
   ctx.translate(Math.round(px) + 1, Math.round(py) - 25 + Math.max(0, 4 - age) * 3);

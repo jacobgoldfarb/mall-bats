@@ -2,9 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import soundCredits from '../audio/credits.txt?raw';
 import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
-import { type SlotInfo, saveOnExit, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, newGame, saveGame } from '../game/create';
+import { newGame } from '../game/create';
+import { type SlotInfo, saveOnExit, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, saveGame } from '../platform/saves';
 import { PLAYER_BODIES } from '../game/defs';
-import { keepPlaying } from '../game/ending';
+import { execute } from '../game/commands';
 import { ACHIEVEMENTS, clearFeedback } from '../game/ops';
 import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
@@ -18,7 +19,7 @@ import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanne
   Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
-  clearFeedback();
+  clearFeedback(s);
   resetView();
   app.state = s;
   app.pagerView = null;
@@ -102,7 +103,7 @@ export function App() {
         <Ending
           s={s}
           onKeepPlaying={() => {
-            keepPlaying(s);
+            execute(s, { type: 'keepPlaying' });
             if (!saveGame(s, app.slot)) toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
             app.paused = false;
             refresh();

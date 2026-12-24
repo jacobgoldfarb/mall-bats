@@ -1,21 +1,18 @@
 import { LEVELS, SUSPICION_LEVELS, levelInfo, unlocksAt } from './defs';
 import { dayOf, md } from './time';
-import { Rng } from './rng';
+import { runtime } from './engine/runtime';
 import type { Crew, GameState, InspectionKind, LogKind, Modal, NightScore, RadioChannel } from './state';
 import { getDerived } from './world';
 
-export const rand = new Rng(1);
+export const rand = (s: GameState) => runtime(s).rand;
 
 export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'pagerClose'
   | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
 
-export const sfxQueue: Sfx[] = [];
-export const sfx = (name: Sfx) => {
+export const sfx = (s: GameState, name: Sfx) => {
+  const { sfxQueue } = runtime(s);
   if (sfxQueue.length < 12) sfxQueue.push(name);
 };
-
-export const achievementQueue: string[] = [];
-export const levelUpQueue: number[] = [];
 
 // Illustrated updates never pause the simulation or interrupt fast-forward.
 export interface Moment {
@@ -27,16 +24,14 @@ export interface Moment {
   tip?: NightScore;
 }
 
-export const momentQueue: Moment[] = [];
-
-export function moment(art: Moment['art'], title: string, detail: string, subject?: Pick<Moment, 'bat' | 'tip'>) {
+export function moment(s: GameState, art: Moment['art'], title: string, detail: string, subject?: Pick<Moment, 'bat' | 'tip'>) {
+  const { momentQueue } = runtime(s);
   momentQueue.push({ art, title, detail, ...subject });
   if (momentQueue.length > 4) momentQueue.shift();
 }
 
-export const noticeQueue: string[] = [];
-
-export function notify(text: string) {
+export function notify(s: GameState, text: string) {
+  const { noticeQueue } = runtime(s);
   if (noticeQueue.length < 6) noticeQueue.push(text);
 }
 
@@ -55,16 +50,15 @@ export function log(s: GameState, text: string, kind: LogKind = 'info', focus?: 
   return entry.id;
 }
 
-// The activity log retains the text. Only live announcements go over the speakers.
-export const paQueue: { text: string; at: number }[] = [];
-
-export function clearFeedback() {
+export function clearFeedback(s: GameState) {
+  const { sfxQueue, achievementQueue, levelUpQueue, noticeQueue, momentQueue, paQueue } = runtime(s);
   sfxQueue.length = achievementQueue.length = levelUpQueue.length = 0;
   noticeQueue.length = momentQueue.length = paQueue.length = 0;
 }
 
 export function pa(s: GameState, text: string) {
   log(s, text, 'pa');
+  const { paQueue } = runtime(s);
   paQueue.push({ text, at: s.time });
   if (paQueue.length > 3) paQueue.shift();
 }
@@ -76,7 +70,7 @@ export function transmit(s: GameState, channel: RadioChannel, text: string) {
 
 export function phone(s: GameState, from: string, text: string, focus?: GameState['log'][number]['focus']) {
   const id = log(s, text, 'phone', focus, from);
-  sfx('phone');
+  sfx(s, 'phone');
   return id;
 }
 
@@ -98,7 +92,7 @@ export function earn(s: GameState, amount: number) {
         s.flags.doorbusterDay = day;
         s.flags.doorbusterIncome = 0;
       }
-      s.flags.doorbusterIncome += amount;
+      s.flags.doorbusterIncome = (s.flags.doorbusterIncome ?? 0) + amount;
       if (s.flags.doorbusterIncome >= 1000) unlock(s, 'BLACK_FRIDAY');
     }
   }
@@ -124,8 +118,8 @@ function levelUp(s: GameState, level: number) {
   const { title } = levelInfo(level);
   log(s, `Level ${level}: ${title}. New: ${unlocksAt(level).join(', ')}.`, 'good');
   if (RAMP_HINTS[level]) log(s, RAMP_HINTS[level], 'warn');
-  levelUpQueue.push(level);
-  sfx('levelup');
+  runtime(s).levelUpQueue.push(level);
+  sfx(s, 'levelup');
 }
 
 export function suspicionLevel(alert: number): number {
@@ -172,7 +166,7 @@ export function raiseSuspicion(s: GameState, amount: number, reason: string) {
   const after = suspicionLevel(s.suspicion);
   if (after < before) updateCameras(s);
   if (after > before) {
-    sfx('alert');
+    sfx(s, 'alert');
     const lvl = SUSPICION_LEVELS[after];
     pa(s, `Security memo: threat level raised to ${lvl.name.toUpperCase()}. ${lvl.desc}`);
     updateCameras(s);
@@ -189,7 +183,7 @@ export function updateCameras(s: GameState) {
 export function unlock(s: GameState, id: string) {
   if (s.achievements.includes(id)) return;
   s.achievements.push(id);
-  achievementQueue.push(id);
+  runtime(s).achievementQueue.push(id);
 }
 
 export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {

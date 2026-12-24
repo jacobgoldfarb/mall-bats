@@ -46,7 +46,7 @@ export function checkMallDetails() {
   assert(!s.npcs.some((n) => n.route === room));
   s.time = (day + 1) * 1440 + 9 * 60;
   runScript(s, day + 1, 9);
-  assert.equal(s.flags['closedAt_' + room], s.time);
+  assert.equal(s.flags[`closedAt_${room}`], s.time);
 
   // A snowy afternoon on this seed. Follow the mop through both aisles.
   s.npcs = [];

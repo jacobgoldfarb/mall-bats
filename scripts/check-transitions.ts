@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
-import { clearSave, loadGame, newGame, saveGame, saveOnExit } from '../src/game/create';
+import { newGame } from '../src/game/create';
+import { clearSave, loadGame, saveGame, saveOnExit } from '../src/platform/saves';
 import { addCrew, agentNode, callAllHome, callOff, crewCaught, goTo, heatTick, jobBlocked, jobTarget, makeCandidate, planJob, shiftKey,
   startFlee, updateCrew } from '../src/game/crew';
 import { JOB, type BuildId } from '../src/game/defs';
@@ -10,16 +11,14 @@ import { blackoutPlan } from '../src/game/jobs';
 import { LAYOUT as L, N, idx } from '../src/game/layout';
 import { serveMeal } from '../src/game/needs';
 import { detection, spawnNpc } from '../src/game/npc';
-import { auctionBid, clearFeedback, earn } from '../src/game/ops';
+import { auctionBid, earn } from '../src/game/ops';
 import { scheduledJob, setAssignment } from '../src/game/orders';
 import { demolishAt, moveBlocked, moveObject, placeObject, powerProjected, tick } from '../src/game/sim';
 import type { Crew, GameState } from '../src/game/state';
 import { dayOf, guardShiftEnd } from '../src/game/time';
-import { crewDanger, getDerived } from '../src/game/world';
+import { getDerived } from '../src/game/world';
 
 function fixture(day = 15, minute = 1380) {
-  clearFeedback();
-  crewDanger.fill(0);
   const s = newGame({ name: 'Em' }, 'normal', 2004);
   Object.assign(s, { time: day * 1440 + minute, level: 10, totalEarned: 99999, cash: 3000, objective: 8, modals: [],
     flags: { auctionKnown: 1 } });
@@ -385,6 +384,5 @@ export function checkTransitions() {
   routes();
   security();
   appliances();
-  clearFeedback();
   console.log('ok  calendar, save, store, route, security and appliance transitions');
 }

@@ -392,7 +392,7 @@ export class AudioEngine {
         this.tone(f, 0.12, 'sine', replacementKeys * 0.009, i * 0.025, undefined, this.ambientSfx)
       );
     }
-    if (gary > 0.05 && s.flags.garyFeedingUntil > s.time && this.heardPet !== s.flags.garyFedAt) {
+    if (gary > 0.05 && (s.flags.garyFeedingUntil ?? 0) > s.time && this.heardPet !== s.flags.garyFedAt) {
       this.heardPet = s.flags.garyFedAt;
       this.tone(1570, 0.09, 'square', 0.013 * gary, 0, undefined, this.ambientSfx);
       this.tone(2090, 0.17, 'square', 0.013 * gary, 0.1, undefined, this.ambientSfx);
@@ -404,7 +404,7 @@ export class AudioEngine {
       this.lastBusker = now;
       this.courtTune(busker, false);
     }
-    if (gary > 0.05 && s.time - s.flags.garyWhistledAt < 8 && this.heardWhistle !== s.flags.garyWhistledAt) {
+    if (gary > 0.05 && s.time - (s.flags.garyWhistledAt ?? NaN) < 8 && this.heardWhistle !== s.flags.garyWhistledAt) {
       this.heardWhistle = s.flags.garyWhistledAt;
       this.courtTune(gary, true);
     }

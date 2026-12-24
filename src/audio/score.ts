@@ -27,7 +27,7 @@ export function gameScene(s: GameState, inCeiling: boolean): AudioScene {
     decay: Math.min(1, Math.max(0, (0.9 - s.mallHealth) * 1.6)),
     danger: s.crew.some((c) => c.state === 'fleeing') || s.inspections.some((i) => i.state === 'walking' || i.state === 'climbing'),
     searching: s.inspections.some((i) => i.kind === 'complaint' && i.state === 'climbing'),
-    blackout: s.flags.blackoutUntil > s.time,
+    blackout: (s.flags.blackoutUntil ?? 0) > s.time,
   };
 }
 

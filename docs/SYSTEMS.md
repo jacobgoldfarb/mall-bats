@@ -1,6 +1,6 @@
 # Mall Bats Systems
 
-The simulation is a bag of functions that mutate one `GameState`. `src/game` never touches the DOM. The HUD calls those functions and then `refresh()`. `src/main.tsx` is the only place that turns a tick into pixels and sound.
+Each run has a serializable `GameState` and a private runtime. The [mechanics index](MECHANICS.md) maps rules to files and checks. Player decisions go through `execute` in `commands.ts`. The browser drives the clock and drains feedback in `main.tsx`. The simulation runs headlessly.
 
 Read this before changing rules. `docs/VOICE.md` still owns copy.
 
@@ -14,7 +14,7 @@ Check the complaint over Coles and let the clock run until the store calls. To s
 
 ## One tick
 
-`tick(s, minutes)` chops time into steps of at most half a minute. It stops while a modal is open or the run is over. When it finishes, it copies `rand.state` onto `s.rng`.
+`tick(s, minutes)` accumulates elapsed time and takes fixed half-minute steps. `pendingMinutes` keeps the fraction across frames and saves. A modal or ending interrupts the advance and discards unused time. The renderer interpolates moving characters between consecutive steps.
 
 Each step, in order:
 
@@ -23,8 +23,8 @@ Each step, in order:
 3. On a new mall-day, `newDay`.
 4. On a new hour, `onHour` (mood, inspection roll, meals at 8:00 and 20:00, the scripted calendar, Monday's power bill at 8:00).
 5. On a new minute, `perMinute` (noise, smell, complaints, power stolen, eBay, staff, shoppers while the mall is open).
-6. Move NPCs, then each Bat (`updateCrew`, then heat cools), then detection.
-7. Start inspections whose time has come, drop finished ones, then check eviction, an empty crew, and the auction deadline.
+6. Move NPCs, then each Bat (`advanceHaul` or `updateCrew`, then heat cools), then Bandit and detection.
+7. Start inspections whose time has come, drop finished ones, then check eviction, an empty crew and the final date. The noon auction runs in the hourly step and can end the run there.
 
 A mall-day turns at 6:00 AM, not midnight. The day key is `dayOf(s.time - 360)`. That is when suspicion decays, a worked night with nobody spotted counts toward the clean streak, food spoils, pools refill, Gary checks for 100 goodwill before affinity slips, store strain fades, rent comes out, the morning report sums yesterday's `tally`, visitors at the ladder give up, and `planDay` draws the day's random event into `agenda`. `lastDay` stores that key. Set it if you jump the clock, or the day fires again.
 
@@ -34,9 +34,7 @@ Phases come from `phaseAt`: night, morning (from 6:00 until open), open, closing
 
 `getDerived(s)` rebuilds the maps the sim reads: what occupies a tile, which objects have power, beds, nooks, insulation, smell fans, signs. The rebuild also writes `powered`, `supplyLoad`, and `tapRoom` back onto the objects.
 
-The cache tracks both `markDirty()` and changes in blackout status. Call `markDirty()` after changing the deck, the object list, or whether a room is vacant or a pop-up. Forgetting it serves pathing, power, and placement a stale map. The cache is one slot for one `GameState` object. A different object forces a rebuild. Other mutations to the same object need explicit invalidation.
-
-`crewDanger` and `floorAvoid` are module buffers, recomputed when the sim asks. They are not on `GameState`.
+Each game caches its own derived map. Use `addObject`, `removeObjects`, `relocateObject`, `setDeckTile`, `changeTenant` and `setPopup` in `world.ts` to invalidate it with the mutation. Blackout changes trigger a rebuild automatically. Inspection lighting, deliveries and seasonal changes invalidate with `markDirty(s)`.
 
 ## What a save keeps
 
@@ -49,17 +47,11 @@ The cache tracks both `markDirty()` and changes in blackout status. Call `markDi
 - Placed objects support `upgraded?: boolean` (Workbench, Power Splice, Coin Siphon part-sink upgrades).
 - Room states support `tenant?: string` for Endless Mode custom tenants (`leaseTenant`), which override room noise/smell/sensitivity and daily rent.
 
-These are not in the save, and they do not survive a reload:
+The random generator advances `s.rng` on every draw. Saves retain the interrupted thought, duck timing and the sampled noise and danger fields. These fields can differ from current positions until the next minute. Older saves start with empty fields. `forkGame` copies those readings into a new runtime.
 
-- The UI in `app` (selection, camera, pause, open panels).
-- `rand`, except the integer copied to `s.rng` at the end of a tick.
-- `sfxQueue`, `noticeQueue`, `paQueue`, `momentQueue`, `levelUpQueue`, `achievementQueue`. The sim pushes them. `main.tsx` drains them. A headless caller should clear them or they grow forever.
-- `noiseField`.
-- The derived cache.
-- Two `WeakMap`s on crew, in `crew.ts`: the thought to resume after hiding, and the last time a Bat ducked. The thought string on the crew object itself is saved. Duck memory is not.
-- `zoneState`, the game `escapeGoals` reads while a Bat is fleeing.
+Browser slot management lives in `src/platform/saves.ts`. The UI, transient feedback, navigation scratch space and derived maps stay out of saves. Each game has its own feedback queues. `clearFeedback(s)` discards pending presentation events.
 
-`flags` is an open `Record<string, number>`. Modal buttons are strings (`bail:<crewId>:<cash>`, `hijinx:<key>:<index>:<crewId>`), split in `resolveModal`. A typo fails only when the button is clicked.
+`GameFlag` in `state.ts` lists the persistent flags and allowed dynamic keys. Modal actions use `ChoiceAction`. Only the save codec converts parameterized actions to and from v6 strings. Resolution checks the active modal and uses the stored enabled option.
 
 ## Crew
 
@@ -75,13 +67,13 @@ These are not in the save, and they do not survive a reload:
 
 `working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. Cash from work cycles hits `s.cash` immediately via `bankCash`; physical loot (food, parts, goods) rides in `c.carrying` until the Bat climbs home. Each job trains the skill it uses. The job board and work cycles share the effects in `jobSkill`. If the assigned job changed, or the cycle says stop, `decide` runs again.
 
-`jobBlocked` is the reason a job cannot be assigned. `jobUnavailable` adds exhaustion, "lying low" and cooldowns on top of it. `planJob` returns the shift's job, or rest when it's unavailable. A Bat whose `calledOff` matches `shiftKey(s)` rests until the shift changes, including a break from delivery errands. The HUD and the bot both call these. Change the text and update both.
+`offered` and `staffing` govern scheduling. A job may be scheduled while blocked. `jobBlocked` checks the conditions to work now. `jobUnavailable` adds exhaustion, lying low and cooldowns. `planJob` picks the active job or rest. A Bat whose `calledOff` matches `shiftKey(s)` rests until the shift changes, including a break from delivery errands.
 
 The stash reserves the food, parts and goods already carried by the crew. Single-output collectors come home once the remaining space is filled. Mixed-output jobs can keep going while they have a useful output. Cash goes straight into the stash. The first after-hours cash payment completes the night objective.
 
 Jobs with `home` run beside one of those objects in the ceiling. They skip "lying low", and a day job at home cools Heat as fast as Rest. Jobs with a `spot` take at most `MAX_PER_SPOT` Bats.
 
-States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `toErrand`, `errand`, `away`.
+States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `hauling`, `toErrand`, `errand`, `away`.
 
 ### Night jobs and power
 

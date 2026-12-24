@@ -151,7 +151,7 @@ function starter(crowd: boolean) {
     (x, y) => (y === 3 && x >= LAYOUT.hatch.x && x <= 19) || (x === 19 && y >= 4 && y <= 7) || (x >= 20 && x <= 21 && y >= 5 && y <= 7),
   );
   for (const i of floor) s.deck[i] = 1;
-  markDirty();
+  markDirty(s);
   for (const item of starterGear) if (!put(s, ...item)) throw Error('Invalid starting item: ' + item);
   stage.populate(s, [{ arch: 'drifter', name: 'Jace', x: 20.5, y: 5.5, state: 'sleeping', bed: ['sleeping_bag', 20, 5] }]);
   delete s.pet;
@@ -434,7 +434,7 @@ export function furnished(s: GameState) {
       if (x < 25) s.deck[i] = x <= 18 && y <= 7 ? 2 : 1;
       else if (x !== 28 && x !== 31) s.deck[i] = x >= 32 || x <= 27 ? 3 : 2;
     }
-  markDirty();
+  markDirty(s);
   const set: Furnishing[] = [
     ['splice', 16, 3],
     ...starterGear,
@@ -486,7 +486,7 @@ function upgrade(spa: boolean): Take {
   const s = furnished(nightWorld(60 * 1440 + 19 * 60 + 15));
   const additions = s.objects.filter((o) => o.type === (spa ? 'hot_tub' : 'arcade'));
   s.objects = s.objects.filter((o) => !additions.includes(o));
-  markDirty();
+  markDirty(s);
   let done = 0;
   return {
     s,
@@ -496,7 +496,7 @@ function upgrade(spa: boolean): Take {
       const count = spa ? Number(b >= 0.5) : Math.floor(b * 1.5) + 1;
       while (done < Math.min(count, additions.length)) {
         s.objects.push(additions[done++]);
-        markDirty();
+        markDirty(s);
       }
       if (spa && b > 1.1) bubble(s.crew[1], s, 'oh wow', 'happy');
       walkTo(
@@ -662,7 +662,7 @@ export async function install({ fps, clean, cut: edition }: { fps: number; clean
       tick(s, take.speed / fps);
       stage.clearQueues(s);
     }
-    clearFeedback();
+    clearFeedback(s);
     take.act?.(b);
     const camera = take.cam(b);
     r.cam.zoom = area * camera.z;

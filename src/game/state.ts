@@ -1,3 +1,4 @@
+import type { ChoiceAction } from './choices';
 import type { BuildId, CostumeId, JobId, TraitId } from './defs';
 
 export interface Look {
@@ -68,6 +69,8 @@ export interface Crew extends Agent {
   awayUntil: number;
   joinedDay: number;
   earned: number;
+  resumeThought?: string;
+  lastDuck?: number;
   thought: string;
   spottedBy: number;
   waitUntil: number;
@@ -184,7 +187,7 @@ export interface LogEntry {
 
 export interface Choice {
   label: string;
-  action: string;
+  action: ChoiceAction;
   hint?: string;
   disabled?: string;
 }
@@ -287,10 +290,22 @@ export interface Briefing {
 
 export type RadioChannel = 'security' | 'tenants' | 'maintenance';
 
+type GameFlag = `ev_${string}` | `hjx_${string}` | `arrests_${number}` | `tired_${number}` | `closedAt_${number}` | 'auctionKnown'
+  | 'awaitingReturn' | 'bedtimeLamp' | 'blackoutUntil' | 'boardDay' | 'ceilingVoice' | 'costumeDay' | 'crackdownUntil' | 'dogCard'
+  | 'doorbusterDay' | 'doorbusterIncome' | 'ferret' | 'firstBoard' | 'firstHaul' | 'firstPay' | 'firstPayBat' | 'firstTrip' | 'flickerUntil'
+  | 'foodTip' | 'garyAsleepUntil' | 'garyCookiesUntil' | 'garyDinner' | 'garyFedAt' | 'garyFeedingUntil' | 'garyGiftDay' | 'garyKnockAt'
+  | 'garyOffer' | 'garyPetAt' | 'garyShowDay' | 'garyShows' | 'garyWhistledAt' | 'kingdomTrial' | 'knockCooldown' | 'knockUntil' | 'knockX'
+  | 'knockY' | 'lampOffAt' | 'lastChance' | 'lastReview' | 'lastScoreDay' | 'lastStandUntil' | 'mascot' | 'moppingAt' | 'nextReview'
+  | 'outageEnd' | 'outageStart' | 'owner' | 'packing' | 'pagerRead' | 'pcOutageEnd' | 'photoAt' | 'photoDay' | 'photographer' | 'pillowAt'
+  | 'pillowFrom' | 'pillowTo' | 'premiumWarned' | 'pretzelWheel' | 'quietBat' | 'quietUntil' | 'reviewDue' | 'reviews' | 'safeReturn'
+  | 'salvageUntil' | 'santaDay' | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile'
+  | 'sunfireAt' | 't1Noted' | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'wishTip' | 'zalezHit';
+
 export interface GameState {
   version: number;
   seed: number;
   rng: number;
+  pendingMinutes?: number;
   time: number;
   difficulty: Difficulty;
   playerName: string;
@@ -323,7 +338,7 @@ export interface GameState {
   readPages?: number[];
   contacts?: { name: string; day: number; due?: number }[];
   modals: Modal[];
-  flags: Record<string, number>;
+  flags: Partial<Record<GameFlag, number>>;
   gary: { affinity: number; recruited: boolean; insider: boolean; replaced: boolean; coverWeek: number };
   business: { kiosk: boolean; popupRoom: number };
   objective: number;

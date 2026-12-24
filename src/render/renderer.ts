@@ -1,3 +1,5 @@
+import { Motion } from './motion';
+import { runtime } from '../game/engine/runtime';
 import { hotDogAd, lampAsleep, shopperRole, tiptoeing } from '../game/encounters';
 import { flyingPillow, hotDogPoster, shush, snapshot, thankYouCard } from './encounters';
 import { garyCommute, drawGaryCookies, drawTamagotchi } from './gary';
@@ -25,7 +27,7 @@ import type { Crew, GameState, Npc, Placed } from '../game/state';
 import { dayOf, minuteOfDay, phaseAt } from '../game/time';
 import { SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
-import { noiseCoverFactor, noiseField, popupName, powerProjectRatio, presence } from '../game/sim';
+import { noiseCoverFactor, popupName, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx,
   type WorkMotion } from './draw';
 import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
@@ -552,7 +554,10 @@ export class Renderer {
     }
   }
 
-  draw(s: GameState, v: ViewState, t: number) {
+  private motion = new Motion();
+
+  draw(s: GameState, v: ViewState, t: number, running = false) {
+    this.motion.running = running;
     const ctx = this.ctx;
     const phase = phaseAt(s.time);
     const night = phase === 'night';
@@ -830,7 +835,8 @@ export class Renderer {
     const night = phaseAt(s.time) !== 'open' && phaseAt(s.time) !== 'morning';
     const pet = visibleBandit(s);
     const raid = pet?.layer === 0 ? pet.raid : undefined;
-    for (const n of s.npcs) {
+    for (const actor of s.npcs) {
+      const n = this.motion.pose(s, actor);
       if (n.layer !== layer) continue;
       const reaction = raid?.diner === n.id ? s.time - raid.at : -1;
       items.push({ depth: n.x + n.y, order: 3, fn: () => {
@@ -839,7 +845,8 @@ export class Renderer {
         drawTamagotchi(ctx, s, n, t);
       } });
     }
-    for (const c of s.crew) {
+    for (const actor of s.crew) {
+      const c = this.motion.pose(s, actor);
       if (c.layer !== layer || c.state === 'away') continue;
       items.push({ depth: c.x + c.y, order: 4, fn: () => this.drawCrew(ctx, s, c, t) });
     }
@@ -913,8 +920,8 @@ export class Renderer {
       const bed = bedUnder(s, c);
       if (bed ? sleeperSprite(bed.type, sleepersIn(s, bed)) : drawFloorSleeper(ctx, c.x, c.y)) return;
     }
-    const shushing = c.archetype === 'santa' && c.layer === 0 && s.time - s.flags.shushAt < 12;
-    const posing = c.id === s.flags.mascot && s.time - s.flags.photoAt < 6;
+    const shushing = c.archetype === 'santa' && c.layer === 0 && s.time - (s.flags.shushAt ?? NaN) < 12;
+    const posing = c.id === s.flags.mascot && s.time - (s.flags.photoAt ?? NaN) < 6;
     const facingScreen = this.facingScreen(c);
     if (haul) {
       // Rise from the upstairs crouch and lean into the weight, feet anchored.
@@ -941,14 +948,16 @@ export class Renderer {
 
   private drawAgentHud(s: GameState, v: ViewState, layer: 0 | 1) {
     const ctx = this.ctx;
-    for (const n of s.npcs) {
+    for (const actor of s.npcs) {
+      const n = this.motion.pose(s, actor);
       if (n.layer !== layer || n.state === 'asleep' || !n.bubble || n.bubble.until < s.time) continue;
       const seated = n.state === 'eating';
       const x = seated ? n.x + 0.34 * Math.cos(n.facing) : n.x;
       const height = seated ? 40 : n.kind === 'shopper' || n.kind === 'clerk' ? 49 : 36;
       bubble(ctx, isoX(x, n.y), isoY(x, n.y, height), n.bubble.text, n.bubble.tone);
     }
-    for (const c of s.crew) {
+    for (const actor of s.crew) {
+      const c = this.motion.pose(s, actor);
       if (c.layer !== layer || c.state === 'away') continue;
       const pos = haulPose(s, c) ?? c;
       const px = isoX(pos.x, pos.y);
@@ -1476,12 +1485,12 @@ export class Renderer {
         const noiseMask = tenant ? tenant.noiseMask : r.noiseMask;
         const smellMask = tenant ? tenant.smellMask : r.smellMask;
 
-        const n = noiseField[i];
+        const n = runtime(s).noiseField[i];
         if (n * (1 - noiseMask) >= 0.45 && presence(s, ri, phase) > 0) {
-          const isPeak = (x === 0 || n >= noiseField[idx(x - 1, y)])
-            && (x === W - 1 || n >= noiseField[idx(x + 1, y)])
-            && (y === 0 || n >= noiseField[idx(x, y - 1)])
-            && (y === H - 1 || n >= noiseField[idx(x, y + 1)]);
+          const isPeak = (x === 0 || n >= runtime(s).noiseField[idx(x - 1, y)])
+            && (x === W - 1 || n >= runtime(s).noiseField[idx(x + 1, y)])
+            && (y === 0 || n >= runtime(s).noiseField[idx(x, y - 1)])
+            && (y === H - 1 || n >= runtime(s).noiseField[idx(x, y + 1)]);
           if (isPeak) {
             const px = isoX(x + 0.5, y + 0.5);
             const py = isoY(x + 0.5, y + 0.5, 2);

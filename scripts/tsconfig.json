@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node", "vite/client"]
   },
-  "include": ["check.ts", "bot.ts"]
+  "include": ["check.ts", "bot.ts", "scenario.ts"]
 }

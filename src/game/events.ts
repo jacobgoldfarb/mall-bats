@@ -1,3 +1,4 @@
+import { encodeChoice, type ChoiceAction } from './choices';
 import { closeDays } from './lastShift';
 import { ARCHETYPES, JOB, TENANT_BY_ID, TRAITS, type JobId } from './defs';
 import { BAIL_HOURS, addCrew, bedCapacity, freeSpace, goTo, makeCandidate } from './crew';
@@ -9,7 +10,7 @@ import { FOOD_PRICE, addMood, moodReport, mealNeed, roommateEffect, roommateMood
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
-import { ACCESS_STAFF, getDerived, markDirty, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
+import { ACCESS_STAFF, getDerived, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
 
 const LADDER_DAYS = 3;
 
@@ -47,9 +48,10 @@ export function showVisitor(s: GameState, v: Visitor) {
     }   Handy ${'●'.repeat(c.handy)}${'○'.repeat(5 - c.handy)}${traits ? `\n\n${traits}` : ''}\n\n${impact}\n${waits}`,
     data: { visitor: v.id },
     choices: [
-      { label: `Welcome to the ceiling (${foodLabel})`, action: `recruit:${v.id}`, disabled: recruitBlocked(s) ?? undefined },
+      { label: `Welcome to the ceiling (${foodLabel})`, action: { type: 'recruit' as const, visitorId: v.id },
+        disabled: recruitBlocked(s) ?? undefined },
       { label: 'Not yet', action: 'ok' },
-      { label: 'Pass · ask for spare parts instead', action: `decline:${v.id}` },
+      { label: 'Pass · ask for spare parts instead', action: { type: 'decline' as const, visitorId: v.id } },
     ],
   });
 }
@@ -127,8 +129,8 @@ const NOTICED_CHANCE = 0.6;
 
 function offerRecruit(s: GameState) {
   const noticed = NOTICED_BY.filter((n) => n.when(s) && !s.crew.some((c) => c.archetype === n.archetype));
-  const pick = noticed.length && rand.chance(NOTICED_CHANCE) ? rand.pick(noticed) : null;
-  if (!pick) return offerCandidate(s, makeCandidate(s), rand.pick(RECRUIT_INTROS));
+  const pick = noticed.length && rand(s).chance(NOTICED_CHANCE) ? rand(s).pick(noticed) : null;
+  if (!pick) return offerCandidate(s, makeCandidate(s), rand(s).pick(RECRUIT_INTROS));
   offerCandidate(s, makeCandidate(s, pick.archetype, true), pick.intro(s));
 }
 
@@ -144,23 +146,18 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   const lostRent = tenantRent(s, ri);
   const r = LAYOUT.rooms[ri];
   const name = rs.tenant ? TENANT_BY_ID[rs.tenant].name : r.name;
-  rs.vacant = true;
+  changeTenant(s, ri, undefined);
   if (s.score?.room === ri || (id === 'ebgamez' && s.score?.id === 'halo2')) s.score = null;
-  rs.power = 0;
   s.flags[`closedAt_${ri}`] = s.time;
-  rs.tenant = undefined;
-  rs.complaint = 0;
-  rs.strain = 0;
   s.mallHealth = Math.max(0.1, s.mallHealth - 0.045);
   s.stats.storesClosed++;
-  markDirty();
   pa(s,
     brokeLease
       ? `${name} has closed its doors. Management thanks them for their years at Northgate.`
       : (r.closingLine ?? `${name} has closed its doors.`));
   const why = brokeLease ? `${name} broke its lease. The manager blamed "the building."` : `${name} closed for good.`;
   const after = isOwner(s) ? `That's $${lostRent} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
-  moment('closed', `${name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
+  moment(s, 'closed', `${name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
   log(s, `${why} Nobody below to hear you, and no power to steal. ${after}`, 'warn', {
     x: Math.floor((r.x0 + r.x1) / 2),
     y: Math.floor((r.y0 + r.y1) / 2),
@@ -240,7 +237,7 @@ const SCRIPT: Scripted[] = [
       const candy = Math.min(12, room);
       s.food += candy;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
-      moment('halloween', 'Halloween at Northgate', candy ? `The candy counts. +${candy} food.` : 'No room in the stash for candy.');
+      moment(s, 'halloween', 'Halloween at Northgate', candy ? `The candy counts. +${candy} food.` : 'No room in the stash for candy.');
       log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed ${candy} food in candy${candy < 12 ? ' (stash full)' : ''}.`,
         'good');
     },
@@ -294,7 +291,7 @@ const SCRIPT: Scripted[] = [
     key: 'blackfriday',
     run: (s) => {
       pa(s, 'BLACK FRIDAY! Doors are OPEN! Doorbusters at Sears and Zellers! Please do not trample your fellow shoppers!');
-      moment('blackfriday', 'Black Friday', 'Nobody can hear you upstairs. Zellers shoppers will pay to skip the line.');
+      moment(s, 'blackfriday', 'Black Friday', 'Nobody can hear you upstairs. Zellers shoppers will pay to skip the line.');
       log(s, 'Black Friday. The mall is deafening. Nobody will hear a thing upstairs, and Zellers shoppers will pay cash to skip the line.',
         'good');
     },
@@ -326,7 +323,7 @@ const SCRIPT: Scripted[] = [
     run: (s) => {
       s.flags.blackoutUntil = s.time + 8 * 60;
       pa(s, 'Attention: rolling blackout. Emergency lighting only. Cameras are offline until morning.');
-      moment('blackout', 'Blackout', 'Cameras and diamond sensors are down until morning.');
+      moment(s, 'blackout', 'Blackout', 'Cameras and diamond sensors are down until morning.');
       log(s,
         "Blackout. The cameras are down tonight, nobody's meter is running, and Charm Diamond Centres' motion sensors are on the same grid.",
         'good');
@@ -385,7 +382,7 @@ export function revealAuction(s: GameState) {
 export function runScript(s: GameState, day: number, hour: number) {
   for (const e of SCRIPT) {
     if (e.day !== day || e.hour !== hour) continue;
-    const key = `ev_${e.key}`;
+    const key = `ev_${e.key}` as const;
     if (s.flags[key]) continue;
     s.flags[key] = 1;
     e.run(s);
@@ -453,7 +450,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     when: (s) => s.crew.length > 1,
     run: (s) => {
       s.flags.crackdownUntil = s.time + 3 * 1440;
-      moment('crackdown', 'Loitering crackdown', 'Day jobs draw double Heat for three days.');
+      moment(s, 'crackdown', 'Loitering crackdown', 'Day jobs draw double Heat for three days.');
       pa(
         s,
         beforeHalloween(s)
@@ -479,7 +476,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     hours: [10, 20],
     when: (s) => s.objects.some((o) => o.type === 'rope'),
     run: (s) => {
-      const r = rand.pick(s.objects.filter((o) => o.type === 'rope'));
+      const r = rand(s).pick(s.objects.filter((o) => o.type === 'rope'));
       const ri = LAYOUT.roomAt[r.y * 48 + r.x];
       s.rooms[ri].complaint += 30;
       log(s, `A kid in ${LAYOUT.rooms[ri].name} pointed at your loose ceiling tile: "Mommy, there's a hole!" The manager looked up.`,
@@ -497,7 +494,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     weight: 1,
     when: (s) => s.crew.length > 0,
     run: (s) => {
-      const amt = rand.int(15, 45);
+      const amt = rand(s).int(15, 45);
       earn(s, amt);
       log(s, `A tourist at the fountain tossed in a $${amt} wish. You fished it out before the janitor did.`, 'good');
     },
@@ -645,10 +642,10 @@ export function rollNightScore(s: GameState) {
   if (day < 4 || levelOf(s) < 3 || s.score) return;
   const last = s.flags.lastScoreDay ?? -10;
   if (day - last < 2) return;
-  if (day - last < 4 && !rand.chance(0.45)) return;
+  if (day - last < 4 && !rand(s).chance(0.45)) return;
   const eligible = SCORE_SPECS.filter((sp) => !sp.when || sp.when(s));
   if (!eligible.length) return;
-  const pick = rand.pick(eligible);
+  const pick = rand(s).pick(eligible);
   const ri = LAYOUT.roomIndex[pick.roomId];
   const r = LAYOUT.rooms[ri];
   const pt = pick.spot ?? nearestWalkableInRoom(ri, Math.floor((r.x0 + r.x1) / 2), Math.floor((r.y0 + r.y1) / 2));
@@ -661,7 +658,7 @@ export function rollNightScore(s: GameState) {
     y: pt.y,
     room: ri,
     stat: pick.stat,
-    cash: Math.round(rand.int(pick.cash[0], pick.cash[1]) * scale),
+    cash: Math.round(rand(s).int(pick.cash[0], pick.cash[1]) * scale),
     goods: pick.goods,
     parts: pick.parts,
     usesLeft: pick.uses,
@@ -672,18 +669,18 @@ export function rollNightScore(s: GameState) {
   s.flags.lastScoreDay = day;
   const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
   score.pageId = phone(s, 'Hot Tip', `${score.name}. ${score.desc}${ropeNote}`, { x: score.x, y: score.y, layer: 0 });
-  moment('hot-tip', 'Hot Tip', score.name, { tip: score });
+  moment(s, 'hot-tip', 'Hot Tip', score.name, { tip: score });
 }
 
 export function planDay(s: GameState) {
   s.agenda = [];
   if (dayOf(s.time) < FIRST_EVENT_DAY) return;
   const options = RANDOM_EVENTS.filter((e) => e.when(s));
-  let roll = rand.next() * options.reduce((a, e) => a + weightOf(s, e), 0);
+  let roll = rand(s).next() * options.reduce((a, e) => a + weightOf(s, e), 0);
   const e = options.find((o) => (roll -= weightOf(s, o)) <= 0);
   if (!e) return;
   const [from, to] = e.hours ?? DEFAULT_EVENT_HOURS;
-  s.agenda.push({ key: e.key, hour: rand.int(from, to - 1) });
+  s.agenda.push({ key: e.key, hour: rand(s).int(from, to - 1) });
 }
 
 export function randomHourly(s: GameState, hour: number) {
@@ -726,29 +723,34 @@ export function dailyCandidates(s: GameState) {
   }
 }
 
-export function resolveModal(s: GameState, modalId: number, action: string) {
+export function resolveModal(s: GameState, modalId: number, action: ChoiceAction) {
   const modal = s.modals[0];
-  if (modal?.id !== modalId || !modal.choices.some((c) => c.action === action && !c.disabled)) return;
+  if (modal?.id !== modalId) return false;
+  const selected = modal.choices.find((c) => !c.disabled && encodeChoice(c.action) === encodeChoice(action));
+  if (!selected) return false;
   s.modals.shift();
-  applyChoice(s, action);
-  s.rng = rand.state;
+  applyChoice(s, selected.action);
   // Two Bats can be caught in one tick. The first decision can change
   // which options are still possible for the second.
   const next = s.modals[0];
   if (next?.art === 'caught') {
     for (const choice of next.choices) {
-      const [verb, , amount] = choice.action.split(':');
-      if (verb === 'bail') choice.disabled = s.cash < Number(amount) ? `$${Math.ceil(Number(amount) - s.cash)} short` : undefined;
-      if (verb === 'cut' && s.crew.length <= 1) choice.disabled = 'Last Bat';
+      const a = choice.action;
+      if (typeof a === 'string') continue;
+      if (a.type === 'bail') choice.disabled = s.cash < a.cash ? `$${Math.ceil(a.cash - s.cash)} short` : undefined;
+      if (a.type === 'cut' && s.crew.length <= 1) choice.disabled = 'Last Bat';
     }
   }
+  return true;
 }
 
-function applyChoice(s: GameState, action: string) {
-  const [verb, a, b, extra] = action.split(':');
-  switch (verb) {
+function applyChoice(s: GameState, action: ChoiceAction) {
+  const choice = typeof action === 'string' ? { type: action } : action;
+  switch (choice.type) {
+    case 'ok':
+      return;
     case 'recruit': {
-      const v = s.ladder.find((x) => x.id === Number(a));
+      const v = s.ladder.find((x) => x.id === choice.visitorId);
       if (!v || recruitBlocked(s)) return;
       const short = Math.max(0, 3 - s.food);
       s.cash -= short * FOOD_PRICE;
@@ -756,11 +758,11 @@ function applyChoice(s: GameState, action: string) {
       s.ladder = s.ladder.filter((x) => x !== v);
       const c = addCrew(s, v.candidate);
       log(s, `${c.name} climbed the ladder and joined the crew.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
-      sfx('good');
+      sfx(s, 'good');
       return;
     }
     case 'decline': {
-      const v = s.ladder.find((x) => x.id === Number(a));
+      const v = s.ladder.find((x) => x.id === choice.visitorId);
       s.ladder = s.ladder.filter((x) => x !== v);
       if (v) {
         (s.contacts ??= []).push({ name: v.candidate.name, day: dayOf(s.time) + 2 });
@@ -776,27 +778,27 @@ function applyChoice(s: GameState, action: string) {
       log(s, `${s.crew[0]?.name ?? 'You'} unpacked the bag. One more week.`, 'info');
       return;
     case 'bail': {
-      const c = s.crew.find((x) => x.id === Number(a));
+      const c = s.crew.find((x) => x.id === choice.crewId);
       if (!c) return;
-      const hours = Number(extra || BAIL_HOURS);
-      s.cash -= Number(b);
+      const hours = choice.hours ?? BAIL_HOURS;
+      s.cash -= choice.cash;
       c.awayUntil = s.time + hours * 60;
       log(s, `You posted bail for ${c.name}. They're released and will sneak back up the ladder around ${formatClock(c.awayUntil)}.`,
         'info');
       return;
     }
     case 'wait': {
-      const c = s.crew.find((x) => x.id === Number(a));
+      const c = s.crew.find((x) => x.id === choice.crewId);
       if (!c) return;
       c.awayUntil = s.time + 5 * 1440;
       log(s, `${c.name} will sit it out in county. Five days.`, 'info');
       return;
     }
     case 'cut': {
-      const c = s.crew.find((x) => x.id === Number(a));
+      const c = s.crew.find((x) => x.id === choice.crewId);
       if (!c) return;
       s.crew = s.crew.filter((x) => x !== c);
-      moment('left', `${c.name} is gone`, 'Nobody mentions them again.', { bat: c });
+      moment(s, 'left', `${c.name} is gone`, 'Nobody mentions them again.', { bat: c });
       log(s, `${c.name} is gone. Nobody mentions them again.`, 'bad');
       return;
     }
@@ -804,17 +806,17 @@ function applyChoice(s: GameState, action: string) {
       s.food -= 10;
       addMood(s, 25);
       log(s, 'A Thanksgiving feast of food court leftovers, served on a plywood table. Best night in the ceiling yet.', 'good');
-      sfx('good');
+      sfx(s, 'good');
       return;
     case 'hijinx':
-      resolveHijinx(s, a, Number(b), Number(extra));
+      resolveHijinx(s, choice.key, choice.index, choice.crewId);
       return;
     case 'xmasgary':
       s.flags.garyDinner = 1;
       s.food -= 5;
       s.gary.affinity = Math.min(100, s.gary.affinity + 40);
       log(s, 'Gary found a Christmas dinner outside his door. He stood there for a long time. Gary goodwill +40.', 'good');
-      sfx('good');
+      sfx(s, 'good');
       return;
     case 'gary_join': {
       s.gary.recruited = true;

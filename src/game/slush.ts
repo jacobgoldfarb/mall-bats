@@ -8,7 +8,7 @@ export const bootprints = (x: number, y: number) => 1 << (4 * (y - 18) + x - 22)
 // A daytime pass up the west aisle and down the east, independent of the
 // after-hours patrols. Share the mop's position between the sim and renderer.
 export function mopAt(s: GameState) {
-  const age = s.time - s.flags.moppingAt;
+  const age = s.time - (s.flags.moppingAt ?? NaN);
   if (!(age >= 0 && age < 52)) return;
   if (age < 22) return { x: 23, y: 24 - age / 4, dir: 3 };
   if (age < 30) return { x: 23 + (age - 22) / 4, y: 18.5, dir: 1 };

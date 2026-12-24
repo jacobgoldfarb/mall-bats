@@ -10,22 +10,22 @@ const SKINS = ['#f2d0b1', '#e0b08a', '#c68e62', '#a06a42', '#7a4e2e', '#5a3820',
 const BOTTOMS = ['#2f4a7a', '#3a5a8a', '#22304a', '#5a5a5a', '#c8b48a', '#1a1a1a', '#6a7a9a'];
 const SHOES = ['#eee', '#222', '#6a4a2a', '#c84b3a', '#3a3a3a'];
 
-export function makeLook(arch: (typeof ARCHETYPES)[number] | null): Look {
+export function makeLook(s: GameState, arch: (typeof ARCHETYPES)[number] | null): Look {
   const top = arch
-    ? rand.pick(arch.look.top)
-    : rand.pick(['#ff8fb8', '#8fd0ff', '#b0ff8f', '#ffe08a', '#c84b3a', '#3a6ac8', '#eeeeee', '#222', '#a24bff', '#2aa6a0', '#ff9e1b']);
-  const hair = arch ? rand.pick(arch.look.hair) : rand.pick(['#3a2a1a', '#e8c87a', '#111', '#7a4a2a', '#b03a1a', '#ddd', '#5a4a3a']);
-  const hat = arch ? arch.look.hat : rand.chance(0.2) ? rand.pick(['trucker', 'cap', 'beanie', 'visor']) : undefined;
+    ? rand(s).pick(arch.look.top)
+    : rand(s).pick(['#ff8fb8', '#8fd0ff', '#b0ff8f', '#ffe08a', '#c84b3a', '#3a6ac8', '#eeeeee', '#222', '#a24bff', '#2aa6a0', '#ff9e1b']);
+  const hair = arch ? rand(s).pick(arch.look.hair) : rand(s).pick(['#3a2a1a', '#e8c87a', '#111', '#7a4a2a', '#b03a1a', '#ddd', '#5a4a3a']);
+  const hat = arch ? arch.look.hat : rand(s).chance(0.2) ? rand(s).pick(['trucker', 'cap', 'beanie', 'visor']) : undefined;
   return {
-    skin: rand.pick(SKINS),
+    skin: rand(s).pick(SKINS),
     hair,
-    hairStyle: rand.int(0, 4),
+    hairStyle: rand(s).int(0, 4),
     top,
-    bottom: rand.pick(BOTTOMS),
-    shoes: rand.pick(SHOES),
+    bottom: rand(s).pick(BOTTOMS),
+    shoes: rand(s).pick(SHOES),
     hat,
-    hatColor: rand.pick(['#c84b3a', '#222', '#3a6ac8', '#e8e8e8', '#2aa6a0', '#ff4fa3']),
-    build: rand.range(0.9, 1.1),
+    hatColor: rand(s).pick(['#c84b3a', '#222', '#3a6ac8', '#e8e8e8', '#2aa6a0', '#ff4fa3']),
+    build: rand(s).range(0.9, 1.1),
   };
 }
 
@@ -68,9 +68,9 @@ export function repairRecruitNames(s: GameState) {
 
 export function makeCandidate(s: GameState, archetypeId?: string, jitterStats = !archetypeId): Candidate {
   const pool = ARCHETYPES.filter((a) => !['drifter', 'santa', 'gary', 'grandma'].includes(a.id));
-  const arch = archetypeId ? ARCHETYPES.find((a) => a.id === archetypeId)! : rand.pick(pool);
-  const name = rand.pick(availableNames(s, arch.names));
-  const jitter = (v: number) => Math.max(1, Math.min(5, v + (jitterStats ? rand.int(-1, 1) : 0)));
+  const arch = archetypeId ? ARCHETYPES.find((a) => a.id === archetypeId)! : rand(s).pick(pool);
+  const name = rand(s).pick(availableNames(s, arch.names));
+  const jitter = (v: number) => Math.max(1, Math.min(5, v + (jitterStats ? rand(s).int(-1, 1) : 0)));
   return {
     name,
     archetype: arch.id,
@@ -78,8 +78,8 @@ export function makeCandidate(s: GameState, archetypeId?: string, jitterStats = 
     charm: jitter(arch.charm),
     handy: jitter(arch.handy),
     traits: [...arch.traits],
-    bio: rand.pick(arch.bios),
-    look: makeLook(arch),
+    bio: rand(s).pick(arch.bios),
+    look: makeLook(s, arch),
   };
 }
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { loadGame, newGame, saveGame } from '../src/game/create';
+import { newGame } from '../src/game/create';
+import { loadGame, saveGame } from '../src/platform/saves';
 import { updateCrew } from '../src/game/crew';
 import { bedtime, lampAsleep, mailedParcel, mallEncounters, morningMail, shopperRole, tiptoeing } from '../src/game/encounters';
 import { keepPlaying, resolveAuction } from '../src/game/ending';
@@ -7,7 +8,6 @@ import { resolveHijinx, ventOfferings } from '../src/game/hijinx';
 import { revealInspection } from '../src/game/inspect';
 import { LAYOUT, idx, N } from '../src/game/layout';
 import { spawnNpc, updateMallItems } from '../src/game/npc';
-import { rand } from '../src/game/ops';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { placeObject, tick } from '../src/game/sim';
 import { addObject, getDerived, markDirty } from '../src/game/world';
@@ -49,7 +49,7 @@ function callbacks() {
   assert.equal(later.log.filter((l) => l.text.includes('paw print')).length, 1);
 
   c.charm = 5;
-  rand.state = 7;
+  s.rng = 7;
   resolveHijinx(s, 'vent', 0, c.id);
   assert(s.flags.ventOfferingsUntil);
   s.time += 7 * 1440;
@@ -118,7 +118,7 @@ function housemates() {
   bat.state = 'idle';
   bat.timer = 0;
   bat.useObj = -1;
-  rand.state = 1;
+  chairs.rng = 1;
   updateCrew(chairs, bat, 0.5);
   assert.equal(bat.useObj, favourite.id);
 }
@@ -132,7 +132,7 @@ function decoys() {
   updateMallItems(s);
   assert(s.objects.includes(sign));
   bucket.x++;
-  markDirty();
+  markDirty(s);
   updateMallItems(s);
   assert(!s.objects.includes(sign));
   const room = LAYOUT.roomIndex.samgroovy;

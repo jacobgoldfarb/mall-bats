@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { app, refresh, toast } from '../app';
-import { canLoad, clearSave, listSlots, loadGame, saveGame, type SlotInfo } from '../game/create';
+import { canLoad, clearSave, listSlots, loadGame, saveGame, type SlotInfo } from '../platform/saves';
 import type { Difficulty, GameState } from '../game/state';
 import { dayOf, formatClock, formatDate } from '../game/time';
 import { Portrait } from './widgets';

@@ -1,18 +1,19 @@
+import { execute } from '../game/commands';
+import { runtime } from '../game/engine/runtime';
 import { app, buildLayer, followBat, refresh, selectObject, startMove, speedLocked, SPEEDS, toast, toggleKnock, toggleXray } from '../app';
 import { visibleBandit } from '../game/bandit';
-import { callOff, shiftKey } from '../game/crew';
+import { shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
 import { SUSPICION_LEVELS, BUILD, CARPETS, LEVELS, MAX_LEVEL, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
 import { dailyTenantRent, isOwner, tenantRent, tenants } from '../game/ending';
-import { resolveModal } from '../game/events';
 import { SEARCH_MINUTES, INSPECTORS, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
 import { moodReport, MEALTIME_PRICE, LOW_MOOD, MEAL_HOURS, mealNeed, moodTarget } from '../game/needs';
-import { feedBlocked, feedTamagotchi, KNOCK_RANGE, knockBlocked } from '../game/npc';
+import { feedBlocked, KNOCK_RANGE, knockBlocked } from '../game/npc';
 import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
 import { suspicionGain, suspicionLevel, auctionBid, levelOf } from '../game/ops';
-import { haulPreview, buildCost, startingCost, moveCost, MOVE_ENERGY, clearJam, deckRemovalBlocked, demolishAt, removalCash,
-  noiseCoverFactor, noiseField, powerCap, powerProjected, powerProjectRatio, rotateObject, upgradeObject } from '../game/sim';
+import { haulPreview, buildCost, startingCost, moveCost, MOVE_ENERGY, deckRemovalBlocked, removalCash, noiseCoverFactor, powerCap,
+  powerProjected, powerProjectRatio } from '../game/sim';
 import type { Crew, GameState, Inspection, Placed } from '../game/state';
 import { weatherAt } from '../game/weather';
 import { AUCTION_DAY, guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt,
@@ -298,7 +299,7 @@ function HouseReport({ s }: { s: GameState }) {
               {s.business.popupRoom >= 0 && <div>Pop-up · {s.goods ? 'In stock' : 'Sold out'}</div>}
               {d.pc && (
                 <div title={s.business.kiosk || s.business.popupRoom >= 0 ? 'Auto-listing leaves 10 Goods on the shelf.' : undefined}>
-                  eBay · {s.flags.blackoutUntil > s.time ? 'Phone lines down' : s.stats.ebaySold + ' sold'}
+                  eBay · {(s.flags.blackoutUntil ?? 0) > s.time ? 'Phone lines down' : s.stats.ebaySold + ' sold'}
                 </div>
               )}
             </>
@@ -433,7 +434,7 @@ export function NightWatch({ s }: { s: GameState }) {
         {following ? 'Stop following' : 'Follow'}
       </button>
       {danger && bat.calledOff !== shiftKey(s) && bat.state !== 'toHome'
-        && <button class="btn small" onClick={() => (callOff(s, bat), refresh())}>Call home</button>}
+        && <button class="btn small" onClick={() => (execute(s, { type: 'callHome', crewId: bat.id }), refresh())}>Call home</button>}
       {knock && (
         <button class="btn small" onClick={() => {
           followBat(bat);
@@ -842,9 +843,9 @@ export function Tooltip({ s }: { s: GameState }) {
           )}
         </div>
       )}
-      {app.view.layer === 1 && ov === 'noise' && noiseField[idx(h.x, h.y)] > 0.05 && (
+      {app.view.layer === 1 && ov === 'noise' && runtime(s).noiseField[idx(h.x, h.y)] > 0.05 && (
         <div class="tt-line">
-          <i class="tag noise">NOISE</i> {noiseField[idx(h.x, h.y)].toFixed(1)} here
+          <i class="tag noise">NOISE</i> {runtime(s).noiseField[idx(h.x, h.y)].toFixed(1)} here
         </div>
       )}
       {app.view.layer === 1 && ov === 'smell' && s.smell[idx(h.x, h.y)] > 1 && (
@@ -967,7 +968,7 @@ export function SelectedObject({ s }: { s: GameState }) {
               : (
                 <PurchaseButton small stock={s} cost={upgrade.cash} parts={upgrade.parts} title={upgrade.desc}
                   onClick={() => {
-                    const err = upgradeObject(s, o);
+                    const err = execute(s, { type: 'upgrade', objectId: o.id });
                     if (err) toast(err, 'bad');
                     refresh();
                   }}
@@ -979,7 +980,7 @@ export function SelectedObject({ s }: { s: GameState }) {
           {o.jammed && (
             <PurchaseButton small stock={s} cost={0} parts={5}
               onClick={() => {
-                const err = clearJam(s, o);
+                const err = execute(s, { type: 'clearJam', objectId: o.id });
                 if (err) toast(err, 'bad');
                 else audio.play('build');
                 refresh();
@@ -992,13 +993,15 @@ export function SelectedObject({ s }: { s: GameState }) {
           {o.type === 'scanner' && o.powered && <button class="btn small" onClick={() => toggleReport('security')}>Listen in</button>}
           {o.type === 'tamagotchi' && (
             <button class="btn small" disabled={!!feedError} title={feedError ?? 'Starts the beeping. The nearest guard comes looking.'}
-              onClick={() => (feedTamagotchi(s, o), refresh())}
+              onClick={() => (execute(s, { type: 'feed', objectId: o.id }), refresh())}
             >
               Feed it{feedError && <small>{feedError}</small>}
             </button>
           )}
           {canRotate(o.type) && (
-            <button class="btn small" disabled={!!o.haul} onClick={() => (rotateObject(o), audio.play('click'), refresh())}>
+            <button class="btn small" disabled={!!o.haul}
+              onClick={() => (execute(s, { type: 'rotate', objectId: o.id }), audio.play('click'), refresh())}
+            >
               Rotate<kbd>R</kbd>
             </button>
           )}
@@ -1013,7 +1016,7 @@ export function SelectedObject({ s }: { s: GameState }) {
             disabled={!!o.haul}
             onClick={() => {
               if (!s.objects.includes(o)) return;
-              const err = demolishAt(s, o.x, o.y, layer);
+              const err = execute(s, { type: 'demolish', x: o.x, y: o.y, layer: layer });
               if (err) return toast(err, 'bad');
               selectObject(null);
               audio.play('demolish');
@@ -1040,13 +1043,13 @@ export function ModalView({ s }: { s: GameState }) {
         <div class="modal-choices">
           {m.choices.map((c) => (
             <button
-              class={`btn big${c.disabled && c.action.startsWith('bail:') ? ' underfunded' : ''}`}
+              class={`btn big${c.disabled && typeof c.action !== 'string' && c.action.type === 'bail' ? ' underfunded' : ''}`}
               disabled={!!c.disabled}
               title={c.disabled ?? c.hint}
               onClick={() => {
                 audio.start();
                 audio.play('click');
-                resolveModal(s, m.id, c.action);
+                execute(s, { type: 'resolveChoice', modalId: m.id, choice: c.action });
                 refresh();
               }}
             >

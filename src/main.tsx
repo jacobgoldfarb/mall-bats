@@ -1,12 +1,13 @@
+import { runtime } from './game/engine/runtime';
 import { inject } from '@vercel/analytics';
 import { render } from 'preact';
 
 import { app, speedLocked, followBat, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
-import { firstEmptySlot, loadGame, newGame, saveGame } from './game/create';
-import { auctionBid, ACHIEVEMENTS, achievementQueue, clearFeedback, levelUpQueue, momentQueue, noticeQueue, paQueue,
-  sfxQueue } from './game/ops';
+import { newGame } from './game/create';
+import { firstEmptySlot, loadGame, saveGame } from './platform/saves';
+import { auctionBid, ACHIEVEMENTS, clearFeedback } from './game/ops';
 import { placeObject, tick } from './game/sim';
 import { courtSound } from './game/retail';
 import { activeDale, scheduleInspection } from './game/inspect';
@@ -121,10 +122,11 @@ function frame(now: number) {
     renderer.cam.zoom = 1.15;
     renderer.centerOn(24 + Math.sin(titleT * 0.05) * 9, 8 + Math.cos(titleT * 0.04) * 3);
     renderer.draw(app.demo, { ...app.view, layer: Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null, demolish: false,
-      knock: false, overlay: 'none', selectedCrew: null }, now / 33);
-    clearFeedback();
+      knock: false, overlay: 'none', selectedCrew: null }, now / 33, true);
+    clearFeedback(app.demo);
   } else if (app.state) {
     const s = app.state;
+    const { achievementQueue, levelUpQueue, momentQueue, noticeQueue, paQueue, sfxQueue } = runtime(s);
     const startDay = s.lastDay;
     const running = isRunning(s);
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
@@ -164,7 +166,7 @@ function frame(now: number) {
           app.view.layer = 1;
           renderer.centerOn(dale.x + 0.5, dale.y + 0.5);
         }
-        if (app.view.layer === 0 && phaseAt(s.time) === 'open' && !(s.flags.blackoutUntil > s.time)) {
+        if (app.view.layer === 0 && phaseAt(s.time) === 'open' && !((s.flags.blackoutUntil ?? 0) > s.time)) {
           for (const n of s.npcs) {
             const sound = courtSound(n, s.time - before);
             if (!sound) continue;
@@ -203,7 +205,7 @@ function frame(now: number) {
     if (app.view.moving !== null && !s.objects.some((o) => o.id === app.view.moving)) selectBuild(null);
     if (app.selectedObj !== null && !s.objects.some((o) => o.id === app.selectedObj)) selectObject(null);
     renderer.clampCamera();
-    renderer.draw(s, app.view, animationClock);
+    renderer.draw(s, app.view, animationClock, isRunning(s));
 
     while (sfxQueue.length) {
       const sound = sfxQueue.shift()!;

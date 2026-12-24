@@ -83,13 +83,13 @@ export function mailedParcel(s: GameState) {
 
 export function morningMail(s: GameState) {
   const day = dayOf(s.time);
-  if (day >= s.flags.walletThanks) {
+  if (day >= (s.flags.walletThanks ?? Infinity)) {
     delete s.flags.walletThanks;
     s.flags.dogCard = log(s, 'A thank-you card at Lost & Found. “Max insisted you have a copy.”', 'info', { ...LAYOUT.spots.lostfound,
       layer: 0 });
   }
-  if (day >= s.flags.reviewDue) {
-    log(s, `eBay ★★★★★ “${feedback[s.flags.lastReview]}”`, 'info');
+  if (day >= (s.flags.reviewDue ?? Infinity)) {
+    log(s, `eBay ★★★★★ “${feedback[s.flags.lastReview ?? 0]}”`, 'info');
     delete s.flags.reviewDue;
     s.flags.nextReview = s.time + 4 * 1440;
   }
@@ -112,15 +112,15 @@ export function lastHome(s: GameState, c: Crew) {
 
 export const tiptoeing = (s: GameState, c: Crew) =>
   c.layer === 1 && c.id === s.flags.quietBat
-  && s.time < s.flags.quietUntil && (c.state === 'toBed' || c.state === 'toLeisure');
+  && s.time < (s.flags.quietUntil ?? 0) && (c.state === 'toBed' || c.state === 'toLeisure');
 
-export const lampAsleep = (s: GameState, o: Placed) => o.id === s.flags.bedtimeLamp && s.time >= s.flags.lampOffAt;
+export const lampAsleep = (s: GameState, o: Placed) => o.id === s.flags.bedtimeLamp && s.time >= (s.flags.lampOffAt ?? Infinity);
 
 export function bedtime(s: GameState) {
   const f = s.flags;
   if (f.bedtimeLamp !== undefined && s.crew.some((c) =>
     c.state !== 'sleeping' && c.state !== 'away'
-    && !(c.id === f.quietBat && s.time < f.quietUntil && (c.state === 'toHome' || c.state === 'idle' || tiptoeing(s, c)))
+    && !(c.id === f.quietBat && s.time < (f.quietUntil ?? 0) && (c.state === 'toHome' || c.state === 'idle' || tiptoeing(s, c)))
   )) {
     delete f.bedtimeLamp;
   }

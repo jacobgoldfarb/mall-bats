@@ -1,13 +1,14 @@
+import { execute } from '../../game/commands';
 import { useLayoutEffect } from 'preact/hooks';
 import { app, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
 import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory, type NookId } from '../../game/defs';
-import { isOwner, leaseTenant } from '../../game/ending';
+import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
 import { levelOf } from '../../game/ops';
-import { KIOSK_COST, buyFood, leaseKiosk, openPopup, popupName, popupWalkIns, removalCash, startingCost } from '../../game/sim';
+import { KIOSK_COST, popupName, popupWalkIns, removalCash, startingCost } from '../../game/sim';
 import { storefront, tenantTerms } from '../../game/storefronts';
 import type { GameState } from '../../game/state';
 import { getDerived } from '../../game/world';
@@ -157,7 +158,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
           <button
             class="btn small"
             onClick={() => {
-              const err = buyFood(s, n);
+              const err = execute(s, { type: 'buyFood', quantity: n });
               if (err) toast(err, 'bad');
               else audio.play('cash');
               refresh();
@@ -220,7 +221,7 @@ function PopupLease({ s, i }: { s: GameState; i: number }) {
   return (
     <PurchaseButton stock={s} cost={cost} title="Walk-ins buy one Good per open hour."
       onClick={() => {
-        const err = openPopup(s, i);
+        const err = execute(s, { type: 'openPopup', room: i });
         if (err) toast(err, 'bad');
         refresh();
       }}
@@ -253,7 +254,7 @@ function BusinessCards({ s }: { s: GameState }) {
           : (
             <PurchaseButton stock={s} cost={KIOSK_COST}
               onClick={() => {
-                const err = leaseKiosk(s);
+                const err = execute(s, { type: 'leaseKiosk' });
                 if (err) toast(err, 'bad');
                 refresh();
               }}
@@ -290,7 +291,7 @@ function BusinessCards({ s }: { s: GameState }) {
                   return (
                     <PurchaseButton key={t.id} stock={s} cost={cost} small title={t.desc}
                       onClick={() => {
-                        const err = leaseTenant(s, i, t.id);
+                        const err = execute(s, { type: 'leaseTenant', room: i, tenant: t.id });
                         if (err) toast(err, 'bad');
                         refresh();
                       }}

@@ -1,3 +1,4 @@
+import { runtime } from '../src/game/engine/runtime';
 import assert from 'node:assert/strict';
 import { soundField } from '../src/audio/world';
 import { newGame } from '../src/game/create';
@@ -6,7 +7,6 @@ import { devEvents, resolveModal } from '../src/game/events';
 import { garyPatrol, onWayToWork } from '../src/game/gary';
 import { LAYOUT, N, idx } from '../src/game/layout';
 import { ensureStaff, knockCeiling, spawnNpc, updateMallItems, updateNpcs } from '../src/game/npc';
-import { clearFeedback, rand, sfxQueue } from '../src/game/ops';
 import { tick } from '../src/game/sim';
 import type { GameState } from '../src/game/state';
 import { mallHours } from '../src/game/time';
@@ -28,12 +28,12 @@ function answer() {
   s.gary.insider = true;
   const guard = spawnNpc(s, 'guard', 9, 3, { name: 'Gary', isGary: true, state: 'patrol' });
   assert.equal(knockCeiling(s, 9, 3), null);
-  assert.equal(sfxQueue.at(-1), 'knockBack');
+  assert.equal(runtime(s).sfxQueue.at(-1), 'knockBack');
   assert.equal(guard.state, 'investigate');
   guard.state = 'patrol';
   s.time += 21;
   assert.equal(knockCeiling(s, 9, 3), null);
-  assert.equal(sfxQueue.at(-1), 'huh');
+  assert.equal(runtime(s).sfxQueue.at(-1), 'huh');
 }
 
 function petAndKeys() {
@@ -83,10 +83,10 @@ function learnSong() {
     assert.equal(s.flags.garyShows, day);
   }
   const g = spawnNpc(s, 'guard', 22, 15, { name: 'Gary', isGary: true, state: 'patrol', moving: true });
-  const rng = rand.state;
+  const rng = s.rng;
   garyPatrol(s, g);
   assert.equal(s.flags.garyWhistledAt, s.time);
-  assert.equal(rand.state, rng);
+  assert.equal(s.rng, rng);
 }
 
 function cookies() {
@@ -97,7 +97,7 @@ function cookies() {
   s.lastDay = 85;
   s.time = 86 * 1440 + 359.5;
   tick(s, 0.5);
-  assert.ok(s.flags.garyCookiesUntil > s.time);
+  assert.ok((s.flags.garyCookiesUntil ?? 0) > s.time);
   assert.equal(s.log.find((l) => l.text.includes('Twelve cookies'))?.focus?.x, LAYOUT.hatch.x);
 }
 
@@ -114,11 +114,9 @@ function arcade() {
 }
 
 export function checkGary() {
-  clearFeedback();
   answer();
   petAndKeys();
   learnSong();
   cookies();
   arcade();
-  clearFeedback();
 }

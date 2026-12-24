@@ -1,5 +1,5 @@
+import { runtime } from '../game/engine/runtime';
 import { H, N, W } from '../game/layout';
-import { noiseField } from '../game/sim';
 import type { GameState } from '../game/state';
 import { TH, TW } from './iso';
 
@@ -23,7 +23,7 @@ export const HEAT_RAMPS: Record<HeatKind, Stop[]> = {
 const FULL_SCALE: Record<HeatKind, number> = { noise: 4, smell: 120 };
 
 export function heatAt(s: GameState, kind: HeatKind, i: number): number {
-  return Math.min(1, (kind === 'noise' ? noiseField[i] : s.smell[i]) / FULL_SCALE[kind]);
+  return Math.min(1, (kind === 'noise' ? runtime(s).noiseField[i] : s.smell[i]) / FULL_SCALE[kind]);
 }
 
 export function peakHeat(s: GameState, kind: HeatKind): number {

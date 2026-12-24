@@ -1,0 +1,158 @@
+import { coverInspection, garyCanCover } from './inspect';
+import { knockCeiling, feedTamagotchi, feedBlocked } from './npc';
+import { BUILD, canRotate, CARPETS, JOB, KIOSK_LEVEL, POPUP_LEVEL, isTipJob, type JobId, type BuildId } from './defs';
+import { MAX_PER_SPOT, callOff, callAllHome, onlyToday, shiftKey, shiftNow } from './crew';
+import { levelOf } from './ops';
+import { orderDay, scheduledJob, routine, setAssignment, type Shift } from './orders';
+import { resolveModal, showVisitor } from './events';
+import { keepPlaying, leaseTenant } from './ending';
+import { placeObject, demolishAt, moveObject, rotateObject, upgradeObject, clearJam } from './rules/construction';
+import { buyFood, leaseKiosk, openPopup } from './sim';
+import { forkGame } from './serialization';
+import type { Crew, GameState } from './state';
+import type { ChoiceAction } from './choices';
+
+export type Command =
+  | { type: 'assignJob'; crewId: number; shift: Shift; job: JobId }
+  | { type: 'build'; item: BuildId; x: number; y: number; flipped?: boolean; swatch?: number }
+  | { type: 'move'; objectId: number; x: number; y: number; flipped?: boolean }
+  | { type: 'rotate' | 'upgrade' | 'clearJam' | 'feed'; objectId: number }
+  | { type: 'callHome'; crewId: number }
+  | { type: 'callAllHome' }
+  | { type: 'knock'; x: number; y: number }
+  | { type: 'coverInspection'; inspectionId: number }
+  | { type: 'keepPlaying' }
+  | { type: 'demolish'; x: number; y: number; layer: 0 | 1 }
+  | { type: 'buyFood'; quantity: number }
+  | { type: 'leaseKiosk' }
+  | { type: 'openPopup'; room: number }
+  | { type: 'leaseTenant'; room: number; tenant: string }
+  | { type: 'visit'; visitorId: number }
+  | { type: 'resolveChoice'; modalId: number; choice: ChoiceAction };
+
+export function offered(s: GameState, shift: Shift, job: JobId) {
+  const def = JOB[job];
+  return (def.shift === shift || def.shift === 'both') && (!(def.only || isTipJob(job)) || orderDay(s, job) !== null);
+}
+
+function capacity(s: GameState, job: JobId) {
+  const def = JOB[job];
+  if (isTipJob(job)) return s.score?.usesLeft ?? 0;
+  if (job === 'breakers') return 1;
+  if (def.spot) return MAX_PER_SPOT;
+  if (def.home) return Math.max(1, s.objects.filter((o) => def.home!.includes(o.type) && o.powered).length);
+  return Infinity;
+}
+
+// Scheduling a future job is legal even when the Bat cannot work it right now.
+export function staffing(s: GameState, selected: Crew | null, shift: Shift, job: JobId) {
+  const crew = s.crew.filter((c) => c.state !== 'away');
+  const staff = crew.filter((c) => scheduledJob(s, c, shift) === job);
+  const once = orderDay(s, job) !== null;
+  const cap = capacity(s, job);
+  const reserved = once ? 0 : crew.filter((c) => routine(c, shift) === job && !staff.includes(c) && c !== selected).length;
+  const off = selected && shiftNow(s) === shift && selected.calledOff === shiftKey(s);
+  const unavailable = off && once && onlyToday(s, job)
+    ? `${selected.name} is off this shift`
+    : staff.length + reserved >= cap
+    ? 'Full'
+    : null;
+  return { staff, cap, reserved, once, off, unavailable };
+}
+
+export function execute(s: GameState, a: Command): string | null {
+  if (a.type === 'keepPlaying' && s.over?.endless) {
+    keepPlaying(s);
+    return null;
+  }
+  if (s.over || a.type === 'keepPlaying') return 'Game over';
+  if (a.type === 'resolveChoice') return resolveModal(s, a.modalId, a.choice) ? null : 'Choice unavailable';
+  if (s.modals.length) return 'Decision pending';
+  switch (a.type) {
+    case 'callHome': {
+      const c = s.crew.find((c) => c.id === a.crewId);
+      if (!c || c.state === 'away') return 'Unavailable';
+      callOff(s, c);
+      return null;
+    }
+    case 'callAllHome':
+      return callAllHome(s) ? null : 'Nobody is out in the mall';
+    case 'coverInspection': {
+      const ins = s.inspections.find((i) => i.id === a.inspectionId);
+      if (!ins || ins.state !== 'scheduled' || !garyCanCover(s, ins)) return 'Unavailable';
+      coverInspection(s, ins);
+      return null;
+    }
+    case 'rotate':
+    case 'upgrade':
+    case 'clearJam':
+    case 'feed': {
+      const o = s.objects.find((o) => o.id === a.objectId);
+      if (!o) return 'Unavailable';
+      if (a.type === 'upgrade') return upgradeObject(s, o);
+      if (a.type === 'clearJam') return o.jammed ? clearJam(s, o) : 'Unavailable';
+      if (a.type === 'rotate') {
+        if (o.haul || !canRotate(o.type)) return 'Unavailable';
+        rotateObject(o);
+        return null;
+      }
+      if (o.type !== 'tamagotchi') return 'Unavailable';
+      const error = feedBlocked(s, o);
+      if (error) return error;
+      feedTamagotchi(s, o);
+      return null;
+    }
+    case 'assignJob': {
+      const c = s.crew.find((c) => c.id === a.crewId);
+      if (!Object.hasOwn(JOB, a.job) || (a.shift !== 'night' && a.shift !== 'day') || !c || c.state === 'away'
+        || !offered(s, a.shift, a.job)) return 'Unavailable';
+      if (!isTipJob(a.job) && levelOf(s) < JOB[a.job].level) return `Unlocks at Level ${JOB[a.job].level}`;
+      if (scheduledJob(s, c, a.shift) === a.job) return null;
+      const { unavailable } = staffing(s, c, a.shift, a.job);
+      if (unavailable) return unavailable;
+      setAssignment(s, c, a.shift, a.job);
+      return null;
+    }
+    case 'visit': {
+      const visitor = s.ladder.find((v) => v.id === a.visitorId);
+      if (!visitor) return 'Visitor left';
+      showVisitor(s, visitor);
+      return null;
+    }
+    case 'buyFood':
+      if (!Number.isSafeInteger(a.quantity) || a.quantity <= 0) return 'Invalid quantity';
+      return buyFood(s, a.quantity);
+    case 'leaseKiosk':
+      return levelOf(s) < KIOSK_LEVEL ? `Unlocks at Level ${KIOSK_LEVEL}` : leaseKiosk(s);
+    case 'openPopup':
+      return levelOf(s) < POPUP_LEVEL ? `Unlocks at Level ${POPUP_LEVEL}` : openPopup(s, a.room);
+    case 'leaseTenant':
+      return leaseTenant(s, a.room, a.tenant);
+    case 'knock':
+    case 'build':
+    case 'demolish':
+    case 'move': {
+      if (!Number.isInteger(a.x) || !Number.isInteger(a.y)) return 'Out of bounds';
+      if (a.type === 'knock') return knockCeiling(s, a.x, a.y);
+      if (a.type === 'demolish') return demolishAt(s, a.x, a.y, a.layer);
+      if (a.type === 'move') {
+        const o = s.objects.find((o) => o.id === a.objectId);
+        if (!o) return 'Nothing to move';
+        const error = moveObject(s, o, a.x, a.y);
+        if (!error && a.flipped !== undefined && canRotate(o.type)) o.flipped = a.flipped;
+        return error;
+      }
+      if (!Object.hasOwn(BUILD, a.item)) return 'Unknown item';
+      const def = BUILD[a.item];
+      if (def.gift || levelOf(s) < def.level) return 'Unavailable';
+      if (a.swatch !== undefined && (!Number.isInteger(a.swatch) || a.swatch < 0 || a.swatch >= CARPETS.length)) return 'Invalid colour';
+      return placeObject(s, a.item, a.x, a.y, a.flipped, a.swatch);
+    }
+  }
+}
+
+export function preview(s: GameState, command: Command) {
+  const state = forkGame(s);
+  const error = execute(state, command);
+  return { error, state };
+}

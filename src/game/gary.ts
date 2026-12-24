@@ -16,7 +16,7 @@ export function knockBack(s: GameState, n: Npc, x: number, y: number) {
   if (s.time - (s.flags.garyKnockAt ?? -Infinity) < 240) return false;
   s.flags.garyKnockAt = s.time;
   n.bubble = { text: 'Tap, tap.', until: s.time + 10 };
-  sfx('knockBack');
+  sfx(s, 'knockBack');
   log(s, 'Tap, tap. A pause. Two taps from below.', 'good', { x, y, layer: 0 });
   return true;
 }
@@ -65,7 +65,7 @@ export function onWayToWork(s: GameState) {
 }
 
 export function rememberBusker(s: GameState) {
-  if (s.gary.replaced || s.flags.garyShows >= 2 || s.flags.garyShowDay === dayOf(s.time)) return;
+  if (s.gary.replaced || (s.flags.garyShows ?? 0) >= 2 || s.flags.garyShowDay === dayOf(s.time)) return;
   if (!s.crew.some((c) => c.state === 'working' && c.activeJob === 'busk' && c.layer === 0) || !onWayToWork(s)?.listening) return;
   s.flags.garyShowDay = dayOf(s.time);
   s.flags.garyShows = (s.flags.garyShows ?? 0) + 1;

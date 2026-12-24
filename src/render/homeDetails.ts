@@ -100,7 +100,7 @@ function sheetCake(ctx: Ctx, s: GameState) {
 
 export function drawHomeFloor(ctx: Ctx, s: GameState) {
   const first = s.flags.firstBoard;
-  if (s.deck[first] === 1) scratchedDate(ctx, first, s.flags.boardDay);
+  if (first !== undefined && s.flags.boardDay !== undefined && s.deck[first] === 1) scratchedDate(ctx, first, s.flags.boardDay);
   for (const key in s.carpetMarks) {
     const tile = Number(key);
     const fade = (s.carpetMarks[tile] - s.time) / CARPET_FADE;
@@ -111,7 +111,7 @@ export function drawHomeFloor(ctx: Ctx, s: GameState) {
     ctx.fill();
   }
   const tile = s.flags.stashTile;
-  if (s.deck[tile] && !getDerived(s).objAt.has(tile)) stash(ctx, tile % W, Math.floor(tile / W));
+  if (tile !== undefined && s.deck[tile] && !getDerived(s).objAt.has(tile)) stash(ctx, tile % W, Math.floor(tile / W));
   if (s.flags.stashBehind !== undefined) {
     // Only the red toe pokes out from under the furniture.
     const hidingPlace = s.objects.find((o) => o.id === s.flags.stashBehind);
@@ -146,8 +146,8 @@ export function drawCakePlate(ctx: Ctx, s: GameState, c: Crew, px: number, py: n
 export function appliance(ctx: Ctx, s: GameState, o: Placed, t: number) {
   const type = o.type;
   if (type !== 'tv' && type !== 'pc' && type !== 'lava_lamp') return;
-  const blackout = s.flags.blackoutUntil > s.time;
-  const age = s.flags.outageEnd === s.flags.blackoutUntil ? s.time - s.flags.outageStart : 0;
+  const blackout = (s.flags.blackoutUntil ?? 0) > s.time;
+  const age = s.flags.outageEnd === s.flags.blackoutUntil ? s.time - (s.flags.outageStart ?? NaN) : 0;
   const powered = o.powered;
   if (type === 'tv' && powered) return;
   if (type === 'pc' && powered && o.usedUntil > s.time) return;

@@ -1,13 +1,14 @@
 import { strict as assert } from 'node:assert';
 import { daleTrial, kingdomTrial, scannerTrial } from '../src/dev/kingdom';
 import { addCrew, freeSpace, jobBlocked, makeCandidate, panelTravel, updateCrew } from '../src/game/crew';
-import { newGame, loadGame, saveGame, clearSave } from '../src/game/create';
+import { newGame } from '../src/game/create';
+import { loadGame, saveGame, clearSave } from '../src/platform/saves';
 import { dailyCandidates, resolveModal } from '../src/game/events';
 import { forecastInspection } from '../src/game/inspect';
 import { blackoutPlan, jobEstimate } from '../src/game/jobs';
 import { LAYOUT } from '../src/game/layout';
 import { addMood, hourlyMood, moodReport, remember, serveMeal } from '../src/game/needs';
-import { clearFeedback, projectedSuspicion, rand, transmit } from '../src/game/ops';
+import { projectedSuspicion, transmit } from '../src/game/ops';
 import { setAssignment } from '../src/game/orders';
 import { haulPreview, moveObject, tick } from '../src/game/sim';
 import { addObject, getDerived, previewHome } from '../src/game/world';
@@ -84,7 +85,6 @@ function policeScanner() {
   assert.deepEqual(restored.radio, scene.radio);
   assert(getDerived(restored).scanner);
   clearSave(2);
-  clearFeedback();
   console.log('ok  scanner reception, blackouts, backup power, inspection evidence and saved calls');
 }
 
@@ -164,9 +164,9 @@ export function checkKingdom() {
   assert.equal(risk.exposed[0].type, 'workbench');
   assert.equal(trial.suspicion, initial);
   assert.equal(room.strain, 1);
-  const before = rand.state;
+  const before = trial.rng;
   assert(Number.isFinite(panelTravel(trial, worker)));
-  assert.equal(rand.state, before);
+  assert.equal(trial.rng, before);
   const item = risk.exposed[0];
   const plan = haulPreview(trial, item, 10, 18);
   assert(plan && !plan.late && Number.isFinite(plan.minutes));
@@ -227,6 +227,5 @@ export function checkKingdom() {
   updateCrew(raid, bat, 1);
   assert.equal(bat.carrying.goods, 2);
   assert.equal(bat.carrying.parts, 0);
-  clearFeedback();
   console.log('ok  shared Mood, shortages, power, delivery, work orders, raids and a full Charm night');
 }

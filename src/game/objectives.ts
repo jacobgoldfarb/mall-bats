@@ -60,7 +60,7 @@ export function checkObjectives(s: GameState) {
     const o = OBJECTIVES[s.objective];
     if (o.reward) earn(s, o.reward);
     log(s, `Goal complete: ${o.text}${o.reward ? ` (+$${o.reward})` : ''}`, 'good');
-    sfx('good');
+    sfx(s, 'good');
     s.objective++;
   }
 }

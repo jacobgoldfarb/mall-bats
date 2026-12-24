@@ -69,7 +69,7 @@ function headlights(ctx: Ctx, x: number, y: number) {
 }
 
 function ventKid(ctx: Ctx, items: Drawable[], s: GameState, t: number) {
-  const age = s.time - s.flags.ventKid;
+  const age = s.time - (s.flags.ventKid ?? NaN);
   const store = s.rooms[LAYOUT.roomIndex.ebgamez];
   if (!(age >= 10) || store.vacant || store.popup || store.tenant) return;
   const visit = (age - 10) % 170;
@@ -145,7 +145,7 @@ function tracks(ctx: Ctx, s: GameState, weather: Weather) {
   ctx.save();
   for (let y = 18; y < 24; y++)
     for (let x = 22; x < 26; x++) {
-      if (!(s.flags.slush & bootprints(x, y))) continue;
+      if (!((s.flags.slush ?? 0) & bootprints(x, y))) continue;
       ctx.globalAlpha = (y - 16) / 9 + weather.snow * 0.12;
       for (let i = 0; i < 3; i++) {
         const fx = x + 0.33 + ((i + y) % 2) * 0.21 + hash2(y, i, x) * 0.16;
@@ -211,7 +211,7 @@ export function mallDetails(ctx: Ctx, s: GameState, items: Drawable[], t: number
   const mop = mopAt(s);
   if (mop) passerby(ctx, items, 'char.npc.janitor', mop.x, mop.y, mop.dir, t, Math.min(1, 24 - mop.y));
   if (phaseAt(s.time) !== 'open') return;
-  sunfireOwner(ctx, items, t, s.time - s.flags.sunfireAt);
+  sunfireOwner(ctx, items, t, s.time - (s.flags.sunfireAt ?? NaN));
   ventKid(ctx, items, s, t);
   reader(ctx, items, s, t);
 }
@@ -222,8 +222,9 @@ export function mallFixtureDetails(ctx: Ctx, s: GameState, f: Fixture, t: number
   if (f.kind !== 'car' && f.kind !== 'directory' && f.kind !== 'fountain') return;
   const x = isoX(f.x + f.w / 2, f.y + f.d / 2);
   const y = isoY(f.x + f.w / 2, f.y + f.d / 2);
-  if (f.kind === 'car' && f.x === 19 && s.time >= s.flags.sunfireAt && s.time - s.flags.sunfireAt < 20) headlights(ctx, x, y);
-  if (f.kind === 'fountain' && s.flags.pretzelWheel > 0) {
+  if (f.kind === 'car' && f.x === 19 && s.time >= (s.flags.sunfireAt ?? Infinity) && s.time - (s.flags.sunfireAt ?? NaN) < 20)
+    headlights(ctx, x, y);
+  if (f.kind === 'fountain' && (s.flags.pretzelWheel ?? 0) > 0) {
     ellipse(ctx, x - 15, y - 8, 8, 5, '#0f4a52');
     ellipse(ctx, x - 15, y - 9, 6, 3, '#7e8a96');
     ellipse(ctx, x - 15, y - 9, 4, 2, '#17767a');
@@ -252,7 +253,7 @@ export function mallFixtureDetails(ctx: Ctx, s: GameState, f: Fixture, t: number
 }
 
 export function farewellNote(ctx: Ctx, s: GameState, sign: { room: number; x: number; y: number; dir: string }) {
-  const closed = s.flags['closedAt_' + sign.room];
+  const closed = s.flags[`closedAt_${sign.room}`];
   if (!closed || dayOf(s.time) > dayOf(closed) + 6) return;
   const store = LAYOUT.rooms[sign.room];
   ctx.save();
