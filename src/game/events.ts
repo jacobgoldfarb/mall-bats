@@ -9,6 +9,7 @@ import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
 import { FOOD_PRICE, addMood, mealNeed } from './needs';
+import { crewFull } from './recruit';
 import { clearFriesAssignments } from './orders';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
@@ -19,6 +20,7 @@ const LADDER_DAYS = 3;
 export const DECLINE_VISITOR_LABEL = 'Get lost';
 
 export function recruitBlocked(s: GameState): string | null {
+  if (crewFull(s)) return 'Crew full';
   if (s.cash < Math.max(0, 3 - s.food) * FOOD_PRICE) return 'Not enough cash for food';
   return null;
 }
@@ -51,6 +53,7 @@ export function showVisitor(s: GameState, v: Visitor) {
 }
 
 export function offerCandidate(s: GameState, c: Candidate, intro: string, referral?: string) {
+  if (crewFull(s)) return;
   const v: Visitor = { id: s.nextId++, candidate: c, intro, until: s.time + LADDER_DAYS * 1440 };
   s.ladder.push(v);
   const requests = [
@@ -122,6 +125,7 @@ const NOTICED_BY: { archetype: string; when: (s: GameState) => boolean; intro: (
 const NOTICED_CHANCE = 0.6;
 
 function offerRecruit(s: GameState) {
+  if (crewFull(s)) return;
   const noticed = NOTICED_BY.filter((n) => n.when(s) && !s.crew.some((c) => c.archetype === n.archetype));
   const pick = noticed.length && rand(s).chance(NOTICED_CHANCE) ? rand(s).pick(noticed) : null;
   if (!pick) return offerCandidate(s, makeCandidate(s), rand(s).pick(RECRUIT_INTROS));
@@ -256,6 +260,7 @@ const SCRIPT: Scripted[] = [
     key: 'santa',
     run: (s) => {
       log(s, 'String lights filled the front bins at Zellers.', 'info');
+      if (crewFull(s)) return;
       offerCandidate(
         s,
         makeCandidate(s, 'santa'),
@@ -771,6 +776,11 @@ export function randomHourly(s: GameState, hour: number) {
   }
 }
 
+function keepGaryOnPatrol(s: GameState) {
+  s.gary.insider = true;
+  log(s, 'Gary stays on the job. From now on he takes the long way around, and whistles before corners.', 'good');
+}
+
 export function dailyCandidates(s: GameState) {
   // Earlier saves may still have deliveries arranged before a visitor left.
   if (s.contacts?.length) {
@@ -790,6 +800,7 @@ export function dailyCandidates(s: GameState) {
   if (s.gary.affinity >= 100 && !s.flags.garyOffer && !s.gary.recruited) {
     s.flags.garyOffer = 1;
     unlock(s, 'GARY');
+    if (crewFull(s)) return keepGaryOnPatrol(s);
     pushModal(s, {
       title: 'Gary Knows',
       art: 'gary',
@@ -897,6 +908,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       sfx(s, 'good');
       return;
     case 'gary_join': {
+      if (crewFull(s)) return keepGaryOnPatrol(s);
       s.gary.recruited = true;
       s.gary.replaced = true;
       clearFriesAssignments(s);
@@ -907,9 +919,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       return;
     }
     case 'gary_insider':
-      s.gary.insider = true;
-      log(s, 'Gary stays on the job. From now on he takes the long way around, and whistles before corners.', 'good');
-      return;
+      return keepGaryOnPatrol(s);
   }
 }
 

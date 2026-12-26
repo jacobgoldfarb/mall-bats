@@ -77,17 +77,19 @@ function makeDemo() {
 }
 
 function watchNight(s: GameState, now: number) {
-  const night = phaseAt(s.time) === 'night';
+  const phase = phaseAt(s.time);
+  const night = phase === 'night';
   const bat = s.crew[0];
   if (night && bat?.layer === 0 && bat.state === 'toWork' && !s.flags.firstTrip && !s.flags.firstHaul) {
     s.flags.firstTrip = 1;
     if (s.objective === 2 && !s.flags.auctionKnown && !app.view.build && !app.view.dragStart && !app.view.demolish && !app.view.knock
       && app.selectedObj === null) followBat(bat);
   }
-  const danger = night && s.crew.find((c) =>
-    c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing'
-    && c.workedNight !== undefined && (c.detect > 0.12 || (c.camWait > 0 && !c.moving))
-  );
+  const chase = (night || phase === 'closing') && s.crew.find((c) => c.layer === 0 && c.state === 'fleeing');
+  const danger = chase || (night && s.crew.find((c) =>
+    c.layer === 0 && c.state !== 'away'
+    && (c.detect > 0.12 || (c.workedNight !== undefined && c.camWait > 0 && !c.moving))
+  ));
   if (danger && app.closeCall !== danger.id) {
     app.closeCall = danger.id;
     app.closeUntil = now + 3600;

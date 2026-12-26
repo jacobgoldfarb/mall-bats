@@ -855,6 +855,7 @@ function moving() {
   moveAgent(c, 0.34, 0.1);
   check('the last fraction of a climb ends at zero', c.climb === 0);
   c.climb = -0.1;
+  s.cash = 300;
   placeObject(s, 'futon', 10, 3);
   s.time += 11;
   check('an old negative climb timer still permits hauling', s.objects.length === 1 && !moveObject(s, s.objects[0], 11, 3));
@@ -943,13 +944,14 @@ function playtest() {
   check('fresh furniture gets a free correction', moveCost(s, bed) === 0);
   s.time += 11;
   const before = s.cash;
+  const quotedFee = moveCost(s, bed);
   check('a heavy move reserves its tile and collects the quoted fee', !moveObject(s, bed, 11, 3)
-    && s.cash === before - 7 && !!bed.haul && !!placeObject(s, 'crate', 11, 3));
+    && s.cash === before - quotedFee && !!bed.haul && !!placeObject(s, 'crate', 11, 3));
   saveGame(s, 1);
   const saved = loadGame(1)!;
   tick(saved, 25);
   check('a saved move finishes on carpet with a single payment', saved.deck[idx(10, 3)] === 4
-    && saved.objects[0].x === 11 && !saved.objects[0].haul && saved.cash === before - 7 && saved.crew[0].energy < initial);
+    && saved.objects[0].x === 11 && !saved.objects[0].haul && saved.cash === before - quotedFee && saved.crew[0].energy < initial);
   s.inspections.push({ ...inspectionAt('complaint'), state: 'walking' });
   tick(s, 1);
   check('an inspection refunds an interrupted move', s.cash === before && !bed.haul && bed.x === 10);

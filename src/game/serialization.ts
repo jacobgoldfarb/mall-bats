@@ -2,11 +2,11 @@ import { STEP_MINUTES } from './engine/clock';
 import { decodeChoice, encodeChoice } from './choices';
 import { SAVE_VERSION } from './create';
 import { runtime } from './engine/runtime';
-import { repairRecruitNames } from './recruit';
+import { closeLadder, crewFull, repairRecruitNames } from './recruit';
 import { DECLINE_VISITOR_LABEL, recruitBlocked, restoreEventHistory, visitorBody } from './events';
 import { earn, log } from './ops';
 import { clearFriesAssignments, migrateAssignment } from './orders';
-import { ARCHETYPE_WISH, BUILD, GARY_STEALTH } from './defs';
+import { ARCHETYPE_WISH, BUILD, GARY_STEALTH, MAX_BATS } from './defs';
 import { LAYOUT, N } from './layout';
 import type { Crew, GameState } from './state';
 import { trimStorage } from './world';
@@ -132,6 +132,14 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     s.auctionHistory = balances.map((cash, i) => ({ day: s.lastDay - balances.length + 1 + i, cash }));
     delete s.morningBalances;
   }
+  if (crewFull(s)) {
+    closeLadder(s);
+    if (s.modals.some((m) => m.art === 'gary')) {
+      s.modals = s.modals.filter((m) => m.art !== 'gary');
+      s.gary.insider = true;
+    }
+  }
+  if (s.stats.peakCrew >= MAX_BATS && !s.achievements.includes('FULL_HOUSE')) s.achievements.push('FULL_HOUSE');
   for (const modal of s.modals) {
     if (modal.art === 'recruit') {
       const visitor = s.ladder.find((v) => v.id === modal.data?.visitor);

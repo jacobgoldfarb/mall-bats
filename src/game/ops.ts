@@ -1,4 +1,4 @@
-import { levelsFor, SUSPICION_LEVELS, levelInfo } from './defs';
+import { levelsFor, SUSPICION_LEVELS, levelInfo, MAX_BATS } from './defs';
 import { dayOf, md } from './time';
 import { runtime } from './engine/runtime';
 import type { Crew, GameState, InspectionKind, LogKind, Modal, RadioChannel } from './state';
@@ -203,7 +203,7 @@ export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {
   POWERSELLER: { name: 'eBay Power Seller', desc: 'Sell 50 goods on eBay.' },
   BLACK_FRIDAY: { name: 'Doorbuster', desc: 'Earn $1,000 on Black Friday.' },
   GHOST: { name: 'Ghost of Northgate', desc: 'Go 10 nights in a row without being spotted.' },
-  FULL_HOUSE: { name: 'Full House', desc: 'Have 8 Bats in your crew.' },
+  FULL_HOUSE: { name: 'Full House', desc: `Have ${MAX_BATS} Bats in your crew.` },
   KING: { name: 'King of Northgate', desc: 'Win the auction.' },
   EVICTED: { name: 'Trespassed', desc: 'Get evicted.' },
   NOTHING: { name: 'Must Be the Pipes', desc: 'Have an inspection find nothing.' },

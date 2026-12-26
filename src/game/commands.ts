@@ -60,11 +60,17 @@ export function staffing(s: GameState, selected: Crew | null, shift: Shift, job:
   const staff = crew.filter((c) => scheduledJob(s, c, shift) === job);
   const once = orderDay(s, job) !== null;
   const cap = capacity(s, job);
-  const reserved = once ? 0 : crew.filter((c) => routine(c, shift) === job && !staff.includes(c) && c !== selected).length;
+  // A temporary absence or one-off order keeps a regular spot. County releases return to Rest.
+  const reserved = once || !Number.isFinite(cap)
+    ? []
+    : s.crew.filter((c) =>
+      (c.state !== 'away' || c.awayReason === 'escort' || c.awayReason === 'probation')
+      && routine(c, shift) === job && !staff.includes(c) && c !== selected
+    );
   const off = selected && shiftNow(s) === shift && selected.calledOff === shiftKey(s);
   const unavailable = off && once
     ? `${selected.name} is off this shift`
-    : staff.length + reserved >= cap
+    : staff.length + reserved.length >= cap
     ? 'Full'
     : null;
   return { staff, cap, reserved, once, off, unavailable };

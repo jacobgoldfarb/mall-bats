@@ -4,7 +4,7 @@ Design and implementation plan · December 23, 2026 · Proposed changes
 
 > Playtest update. The worktree supersedes the inspection proposal in Section 2. Dale reports evidence without taking furniture. His visit runs hands-off. See [current rules and preview instructions](SYSTEMS.md).
 
-**The better the Bats get at living upstairs, the harder it should be to keep the downstairs tenants from noticing.** A small, quiet hideout should be viable through New Year's Eve. An eight-person household with two workbenches, a hot tub and a retail business should feel glorious, profitable and a little precarious.
+**The better the Bats get at living upstairs, the harder it should be to keep the downstairs tenants from noticing.** A small, quiet hideout should be viable through New Year's Eve. A six-person household with two workbenches, a hot tub and a retail business should feel glorious, profitable and a little precarious.
 
 The test for this update is whether a player who has enough money to win still has interesting reasons to interrupt a routine in December. Give them time to see trouble coming, a choice worth making, and a world that visibly remembers what they chose.
 
@@ -80,7 +80,7 @@ Use one calculation for an applied change, its attributed reason, its preview an
 | Cooking, drilling, noisy leisure, ropes, skimming | Local Complaints where someone can notice | A report at 100, or police under Lockdown |
 | Drawing power from a store | That store's metered bill | Monday's review can send an electrician to the worst offender |
 | Dubious day work | That Bat gains Heat | Dana recognizes them, eventually making an arrest |
-| After-hours sighting | Personal Heat and the existing first-sighting Suspicion cost | Pursuit, lost loot or arrest |
+| After-hours sighting | Personal Heat and the existing first-sighting Suspicion cost | Pursuit, escort, probation or arrest |
 | Inventory discrepancies | Small, attributed Suspicion when stock is counted | Management increases security |
 | Deliberate blackout | Suspicion from the simultaneous loss of security feeds | The usual security thresholds apply |
 | Dale sees movement or finds equipment | A named finding and a bounded Suspicion change | Management may order further checks |
@@ -133,7 +133,7 @@ Mood is the only household score players manage. Energy belongs to individual Ba
 - Treat beds, working appliances, usable common space, meals, cold and exhaustion as living conditions. Compute them for Bats actually living there. Avoid charging the same missing bed twice through crowding. Trial usable deck area per resident only if bed capacity and furnishing variety fail to distinguish cramped layouts. Exclude disconnected flooring.
 - Give repeated decorative items diminishing value. Trial full value for the first, half for the second, a quarter for subsequent copies with a per-type cap. Preserve each bed slot, watt, storage slot and functional use. A second bedroom should work. A corridor full of clip lamps should have limited appeal.
 - Make completed sets the largest furnishing milestones. Preview the missing pieces, placement radius and marginal Mood effect before purchase. Movie Night should provide more enjoyment than its scattered pieces. Retain distinct functional perks such as the Kitchenette reducing smell. Test powered membership and make an outage explain any suspended perk.
-- Show whether accepting a visitor leaves enough beds and whether the household will feel more crowded. Expectations follow residents and physical conditions. Winter changes the need for heat. The calendar never creates a luxury quota.
+- Show whether accepting a visitor leaves enough beds and whether the household will feel more crowded. Living standards rise gradually with lifetime earnings. Furnishings scale with the number of residents. Winter changes the need for heat. The calendar never creates a luxury quota.
 
 ### Hunger hits immediately
 
@@ -154,7 +154,7 @@ Audit `comfortSalesMult`, `comfortRestMult`, wish speed bonuses and the Throne. 
 
 **Show it in the room.** A Bat returns to their favourite chair, grumbles about the drafts or celebrates a friend's return. Let these details ride on existing activity and speech bubbles. No new prompts, simulation randomness or compulsory chores.
 
-**Acceptance.** Two Bats can be happy through December with a modest warm home. Packing eight into the same space produces a visible, fixable problem. A player can name the biggest cause and see the effect of fixing it before the entire Mood bar moves.
+**Acceptance.** Two Bats can be happy through December with a modest warm home. Packing six into the same space produces a visible, fixable problem. A player can name the biggest cause and see the effect of fixing it before the entire Mood bar moves.
 
 ## 4 · Make every crate a choice
 
@@ -241,7 +241,7 @@ Run `npm run build`, `npm run check` and `bun scripts/bot.ts normal <seed>` for 
 | New player, first two weeks | A routine opening causes an unavoidable inspection, arrest or loss of basic shelter. A new source of Goods strands the player before a seller unlocks. |
 | Empty pantry at 8 PM | With no cash, a crew at 75 Mood fails to drop immediately to 45 in the first trial. Half the required portions should cost 15 instead. Emergency purchases covering the meal should cost no Mood. Reloading must never repeat the hit. |
 | Two or three Bats, modest winter home | Staying small forces luxury purchases, persistent unhappiness or an economically hopeless final month. |
-| Eight Bats, thriving household | A row of lamps solves every need, or the same schedule stays optimal after doubling production and adding noisy amenities. |
+| Six Bats, thriving household | A row of lamps solves every need, or the same schedule stays optimal after doubling production and adding noisy amenities. |
 | High-output theft, workshop and retail runs | One route wins on both income and safety regardless of site, staffing or stock. Include a twice-daily manager alongside the hourly bot. |
 | Bad November week | From a recoverable save near 60 Suspicion, a deliberate three-day retreat cannot visibly lower attention, or one ordinary miss leads straight to eviction. Compare with continuing risky work from the same save. |
 | Inspection without a tutorial | Players hunt for emergency buttons, cannot explain the inspector's destination or have to win a reflex test at high speed. Test a short warning and a worker still away. |

@@ -1,4 +1,4 @@
-import { ARCHETYPES, ARCHETYPE_WISH } from './defs';
+import { ARCHETYPES, ARCHETYPE_WISH, MAX_BATS } from './defs';
 import { LAYOUT } from './layout';
 import { rand, unlock } from './ops';
 import type { Candidate, Crew, GameState, Look } from './state';
@@ -83,6 +83,13 @@ export function makeCandidate(s: GameState, archetypeId?: string, jitterStats = 
   };
 }
 
+export const crewFull = (s: GameState) => s.crew.length >= MAX_BATS;
+
+export function closeLadder(s: GameState) {
+  s.ladder = [];
+  s.modals = s.modals.filter((m) => m.art !== 'recruit');
+}
+
 export function addCrew(s: GameState, c: Candidate, at?: { x: number; y: number; layer: 0 | 1 }): Crew {
   const arch = ARCHETYPES.find((a) => a.id === c.archetype)!;
   const pos = at ?? { x: LAYOUT.hatch.x, y: LAYOUT.hatch.y, layer: 1 as const };
@@ -135,7 +142,10 @@ export function addCrew(s: GameState, c: Candidate, at?: { x: number; y: number;
   };
   s.crew.push(crew);
   s.stats.peakCrew = Math.max(s.stats.peakCrew, s.crew.length);
-  if (s.crew.length >= 8) unlock(s, 'FULL_HOUSE');
+  if (crewFull(s)) {
+    closeLadder(s);
+    unlock(s, 'FULL_HOUSE');
+  }
   return crew;
 }
 

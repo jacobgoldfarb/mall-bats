@@ -1,10 +1,12 @@
+import { patrolStops } from './security';
 import { runtime } from './engine/runtime';
 import { storefront } from './storefronts';
 import { raidTray } from './bandit';
 import { BUILD, JOB } from './defs';
 import { garyPatrol, knockBack, offDutyGary, rememberBusker } from './gary';
+import { floorExposure } from './rules/familiarity';
 import { stat } from './needs';
-import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, crewCaught, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent,
+import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, guardCatch, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent,
   spottedHeat, startFlee } from './crew';
 import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } from './layout';
 import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx, transmit } from './ops';
@@ -198,29 +200,51 @@ function routeOf(n: Npc): Waypoint[] {
   return LAYOUT.nightRoutes[n.route];
 }
 
+function nextWaypoint(n: Npc, count: number) {
+  n.routeI = (n.routeI + (n.reverseRoute ? count - 1 : 1)) % count;
+}
+
+function patrolDetour(s: GameState, n: Npc) {
+  if (n.kind !== 'guard' || phaseAt(s.time) !== 'night' || (n.nextDetour ?? 0) > s.time) return false;
+  const stops = patrolStops(s);
+  const sighting = s.lastSighting;
+  if (sighting && s.time - sighting.at < 2 * 1440 && !stops.includes(sighting.tile)) stops.push(sighting.tile);
+  if (!stops.length) return false;
+  // Avoid walking straight back to the same store when there are other leads.
+  const candidates = stops.length > 1 ? stops.filter((tile) => tile !== n.lastStop) : stops;
+  const tile = rand(s).pick(candidates);
+  n.nextDetour = s.time + rand(s).range(135, 180) - 15 * suspicionLevel(s.suspicion);
+  if (!goTo(s, n, [tile], ACCESS_STAFF)) return false;
+  n.lastStop = tile;
+  n.lastSeen = { x: tile % W + 0.5, y: Math.floor(tile / W) + 0.5, t: s.time };
+  n.state = 'investigate';
+  return true;
+}
+
 function patrolStep(s: GameState, n: Npc, dt: number) {
   const route = routeOf(n);
   if (n.state === 'wait') {
     n.timer -= dt;
     n.facing += Math.sin(s.time * 0.08 + n.id) * 0.04 * dt;
     if (n.timer <= 0) {
-      n.routeI = (n.routeI + 1) % route.length;
+      nextWaypoint(n, route.length);
       n.state = 'patrol';
       n.path = [];
     }
     return;
   }
   if (n.pathI >= n.path.length) {
+    if (patrolDetour(s, n)) return;
     const wp = route[n.routeI];
     if (Math.floor(n.x) === wp.x && Math.floor(n.y) === wp.y) {
       if (wp.wait > 0) {
         n.state = 'wait';
-        n.timer = wp.wait;
-      } else n.routeI = (n.routeI + 1) % route.length;
+        n.timer = n.kind === 'guard' ? wp.wait * rand(s).range(0.7, 1.3) : wp.wait;
+      } else nextWaypoint(n, route.length);
       return;
     }
     if (!goTo(s, n, [nodeOf(0, wp.x, wp.y)], ACCESS_STAFF)) {
-      n.routeI = (n.routeI + 1) % route.length;
+      nextWaypoint(n, route.length);
       return;
     }
   }
@@ -232,7 +256,7 @@ function guardHear(s: GameState, n: Npc, noise: Float32Array) {
   const i = idx(Math.floor(n.x), Math.floor(n.y));
   const level = noise[i];
   if (level < 1.1) return;
-  if (!rand(s).chance(Math.min(0.5, level * 0.06))) return;
+  if (!rand(s).chance(Math.min(0.5, level * (0.06 + 0.02 * suspicionLevel(s.suspicion))))) return;
   n.hearCooldown = s.time + 45;
   n.state = 'listen';
   n.timer = 8;
@@ -251,6 +275,23 @@ const SECURITY_DESK = { x: 33, y: 1 };
 const NAP_HURRY = 1.5;
 
 const garyNapping = (s: GameState) => s.time < (s.flags.garyAsleepUntil ?? 0);
+
+function inPursuitSight(n: Npc, c: Crew) {
+  return c.layer === 0 && c.state !== 'away' && Math.hypot(c.x - n.x, c.y - n.y) < 9 && lineOfSight(n.x, n.y, c.x, c.y);
+}
+
+function checkHidingPlace(s: GameState, n: Npc) {
+  // Look around blind corners without consulting a Bat's actual hiding place.
+  let fallback: number | undefined;
+  for (let i = 0; i < 6; i++) {
+    const x = Math.floor(n.lastSeen.x + rand(s).range(-4, 4));
+    const y = Math.floor(n.lastSeen.y + rand(s).range(-4, 4));
+    if (!inBounds(x, y) || !mallWalkable(idx(x, y))) continue;
+    fallback = idx(x, y);
+    if (!lineOfSight(n.x, n.y, x + 0.5, y + 0.5)) break;
+  }
+  if (fallback === undefined || !goTo(s, n, [fallback], ACCESS_STAFF)) n.facing += 0.5;
+}
 
 function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
   const phase = phaseAt(s.time);
@@ -295,17 +336,15 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
     case 'investigate':
       if (moveAgent(n, n.speed * 1.4, dt)) {
         n.state = 'search';
-        n.timer = 25;
+        const sighting = s.lastSighting;
+        const recent = sighting && s.time - sighting.at < 2 * 1440
+          && Math.hypot(n.x - sighting.tile % W - 0.5, n.y - Math.floor(sighting.tile / W) - 0.5) < 5;
+        n.timer = (recent ? 40 : 25) + 3 * suspicionLevel(s.suspicion);
       }
       return;
     case 'search':
       n.timer -= dt;
-      if (n.pathI >= n.path.length) {
-        const tx = Math.floor(n.lastSeen.x + rand(s).range(-4, 4));
-        const ty = Math.floor(n.lastSeen.y + rand(s).range(-4, 4));
-        if (tx >= 0 && ty >= 0 && tx < W && mallWalkable(idx(tx, ty))) goTo(s, n, [nodeOf(0, tx, ty)], ACCESS_STAFF);
-        else n.facing += 0.5;
-      }
+      if (n.pathI >= n.path.length) checkHidingPlace(s, n);
       moveAgent(n, n.speed, dt);
       if (n.timer <= 0) {
         n.state = 'patrol';
@@ -320,22 +359,15 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
         n.chaseId = -1;
         return;
       }
-      const d = Math.hypot(target.x - n.x, target.y - n.y);
-      if (d < 0.7 && (n.grabUntil ?? 0) <= s.time) {
-        n.grabUntil = s.time + 20;
-        spottedHeat(target);
-        if (target.heat >= 100) {
-          n.state = 'search';
-          n.timer = 10;
-          n.chaseId = -1;
-          n.bubble = { text: 'GOTCHA', until: s.time + 15, tone: 'alert' };
-          crewCaught(s, target, n.name);
-          return;
-        }
-        raiseSuspicion(s, 2, `${n.name} nearly grabbed someone`);
-        target.bubble = { text: '!!', until: s.time + 8, tone: 'alert' };
+      const sees = inPursuitSight(n, target);
+      if (sees && Math.hypot(target.x - n.x, target.y - n.y) < 0.7) {
+        n.state = 'search';
+        n.timer = 10;
+        n.chaseId = -1;
+        n.path = [];
+        guardCatch(s, target, n);
+        return;
       }
-      const sees = d < 9 && lineOfSight(n.x, n.y, target.x, target.y);
       if (sees) n.lastSeen = { x: target.x, y: target.y, t: s.time };
       if (s.time - n.lastSeen.t > 6) {
         n.state = 'search';
@@ -355,7 +387,7 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
     default:
       if (n.state !== 'patrol' && n.state !== 'wait') n.state = 'patrol';
       patrolStep(s, n, dt);
-      if (n.kind === 'guard') guardHear(s, n, noise);
+      if (n.kind === 'guard' && n.state !== 'investigate') guardHear(s, n, noise);
       if (n.isGary) garyPatrol(s, n);
   }
 }
@@ -496,6 +528,7 @@ export function feedTamagotchi(s: GameState, o: Placed) {
 }
 
 const KNOCK_COOLDOWN = 20;
+const KNOCK_WARY_MINUTES = 60;
 export const KNOCK_RANGE = 16;
 
 export function knockBlocked(s: GameState): string | null {
@@ -516,32 +549,50 @@ export function knockTargetError(s: GameState, x: number, y: number): string | n
   return null;
 }
 
+export function knockTarget(s: GameState, x: number, y: number) {
+  if (knockBlocked(s) || knockTargetError(s, x, y)) return null;
+  const ri = LAYOUT.roomAt[idx(x, y)];
+  const pt = mallWalkable(idx(x, y)) ? { x, y } : nearestWalkableInRoom(ri, x, y);
+  const distance = (n: Npc) => Math.hypot(n.x - pt.x - 0.5, n.y - pt.y - 0.5);
+  const guards = s.npcs.filter((n) => {
+    if (n.kind !== 'guard') return false;
+    const wary = (n.knockWaryUntil ?? 0) > s.time;
+    if (distance(n) > (wary ? KNOCK_RANGE / 2 : KNOCK_RANGE)) return false;
+    if (n.state === 'chase') return !s.crew.some((c) => c.id === n.chaseId && inPursuitSight(n, c));
+    return ['patrol', 'wait', 'listen', 'investigate', 'search'].includes(n.state);
+  });
+  for (const guard of guards.sort((a, b) => distance(a) - distance(b))) {
+    const route = { ...guard };
+    if (goTo(s, route, [nodeOf(0, pt.x, pt.y)], ACCESS_STAFF)) return { guard, route, pt };
+  }
+  return null;
+}
+
 export function knockCeiling(s: GameState, x: number, y: number): string | null {
   const err = knockBlocked(s) ?? knockTargetError(s, x, y);
   if (err) return err;
   const ri = LAYOUT.roomAt[idx(x, y)];
-  const pt = mallWalkable(idx(x, y)) ? { x, y } : nearestWalkableInRoom(ri, x, y);
+  const target = knockTarget(s, x, y);
   s.flags.knockCooldown = s.time + KNOCK_COOLDOWN;
   s.flags.knockX = x;
   s.flags.knockY = y;
   s.flags.knockUntil = s.time + 12;
   if (!s.rooms[ri].vacant && !s.rooms[ri].popup) s.rooms[ri].complaint = Math.min(99, s.rooms[ri].complaint + 6);
   sfx(s, 'huh');
-  const guards = s.npcs.filter(
-    (n) =>
-      n.kind === 'guard'
-      && (n.state === 'patrol' || n.state === 'wait' || n.state === 'listen')
-      && Math.hypot(n.x - (pt.x + 0.5), n.y - (pt.y + 0.5)) <= KNOCK_RANGE,
-  );
-  const nearest = guards.sort((a, b) => Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y))[0];
-  if (nearest && goTo(s, nearest, [nodeOf(0, pt.x, pt.y)], ACCESS_STAFF)) {
+  if (target) {
+    const { guard: nearest, route, pt } = target;
+    nearest.path = route.path;
+    nearest.pathI = route.pathI;
+    nearest.goal = route.goal;
+    nearest.knockWaryUntil = s.time + KNOCK_WARY_MINUTES;
+    nearest.chaseId = -1;
     nearest.state = 'investigate';
     nearest.lastSeen = { x: pt.x + 0.5, y: pt.y + 0.5, t: s.time };
     if (knockBack(s, nearest, x, y)) return null;
     nearest.bubble = { text: 'knock?', until: s.time + 10, tone: 'info' };
     log(s, `Tap, tap. ${nearest.name} heard the ceiling knock and went to look.`, 'good', { x: pt.x, y: pt.y, layer: 0 });
   } else {
-    log(s, 'Tap, tap. Nobody was close enough to hear it.', 'info');
+    log(s, 'Tap, tap. Nobody came.', 'info');
   }
   return null;
 }
@@ -588,8 +639,10 @@ export function detection(s: GameState, dt: number) {
     }
     if (phase === 'open' || phase === 'morning') {
       if (c.state === 'working') {
-        const sketch = JOB[currentJob(s, c)].sketch;
-        if (sketch !== 0) heatTick(s, c, sketch / 60, dt);
+        const job = currentJob(s, c);
+        const rate = floorExposure(c, job, dayOf(s.time)).perHour - (JOB[job].coolingPerHour ?? 0);
+        if (rate) heatTick(s, c, rate / 60, dt);
+        if ((c.state as Crew['state']) === 'away') continue;
       }
       for (const n of s.npcs) {
         if (n.kind !== 'dayguard') continue;
@@ -633,6 +686,7 @@ export function detection(s: GameState, dt: number) {
       if (n.dog && Math.hypot(c.x - n.x, c.y - n.y) < 3) vis = Math.max(vis, 0.8);
       if (!vis) continue;
       let base = n.kind === 'janitor' ? 0.5 : n.dog ? 1.3 : 0.95;
+      if (n.kind === 'guard' && (n.state === 'investigate' || n.state === 'search')) base *= 1.35;
       if (lvl >= 3 && n.kind === 'guard') base *= 1.2;
       if (n.isGary) base *= s.gary.insider ? 0.3 : 1 - s.gary.affinity / 160;
       const r = base * vis * stealthMod;
@@ -668,6 +722,7 @@ export function detection(s: GameState, dt: number) {
       spottedHeat(c);
       const tile = { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 as const };
       s.stats.spotted++;
+      s.lastSighting = { tile: idx(tile.x, tile.y), at: s.time };
       sfx(s, 'spotted');
       const witness = bestSource
         ? (bestSource.kind === 'guard' ? bestSource.name : 'A janitor')
@@ -742,7 +797,10 @@ export function ensureStaff(s: GameState) {
     const wantSecond = lvl >= 2 || (s.flags.traineeNight ?? -1) === dayOf(s.time - 360);
     if (wantSecond && !guards.some((g) => g.route === 1))
       spawnNpc(s, 'guard', 33, 1, { name: lvl >= 2 ? 'Officer Reyes' : 'Trainee Kyle', route: 1, routeI: 0, state: 'patrol' });
-    for (const g of guards) if (g.route === 0) g.dog = lvl >= 3;
+    for (const g of guards) {
+      if (g.route === 0) g.dog = lvl >= 3;
+      g.reverseRoute ??= rand(s).chance(0.3);
+    }
   }
   if (phase === 'open' && !s.npcs.some((n) => n.kind === 'dayguard' && n.state !== 'offduty')) {
     spawnNpc(s, 'dayguard', 33, 1, { name: 'Officer Dana', state: 'patrol', routeI: 0 });

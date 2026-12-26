@@ -1,4 +1,4 @@
-import { remember } from '../needs';
+import { remember, securityStress } from '../needs';
 import { BUILD, type BuildId } from '../defs';
 import { LAYOUT, idx } from '../layout';
 import { log, moment, pa, raiseSuspicion, suspicionGain, sfx, transmit, unlock } from '../ops';
@@ -146,6 +146,7 @@ export function revealInspection(s: GameState, ins: Inspection) {
     const gain = ins.sightingGain
       ?? raiseSuspicion(s, positive ? result.points : -2, who + ' above ' + roomName + ' · ' + result.evidence);
     if (positive) {
+      if (result.points >= 6) securityStress(s, who + ' found evidence', result.points === 10 ? 6 : 4);
       rs.complaint = 0;
       sfx(s, 'bad');
     } else {
@@ -173,7 +174,10 @@ export function revealInspection(s: GameState, ins: Inspection) {
     removeObjects(s, lost);
     trimStorage(s);
     const raid = INSPECTORS[ins.kind].outcome === 'seize';
-    if (raid) revalidateRoutes(s);
+    if (raid) {
+      securityStress(s, 'Police raided the ceiling', 8);
+      revalidateRoutes(s);
+    }
     if (confiscated.some((o) => s.crew.some((c) => Object.values(c.favouriteSeats ?? {}).includes(o.id)))) {
       remember(s, 'loss', 'Lost a favourite seat', -5, 1);
     }

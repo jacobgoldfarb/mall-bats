@@ -63,9 +63,11 @@ Browser slot management lives in `src/platform/saves.ts`. The UI, transient feed
 
 ## Crew
 
+Six Bats including the player fill the crew. Away Bats still count. The last admission clears waiting visitors. Further offers and their texts stop while the crew is full. At 100 goodwill with no vacancy Gary stays on patrol as an insider. Existing larger crews keep everyone.
+
 `updateCrew` is one function and the first thing it matches wins. An early return skips everything below it. Order:
 
-1. `away` — wait out `awayUntil` (`Infinity` until the modal resolves), then appear at the hatch. After bail or five days in county, both shifts return to Rest and any one-off orders are cleared.
+1. `away` — wait out `awayUntil` (`Infinity` until the modal resolves), then appear at the hatch. Escorted Bats resume their regular assignments. After bail or five days in county, both shifts return to Rest and the Bat starts probation.
 2. Energy. Sleeping restores it. Anything else drains it, faster while `toWork` or `working`, and faster still after a missed meal.
 3. `fleeing` — run for the ceiling. Climbing up counts as escaped.
 4. During a visit, Bats upstairs enter `evacuating`. They run for cover on the ceiling, duck in place if the ladder arrives first, then call `decide` once the visit ends.
@@ -87,7 +89,16 @@ Jobs with `home` run beside one of those objects in the ceiling. They skip "lyin
 
 States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, `toLeisure`, `toBed`, `fleeing`, `evacuating`, `ducking`, `hauling`, `toErrand`, `errand`, `away`.
 
+Risky day jobs remember the first completed cycle per Bat, job and date. The board previews the current or next open day. Shifts 1–2, 3–4 and 5+ use the three Heat rates in `JOB`. Each skipped date erases one previous shift. Returns also apply Heat per refund.
+
 ### Night jobs and power
+
+Raids on two distinct nights in four raise the location’s risk on the job board and put it on the patrol route. Guards also check the most recent sighting for two days. Guards vary their direction and waits, spot Bats faster while investigating or searching and look around corners near the last sighting.
+
+Knock picks the nearest eligible guard who can reach the tile. A guard in pursuit has to lose sight of the Bat first. The guard who answers hears subsequent knocks at half range for one hour. The usual 20-minute cooldown and local complaint cost still apply.
+
+A sighting adds Heat. A physical catch by any night guard advances that Bat’s record. The first escort lasts 12 hours and adds 2 Suspicion. The second lasts 24 hours and adds probation, 25 Heat, 5 Suspicion and a two-day Mood penalty of 5. The third triggers arrest, as does reaching 100 Heat on a catch. One offence clears per seven days without another catch. Each catch restarts the clock.
+
 
 From level 4, Zellers returns add 50 parts to the Dock Pallets stock for the night. Assign in Receiving’s text opens the night board. The regular Dock Pallets card highlights the remaining stock. The shortcut and highlight expire when the dock empties or the night shift ends.
 
@@ -98,6 +109,10 @@ When a breaker worker heads to Electrical, the Charm runner can wait at the rope
 A completed workbench batch grants XP only if the parts and storage space are still available. Parts go into construction, upgrades and workbench production. Retail consumes Goods. The stock report shows available stock and capacity.
 
 `moodReport` computes the target for current residents. The report shows current Mood and contributing conditions. The target stays internal. Furnishings contribute per resident. Count the best sleeping places up to the number of residents, splitting bunk quality across two slots. Each missing bed lowers the shared Mood target. Floor sleepers recover Energy at the ordinary bed rate. In winter a powered heater removes the 14-point cold penalty. Additional heaters give no extra Mood. Each Bat below 20 Energy contributes a proportional share of the fatigue penalty. The penalty reaches 22 points if everyone is completely exhausted. Sets and recent events also count. Energy remains personal. Every hour the crew moves 10% toward its Mood target.
+
+Living standards rise gradually with lifetime earnings. With only sleeping bags and no other modifiers, the Mood target is 55, 48, 38, 27 and 18 at the earnings thresholds for levels 1, 3, 5, 7 and 9. A placed item retains its original catalogue price for resale. Older saves use the old price list.
+
+Travel to work and work add to each Bat’s workload. Time off reduces it minute for minute. Above 13 accumulated hours, overtime lowers shared Mood by up to 14 points across the household. Recreation relieves workload faster and lifts Mood for up to 12 hours. Probation, arrests, police raids and serious evidence leave separate two-day memories with a combined penalty capped at 15.
 
 At 08:00 and 20:00, the crew uses its food and buys any missing portions it can afford for $3 each. A completely missed meal immediately costs 30 Mood, then 40 for another empty meal. Partial meals scale the loss by the fraction missing. Mood cannot recover toward its target until everyone eats a full meal.
 
@@ -135,7 +150,7 @@ The Suspicion meter shows the tier and value. Hover for the main cause since 6 A
 
 ## Complaints, Heat and inspections
 
-A store calls at 100 Complaints. The call strains its lease. While that visit is pending the same store cannot file additional reports against the same problem. The call itself adds no Suspicion. Heat belongs to one Bat, who becomes Noticed at 25 and Wanted at 60. Suspicion measures evidence against the whole crew.
+Staff and shoppers react at 30 Complaints. At 50 a clerk can check the source. At 70 the tenant calls Maintenance and at 90 asks for the manager. Select the store or use the Noise or Smell overlay for exact readings. At 100 the store files a work order. The call strains its lease. While that visit is pending the same store cannot file additional reports against the same problem. The call itself adds no Suspicion. Heat belongs to one Bat, who becomes Noticed at 25 and Wanted at 60. Suspicion measures evidence against the whole crew.
 
 At 6 AM, Suspicion falls by the difficulty allowance (2.6 Easy, 1.5 Normal, 1 Hard) plus 5% of current Suspicion. With no sightings, add 1.5 and another 5% of the portion above 15, capped at 2 extra points. On Normal, a crew at 60 with no new evidence can fall below Concerned in three quiet mornings. The security report estimates the next drop from current Suspicion. Further evidence and separate streak rewards can change the result.
 

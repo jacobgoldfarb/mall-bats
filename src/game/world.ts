@@ -43,7 +43,8 @@ export function markDirty(s: GameState) {
 }
 
 export function addObject(s: GameState, type: BuildId, x: number, y: number, flipped = false): Placed {
-  const o: Placed = { id: s.nextId++, placedAt: s.time, type, x, y, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0, flipped };
+  const o: Placed = { id: s.nextId++, placedAt: s.time, catalogueCost: BUILD[type].cost, type, x, y, powered: false, tapRoom: -1,
+    usedUntil: 0, supplyLoad: 0, flipped };
   s.objects.push(o);
   markDirty(s);
   return o;

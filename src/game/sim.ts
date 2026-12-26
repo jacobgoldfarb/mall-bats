@@ -3,6 +3,7 @@ import { popupName, roomLabel, storefront } from './storefronts';
 import { bedtime, mailedParcel, mallEncounters, morningMail } from './encounters';
 import { homeMinute } from './homeDetails';
 import { garyBreakfast } from './gary';
+import { checkCeiling } from './retail';
 import { trackSlush } from './slush';
 import { BUILD, LOT, NOOK_SMELL, TENANT_BY_ID } from './defs';
 import { agentNode, coolHeat, freeSpace, crewLeaves, crowdNow, idleBubble, noiseFromCrew, sendCrewHome, updateCrew } from './crew';
@@ -16,8 +17,8 @@ import { inspectionHotspotUpdate, rollInspection, scheduleInspection } from './i
 import { LAYOUT, N, idx, inBounds } from './layout';
 import { FOOD_PRICE, MEAL_HOURS, TIRED_MOOD_ENERGY, addMood, moodSalesMult, hourlyMood, serveMeal } from './needs';
 import { checkObjectives, GUIDE_LEN } from './objectives';
-import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionGain, suspicionDecay, suspicionLevel, transmit,
-  unlock, updateCameras } from './ops';
+import { auctionBid, earn, log, notify, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionGain, suspicionDecay, suspicionLevel,
+  transmit, unlock, updateCameras } from './ops';
 import { detection, ensureStaff, spawnDiner, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems,
   updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
@@ -158,6 +159,7 @@ function complaints(s: GameState, dt: number) {
     if (!r.ceiling) continue;
     rs.complaintRate = -1.5;
     rs.complaint = Math.max(0, rs.complaint - 0.025 * dt);
+    if (rs.complaint < 80 || rs.vacant || rs.popup) delete rs.managerWarned;
     if (rs.vacant || rs.popup) {
       rs.complaint = 0;
       continue;
@@ -218,9 +220,13 @@ function complaints(s: GameState, dt: number) {
         rs.hotW = Math.max(rs.hotW, strength);
       }
     }
-    if (phase === 'open' && rs.complaint >= 40 && rate > 0.005 && rand(s).chance(0.025 * dt)) {
+    if (phase === 'open' && rs.complaint >= 50 && strength > 0 && (rs.ceilingCheckedAt ?? -Infinity) + 180 <= s.time) {
+      if (checkCeiling(s, ri)) rs.ceilingCheckedAt = s.time;
+    }
+    if (phase === 'open' && rs.complaint >= 30 && rate > 0.005 && rand(s).chance(0.025 * dt)) {
       const listener = s.npcs.find((n) =>
-        (n.kind === 'clerk' || n.kind === 'shopper') && LAYOUT.roomAt[idx(Math.floor(n.x), Math.floor(n.y))] === ri
+        ((n.kind === 'clerk' && n.state !== 'checkingCeiling') || n.kind === 'shopper')
+        && LAYOUT.roomAt[idx(Math.floor(n.x), Math.floor(n.y))] === ri
         && (n.bubble?.until ?? 0) < s.time
       );
       if (listener) {
@@ -232,11 +238,17 @@ function complaints(s: GameState, dt: number) {
         listener.bubble = { text: line, until: s.time + 8, tone: 'info' };
       }
     }
-    if (rs.complaint >= 60 && rs.lastWarn !== dayOf(s.time)) {
+    if (rs.complaint >= 70 && rs.lastWarn !== dayOf(s.time) && strength > 0) {
       rs.lastWarn = dayOf(s.time);
-      transmit(s, 'tenants', `${tenant?.name ?? r.name} to Maintenance. ${tenantCalls[what]}`);
-      log(s, `Staff at ${tenant?.name ?? r.name} keep complaining about ${what} in the ceiling.`, 'warn', { x: rs.hotW ? rs.hotX : r.x0,
-        y: rs.hotW ? rs.hotY : r.y0, layer: 1 });
+      const name = roomLabel(s, ri);
+      transmit(s, 'tenants', `${name} to Maintenance. ${tenantCalls[what]}`);
+      log(s, `${name} called Maintenance about ${what}.`, 'warn', { x: rs.hotW ? rs.hotX : r.x0, y: rs.hotW ? rs.hotY : r.y0, layer: 1 });
+    }
+    if (rs.complaint >= 90 && !rs.managerWarned) {
+      rs.managerWarned = true;
+      const warning = `${roomLabel(s, ri)} asked for Ms. Pruitt.`;
+      log(s, warning, 'warn', { x: rs.hotW ? rs.hotX : r.x0, y: rs.hotW ? rs.hotY : r.y0, layer: 1 });
+      notify(s, warning);
     }
     if (rs.complaint >= 100) {
       rs.complaint = COMPLAINT_AFTER_REPORT;

@@ -43,12 +43,15 @@ export interface Crew extends Agent {
   handy: number;
   traits: TraitId[];
   energy: number;
+  workloadMinutes?: number;
+  relaxedUntil?: number;
   heat: number;
   dayJob: JobId;
   nightJob: JobId;
   dayOrder?: { day: number; job: JobId };
   nightOrder?: { day: number; job: JobId };
   workedNight?: number;
+  floorShifts?: Partial<Record<JobId, { day: number; count: number }>>;
   firstFloorShift?: number;
   regularOnFloor?: boolean;
   activeJob: JobId;
@@ -61,6 +64,8 @@ export interface Crew extends Agent {
   bedId: number;
   favouriteSeats?: Partial<Record<BuildId, number>>;
   awayUntil: number;
+  awayReason?: 'escort' | 'probation' | 'arrest';
+  guardRecord?: { offences: 1 | 2; at: number };
   joinedDay: number;
   earned: number;
   resumeThought?: string;
@@ -94,7 +99,10 @@ export interface Npc extends Agent {
   inspectionId: number;
   isGary: boolean;
   hearCooldown: number;
-  grabUntil?: number;
+  reverseRoute?: boolean;
+  nextDetour?: number;
+  lastStop?: number;
+  knockWaryUntil?: number;
   purchase?: { room: number; reply: string };
   leaveAt?: number;
   foodTrip?: boolean;
@@ -120,6 +128,7 @@ export interface Placed {
   deterred?: number;
   upgraded?: boolean;
   placedAt?: number;
+  catalogueCost?: number;
   portrait?: { name: string; sprite: string };
   movedAt?: number;
   haul?: { bat: number; x: number; y: number; fee: number; lifting: boolean };
@@ -165,6 +174,8 @@ export interface RoomState {
   hotY: number;
   hotW: number;
   lastWarn: number;
+  ceilingCheckedAt?: number;
+  managerWarned?: boolean;
   strain: number;
   decoys: number;
   tenant?: string;
@@ -241,6 +252,8 @@ export interface Tally {
 
 export interface GameStats {
   caught: number;
+  escorts?: number;
+  probations?: number;
   spotted: number;
   inspections: number;
   inspectionsFoundNothing: number;
@@ -331,6 +344,8 @@ export interface GameState {
   inspections: Inspection[];
   rooms: RoomState[];
   pools: Record<string, number>;
+  raids?: Partial<Record<JobId, { last: number; previous?: number }>>;
+  lastSighting?: { tile: number; at: number };
   smell: number[];
   log: LogEntry[];
   pager?: LogEntry[];

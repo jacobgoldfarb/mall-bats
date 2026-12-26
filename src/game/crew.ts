@@ -1,4 +1,5 @@
 import { countingStock, fountainDrained, fountainReopening, inventoryStores } from './rules/nightClosures';
+import { floorExposure, recordFloorShift } from './rules/familiarity';
 import { moveAgent } from './engine/movement';
 export { moveAgent };
 export { agentNode, goTo } from './world';
@@ -11,10 +12,11 @@ import { inActiveInspection, activeDale, forecastInspection } from './inspect';
 import { finishNightOrder, orderDay, scheduledJob, setAssignment } from './orders';
 import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, isHomeJob, isTipJob, type JobId } from './defs';
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
-import { remember, addMood, moodRestMult, stat, workMult } from './needs';
-import { earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
+import { nextCatch, recordRaid, PROBATION_HEAT, SPOTTED_HEAT } from './security';
+import { securityStress, remember, addMood, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
+import { notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
 import type { Crew, GameState, Npc, Placed } from './state';
-import { dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
+import { formatDeadline, dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
 import { agentNode, goTo, ACCESS_HOME, originalStoreOpen, besideTiles, blocksWalking, cameraWatching, getDerived, lineOfSight, mallWalkable,
   markDirty, nodeOf, roomTiles } from './world';
 
@@ -508,9 +510,8 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       if (s.goods < 1) return { more: false, cash: 0 };
       const lot = Math.min(LOT, s.goods);
       s.goods -= lot;
-      const pro = has(c, 'returnspro');
       const got = bank(rollCash('returns') * (lot / LOT));
-      heatTick(s, c, pro ? 4 : 8, 1);
+      heatTick(s, c, floorExposure(c, job, dayOf(s.time)).perRefund, 1);
       if (c.state === 'away') return { more: false, cash: banked };
       c.bubble = { text: `+$${got}`, until: s.time + 8, tone: 'happy' };
       sfx(s, 'cash');
@@ -912,10 +913,17 @@ const watcherWithin = (s: GameState, c: Crew, r: number) =>
   );
 
 export function updateCrew(s: GameState, c: Crew, dt: number) {
+  trackWorkload(c, dt);
   if (c.state === 'away') {
     if (s.time >= c.awayUntil) {
-      setAssignment(s, c, 'day', 'rest');
-      setAssignment(s, c, 'night', 'rest');
+      // Older saves only sent Bats away to county.
+      const fromCounty = !c.awayReason || c.awayReason === 'arrest';
+      delete c.awayReason;
+      if (fromCounty) {
+        setAssignment(s, c, 'day', 'rest');
+        setAssignment(s, c, 'night', 'rest');
+        c.guardRecord = { offences: 2, at: s.time };
+      }
       c.activeJob = 'rest';
       c.calledOff = '';
       c.timer = c.workTimer = 0;
@@ -927,6 +935,10 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
       c.y = LAYOUT.hatch.y + 0.5;
       c.path = [];
       c.detect = 0;
+      if (!fromCounty) {
+        log(s, `${c.name} slipped back up the ladder.`, 'info');
+        return;
+      }
       remember(s, 'return', c.name + ' came home', 8);
       moment(s, 'returned', `${c.name} is back`, 'Out of county and up the ladder.', { bat: c });
       log(s, `${c.name} is back from county lockup, climbing up the ladder.`, 'info');
@@ -1182,13 +1194,17 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
           return decide(s, c);
         }
         const before = { food: s.food, parts: s.parts, goods: s.goods };
+        recordFloorShift(c, job, s.time);
         const { more, cash } = doCycle(s, c, job);
         if (c.state !== 'working') return; // A return can trigger an immediate arrest.
         if (c.layer === 0 && JOB[job].shift === 'day') {
           c.firstFloorShift ??= dayOf(s.time);
           if (dayOf(s.time) > c.firstFloorShift) c.regularOnFloor = true;
         }
-        if (c.layer === 0 && JOB[job].shift === 'night') c.workedNight = nightKey(s);
+        if (c.layer === 0 && JOB[job].shift === 'night') {
+          c.workedNight = nightKey(s);
+          recordRaid(s, job);
+        }
         if (!more && (isTipJob(job) || job === 'breakers')) finishNightOrder(s, job);
         rewardBubble(s, c, before, cash);
         if (!more || planJob(s, c) !== job) {
@@ -1231,8 +1247,8 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
         o.usedUntil = s.time + 2;
         if (o.type === 'arcade') gainXp(s, c, 'handy', 0.8 * dt);
         if (o.type === 'ball_pit') addHeat(c, -0.18 * dt);
+        unwind(s, c, BUILD[o.type].comfort ?? 0, dt);
       }
-      if (c.useObj >= 0) remember(s, 'leisure', 'Time to unwind', 4, 0.25);
       if (c.energy > ERRAND_MIN_ENERGY && startErrand(s, c)) return;
       if (c.timer <= 0 || (planJob(s, c) !== 'rest' && c.energy > 20) || c.energy < 30) {
         c.useObj = -1;
@@ -1313,25 +1329,57 @@ const LOOKAHEAD = 5;
 const GUARD_WAIT_DANGER = 8;
 const MAX_WAIT = 25;
 
-export function crewCaught(s: GameState, c: Crew, byName: string,
-  story = `${byName} caught ${c.name} red-handed in the mall after hours. The police were called.`)
-{
+function sendOffPremises(s: GameState, c: Crew, reason: NonNullable<Crew['awayReason']>, until: number) {
+  c.awayReason = reason;
+  delete c.dayOrder;
+  delete c.nightOrder;
   c.state = 'away';
   delete c.workedNight;
-  c.awayUntil = Infinity;
+  c.awayUntil = until;
   c.useObj = -1;
   c.path = [];
   c.moving = false;
   c.climb = 0;
   c.detect = 0;
   c.bedId = -1;
-  c.heat = HEAT_AFTER_ARREST;
-  s.stats.caught++;
-  remember(s, 'arrest', c.name + ' got arrested', -10);
+  c.hiding = false;
+  c.waitUntil = 0;
+  delete c.bubble;
+  delete c.resumeThought;
   const phase = phaseAt(s.time);
   if (phase === 'night' || phase === 'closing') s.spottedTonight = true;
-  raiseSuspicion(s, 8, `${c.name} was caught by ${byName}`);
   sfx(s, 'caught');
+}
+
+export function guardCatch(s: GameState, c: Crew, guard: Npc) {
+  const outcome = nextCatch(s, c);
+  const line = outcome === 'escort' ? "Mall's closed, bud." : outcome === 'probation' ? "We've had this talk." : 'Stay right there.';
+  guard.bubble = { text: line, until: s.time + 15, tone: 'alert' };
+  if (outcome === 'arrest') return crewCaught(s, c, guard.name);
+  const probation = outcome === 'probation';
+  const until = s.time + (probation ? 24 : 12) * 60;
+  sendOffPremises(s, c, outcome, until);
+  c.guardRecord = { offences: probation ? 2 : 1, at: s.time };
+  if (probation) {
+    s.stats.probations = (s.stats.probations ?? 0) + 1;
+    addHeat(c, PROBATION_HEAT);
+    securityStress(s, c.name + ' on probation', 5);
+  } else s.stats.escorts = (s.stats.escorts ?? 0) + 1;
+  const result = probation ? `${guard.name} put ${c.name} on probation` : `${guard.name} walked ${c.name} out`;
+  raiseSuspicion(s, probation ? 5 : 2, result);
+  const message = `${result}. Back ${formatDeadline(until)}.`;
+  notify(s, message);
+  log(s, message, 'warn');
+}
+
+export function crewCaught(s: GameState, c: Crew, byName: string,
+  story = `${byName} caught ${c.name} red-handed in the mall after hours. The police were called.`)
+{
+  sendOffPremises(s, c, 'arrest', Infinity);
+  c.heat = HEAT_AFTER_ARREST;
+  s.stats.caught++;
+  securityStress(s, c.name + ' got arrested', 10);
+  raiseSuspicion(s, 8, `${c.name} was caught by ${byName}`);
   const prior = s.flags[`arrests_${c.id}`] ?? 0;
   s.flags[`arrests_${c.id}`] = prior + 1;
   const bail = Math.round((80 + s.crew.length * 20 + levelOf(s) * 25) * (1 + prior * 0.75));
@@ -1362,7 +1410,6 @@ export function crewLeaves(s: GameState, c: Crew, reason: string) {
 }
 
 export const HEAT_FADE_PER_DAY = 15;
-const SPOTTED_HEAT = 15;
 const HEAT_AFTER_ARREST = 40;
 export const HEAT_NOTICED = 25;
 export const HEAT_WANTED = 60;
@@ -1402,6 +1449,7 @@ export function addHeat(c: Crew, amount: number) {
 }
 
 export function coolHeat(s: GameState, c: Crew, dt: number) {
+  if (c.state === 'fleeing') return;
   const lyingLow = c.layer === 1 && c.state !== 'away' && (c.dayJob === 'rest' || isHomeJob(c.dayJob)) ? 2 : 1;
   const d = getDerived(s);
   const throneBoost = d.hasThrone ? 1.25 : 1;

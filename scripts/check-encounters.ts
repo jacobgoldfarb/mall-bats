@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { newGame } from '../src/game/create';
 import { loadGame, saveGame } from '../src/platform/saves';
 import { execute } from '../src/game/commands';
-import { planDay, randomHourly, rollNightScore } from '../src/game/events';
+import { dailyCandidates, offerCandidate, recruitBlocked, runScript, planDay, randomHourly, rollNightScore } from '../src/game/events';
 import { activeReturnsPageId, jobEstimate } from '../src/game/jobs';
-import { JOB, levelInfo } from '../src/game/defs';
+import { JOB, levelInfo, MAX_BATS } from '../src/game/defs';
 import { updateClerk } from '../src/game/retail';
 import { deserializeGame, serializeGame } from '../src/game/serialization';
 import type { GameState } from '../src/game/state';
-import { dayOf } from '../src/game/time';
+import { dayOf, MALL_SANTA } from '../src/game/time';
 import { jobBlocked, planJob, updateCrew } from '../src/game/crew';
 import { bedtime, lampAsleep, mailedParcel, mallEncounters, morningMail, shopperRole, tiptoeing } from '../src/game/encounters';
 import { keepPlaying, resolveAuction } from '../src/game/ending';
@@ -27,6 +27,45 @@ function game() {
   s.level = 10;
   s.time = 1400;
   return s;
+}
+
+function fullHouse() {
+  const s = game();
+  for (let i = 0; i < 4; i++) addCrew(s, makeCandidate(s));
+  assert(!s.achievements.includes('FULL_HOUSE'));
+  offerCandidate(s, makeCandidate(s), 'Hey.');
+  offerCandidate(s, makeCandidate(s), 'Hey.');
+  const [sixth, waiting] = s.ladder;
+  assert.equal(execute(s, { type: 'visit', visitorId: sixth.id }), null);
+  const oldSave = deserializeGame(serializeGame(s))!;
+  assert.equal(execute(s, { type: 'resolveChoice', modalId: s.modals[0].id, choice: { type: 'recruit', visitorId: sixth.id } }), null);
+  assert.equal(s.crew.length, MAX_BATS);
+  assert(s.achievements.includes('FULL_HOUSE'));
+  assert.equal(recruitBlocked(s), 'Crew full');
+  assert.equal(s.ladder.length, 0);
+  assert(execute(s, { type: 'visit', visitorId: waiting.id }));
+
+  const pages = s.pager?.length;
+  offerCandidate(s, makeCandidate(s), 'Hey.');
+  runScript(s, MALL_SANTA.day, MALL_SANTA.hour);
+  s.gary.affinity = 100;
+  dailyCandidates(s);
+  assert(s.gary.insider && !s.gary.recruited);
+  assert.equal(s.ladder.length, 0);
+  assert.equal(s.pager?.length, pages);
+  assert.equal(s.modals.length, 0);
+  s.crew.pop();
+  offerCandidate(s, makeCandidate(s), 'Hey.');
+  assert.equal(s.ladder.length, 1);
+
+  const { ladder, modals } = oldSave;
+  for (let i = 0; i < 2; i++) addCrew(oldSave, makeCandidate(oldSave));
+  Object.assign(oldSave, { ladder, modals, achievements: [] });
+  const legacy = deserializeGame(serializeGame(oldSave))!;
+  assert.equal(legacy.crew.length, 7);
+  assert(legacy.achievements.includes('FULL_HOUSE'));
+  assert.equal(legacy.ladder.length, 0);
+  assert.equal(legacy.modals.length, 0);
 }
 
 function callbacks() {
@@ -423,6 +462,7 @@ function favors() {
 }
 
 export function checkEncounters() {
+  fullHouse();
   nightClosures();
   tipRotation();
   dockReturns();

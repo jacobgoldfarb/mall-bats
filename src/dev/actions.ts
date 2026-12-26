@@ -251,7 +251,7 @@ export const STAGES: { id: StageId; name: string; desc: string; day: number; hou
     { id: 'mid', name: 'Mid', desc: 'Day 30 (Halloween) · Lv 5 · 4 Bats', day: 30, hour: 23, level: 5, crew: 4, cash: 1400, decks: 90 },
     { id: 'late', name: 'Late', desc: 'Day 60 (Holiday rush) · Lv 8 · 6 Bats', day: 60, hour: 23, level: 8, crew: 6, cash: 6000,
       decks: Infinity },
-    { id: 'endgame', name: 'Endgame', desc: 'Dec 30 · Lv 10 · 8 Bats', day: dayFor(12, 30), hour: 23, level: 10, crew: 8, cash: 20000,
+    { id: 'endgame', name: 'Endgame', desc: 'Dec 30 · Lv 10 · 6 Bats', day: dayFor(12, 30), hour: 23, level: 10, crew: 6, cash: 20000,
       decks: Infinity },
   ];
 

@@ -16,7 +16,7 @@ import { fountainDrained } from '../game/rules/nightClosures';
 import { flickering } from '../game/events';
 import { RAID_DURATION, visibleBandit } from '../game/bandit';
 import { isCooking } from '../game/retail';
-import { guardCone, knockBlocked, knockTargetError } from '../game/npc';
+import { guardCone, knockBlocked, knockTarget, knockTargetError } from '../game/npc';
 import { weatherAt } from '../game/weather';
 import { OUTER_H, WALL_H, cloudCover, pavement, precipitation, roadsideTrees, verge } from './exterior';
 import { daylight, type Daylight } from './daylight';
@@ -1034,7 +1034,8 @@ export class Renderer {
       } else if (c.bubble && c.bubble.until > s.time) {
         bubble(ctx, px, py, c.bubble.text, c.bubble.tone);
       }
-      if (c.state !== 'evacuating' && (v.selectedCrew === c.id || this.cam.zoom > 1.3)) {
+      const readingRoom = layer === 1 && (v.overlay === 'noise' || v.overlay === 'smell');
+      if (!readingRoom && c.state !== 'evacuating' && (v.selectedCrew === c.id || this.cam.zoom > 1.3)) {
         ctx.font = `600 10px ${BODY_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
@@ -1640,19 +1641,20 @@ export class Renderer {
       const px = isoX(cxw, cyw);
       const py = isoY(cxw, cyw, 2);
       const small = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) < 12;
-      if (small && this.cam.zoom < 0.9 && !rs.complaint) return;
+      const inspecting = v.overlay === 'noise' || v.overlay === 'smell';
+      if (small && this.cam.zoom < 0.9 && !inspecting) return;
       const hovered = !!v.hover
         && LAYOUT.roomAt[idx(Math.max(0, Math.min(W - 1, v.hover.x)), Math.max(0, Math.min(H - 1, v.hover.y)))] === ri;
       const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
       const name = rs.popup ? `${popupName(s)} (yours)` : tenantName ? `${tenantName} (tenant)` : rs.vacant ? `${r.name} (vacant)` : r.name;
-      const showBar = !rs.vacant && !rs.popup && rs.complaint >= 5;
+      const showComplaint = inspecting && !rs.vacant && !rs.popup && rs.complaint >= 15;
       const powerRatio = v.overlay === 'power' ? powerProjectRatio(s, ri) : 0;
       const showPower = v.overlay === 'power' && (!rs.vacant || rs.popup) && (rs.power > 0.05 || powerRatio > 0.02);
       ctx.font = `600 ${small ? 9 : 10}px ${BODY_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const w = Math.max(ctx.measureText(name).width + 10, 50);
-      const h = showBar || showPower ? 22 : 16;
+      const h = showPower ? 22 : 16;
       ctx.fillStyle = hovered ? 'rgba(15,74,82,0.95)' : 'rgba(27,22,34,0.62)';
       ctx.fillRect(px - w / 2, py - 9, w, h);
       if (hovered) {
@@ -1669,21 +1671,23 @@ export class Renderer {
         ctx.font = `600 9px ${BODY_FONT}`;
         ctx.fillStyle = powerRatio > 1 ? '#ff7a85' : powerRatio >= 0.85 ? '#ffd666' : '#8ef0e4';
         ctx.fillText(powerRatio > 1 ? 'OVERDRAWN' : powerRatio >= 0.85 ? 'RUNNING HOT' : 'TAPPED', px, py + 19);
-      } else if (showBar) {
-        const c = Math.min(100, rs.complaint);
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        ctx.fillRect(px - w / 2 + 5, py + 7, w - 10, 3);
-        ctx.fillStyle = complaintColor(s, ri, 1);
-        ctx.fillRect(px - w / 2 + 5, py + 7, ((w - 10) * c) / 100, 3);
       }
-      if (!rs.vacant && !rs.popup && (v.overlay === 'noise' || v.overlay === 'smell')) {
+      if (inspecting && !rs.vacant && !rs.popup) {
         const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
         const mask = v.overlay === 'noise'
           ? `NOISE COVER ${Math.round((tenant?.noiseMask ?? r.noiseMask) * cover * 100)}%`
           : `SMELL COVER ${Math.round((tenant?.smellMask ?? r.smellMask) * 100)}%`;
         ctx.font = `600 9px ${BODY_FONT}`;
+        const complaint = `COMPLAINTS ${Math.floor(rs.complaint)}/100`;
+        const width = Math.max(ctx.measureText(mask).width, showComplaint ? ctx.measureText(complaint).width : 0) + 10;
+        ctx.fillStyle = 'rgba(22,17,36,0.87)';
+        ctx.fillRect(px - width / 2, py + 7, width, showComplaint ? 24 : 13);
         ctx.fillStyle = '#9fe0ff';
-        ctx.fillText(mask, px, py + (showBar ? 19 : 13));
+        ctx.fillText(mask, px, py + 13);
+        if (showComplaint) {
+          ctx.fillStyle = rs.complaint >= 90 ? '#ff8592' : '#ffd666';
+          ctx.fillText(complaint, px, py + 24);
+        }
       }
     });
   }
@@ -1832,12 +1836,13 @@ export class Renderer {
       }
       ctx.restore();
     }
-    if (!v.hover || this.hoveredPerson(s, v)) return;
+    if (!v.hover || (!v.knock && this.hoveredPerson(s, v))) return;
     const { x, y } = v.hover;
     if (!inBounds(x, y)) return;
     if (v.knock) {
       const error = knockError || knockTargetError(s, x, y);
-      const ok = !error;
+      const target = error ? null : knockTarget(s, x, y);
+      const ok = !!target;
       ctx.fillStyle = ok ? 'rgba(255,210,80,0.32)' : 'rgba(255,45,85,0.25)';
       ctx.strokeStyle = ok ? '#ffd250' : '#ff2d55';
       ctx.lineWidth = 1.8;
@@ -1848,7 +1853,13 @@ export class Renderer {
       ctx.font = `700 10px ${BODY_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = ok ? '#ffd250' : '#ff7a90';
-      ctx.fillText(error || 'KNOCK', isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, 18));
+      const label = error || (target ? `Lure ${target.guard.name}` : 'No guard will follow');
+      const sx = isoX(x + 0.5, y + 0.5);
+      const sy = isoY(x + 0.5, y + 0.5, 18);
+      ctx.strokeStyle = '#19162c';
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, sx, sy);
+      ctx.fillText(label, sx, sy);
       return;
     }
     if (v.build && v.layer === (BUILD[v.build].floor ? 0 : 1)) {

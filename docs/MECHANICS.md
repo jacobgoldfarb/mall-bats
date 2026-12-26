@@ -9,11 +9,18 @@ Start with the row for the behavior you want to change. Search for the symbol in
 | Job unlocks | `JOBS` and `unlocksAt` in `defs.ts` supply the [level menu](../src/ui/panels/Levels.tsx) and level-up banner. Check `execute` in `commands.ts` and `jobBlocked` in `crew.ts` for assignment and work. | `jobs()` in `check.ts`, `campaignPacing()` in `check-transitions.ts`. Compare both shifts against the level list in play. |
 | Job duration | `defs.ts` defines cycles. `crew.ts` applies modifiers in `baseCycle`. | `check.ts` |
 | Pay, materials or estimates | `rules/rewards.ts` defines terms. `crew.ts` applies them in `doCycle`. `jobs.ts` formats estimates. | `check-architecture.ts`, `check.ts` |
+| Repeat shifts and Heat | `recordFloorShift` and `floorExposure` in `rules/familiarity.ts` share the rates from `JOB` with `detection` in `npc.ts`, `doCycle` in `crew.ts` and `dayHeatLabel` on the board. | `familiarity` in `check-transitions.ts` |
+| Night patrols and Knock | `recordRaid`, `patrolStops` and `nightRisk` in `security.ts` track recent targets. In `npc.ts`, follow `patrolDetour` through `updateGuard` and `detection`. The preview and `knockCeiling` share `knockTarget`. | `patrolDetours` and `pursuitKnock` in `check-gary.ts` |
+| Guard catches and returns | `guardRecord` and `nextCatch` in `security.ts` drive `nightWarning` in `../ui/format.ts` and `guardCatch` in `crew.ts`. `updateCrew` handles the return and `staffing` in `commands.ts` holds routine slots. | `runIns` in `check-gary.ts` |
+| Recruitment limit | `MAX_BATS` in `defs.ts`, `crewFull` and `closeLadder` in `recruit.ts`. Check `offerCandidate` and `dailyCandidates` in `events.ts`, then `restoreGame` in `serialization.ts` for existing offers. | `fullHouse` in `check-encounters.ts` |
 | Scheduling | `offered` in `commands.ts` filters the board and assignments. `finishNightOrder` in `orders.ts` changes a completed order to Rest for tonight. Assigning another job in `commands.ts` can redirect the trip home. `clearFriesAssignments` retires Gary’s fries run when he joins. `crew.ts` decides what can run now. | `shifts` and `gameplayChecks` in `check.ts`, `check-kingdom.ts`, `calendar` and `campaignPacing` in `check-transitions.ts` |
 | Furniture unlocks | `inBuildCatalogue` in `defs.ts` handles gifts and calendar arrivals. `unlocksAt` lists level rewards. `execute` in `commands.ts` checks the catalogue and level on purchase. | `furniturePacing()` in `check-transitions.ts` |
+| Furniture prices | `BUILD` in `defs.ts`, `addObject` in `world.ts` and `removalCash` in `rules/construction.ts` preserve the purchase-era catalogue price. | `furnishingPrices` in `check-home.ts` |
 | Construction and moves | `rules/construction.ts` owns costs, hauling and refunds. `world.ts` owns occupancy and power. | `check-home.ts`, `check.ts` |
 | Electric bills and store names | `billPreview` and `billReview` in `sim.ts` use `roomLabel` in `storefronts.ts` for the current pop-up, tenant or original store. Inspection texts and results use the same name. | `popupBills` in `check-transitions.ts` |
 | Meals and mood | `mealNeed`, `moodReport` and `hourlyMood` in `needs.ts`. `visitorBody` in `events.ts` shows meal needs when recruiting. | `floorSleep` and `playtest` in `check.ts`, `check-transitions.ts` |
+| Living standards and downtime | `livingStandards`, `trackWorkload`, `unwind` and `securityStress` feed `moodReport` in `needs.ts`. See `revealInspection` in `inspections/resolution.ts` for evidence. | `livingStandards`, `downtime` and `securityMemories` in `check-home.ts` |
+| Tenant reactions | `complaints` in `sim.ts` triggers clerk visits via `checkCeiling` and `updateClerk` in `retail.ts`. Check `StoreComplaint` in `../ui/hud.tsx` and `drawRoomLabels` in `../render/renderer.ts`. | `radioScanner` in `check-kingdom.ts`, `?try=kingdom` |
 | Mall PA | `pa` in `ops.ts` logs each call and chimes for special announcements. `LogPanel` in `../ui/panels/LogPanel.tsx` shows the latest activity and History. | `checkMallDetails` in `check-mall.ts` |
 | Cellphone and Radio Scanner | [`phone` and `transmit`](../src/game/ops.ts) deliver private texts and powered radio calls. [`Pocket` and `FlipPhone`](../src/ui/panels/LogPanel.tsx) preview and open texts. [`Recordings.playPhone`](../src/audio/recordings.ts) plays the buzz synced to `phone-buzz` in `styles.css`. [`rollNightScore`](../src/game/events.ts) sends Hot Tips through the same phone alert as other texts. [`scheduleInspection`](../src/game/inspections/scheduling.ts) sends Night shift’s confirmed visit. In `sim.ts`, `complaints` sends the earlier tenant call. [`RadioScanner`](../src/ui/panels/Scanner.tsx) pairs each channel with the crew’s notes. | `playtest` and `newSystems` in `check.ts`, `radioScanner` in `check-kingdom.ts`, `resumeVisit` in `check-inspections.ts`, `?try=scanner` |
 | Inspection camera and slowdown | `frame` and `watchNight` in `src/main.tsx` handle visits and close calls. `currentSpeed` and `selectSpeed` in `src/app.ts` apply the player's override. | In `?try=dale`, start at 8×, check the ladder at 1× and change speed during the search. |
@@ -69,11 +76,14 @@ Use a name, a crew ID or `all`. The optional `trace` array records decisions whe
 ## Compare balance
 
 ```sh
+bun scripts/bot.ts normal 1 --report
 bun scripts/compare.ts --baseline HEAD --seeds 6
 bun scripts/compare.ts --baseline HEAD --seeds 2 --styles good,bad,chaotic --minutes 1440 --json
 ```
 
-The runner extracts the chosen revision's simulation and autopilot into a temporary directory. It leaves your checkout alone. Use a trusted commit with the same game and autopilot entry points, or pass `--baseline-dir /path/to/snapshot` for an uncommitted baseline. Each side runs its own autopilot with the same seeds from 1 through N. Random planning choices use a separate seeded stream. Difficulty defaults to normal.
+The bot report samples the crew at noon on November 22 and separates sightings, escorts, probations and arrests.
+
+The comparison runner extracts the chosen revision's simulation and autopilot into a temporary directory. It leaves your checkout alone. Use a trusted commit with the same game and autopilot entry points, or pass `--baseline-dir /path/to/snapshot` for an uncommitted baseline. Each side runs its own autopilot with the same seeds from 1 through N. Random planning choices use a separate seeded stream. Difficulty defaults to normal.
 
 The report groups games by style. Win rate counts finished games only. Cash, arrests and inspections use the final state at the ending or requested time limit. First profit means cash rose between two consecutive 6 a.m. checkpoints, excluding the partial opening day. The median includes only runs with a profitable day. The first difference is the earliest observed change in the readings listed in `scripts/compare-pair.ts`, sampled at startup, after planning and after each advance of up to five minutes. Use the JSON pairs to see individual outcomes.
 

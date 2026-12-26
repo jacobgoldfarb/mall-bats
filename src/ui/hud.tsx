@@ -297,18 +297,10 @@ export function ObjectiveCard({ s }: { s: GameState }) {
 
 export function MallNotices({ s }: { s: GameState }) {
   const { visit, visits } = visitQueue(s, app.view.inspectionId);
-  const ri = s.rooms.reduce((best, r, i) => r.complaint >= 40 && (best < 0 || r.complaint > s.rooms[best].complaint) ? i : best, -1);
-  const room = s.rooms[ri];
+  const urgent = s.suspicion >= 80 && !visits.some((v) => v.kind === 'sweep')
+    ? s.rooms.findIndex((room) => room.complaint >= 90 && !room.vacant && !room.popup)
+    : -1;
   const result = app.toasts.find((t) => t.moment?.inspectionRoom !== undefined && t.until > performance.now());
-  const warning = room && result?.moment?.inspectionRoom !== ri && visit?.room !== ri && (
-    <button class="complaint-bar" onClick={() => locateComplaint(s, ri)}
-      title="Locate the source upstairs. At 100 the store calls for help."
-    >
-      <strong>{roomLabel(s, ri)}</strong>
-      <span>{room.culprit ?? 'Staff grumbling'}</span>
-      <b>Complaints {Math.floor(room.complaint)}/100 · {suspicionGain(room.complaintRate ?? 0)}/hr ↗</b>
-    </button>
-  );
   const outcome = result?.moment && (
     <div class={`visit-strip outcome ${result.moment.art}`} key={result.id} role="status">
       <Scene class="visit-art" name={result.moment.art} />
@@ -322,7 +314,11 @@ export function MallNotices({ s }: { s: GameState }) {
     <>
       {visit && <VisitNotice s={s} visit={visit} visits={visits} />}
       {outcome}
-      {warning}
+      {urgent >= 0 && (
+        <button class="btn small danger" onClick={() => locateComplaint(s, urgent)}>
+          {roomLabel(s, urgent)} · Police sweep at 100 Complaints ↗
+        </button>
+      )}
     </>
   );
 }
@@ -349,7 +345,7 @@ export function NightWatch({ s }: { s: GameState }) {
       <button class="btn small" onClick={() => following ? (app.follow = null, refresh()) : followBat(bat)}>
         {following ? 'Stop following' : 'Follow'}
       </button>
-      {danger && bat.calledOff !== shiftKey(s) && bat.state !== 'toHome'
+      {danger && bat.calledOff !== shiftKey(s) && bat.state !== 'toHome' && bat.state !== 'fleeing'
         && <button class="btn small" onClick={() => (execute(s, { type: 'callHome', crewId: bat.id }), refresh())}>Call home</button>}
       {knock && (
         <button class="btn small" onClick={() => {
@@ -451,7 +447,7 @@ export function BottomBar({ s }: { s: GameState }) {
       </div>
       <button
         class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
-        title={`Knock on a deck or the hatch to lure a guard within ${KNOCK_RANGE} tiles (K)`}
+        title={`Knock on a deck or the hatch to lure a guard up to ${KNOCK_RANGE} tiles away (K)`}
         onClick={() => {
           const err = toggleKnock(s);
           if (err) toast(err, 'bad');
@@ -541,6 +537,7 @@ function PlacementPrice({ s }: { s: GameState }) {
 
 const activity: Record<string, string> = {
   closingUp: 'Closing up',
+  checkingCeiling: 'Checking the ceiling',
   commute: 'Heading to work',
   offduty: 'Heading home',
   asleep: 'Asleep on duty',
@@ -674,7 +671,7 @@ export function Tooltip({ s }: { s: GameState }) {
       {app.view.demolish && (
         <div class="tt-action invalid">
           {obj?.haul ? 'Move in progress' : obj
-            ? `Remove ${BUILD[obj.type].name} · +${money(removalCash(obj.type))}`
+            ? `Remove ${BUILD[obj.type].name} · +${money(removalCash(obj))}`
             : app.view.layer === 0
             ? 'Nothing to remove'
             : deckRemovalBlocked(s, h.x, h.y) ?? (s.deck[idx(h.x, h.y)] >= 2
@@ -827,7 +824,32 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
   return users.length ? [`In use by ${names(users)}.`] : [];
 }
 
+function StoreComplaint({ s, ri }: { s: GameState; ri: number }) {
+  const room = s.rooms[ri];
+  if (room.vacant || room.popup) return null;
+  return (
+    <div class="selobj panel">
+      <div class="panel-head">
+        <span>{roomLabel(s, ri)}</span>
+        <button class="btn small ghost icon-btn" onClick={() => (selectObject(null), refresh())} title="Close (Esc)">×</button>
+      </div>
+      <div class="selobj-body">
+        <div>
+          <b>Complaints {Math.floor(room.complaint)}/100 · {suspicionGain(room.complaintRate ?? 0)}/hr</b>
+          {room.complaint >= 75 && <div class="bad">{s.suspicion >= 80 ? 'Police sweep' : 'Dale visits'} at 100</div>}
+          {room.complaint >= 15 && (
+            <button class="btn small" onClick={() => locateComplaint(s, ri)}>
+              {room.culprit ?? room.complaintCause ?? 'Look upstairs'} ↗
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SelectedObject({ s }: { s: GameState }) {
+  if (app.selectedStore !== undefined) return <StoreComplaint s={s} ri={app.selectedStore} />;
   if (app.selectedObj === null) return null;
   const o = s.objects.find((x) => x.id === app.selectedObj);
   if (!o) return null;
@@ -939,7 +961,7 @@ export function SelectedObject({ s }: { s: GameState }) {
               refresh();
             }}
           >
-            Remove (+${removalCash(o.type)})
+            Remove (+${removalCash(o)})
           </button>
         </div>
       </div>

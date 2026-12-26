@@ -29,6 +29,7 @@ export interface AppState {
   buildCategory: BuildCategory | 'sets';
   buildOpen: boolean;
   selectedObj: number | null;
+  selectedStore?: number;
   toasts: Toast[];
   levelUp: { level: number; until: number } | null;
   renderer: Renderer | null;
@@ -147,6 +148,7 @@ function focusPowerFor(type: BuildId | null) {
 }
 
 export function selectObject(id: number | null) {
+  app.selectedStore = undefined;
   app.selectedObj = id;
   focusPowerFor(id === null ? null : (app.state?.objects.find((o) => o.id === id)?.type ?? null));
 }
@@ -156,6 +158,7 @@ export const buildLayer = (id: BuildId): 0 | 1 => (BUILD[id].floor ? 0 : 1);
 export function selectBuild(id: BuildId | null) {
   focusPowerFor(id);
   app.follow = null;
+  app.selectedStore = undefined;
   app.view.build = id;
   app.view.moving = null;
   app.view.demolish = false;
@@ -203,6 +206,7 @@ export function resetView() {
   overlayBeforePowerFocus = null;
   xrayPeek = false;
   app.view = freshView();
+  app.selectedStore = undefined;
   app.report = undefined;
   app.selectedObj =
     app.jobsCrew =

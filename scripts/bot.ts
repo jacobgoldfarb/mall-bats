@@ -17,6 +17,7 @@ const report = process.argv.includes('--report');
 const pressure = { samples: 0, watchful: 0, concerned: 0, wanted: 0, peak: 0, mood: 0, low: 0, great: 0, parts: 0, outOfStock: 0 };
 const visits: Record<string, number> = {};
 const orders = new Set<number>();
+let nov22: { cash: number; level: number; crew: number; mood: number; suspicion: number; spotted: number } | undefined;
 
 let lastDay = -1;
 let logSeen = 0; // LOGALL
@@ -37,6 +38,10 @@ while (!s.over) {
       orders.add(i.id);
       const cause = i.reason.includes('routine ceiling') ? 'routine' : i.kind;
       visits[cause] = (visits[cause] ?? 0) + 1;
+    }
+    if (!nov22 && s.time >= 52 * 1440 + 720) {
+      nov22 = { cash: Math.floor(s.cash), level: levelOf(s), crew: s.crew.length, mood: Math.round(s.mood),
+        suspicion: Math.round(s.suspicion), spotted: s.stats.spotted };
     }
     if (dayOf(s.time) >= 31 && !s.over) {
       pressure.samples++;
@@ -83,7 +88,19 @@ console.log(
   'complaints',
   s.rooms.map((r, i) => [LAYOUT.rooms[i].id, Math.round(r.complaint)]).filter((x) => (x[1] as number) > 5),
 );
-console.log('mood', s.mood.toFixed(0), 'missedMeals', s.missedMeals, s.crew.map((c) => `${c.name}: fam${c.heat.toFixed(0)}`).join(' '));
+console.log('mood', s.mood.toFixed(0), 'missedMeals', s.missedMeals, s.crew.map((c) => `${c.name}: Heat ${c.heat.toFixed(0)}`).join(' '));
 if (verbose) { for (const l of s.log.slice(-60)) console.log(`  [${l.kind}] ${l.text}`); }
 if (report)
-  console.log('REPORT', JSON.stringify({ seed, result: s.over.title, cash: s.cash, caught: s.stats.caught, visits, ...pressure }));
+  console.log('REPORT', JSON.stringify({
+    seed,
+    result: s.over.title,
+    cash: s.cash,
+    margin: s.over.margin,
+    nov22,
+    spotted: s.stats.spotted,
+    escorts: s.stats.escorts ?? 0,
+    probations: s.stats.probations ?? 0,
+    caught: s.stats.caught,
+    visits,
+    ...pressure,
+  }));

@@ -6,7 +6,7 @@ import { BUILD, CARPETS } from './game/defs';
 import { openJobs } from './ui/jobs';
 import { openPhone, closePhone } from './ui/panels/LogPanel';
 import { allHome } from './ui/hud';
-import { idx, inBounds } from './game/layout';
+import { LAYOUT, idx, inBounds } from './game/layout';
 import { haulPose } from './render/haul';
 import { getDerived } from './game/world';
 
@@ -102,6 +102,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
       const obj = (app.view.layer === 1 ? d.objAt : d.floorAt).get(idx(t.x, t.y));
       selectObject(obj ? obj.id : null);
       if (obj) audio.play('click');
+      else {
+        const ri = LAYOUT.roomAt[idx(t.x, t.y)];
+        if (app.state.rooms[ri]?.complaint >= 15) app.selectedStore = ri;
+      }
     } else selectObject(null);
     app.view.selectedCrew = null;
     refresh();
@@ -288,7 +292,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
         else if (app.report) app.report = undefined;
         else if (app.auctionOpen) app.auctionOpen = false;
         else if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);
-        else if (app.view.selectedCrew !== null || app.selectedObj !== null) {
+        else if (app.view.selectedCrew !== null || app.selectedObj !== null || app.selectedStore !== undefined) {
           app.view.selectedCrew = null;
           selectObject(null);
         } else app.menu = 'pause';

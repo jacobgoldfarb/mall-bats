@@ -5,7 +5,7 @@ import { cleanupMinutes, lastLook, lightsOutForGood } from './lastShift';
 import { hash2 } from './rng';
 import type { GameState, Npc } from './state';
 import { dayOf, mallHours, minuteOfDay, type Phase } from './time';
-import { ACCESS_SHOPPER, ACCESS_STAFF } from './world';
+import { ACCESS_SHOPPER, ACCESS_STAFF, nearestWalkableInRoom } from './world';
 
 const dock = idx(47, 2);
 const west = idx(2, 13);
@@ -103,6 +103,18 @@ export function courtSound(n: Npc, elapsed: number) {
   if (n.state === 'serving' && LAYOUT.rooms[n.route].kind === 'food' && crossed(5)) return 'pickup';
 }
 
+export function checkCeiling(s: GameState, room: number) {
+  const clerk = s.npcs.find((n) => n.kind === 'clerk' && n.route === room && (n.state === 'tending' || n.state === 'stocking'));
+  if (!clerk) return;
+  const rs = s.rooms[room];
+  const r = LAYOUT.rooms[room];
+  const spot = nearestWalkableInRoom(room, rs.hotW ? rs.hotX : (r.x0 + r.x1) / 2, rs.hotW ? rs.hotY : (r.y0 + r.y1) / 2);
+  if (!goTo(s, clerk, [idx(spot.x, spot.y)], ACCESS_STAFF)) return;
+  clerk.state = 'checkingCeiling';
+  clerk.timer = 8;
+  return clerk;
+}
+
 export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
   const job = byRoom.get(n.route);
   if (!job) {
@@ -138,6 +150,18 @@ export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
       if (!goTo(s, n, [dock, west, east, south], ACCESS_STAFF)) n.state = 'gone';
     }
     if (moveAgent(n, n.speed, dt)) n.state = 'gone';
+    return;
+  }
+  if (n.state === 'checkingCeiling') {
+    if (!moveAgent(n, n.speed, dt)) return;
+    n.moving = false;
+    if (n.timer === 8) n.bubble = { text: 'Right above here.', until: s.time + n.timer, tone: 'info' };
+    n.timer -= dt;
+    n.facing = n.timer > 4 ? 0 : Math.PI;
+    if (n.timer <= 0) {
+      n.state = 'stocking';
+      n.timer = 0;
+    }
     return;
   }
   if (n.state === 'serving') {

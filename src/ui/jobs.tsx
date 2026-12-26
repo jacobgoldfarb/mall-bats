@@ -1,6 +1,8 @@
 import { execute, staffing, offered } from '../game/commands';
 import { jobArt } from './art';
-import { heatReading } from './format';
+import { dayHeatLabel } from '../game/rules/familiarity';
+import { nightRisk, watchedSpot } from '../game/security';
+import { heatReading, nightWarning } from './format';
 import { moodStatBonus } from '../game/needs';
 import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
@@ -195,11 +197,13 @@ function BreakerEffects({ s }: { s: GameState }) {
 }
 
 function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; selected: Crew | null; shift: Shift }) {
+  const warning = selected && shift === 'night' && nightWarning(s, selected);
   const resting = crew.filter((c) => scheduledJob(s, c, shift) === 'rest').length;
   return (
     <div class="crew-tray">
       <div class="tray-head">
         <span class="tray-label">
+          {warning && <span class="bad">{selected.name} · {warning}</span>}
           {selected && shift === 'day' && `${selected.name} · Heat ${heatReading(selected)}`}
           {crew.length > 1 && (
             <>
@@ -272,7 +276,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
     ? null
     : unavailable ?? (selected ? (schedule ? 'Schedule' : 'Assign') : paired ? 'Pick a Bat' : null);
   const art = (score && jobArt(score.id)) || jobArt(def.id);
-  const risk = shift === 'night' ? def.risk : null;
+  const risk = shift === 'night' ? nightRisk(s, def.id) : null;
   return (
     <div
       data-job={def.id}
@@ -308,17 +312,13 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
         )}
         <div class="jc-head">
           <b>{title}{def.shift === 'both' && <ShiftIcon shift={def.shift} />}</b>
-          {risk && <i class={`risk ${risk}`}>{RISK_TEXT[risk]}</i>}
+          {risk && <i class={`risk ${risk}`}>{watchedSpot(s, def.id) ? `↑ ${RISK_TEXT[risk]}` : RISK_TEXT[risk]}</i>}
         </div>
         {e && <div class="jc-yield">{e.yields}</div>}
         {e?.darkYield && <div class="jc-limit good">In darkness · {e.darkYield}</div>}
         {shift === 'day' && preview && (
           <div class="jc-limit">
-            {def.id === 'returns' ? '↑↑ Heat' : def.sketch > 0
-              ? '↑ Heat'
-              : def.home || def.sketch < 0 || def.id === 'boundaries'
-              ? '↓ Heat'
-              : 'Steady Heat'}
+            {dayHeatLabel(preview, def.id, s.time)}
           </div>
         )}
         <div class="jc-meta">
@@ -328,7 +328,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
           </span>
           {!paired && Number.isFinite(cap) && (
             <span>
-              {staff.length + reserved}/{cap}
+              {staff.length + reserved.length}/{cap}
             </span>
           )}
         </div>
@@ -360,6 +360,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
             <span>{c.name}</span>
           </button>
         ))}
+        {reserved.map((c) => <span class="slot-empty closed">{c.name} · {c.state === 'away' ? 'Away' : 'Reserved'}</span>)}
         {!assigned && prompt && <span class={`slot-empty ${unavailable ? 'closed' : schedule ? 'schedule' : ''}`}>{prompt}</span>}
       </div>
     </div>

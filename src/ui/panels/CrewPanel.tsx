@@ -5,15 +5,15 @@ import { audio } from '../../audio/audio';
 import { assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
-import { BUILD, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } from '../../game/defs';
+import { BUILD, MAX_BATS, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { garyCanCover } from '../../game/inspect';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState } from '../../game/state';
-import { dayOf, formatClock, formatDate } from '../../game/time';
+import { dayOf, formatClock, formatDate, formatDeadline } from '../../game/time';
 import { crewSprite } from '../../render/renderer';
 import { openJobs } from '../jobs';
 import { Bar, Portrait, SkillRow } from '../widgets';
-import { heatReading, money } from '../format';
+import { heatReading, money, nightWarning } from '../format';
 
 export function allHome(s: GameState) {
   const error = execute(s, { type: 'callAllHome' });
@@ -29,7 +29,7 @@ export function CrewPanel({ s }: { s: GameState }) {
   return (
     <div class="crewpanel panel">
       <div class="panel-head">
-        <span>The Bats · {s.crew.length}</span>
+        <span>Bats · {s.crew.length <= MAX_BATS ? `${s.crew.length}/${MAX_BATS}` : s.crew.length}</span>
         <button class="btn small" onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded)}>
           Job Board<kbd>J</kbd>
         </button>
@@ -93,6 +93,10 @@ function coverTitle(c: Crew): string {
 
 function awayText(s: GameState, c: Crew): string {
   if (c.awayUntil === Infinity) return 'In custody';
+  if (c.awayReason === 'escort' || c.awayReason === 'probation') {
+    const reason = c.awayReason === 'escort' ? 'Escorted out' : 'Probation';
+    return `${reason} · Back ${formatDeadline(c.awayUntil)}`;
+  }
   if (c.awayUntil - s.time < 1440) return `Released, back around ${formatClock(c.awayUntil)}`;
   return `In county until ${formatDate(dayOf(c.awayUntil))}`;
 }
@@ -109,6 +113,7 @@ function CostumeChip({ s, costume }: { s: GameState; costume: NonNullable<Crew['
 
 function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean }) {
   const away = c.state === 'away';
+  const warning = !away && nightWarning(s, c);
   const where = away ? awayText(s, c) : c.layer === 0 ? 'In the mall' : 'In the ceiling';
   const selected = app.view.selectedCrew === c.id;
   const level = levelOf(s);
@@ -136,7 +141,8 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             )}
           </div>
           <div class="crew-thought">
-            <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span> · {c.thought}
+            <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span>
+            {!away && ` · ${c.thought}`}
           </div>
           <div class="crew-bars">
             <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title="Rest restores energy." />
@@ -147,6 +153,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
           <div class="detect" style={{ '--d': `${Math.min(1, c.detect) * 360}deg` } as Record<string, string>} />
         )}
       </div>
+      {warning && <span class="cover-badge wanted">{warning}</span>}
       {!away && <JobSummary s={s} c={c} />}
       {expanded && !away && (
         <div class="crew-detail" onClick={(e) => e.stopPropagation()}>

@@ -13,6 +13,7 @@ import { blackoutPlan } from '../src/game/jobs';
 import { LAYOUT as L, N, idx } from '../src/game/layout';
 import { serveMeal, stat } from '../src/game/needs';
 import { detection, spawnNpc } from '../src/game/npc';
+import { dayHeatLabel, floorExposure } from '../src/game/rules/familiarity';
 import { goodwill } from '../src/game/rules/rewards';
 import { deserializeGame, serializeGame } from '../src/game/serialization';
 import { auctionBid, earn, levelOf, pressure } from '../src/game/ops';
@@ -429,6 +430,47 @@ function routes() {
   }
 }
 
+function familiarity() {
+  const s = fixture(15, 730);
+  const c = s.crew[0];
+  c.traits = [];
+  downstairs(c, L.spots.busk.x, L.spots.busk.y);
+  const other = addCrew(s, makeCandidate(s, 'techie'));
+  for (const job of ['busk', 'samples', 'returns'] as const) {
+    const rates: number[] = [];
+    for (let shift = 1; shift <= 5; shift++) {
+      s.time = (14 + shift) * 1440 + 730;
+      s.food = 0;
+      s.pools.samples = 20;
+      s.goods = 10;
+      setAssignment(s, c, 'day', job);
+      Object.assign(c, { state: 'working', activeJob: job, workTimer: 3, heat: 0, energy: 95 });
+      const day = dayOf(s.time);
+      const arrows = '↑'.repeat(Math.ceil(shift / 2));
+      assert.equal(dayHeatLabel(c, job, s.time), arrows + ' Heat');
+      assert.equal(dayHeatLabel(other, job, s.time), '↑ Heat');
+      const quote = floorExposure(c, job, day);
+      detection(s, 60);
+      assert.equal(c.heat, quote.perHour);
+      rates.push(c.heat);
+      for (let i = 0; i < 2; i++) {
+        c.workTimer = 0.1;
+        updateCrew(s, c, 0.5);
+        assert.equal(c.floorShifts?.[job]?.count, shift);
+      }
+      assert.equal(c.heat, quote.perHour + 2 * quote.perRefund);
+      setAssignment(s, c, 'day', 'rest');
+      assert.equal(dayHeatLabel(c, job, s.time), arrows + ' Heat');
+    }
+    assert(rates[0] < rates[2] && rates[2] < rates[4]);
+    assert.equal(dayHeatLabel(c, job, s.time + 3 * 1440), '↑↑ Heat');
+    assert.equal(dayHeatLabel(c, job, s.time + 5 * 1440), '↑ Heat');
+  }
+  assert.deepEqual(deserializeGame(serializeGame(s))!.crew[0].floorShifts, c.floorShifts);
+  assert.equal(dayHeatLabel(c, 'kiosk', s.time), '↓ Heat');
+  assert.equal(dayHeatLabel(c, 'listings', s.time), '↓ Heat');
+}
+
 function security() {
   for (const halloween of [false, true]) {
     const s = fixture(halloween ? 30 : 15, 700);
@@ -563,7 +605,7 @@ function appliances() {
   Object.assign(tv.crew[0], { state: 'leisure', useObj: screen.id, timer: 60, x: 12.5 });
   demolishAt(tv, 10, 3);
   tick(tv, 1);
-  assert(!screen.powered && !tv.memories?.leisure);
+  assert(!screen.powered && !tv.crew[0].relaxedUntil);
 }
 
 export function checkTransitions() {
@@ -575,6 +617,7 @@ export function checkTransitions() {
   popupBills();
   storesAndStorage();
   routes();
+  familiarity();
   security();
   appliances();
   console.log('ok  calendar, save, store, route, security and appliance transitions');

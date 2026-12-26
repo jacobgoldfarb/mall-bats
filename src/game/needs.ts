@@ -1,4 +1,4 @@
-import { log } from './ops';
+import { log, pressure } from './ops';
 import type { Candidate, Crew, GameState } from './state';
 import { dayOf, isCold } from './time';
 import { NOOKS } from './defs';
@@ -15,6 +15,33 @@ export const moodSalesMult = (s: GameState) => 1 + Math.max(0, s.mood - 50) * 0.
 
 export function remember(s: GameState, key: string, label: string, value: number, days = 2) {
   (s.memories ??= {})[key] = { label, value, until: s.time + days * 1440 };
+}
+
+const MAX_SECURITY_STRESS = 15;
+
+export function securityStress(s: GameState, label: string, loss: number) {
+  // Each incident ages out independently, even when the crew is already shaken.
+  remember(s, 'security-' + s.nextId++, label, -loss);
+}
+
+const SINGLE_SHIFT_MINUTES = 13 * 60;
+const MAX_WORKLOAD_MINUTES = 40 * 60;
+const RELAXED_MINUTES = 12 * 60;
+
+// A shift followed by equal time off is sustainable. Long double shifts carry over.
+export function trackWorkload(c: Crew, dt: number) {
+  const working = c.state === 'working' || c.state === 'toWork';
+  c.workloadMinutes = Math.max(0, Math.min(MAX_WORKLOAD_MINUTES, (c.workloadMinutes ?? 0) + (working ? dt : -dt)));
+}
+
+export function unwind(s: GameState, c: Crew, comfort: number, dt: number) {
+  const quality = Math.min(10, comfort);
+  c.workloadMinutes = Math.max(0, (c.workloadMinutes ?? 0) - dt * quality / 4);
+  c.relaxedUntil = Math.min(s.time + RELAXED_MINUTES, Math.max(s.time, c.relaxedUntil ?? 0) + dt * (6 + quality));
+}
+
+function livingStandards(s: GameState) {
+  return 7 * pressure(s, 1, 3) + 10 * pressure(s, 3, 5) + 11 * pressure(s, 5, 7) + 9 * pressure(s, 7, 9);
 }
 
 type StatId = 'stealth' | 'charm' | 'handy';
@@ -106,19 +133,36 @@ export function moodReport(s: GameState) {
   const add = (label: string, value: number, until?: number) => {
     if (Math.round(value)) lines.push({ label, value: Math.round(value), until });
   };
-  const base = 39;
+  const base = 44;
   add(beds >= count ? 'A bed for everyone' : `${count - beds} without a bed`, beds >= count ? 7 : -16 * (count - beds) / count);
-  const bedding = d.bedComfort.slice(0, count).reduce((sum, value) => sum + value, 0);
-  add('Furnishings', Math.min(26, 3.5 * (d.comfort + bedding) / count));
+  // The first point is a basic sleeping bag. Better bedding carries a premium.
+  const bedding = d.bedComfort.slice(0, count).reduce((sum, value) => sum + 4 + (value - 1) * 6, 0);
+  const furnishings = Math.min(48, (4 * d.comfort + bedding) / count);
+  const home = furnishings - livingStandards(s);
+  add(home < 0 ? 'Ready for a nicer place' : 'Furnishings', home);
   for (const n of NOOKS) if (d.nookSet.has(n.id)) add(n.name, n.comfort);
   if (residents.some((c) => c.traits.includes('jolly'))) add('Good company', 6);
   if (cold) add('Freezing ducts', -14);
   const tired = residents.filter((c) => c.energy < TIRED_MOOD_ENERGY);
   const fatigue = tired.reduce((v, c) => v + (1 - c.energy / TIRED_MOOD_ENERGY), 0);
   add(`Tired · ${tired.map((c) => c.name).join(', ')}`, -22 * fatigue / count);
-  const memories = Object.values(s.memories ?? {}).filter((m) => m.until > s.time);
-  const total = memories.reduce((v, m) => v + m.value, 0);
-  for (const m of memories) add(m.label, m.value, m.until);
+  const overworked = residents.filter((c) => (c.workloadMinutes ?? 0) > SINGLE_SHIFT_MINUTES);
+  const overtime = overworked.reduce((v, c) => v + c.workloadMinutes! - SINGLE_SHIFT_MINUTES, 0);
+  add(`Overworked · ${overworked.map((c) => c.name).join(', ')}`, -14 * overtime / (MAX_WORKLOAD_MINUTES - SINGLE_SHIFT_MINUTES) / count);
+  const relaxed = residents.reduce((v, c) => v + Math.max(0, (c.relaxedUntil ?? 0) - s.time), 0);
+  add('Time to unwind', 7 * relaxed / RELAXED_MINUTES / count);
+  let stressLeft = MAX_SECURITY_STRESS;
+  let total = 0;
+  for (const [key, m] of Object.entries(s.memories ?? {})) {
+    if (m.until <= s.time) continue;
+    let value = m.value;
+    if (key.startsWith('security-') || key === 'arrest') {
+      value = Math.max(-stressLeft, value);
+      stressLeft += value;
+    }
+    add(m.label, value, m.until);
+    total += value;
+  }
   const adjustment = Math.abs(total) > 18 ? Math.round(Math.sign(total) * 18 - total) : 0;
   const normal = Math.max(0, Math.min(100, lines.reduce((v, l) => v + l.value, base) + adjustment));
   const target = s.missedMeals ? Math.min(s.mood, normal) : normal;

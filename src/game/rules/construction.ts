@@ -240,7 +240,42 @@ function releaseUsers(s: GameState, o: Placed) {
   }
 }
 
-export const removalCash = (type: BuildId) => type === 'deck' ? 3 : Math.floor(BUILD[type].cost * 0.6);
+// Older saves predate catalogueCost. Keep their original resale values.
+const LEGACY_COSTS: Partial<Record<BuildId, number>> = {
+  crate: 12,
+  lamp: 10,
+  bean_bag: 25,
+  card_table: 20,
+  hot_plate: 35,
+  futon: 70,
+  fridge: 85,
+  heater: 50,
+  bunk: 140,
+  hammock: 95,
+  lava_lamp: 30,
+  dartboard: 35,
+  tv: 120,
+  disco_ball: 90,
+  ball_pit: 120,
+  arcade: 180,
+  throne: 375,
+  hot_tub: 220,
+  workbench: 150,
+  siphon: 180,
+  periscope: 90,
+  scanner: 220,
+  pc: 260,
+  pod: 285,
+  battery: 320,
+};
+
+export function removalCash(item: BuildId | Placed) {
+  if (item === 'deck') return 3;
+  const cost = typeof item === 'string'
+    ? BUILD[item].cost
+    : item.catalogueCost ?? LEGACY_COSTS[item.type] ?? BUILD[item.type].cost;
+  return Math.floor(cost * 0.6);
+}
 
 export function deckRemovalBlocked(s: GameState, x: number, y: number): string | null {
   if (!s.deck[idx(x, y)]) return 'Nothing to remove';
@@ -260,7 +295,7 @@ export function demolishAt(s: GameState, x: number, y: number, layer: 0 | 1 = 1)
     if (obj.haul) return 'Move in progress';
     uncover(s, obj);
     removeObjects(s, new Set([obj]));
-    s.cash += removalCash(obj.type);
+    s.cash += removalCash(obj);
     releaseUsers(s, obj);
     for (const c of s.crew) if (c.bedId === obj.id) c.bedId = -1;
     trimStorage(s);

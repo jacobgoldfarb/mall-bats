@@ -2590,23 +2590,6 @@ button:focus-visible {
 .visit-strip.outcome.clear { box-shadow: var(--outline), inset 3px 0 var(--teal-3); }
 .visit-strip .visit-art { width: 72px; height: 41px; }
 
-.complaint-bar {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 6px 10px;
-  box-shadow: var(--outline), inset 3px 0 #ffc763;
-  border: none;
-  background: var(--plum-2);
-  color: var(--cream);
-  font: 13px var(--body);
-  cursor: pointer;
-}
-
-.complaint-bar b, .complaint-bar:hover {
-  color: #ffc763;
-}
-
 .objective {
   width: 430px;
   padding: 7px 12px 9px 16px;
