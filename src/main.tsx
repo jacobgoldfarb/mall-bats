@@ -10,6 +10,7 @@ import { newGame } from './game/create';
 import { firstEmptySlot, loadGame, saveGame } from './platform/saves';
 import { auctionBid, ACHIEVEMENTS, clearFeedback } from './game/ops';
 import { placeObject, tick } from './game/sim';
+import { closeCall } from './game/security';
 import { courtSound } from './game/retail';
 import { scheduleInspection } from './game/inspect';
 import type { GameState } from './game/state';
@@ -85,17 +86,11 @@ function watchNight(s: GameState, now: number) {
     if (s.objective === 2 && !s.flags.auctionKnown && !app.view.build && !app.view.dragStart && !app.view.demolish && !app.view.knock
       && app.selectedObj === null) followBat(bat);
   }
-  const chase = (night || phase === 'closing') && s.crew.find((c) => c.layer === 0 && c.state === 'fleeing');
-  const danger = chase || (night && s.crew.find((c) =>
-    c.layer === 0 && c.state !== 'away'
-    && (c.detect > 0.12 || (c.workedNight !== undefined && c.camWait > 0 && !c.moving))
-  ));
-  if (danger && app.closeCall !== danger.id) {
-    app.closeCall = danger.id;
-    app.closeUntil = now + 3600;
-  } else if (!danger && now >= app.closeUntil) app.closeCall = null;
+  const danger = closeCall(s);
+  app.closeCall = danger?.id ?? null;
+  if (danger?.state !== 'fleeing') app.slowUntil = 0;
   const day = dayOf(s.time - 360);
-  if (danger && app.speed > 1 && s.flags.slowNight !== day && !app.view.dragStart) {
+  if (danger?.state === 'fleeing' && app.speed > 1 && s.flags.slowNight !== day && !app.view.dragStart) {
     s.flags.slowNight = day;
     app.slowUntil = now + 4000;
   }

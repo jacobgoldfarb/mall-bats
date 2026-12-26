@@ -83,6 +83,8 @@ Home adds the Bean Bag at level 2, the Futon at 3, the Card Table at 4 and the C
 
 `offered` and `staffing` govern scheduling. A job may be scheduled while blocked. `jobBlocked` checks the conditions to work now. `jobUnavailable` adds exhaustion, lying low and cooldowns. `planJob` picks the active job or rest. An exhausted Bat sleeps and can return to work after recovering enough Energy. Only an explicit recall sets `calledOff` to `shiftKey(s)`, suspending work and delivery errands until the shift changes.
 
+The opening guide tracks camera movement, the mall view, decking, a bed, both shifts, first night pay, a Power Splice and a powered Clip Lamp. Building skips the camera prompts. The original four paid goals keep their saved indices and rewards. A day job counts once assigned, even if the player later switches to Rest. The foreclosure story runs when those goals and the day assignment are complete, or on Day 4.
+
 Each cycle checks available storage at completion. Single-output collectors come home once the remaining space is filled. Mixed-output jobs can keep going while they have a useful output. The first after-hours cash payment completes the night objective.
 
 Jobs with `home` run beside one of those objects in the ceiling. They skip "lying low", and a day job at home cools Heat as fast as Rest. Jobs with a `spot` take at most `MAX_PER_SPOT` Bats.
@@ -170,7 +172,7 @@ The board outlines all searched tiles. Dashed lines connect appliances to splice
 
 ## Camera and time controls
 
-When an inspector opens the ceiling, the camera centers on the ladder unless the player is busy with another view, action or panel. All five inspection types slow the clock to 1× during the search. The first high-speed close call each night slows it for four seconds. The previous speed resumes afterward unless the player chooses a speed with the buttons or number keys. A manual choice overrides the current slowdown only. Pause stays available. Close-call banners linger for at least 3.6 seconds. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, active inspections, police sweeps, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
+When an inspector opens the ceiling, the camera centers on the ladder unless the player is busy with another view, action or panel. All five inspection types slow the clock to 1× during the search. Every sighting goes in the log. Only the first each night sounds the alarm. The HUD shows an active guard chase or a Bat a guard is at least halfway to spotting who can still be called home. The first high-speed guard chase each night slows the clock for up to four seconds, ending when the chase clears. The previous speed resumes afterward unless the player chooses a speed with the buttons or number keys. A manual choice overrides the current slowdown only. Pause stays available. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, active inspections, police sweeps, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
 
 ## Endings
 

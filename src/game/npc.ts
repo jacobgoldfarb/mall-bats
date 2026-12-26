@@ -9,7 +9,7 @@ import { stat } from './needs';
 import { HEAT_NOTICED, HEAT_WANTED, agentNode, costumeOf, guardCatch, currentJob, goTo, has, heatDetectMult, heatTick, makeLook, moveAgent,
   spottedHeat, startFlee } from './crew';
 import { E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds, type Waypoint } from './layout';
-import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx, transmit } from './ops';
+import { suspicionLevel, log, rand, raiseSuspicion, sfx, transmit } from './ops';
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
 import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
 import { dayOf, mallHours, minuteOfDay, phaseAt, type Phase } from './time';
@@ -723,7 +723,6 @@ export function detection(s: GameState, dt: number) {
       const tile = { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 as const };
       s.stats.spotted++;
       s.lastSighting = { tile: idx(tile.x, tile.y), at: s.time };
-      sfx(s, 'spotted');
       const witness = bestSource
         ? (bestSource.kind === 'guard' ? bestSource.name : 'A janitor')
         : cameraHit >= 0
@@ -731,6 +730,7 @@ export function detection(s: GameState, dt: number) {
         : 'A motion sensor';
       if (!s.spottedTonight) {
         s.spottedTonight = true;
+        sfx(s, 'spotted');
         transmit(s, 'security', 'We’ve got somebody on the floor after close. Check the exits.');
         raiseSuspicion(s, SPOTTED_SUSPICION, `${witness} saw someone after hours`);
       }
@@ -740,10 +740,10 @@ export function detection(s: GameState, dt: number) {
         bestSource.timer = 0;
         bestSource.lastSeen = { x: c.x, y: c.y, t: s.time };
         bestSource.bubble = { text: '!', until: s.time + 15, tone: 'alert' };
-        log(s, `${bestSource.name} spotted ${c.name}! "HEY! STOP RIGHT THERE!"`, 'bad', tile);
+        log(s, `${bestSource.name} chased ${c.name}.`, 'bad', tile);
       } else {
         if (bestSource) bestSource.bubble = { text: '!', until: s.time + 15, tone: 'alert' };
-        log(s, `${witness} spotted ${c.name}. Security is on the way.`, 'bad', tile);
+        log(s, `${witness} spotted ${c.name}.`, 'bad', tile);
         const guard = s.npcs.find((n) => n.kind === 'guard' && n.state !== 'chase' && n.state !== 'asleep' && n.state !== 'offduty');
         if (guard) {
           guard.state = 'investigate';
@@ -752,7 +752,6 @@ export function detection(s: GameState, dt: number) {
           guard.bubble = { text: '!?', until: s.time + 12, tone: 'alert' };
         }
       }
-      notify(s, `${c.name} was spotted! Running for the ceiling...`);
       startFlee(s, c);
     }
   }

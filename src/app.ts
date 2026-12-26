@@ -1,3 +1,4 @@
+import { execute } from './game/commands';
 import { knockBlocked } from './game/npc';
 import { BUILD, type BuildCategory, type BuildId } from './game/defs';
 import type { Moment } from './game/ops';
@@ -41,7 +42,6 @@ export interface AppState {
   crewExpanded: number | null;
   follow: number | null;
   closeCall: number | null;
-  closeUntil: number;
   manualSpeedInspectionId: number | null;
   slowUntil: number;
   auctionOpen: boolean;
@@ -95,7 +95,6 @@ export const app: AppState = {
   crewExpanded: null,
   follow: null,
   closeCall: null,
-  closeUntil: 0,
   manualSpeedInspectionId: null,
   slowUntil: 0,
   auctionOpen: false,
@@ -127,6 +126,21 @@ export function toast(text: string, tone: Toast['tone'] = 'info', ms = 2600, art
 }
 
 let overlayBeforePowerFocus: Overlay | null = null;
+
+export function recordGuideAction(action: 'pan' | 'mall') {
+  const s = app.state;
+  if (!s || s.flags.auctionKnown || s.objective > 0 || s.flags.firstBoard !== undefined) return;
+  if (action === 'pan' ? s.flags.guidePan : s.flags.guideMall) return;
+  execute(s, { type: 'guideAction', action });
+  refresh();
+}
+
+export function switchLayer(layer: 0 | 1) {
+  app.follow = null;
+  app.view.dragStart = null;
+  app.view.layer = layer;
+  if (layer === 0) recordGuideAction('mall');
+}
 
 export function toggleOverlay(overlay: Overlay) {
   overlayBeforePowerFocus = null;

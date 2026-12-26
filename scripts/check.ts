@@ -33,7 +33,7 @@ import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolv
 import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, dailyCandidates, planDay, resolveModal, rollNightScore,
   runScript, salvaging } from '../src/game/events';
 import { moodReport, moodStatBonus, serveMeal } from '../src/game/needs';
-import { GUIDE_LEN } from '../src/game/objectives';
+import { guideStep } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
 import { ensureStaff, startInspector, knockCeiling, knockTargetError, spawnNpc, updateNpcs } from '../src/game/npc';
@@ -1443,22 +1443,50 @@ function newSystems() {
 function guide() {
   const news = (s: GameState) => s.modals.filter((m) => m.title === 'NORTHGATE MALL IN FORECLOSURE').length;
 
+  const step = (state: GameState) => guideStep(state)?.id;
   const s = game();
-  s.cash = 500;
-  s.parts = 50;
+  check('the opening starts with camera movement', step(s) === 'pan');
+  execute(s, { type: 'guideAction', action: 'pan' });
+  check('panning leads to the mall after reload', step(deserializeGame(serializeGame(s))!) === 'mall');
+  execute(s, { type: 'guideAction', action: 'mall' });
+  check('looking downstairs leads to building without a cash reward', step(s) === 'deck' && s.cash === 110);
+  const id = s.crew[0].id;
+  const tiles: [number, number][] = [[10, 3], [11, 3], [12, 3], [10, 2], [11, 2], [12, 2]];
+  execute(s, { type: 'buildArea', item: 'deck', tiles });
+  check('six tiles lead to bedding', step(s) === 'bed');
+  execute(s, { type: 'build', item: 'sleeping_bag', x: 10, y: 2 });
+  check('a bed leads to the night shift', step(s) === 'night');
+  execute(s, { type: 'assignJob', crewId: id, shift: 'night', job: 'fountain' });
+  execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'rest' });
+  execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'kiosk' });
+  check('Rest and locked jobs leave the day shift prompt open', step(s) === 'day');
+  execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'samples' });
+  execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'rest' });
+  check('a day assignment counts once, even after changing it and reloading', step(deserializeGame(serializeGame(s))!) === 'pay');
+  s.flags.firstHaul = 1;
+  check('first pay leads to power even before the next minute', step(s) === 'splice');
+  tick(s, 1);
+  execute(s, { type: 'build', item: 'splice', x: 12, y: 2 });
+  check('the splice leads to a lamp', step(s) === 'lamp');
+  execute(s, { type: 'build', item: 'lamp', x: 11, y: 2 });
+  check('finishing the guide brings the news and pays the original rewards', !step(s) && news(s) === 1 && s.cash === 54);
+  runScript(s, startDay(s) + 4, 9);
+  check('Day 4 does not repeat the news', news(s) === 1);
+
+  const early = game();
   const built = [
-    ...[[10, 3], [11, 3], [12, 3], [10, 2], [11, 2], [12, 2]].map(([x, y]) => placeObject(s, 'deck', x, y)),
-    placeObject(s, 'sleeping_bag', 10, 2),
-    placeObject(s, 'splice', 12, 2),
-    placeObject(s, 'lamp', 11, 2),
+    ...tiles.map(([x, y]) => placeObject(early, 'deck', x, y)),
+    placeObject(early, 'sleeping_bag', 10, 2),
+    placeObject(early, 'splice', 12, 2),
+    placeObject(early, 'lamp', 11, 2),
   ];
   check('the guide setup builds', built.every((r) => r === null), built.filter(Boolean).join('; '));
-  s.flags.firstHaul = 1;
-  tick(s, 1);
-  check('finishing the guide brings the news', s.objective >= GUIDE_LEN && news(s) === 1,
-    `step ${s.objective}/${GUIDE_LEN}, news ${news(s)}`);
-  runScript(s, startDay(s) + 4, 9);
-  check('Day 4 does not repeat the news', news(s) === 1, `news ${news(s)}`);
+  early.flags.firstHaul = 1;
+  tick(early, 1);
+  check('building ahead skips camera practice and keeps the day job prompt', step(early) === 'day' && !news(early));
+  execute(early, { type: 'assignJob', crewId: early.crew[0].id, shift: 'day', job: 'busk' });
+  tick(early, 1);
+  check('an early lamp still finishes the guide', !step(early) && news(early) === 1);
 
   const slow = game();
   runScript(slow, startDay(slow) + 4, 9);

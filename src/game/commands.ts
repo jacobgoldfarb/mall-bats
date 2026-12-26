@@ -20,6 +20,7 @@ type Drag = { tiles: [number, number][] } & (
 );
 
 type Single =
+  | { type: 'guideAction'; action: 'pan' | 'mall' }
   | { type: 'assignJob'; crewId: number; shift: Shift; job: JobId }
   | { type: 'build'; item: BuildId; x: number; y: number; flipped?: boolean; swatch?: number }
   | { type: 'move'; objectId: number; x: number; y: number; flipped?: boolean }
@@ -125,6 +126,12 @@ function apply(s: GameState, a: Single): string | null {
   if (a.type === 'resolveChoice') return resolveModal(s, a.modalId, a.choice) ? null : 'Choice unavailable';
   if (s.modals.length) return 'Decision pending';
   switch (a.type) {
+    case 'guideAction': {
+      if (a.action === 'pan') s.flags.guidePan = 1;
+      else if (a.action === 'mall') s.flags.guideMall = 1;
+      else return 'Unavailable';
+      return null;
+    }
     case 'callHome': {
       const c = s.crew.find((c) => c.id === a.crewId);
       if (!c || c.state === 'away') return 'Unavailable';
@@ -169,6 +176,7 @@ function apply(s: GameState, a: Single): string | null {
       const returningFromOrder = a.shift === 'night' && c.nightOrder?.job === 'rest' && c.state === 'toHome'
         && c.layer === 0 && !c.hiding && c.climb <= 0;
       setAssignment(s, c, a.shift, a.job);
+      if (a.shift === 'day' && a.job !== 'rest' && !s.flags.auctionKnown) s.flags.guideDay = 1;
       if (returningFromOrder && planJob(s, c) !== 'rest') {
         c.state = 'idle';
         c.timer = 0;

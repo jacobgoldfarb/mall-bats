@@ -16,7 +16,7 @@ import { costumesWearOff, ventOfferings, pretzelDelivery, patrolNote } from './h
 import { inspectionHotspotUpdate, rollInspection, scheduleInspection } from './inspect';
 import { LAYOUT, N, idx, inBounds } from './layout';
 import { FOOD_PRICE, MEAL_HOURS, TIRED_MOOD_ENERGY, addMood, moodSalesMult, hourlyMood, serveMeal } from './needs';
-import { checkObjectives, GUIDE_LEN } from './objectives';
+import { checkObjectives, openingComplete } from './objectives';
 import { auctionBid, earn, log, notify, pa, pressure, pushModal, raiseSuspicion, rand, sfx, suspicionGain, suspicionDecay, suspicionLevel,
   transmit, unlock, updateCameras } from './ops';
 import { detection, ensureStaff, spawnDiner, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems,
@@ -689,9 +689,8 @@ function perMinute(s: GameState) {
 }
 
 export function updateObjectives(s: GameState) {
-  const prevObjective = s.objective;
   checkObjectives(s);
-  if (s.objective >= GUIDE_LEN && prevObjective < GUIDE_LEN) revealAuction(s);
+  if (!s.flags.auctionKnown && openingComplete(s)) revealAuction(s);
 }
 
 function substep(s: GameState, dt: number) {

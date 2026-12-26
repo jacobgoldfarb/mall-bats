@@ -1,7 +1,7 @@
 import { execute } from '../game/commands';
 import { runtime } from '../game/engine/runtime';
 import { app, buildLayer, followBat, refresh, selectObject, startMove, currentSpeed, selectSpeed, SPEEDS, toast, toggleKnock, toggleOverlay,
-  toggleXray } from '../app';
+  switchLayer, toggleXray } from '../app';
 import { visibleBandit } from '../game/bandit';
 import { shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
@@ -13,7 +13,7 @@ import { forecastInspection, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
 import { moodReport, MEALTIME_PRICE, LOW_MOOD, MEAL_HOURS, mealNeed } from '../game/needs';
 import { feedBlocked, KNOCK_RANGE, knockBlocked } from '../game/npc';
-import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
+import { GUIDE_LEN, guideStep, objectiveProgress } from '../game/objectives';
 import { canAfford, levelOf, suspicionGain } from '../game/ops';
 import { haulPreview, buildCost, moveCost, MOVE_ENERGY, deckRemovalBlocked, removalCash, noiseCoverFactor, powerCap, powerProjected,
   powerProjectRatio } from '../game/sim';
@@ -23,7 +23,7 @@ import { weatherAt } from '../game/weather';
 import { guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, phaseAt, phaseLabel } from '../game/time';
 import { getDerived, previewHome, powerLoss, previewPower } from '../game/world';
 import { crewSprite } from '../render/renderer';
-import { Badge, Scene, StoryArt } from './art';
+import { Badge, jobArt, Scene, StoryArt } from './art';
 import { Icon } from './icons';
 import { Delta } from './delta';
 import { LevelMeter } from './panels/Levels';
@@ -266,26 +266,33 @@ function Resource({ icon, label, value, cap, scope }: { icon: string; label: str
 }
 
 export function ObjectiveCard({ s }: { s: GameState }) {
-  // Later objectives still pay out, but the auction news ends the tutorial.
-  if (s.flags.auctionKnown || s.objective >= GUIDE_LEN) return null;
-  const o = OBJECTIVES[s.objective];
-  const prog = objectiveProgress(s);
+  const o = guideStep(s);
+  if (!o) return null;
+  const prog = o.id === 'deck' ? objectiveProgress(s) : '';
   const open = app.objectiveOpen;
-  const hours = mallHours(dayOf(s.time));
-  const fishing = s.objective === 2 && s.crew[0]?.nightJob === 'fountain';
-  const hint = fishing && hours && phaseAt(s.time) === 'closing'
-    ? `Fountain Fishing starts at ${formatClock(nightStart(hours.close))}.`
-    : fishing
-    ? null
-    : o.hint;
+  let hint: string = o.hint;
+  if (app.view.layer === 0 && (o.id === 'deck' || o.id === 'bed' || o.id === 'splice' || o.id === 'lamp'))
+    hint = 'Press Tab to return to the ceiling.';
+  else if (o.id === 'pay' && s.crew.some((c) => c.nightJob === 'fountain')) {
+    const hours = mallHours(dayOf(s.time));
+    hint = app.paused
+      ? 'Press Space to start the clock.'
+      : hours && phaseAt(s.time) === 'closing'
+      ? `Fountain Fishing starts at ${formatClock(nightStart(hours.close))}.`
+      : 'Press 1, 2 or 3 to change speed.';
+  }
   return (
     <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.objectiveOpen = !open), refresh())} aria-expanded={open}>
-      {open && <Scene name={['deck', 'bed', 'fishing', 'lamp'][s.objective]} class="objective-art" />}
+      {open && (o.art === 'keys'
+        ? <div class="objective-art pan-keys" aria-hidden="true">{['W', 'A', 'S', 'D'].map((key) => <kbd>{key}</kbd>)}</div>
+        : o.art === 'busk' || o.art === 'fountain'
+        ? <img class="scene objective-art" src={jobArt(o.art)} alt="" />
+        : <Scene name={o.art} class="objective-art" />)}
       <div class="obj-label">
         <span>
-          TO-DO · {s.objective + 1}/{GUIDE_LEN}
+          TO-DO · {o.number}/{GUIDE_LEN}
         </span>
-        <span>{open ? 'HIDE ▴' : hint ? 'HINT ▾' : 'SHOW ▾'}</span>
+        <span>{open ? 'HIDE ▴' : 'HINT ▾'}</span>
       </div>
       <div class="obj-text">
         <i class="obj-check" /> {o.text} {prog && <b>{prog}</b>}
@@ -333,13 +340,9 @@ export function NightWatch({ s }: { s: GameState }) {
   return (
     <div class={`score-banner panel ${danger ? 'close-call' : ''}`}>
       <div class="score-main" onClick={() => followBat(bat)}>
-        {danger && (
-          <div class="danger-art">
-            <Scene name="danger" class="beam" />
-            <Portrait look={bat.look} sprite={crewSprite(bat)} size={48} bg={null} />
-          </div>
-        )}
-        <span class="score-star">{danger ? (app.slowUntil > performance.now() ? 'CLOSE CALL · 1×' : 'CLOSE CALL') : bat.name}</span>
+        <span class="score-star">
+          {danger ? (app.slowUntil > performance.now() ? 'CHASE · 1×' : bat.state === 'fleeing' ? 'CHASE' : 'CLOSE CALL') : bat.name}
+        </span>
         <b>{danger ? `${bat.name} · ${bat.thought}` : bat.thought}</b>
       </div>
       <button class="btn small" onClick={() => following ? (app.follow = null, refresh()) : followBat(bat)}>
@@ -404,14 +407,10 @@ export function BottomBar({ s }: { s: GameState }) {
   return (
     <div class="bottombar panel">
       <div class="layer-switch" title="Switch view (Tab)">
-        <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`}
-          onClick={() => ((app.follow = null), (app.view.layer = 1), audio.play('climb'), refresh())}
-        >
+        <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`} onClick={() => (switchLayer(1), audio.play('climb'), refresh())}>
           Ceiling{app.view.layer === 0 && <kbd>Tab</kbd>}
         </button>
-        <button class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`}
-          onClick={() => ((app.view.layer = 0), audio.play('climb'), refresh())}
-        >
+        <button class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`} onClick={() => (switchLayer(0), audio.play('climb'), refresh())}>
           Mall{app.view.layer === 1 && <kbd>Tab</kbd>}
           {inMall > 0 && (
             <i class="badge" title={`${inMall} Bat${inMall === 1 ? '' : 's'} down in the mall`}>

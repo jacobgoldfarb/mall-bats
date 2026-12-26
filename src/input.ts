@@ -1,6 +1,6 @@
 import { execute, executeDrag } from './game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
-  selectSpeed, SPEEDS } from './app';
+  recordGuideAction, switchLayer, selectSpeed, SPEEDS } from './app';
 import { audio } from './audio/audio';
 import { BUILD, CARPETS } from './game/defs';
 import { openJobs } from './ui/jobs';
@@ -118,6 +118,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       const dx = e.clientX - last.x;
       const dy = e.clientY - last.y;
       panMoved += Math.abs(dx) + Math.abs(dy);
+      if (panMoved >= 5) recordGuideAction('pan');
       app.renderer.cam.x += dx;
       app.renderer.cam.y += dy;
       app.renderer.clampCamera();
@@ -237,7 +238,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
           app.jobsShift = app.jobsShift === 'day' ? 'night' : 'day';
           audio.play('click');
         } else {
-          app.view.layer = app.view.layer === 0 ? 1 : 0;
+          switchLayer(app.view.layer === 0 ? 1 : 0);
           audio.play('climb');
         }
         break;
@@ -400,6 +401,7 @@ export function updateKeyboardPan(dt: number) {
     r.cam.x += dx;
     r.cam.y += dy;
     r.clampCamera();
+    recordGuideAction('pan');
   }
   return panning || dx !== 0 || dy !== 0;
 }

@@ -310,7 +310,7 @@ type GameFlag = `ev_${string}` | `hjx_${string}` | `arrests_${number}` | `tired_
   | 'santaDay' | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile' | 'sunfireAt'
   | 't1Noted' | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'zalezHit' | 'lastSetbackAt'
   | 'inventoryRoom' | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay' | 'patrolMapUntil'
-  | 'lastReturnsDay' | 'returnsPageId';
+  | 'lastReturnsDay' | 'returnsPageId' | 'guidePan' | 'guideMall' | 'guideDay';
 
 export interface GameState {
   campaignVersion: 1 | 2;

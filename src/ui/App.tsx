@@ -26,7 +26,6 @@ export function startGame(s: GameState, slot = app.slot) {
   app.phoneBuzz = null;
   app.slot = slot;
   app.closeCall = null;
-  app.closeUntil = 0;
   app.slowUntil = 0;
   app.manualSpeedInspectionId = null;
   app.advancing = false;

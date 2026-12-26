@@ -1,5 +1,6 @@
 import { BUILD } from './defs';
 import { earn, log, sfx } from './ops';
+import { scheduledJob } from './orders';
 import type { GameState } from './state';
 
 export interface Objective {
@@ -11,21 +12,21 @@ export interface Objective {
 
 const deckCount = (s: GameState) => s.deck.reduce((a, b) => a + Number(!!b), 0);
 
-export const GUIDE_LEN = 4;
+export const OPENING_GOALS = 4;
 
 export const OBJECTIVES: Objective[] = [
-  { text: 'Lay 6 deck tiles', hint: 'Build (B) · Plywood Deck. Start at the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
-  { text: 'Set up a bed', hint: 'Place a Sleeping Bag on a deck. Any bed counts.', reward: 5,
+  { text: 'Lay 6 deck tiles', hint: 'Base → Plywood Deck. Drag from beside the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
+  { text: 'Set up a bed', hint: 'Home → Sleeping Bag. Place it on the plywood.', reward: 5,
     done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
   {
-    text: 'Earn your first dollar after closing',
-    hint: 'Open the Job Board (J). Pick Fountain Fishing on the night shift.',
+    text: 'Earn your first night pay',
+    hint: 'Pick Fountain Fishing on the night shift (J).',
     reward: 10,
     done: (s) => !!s.flags.firstHaul,
   },
   {
     text: 'Power a Clip Lamp',
-    hint: 'Power Splice · Build (B) → Base.',
+    hint: 'Home → Clip Lamp. Place it near the splice.',
     reward: 10,
     done: (s) => s.objects.some((o) => o.type === 'lamp' && o.powered),
   },
@@ -54,6 +55,38 @@ export const OBJECTIVES: Objective[] = [
     done: (s) => s.business.kiosk,
   },
 ];
+
+// Only the original goals pay cash. Keep their saved indices independent of the controls in the guide.
+const startedBuilding = (s: GameState) => s.objective > 0 || s.flags.firstBoard !== undefined;
+const dayAssigned = (s: GameState) => !!s.flags.guideDay || s.crew.some((c) => scheduledJob(s, c, 'day') !== 'rest');
+
+const GUIDE = [
+  { id: 'pan', text: 'Look around with WASD', hint: 'You can also drag with the right mouse button.', art: 'keys',
+    done: (s: GameState) => !!s.flags.guidePan || startedBuilding(s) },
+  { id: 'mall', text: 'Take a look downstairs', hint: 'Press Tab to see the mall.', art: 'atrium',
+    done: (s: GameState) => !!s.flags.guideMall || startedBuilding(s) },
+  { ...OBJECTIVES[0], id: 'deck', art: 'deck', done: (s: GameState) => s.objective >= 1 },
+  { ...OBJECTIVES[1], id: 'bed', art: 'bed', done: (s: GameState) => s.objective >= 2 },
+  { id: 'night', text: 'Assign a night job', hint: 'Open the Job Board (J). Try Fountain Fishing.', art: 'fountain',
+    done: (s: GameState) => !!s.flags.firstHaul || s.crew.some((c) => scheduledJob(s, c, 'night') !== 'rest') },
+  { id: 'day', text: 'Assign a day job', hint: 'Job Board (J) → Day shift. Try Busk at Center Court.', art: 'busk', done: dayAssigned },
+  { ...OBJECTIVES[2], id: 'pay', art: 'fishing', done: (s: GameState) => s.objective >= 3 || OBJECTIVES[2].done(s) },
+  { id: 'splice', text: 'Install a Power Splice', hint: 'Base → Power Splice. Place it on the plywood.', art: 'power',
+    done: (s: GameState) => s.objective >= OPENING_GOALS || s.objects.some((o) => o.type === 'splice') },
+  { ...OBJECTIVES[3], id: 'lamp', art: 'lamp', done: (s: GameState) => s.objective >= OPENING_GOALS },
+] as const;
+
+export const GUIDE_LEN = GUIDE.length;
+
+export function guideStep(s: GameState) {
+  if (s.flags.auctionKnown) return null;
+  const index = GUIDE.findIndex((step) => !step.done(s));
+  return index < 0 ? null : { ...GUIDE[index], number: index + 1 };
+}
+
+export function openingComplete(s: GameState) {
+  return s.objective >= OPENING_GOALS && dayAssigned(s);
+}
 
 export function checkObjectives(s: GameState) {
   while (s.objective < OBJECTIVES.length && OBJECTIVES[s.objective].done(s)) {

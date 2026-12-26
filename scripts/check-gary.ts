@@ -2,7 +2,7 @@ import { runtime } from '../src/game/engine/runtime';
 import assert from 'node:assert/strict';
 import { soundField } from '../src/audio/world';
 import { execute, staffing } from '../src/game/commands';
-import { guardRecord, nextCatch, nightRisk, recordRaid, watchedSpot } from '../src/game/security';
+import { closeCall, guardRecord, nextCatch, nightRisk, recordRaid, watchedSpot } from '../src/game/security';
 import { deserializeGame, serializeGame } from '../src/game/serialization';
 import { newGame } from '../src/game/create';
 import { addCrew, makeCandidate, updateCrew } from '../src/game/crew';
@@ -128,11 +128,15 @@ function runIns() {
   const gary = spawnNpc(s, 'guard', 10, 3, { name: 'Gary', isGary: true, state: 'patrol' });
   detection(s, 0.5);
   assert.equal(gary.state, 'chase');
+  assert.equal(closeCall(s), runner);
+  assert.equal(runtime(s).noticeQueue.length, 0);
   assert.equal(guardRecord(s, runner), 0, 'being spotted alone does not count');
   const noise = new Float32Array(N);
   const initial = s.suspicion;
   updateNpcs(s, 0.5, noise);
   assert.equal(runner.awayReason, 'escort');
+  assert.equal(closeCall(s), undefined);
+  assert.equal(runtime(s).noticeQueue.length, 1);
   assert.equal(runner.awayUntil - s.time, 12 * 60);
   assert.equal(s.stats.escorts, 1);
   assert.equal(staffing(s, null, 'night', 'fountain').reserved[0], runner);
@@ -185,6 +189,29 @@ function runIns() {
   assert.equal(guardRecord(s, bat), 0);
   bat.heat = 100;
   assert.equal(nextCatch(s, bat), 'arrest');
+}
+
+function sightingAlerts() {
+  const s = game();
+  const bat = s.crew[0];
+  const guard = spawnNpc(s, 'guard', 10, 3, { name: 'Gary', state: 'patrol' });
+  Object.assign(bat, { layer: 0, x: 10.5, y: 3.5, state: 'toWork', camWait: 10, workedNight: 0, detect: 0.2, spottedBy: guard.id });
+  assert.equal(closeCall(s), undefined);
+  bat.detect = 0.6;
+  assert.equal(closeCall(s), bat);
+  bat.state = 'toHome';
+  assert.equal(closeCall(s), undefined);
+  const friend = addCrew(s, makeCandidate(s));
+  for (const c of [bat, friend]) {
+    Object.assign(c, { layer: 0, x: 10.5, y: 3.5, state: 'working', detect: 0.99 });
+    detection(s, 0.5);
+  }
+  assert.equal(s.stats.spotted, 2);
+  assert.equal(runtime(s).noticeQueue.length, 0);
+  assert.equal(runtime(s).sfxQueue.filter((cue) => cue === 'spotted').length, 1);
+  assert.equal(closeCall(s), friend);
+  guard.state = 'search';
+  assert.equal(closeCall(s), undefined);
 }
 
 function pursuitKnock() {
@@ -246,6 +273,7 @@ function patrolDetours() {
 
 export function checkGary() {
   runIns();
+  sightingAlerts();
   pursuitKnock();
   patrolDetours();
   answer();

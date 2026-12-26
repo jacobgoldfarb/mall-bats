@@ -2,6 +2,7 @@ import { JOB, type JobId } from './defs';
 import { LAYOUT, idx } from './layout';
 import { nightOrderDay } from './orders';
 import type { Crew, GameState } from './state';
+import { phaseAt } from './time';
 
 export const SPOTTED_HEAT = 15;
 export const PROBATION_HEAT = 25;
@@ -18,6 +19,22 @@ export function nextCatch(s: GameState, c: Crew, heat = c.heat) {
   const offences = guardRecord(s, c);
   if (offences >= 2 || heat + (offences === 1 ? PROBATION_HEAT : 0) >= 100) return 'arrest';
   return offences === 1 ? 'probation' : 'escort';
+}
+
+export function closeCall(s: GameState) {
+  const phase = phaseAt(s.time);
+  if (phase !== 'night' && phase !== 'closing') return;
+  const chased = s.crew.find((c) =>
+    c.layer === 0 && c.state === 'fleeing'
+    && s.npcs.some((n) => n.kind === 'guard' && n.state === 'chase' && n.chaseId === c.id)
+  );
+  if (chased) return chased;
+  // A Bat timing a camera or already heading home needs no recall.
+  return s.crew.find((c) =>
+    c.layer === 0 && !c.climb && c.detect >= 0.5
+    && c.state !== 'away' && c.state !== 'toHome' && c.state !== 'fleeing'
+    && s.npcs.some((n) => n.kind === 'guard' && n.id === c.spottedBy)
+  );
 }
 
 const RAID_SPOTS = ['arcade', 'radiohut', 'stockroom', 'pallets', 'lostfound', 'vending', 'fountain'] as const;

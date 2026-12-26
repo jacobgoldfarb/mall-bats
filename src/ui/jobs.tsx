@@ -1,5 +1,6 @@
 import { execute, staffing, offered } from '../game/commands';
 import { jobArt } from './art';
+import { GUIDE_LEN, guideStep } from '../game/objectives';
 import { dayHeatLabel } from '../game/rules/familiarity';
 import { nightRisk, watchedSpot } from '../game/security';
 import { heatReading, nightWarning } from './format';
@@ -53,7 +54,8 @@ function setJob(s: GameState, c: Crew, shift: Shift, job: JobId) {
 export function openJobs(crewId: number | null, shift?: Shift, scrollToJob?: JobId) {
   draggedCrew = null;
   app.jobsCrew = crewId;
-  app.jobsShift = shift ?? app.jobsShift ?? upcomingShift(app.state!);
+  const step = guideStep(app.state!)?.id;
+  app.jobsShift = shift ?? (step === 'day' || step === 'night' ? step : app.jobsShift) ?? upcomingShift(app.state!);
   app.menu = 'jobs';
   refresh();
   if (scrollToJob) {
@@ -77,6 +79,7 @@ export function JobsMenu({ s }: { s: GameState }) {
   const crew = s.crew.filter((c) => c.state !== 'away');
   const selected = crew.find((c) => c.id === (draggedCrew ?? app.jobsCrew)) ?? null;
   const shift = app.jobsShift!;
+  const step = guideStep(s);
   const level = levelOf(s);
   const jobs = shiftJobs(s, shift);
   const unlocked = (j: JobDef) => level >= j.level || isTipJob(j.id);
@@ -112,6 +115,12 @@ export function JobsMenu({ s }: { s: GameState }) {
             Done<kbd>J</kbd>
           </button>
         </div>
+        {(step?.id === 'day' || step?.id === 'night') && (
+          <div class="job-guide">
+            <b>TO-DO · {step.number}/{GUIDE_LEN}</b> {step.text}
+            {shift !== step.id && <kbd>Tab</kbd>}
+          </div>
+        )}
         <CrewTray s={s} crew={crew} selected={selected} shift={shift} />
         <div class="staff-grid" key={shift}>
           {paired && <CharmPlan s={s} crew={crew} selected={selected} />}
