@@ -1840,6 +1840,11 @@ button:focus-visible {
   color: var(--muted);
 }
 
+.jc-skill {
+  font-size: 14px;
+  color: var(--cream);
+}
+
 .jc-limit {
   font-family: var(--label);
   font-size: 14px;

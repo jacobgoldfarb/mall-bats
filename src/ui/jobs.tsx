@@ -331,8 +331,8 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
           </div>
         )}
         <div class="jc-meta">
-          <span>
-            <SkillIcon stat={statKey} /> {statKey}
+          <span class="jc-skill" title={preview && e ? `${preview.name} · ${e.stat.name} ${e.stat.value}` : undefined}>
+            <SkillIcon stat={statKey} /> Uses {statKey}
             {preview && <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} />}
           </span>
           {!paired && Number.isFinite(cap) && (
