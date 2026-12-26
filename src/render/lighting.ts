@@ -20,10 +20,8 @@ function moonDisc(ctx: Ctx, x: number, y: number, phase: number, lit: number) {
   ctx.translate(x, y);
   ctx.scale(3, 3);
   ctx.beginPath();
-  ctx.fillStyle = '#202443';
   for (let row = -9; row < 9; row++) {
     const edge = Math.round(Math.sqrt(81 - (row + 0.5) ** 2));
-    ctx.fillRect(-edge, row, 2 * edge, 1);
     const width = Math.round(2 * edge * Math.max(0.08, lit));
     ctx.rect(phase < 0.5 ? edge - width : -edge, row, width, 1);
   }
