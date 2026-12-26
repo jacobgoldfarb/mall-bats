@@ -4,7 +4,6 @@ import { GUIDE_LEN, guideStep } from '../game/objectives';
 import { dayHeatLabel } from '../game/rules/familiarity';
 import { nightRisk, watchedSpot } from '../game/security';
 import { heatReading, nightWarning } from './format';
-import { moodStatBonus } from '../game/needs';
 import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
 import { audio } from '../audio/audio';
@@ -17,7 +16,7 @@ import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
 import { crewSprite } from '../render/renderer';
 import { ShiftIcon, SkillIcon } from './icons';
-import { Bar, Dots, LockedLevel, Portrait, SkillRow, STAT_COLOR } from './widgets';
+import { Bar, LockedLevel, Portrait, SkillRow } from './widgets';
 import { routine, scheduledJob, upcomingShift, type Shift } from '../game/orders';
 
 const RISK_TEXT: Record<JobDef['risk'], string> = { none: 'Safe', low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
@@ -331,9 +330,8 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
           </div>
         )}
         <div class="jc-meta">
-          <span class="jc-skill" title={preview && e ? `${preview.name} · ${e.stat.name} ${e.stat.value}` : undefined}>
+          <span class="jc-skill">
             <SkillIcon stat={statKey} /> Uses {statKey}
-            {preview && <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} />}
           </span>
           {!paired && Number.isFinite(cap) && (
             <span>

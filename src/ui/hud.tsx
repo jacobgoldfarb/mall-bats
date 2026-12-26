@@ -11,7 +11,7 @@ import { visitQueue, tileWarning } from '../render/visitPreview';
 import { VisitNotice } from './visit';
 import { forecastInspection, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
-import { moodReport, MEALTIME_PRICE, LOW_MOOD, MEAL_HOURS, mealNeed } from '../game/needs';
+import { moodReport, MEALTIME_PRICE, LOW_MOOD, mealNeed } from '../game/needs';
 import { feedBlocked, KNOCK_RANGE, knockBlocked } from '../game/npc';
 import { GUIDE_LEN, guideStep, objectiveProgress } from '../game/objectives';
 import { canAfford, levelOf, suspicionGain } from '../game/ops';
@@ -116,24 +116,16 @@ const portionsLabel = (count: number) => `${count} ${count === 1 ? 'portion' : '
 
 function FoodStat({ s, cap }: { s: GameState; cap: number }) {
   const hungry = s.missedMeals > 0;
-  const need = mealNeed(s);
-  const short = Math.max(0, need - s.food);
-  const meals = need ? Math.floor(s.food / need) : 0;
-  const next = MEAL_HOURS.find((h) => h * 60 > s.time % 1440) ?? MEAL_HOURS[0];
-  const title = [
-    need && `${portionsLabel(need)} at ${formatClock(next * 60)}`,
-    short ? `Emergency burgers · ${money(short * MEALTIME_PRICE)}` : '',
-  ].filter(Boolean).join('\n');
-  const supply = !need ? 'Food' : meals === 1 ? '1 meal' : meals + ' meals';
+  const short = Math.max(0, mealNeed(s) - s.food);
   return (
     <div class={`stat food ${hungry || short * MEALTIME_PRICE > s.cash ? 'empty' : short ? 'short' : s.food >= cap ? 'full' : ''}`}
-      title={title}
+      title="Each Bat eats breakfast and dinner every day."
     >
       <Icon name="food" />
       <div>
         <b>{Math.floor(s.food)}</b>
         <Delta value={s.food} scope={s} />
-        <small>{hungry ? 'Hungry' : supply}</small>
+        <small>{hungry ? 'Hungry' : `Food /${cap}`}</small>
       </div>
     </div>
   );
