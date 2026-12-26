@@ -964,14 +964,6 @@
     "base": 26
    }
   ],
-  "build.out_of_order": [
-   {
-    "file": "build.out_of_order.png",
-    "w": 25,
-    "h": 37,
-    "base": 25
-   }
-  ],
   "build.tamagotchi": [
    {
     "file": "build.tamagotchi.png",

@@ -302,21 +302,10 @@ function markFloorAvoid(s: GameState) {
   }
 }
 
-export const cameraBagged = (s: GameState, cam: { x: number; y: number }) =>
-  s.objects.some((o) =>
-    o.type === 'out_of_order' && o.delivered && Math.hypot(o.x + 0.5 - cam.x, o.y + 0.5 - cam.y) <= OUT_OF_ORDER_REACH + 0.75
-  );
-
-export const cameraLive = (s: GameState, cam: { x: number; y: number; active: boolean }) => cam.active && !cameraBagged(s, cam);
-
-export const OUT_OF_ORDER_REACH = 1;
-
-function canPlaceFloor(s: GameState, type: BuildId, x: number, y: number): string | null {
+function canPlaceFloor(s: GameState, x: number, y: number): string | null {
   const i = idx(x, y);
   if (!mallWalkable(i) || LAYOUT.rooms[LAYOUT.roomAt[i]].kind === 'outside') return 'Needs open mall floor';
   if (getDerived(s).floorAt.has(i)) return 'Something is already set up here';
-  if (type === 'out_of_order' && !s.cameras.some((c) => c.active && Math.hypot(c.x - x - 0.5, c.y - y - 0.5) <= OUT_OF_ORDER_REACH + 0.75))
-    return 'Must be right next to a camera';
   return null;
 }
 
@@ -345,7 +334,7 @@ export const SKIMMABLE = ['store', 'food', 'foodcourt'];
 
 export function canPlace(s: GameState, type: BuildId, x: number, y: number, moving?: Placed): string | null {
   if (!inBounds(x, y)) return 'Out of bounds';
-  if (BUILD[type].floor) return canPlaceFloor(s, type, x, y);
+  if (BUILD[type].floor) return canPlaceFloor(s, x, y);
   const i = idx(x, y);
   const def = BUILD[type];
   const ck = LAYOUT.ceilingKind[i];
@@ -735,9 +724,7 @@ export const CAMERA_RANGE = 7;
 
 export function cameraWatching(s: GameState, x: number, y: number): boolean {
   if ((s.flags.blackoutUntil ?? 0) > s.time) return false;
-  return s.cameras.some((c) =>
-    cameraLive(s, c) && coneSees(c.x, c.y, cameraAngle(c, s.time), CAMERA_FOV + 0.15, CAMERA_RANGE + 0.5, x, y, 0) > 0
-  );
+  return s.cameras.some((c) => c.active && coneSees(c.x, c.y, cameraAngle(c, s.time), CAMERA_FOV + 0.15, CAMERA_RANGE + 0.5, x, y, 0) > 0);
 }
 
 const TALL = new Set([

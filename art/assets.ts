@@ -239,8 +239,6 @@ export const ASSETS: AssetSpec[] = [
     32,
     48,
   ], 22),
-  build('out_of_order', 'white paper grocery bag with OUT OF ORDER handwritten in black marker, taped shut', 'a strip of silver duct tape',
-    [32, 40], 22),
   build('tamagotchi', 'tiny egg shaped pink tamagotchi toy with a small lcd screen lying on the floor', 'a keychain loop', [32, 32], 12),
   build('bunk', 'salvaged metal bunk bed with mismatched blankets', 'a band poster taped on', [64, 64], 50),
   build('xmas', 'colorful christmas string lights strung between two broom handles', 'a single tinsel strand', [64, 48], 54),

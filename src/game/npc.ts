@@ -11,8 +11,8 @@ import { suspicionLevel, log, notify, rand, raiseSuspicion, sfx, transmit } from
 import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
 import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
 import { dayOf, mallHours, minuteOfDay, phaseAt, type Phase } from './time';
-import { originalStoreOpen, ACCESS_SHOPPER, ACCESS_STAFF, CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, coneSees, getDerived,
-  lineOfSight, mallWalkable, removeObjects, nearestWalkableInRoom, nodeOf, roomTiles } from './world';
+import { originalStoreOpen, ACCESS_SHOPPER, ACCESS_STAFF, CAMERA_FOV, CAMERA_RANGE, cameraAngle, coneSees, getDerived, lineOfSight,
+  mallWalkable, removeObjects, nearestWalkableInRoom, nodeOf, roomTiles } from './world';
 import { dispatchInspector, updateInspector } from './inspections/lifecycle';
 
 export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extra: Partial<Npc> = {}): Npc {
@@ -452,29 +452,13 @@ export function updateCrewDanger(s: GameState) {
   }
   if ((s.flags.blackoutUntil ?? 0) > s.time) return;
   for (const cam of s.cameras) {
-    if (!cameraLive(s, cam)) continue;
+    if (!cam.active) continue;
     markDanger(crewDanger, cam.x, cam.y, CAMERA_RANGE,
       (x, y) => (coneSees(cam.x, cam.y, cam.angle, CAMERA_FOV + cam.sweep * 2, CAMERA_RANGE, x, y, 0) > 0 ? CAMERA_DANGER : 0));
   }
 }
 
 const SPOTTED_SUSPICION = 4;
-const BAG_SPOT_RANGE = 2.5;
-
-function segmentDistance(px: number, py: number, a: Waypoint, b: Waypoint): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const t = dx || dy ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy))) : 0;
-  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
-}
-
-export function onPatrolRoute(x: number, y: number): boolean {
-  return [...LAYOUT.nightRoutes, LAYOUT.dayRoute].some((route) =>
-    route.some((wp, i) => segmentDistance(x, y, wp, route[(i + 1) % route.length]) < BAG_SPOT_RANGE)
-  );
-}
-const BAG_SUSPICION = 4;
-const BAG_FEED_NOTICED_PER_HOUR = 0.04;
 const DECOY_REACH = 1.2;
 
 export function updateMallItems(s: GameState) {
@@ -492,19 +476,6 @@ export function updateMallItems(s: GameState) {
       }
       removeFloorItem(s, o, `The janitor folded up your ${BUILD[o.type].name}.`);
       continue;
-    }
-    if (o.type === 'out_of_order') {
-      const guard = s.npcs.find((n) =>
-        (n.kind === 'guard' || n.kind === 'dayguard') && n.state !== 'asleep' && n.state !== 'offduty'
-        && Math.hypot(n.x - o.x - 0.5, n.y - o.y - 0.5) < BAG_SPOT_RANGE
-      );
-      if (guard) {
-        removeFloorItem(s, o, `${guard.name} tore the bag off a camera.`, 'warn');
-        raiseSuspicion(s, BAG_SUSPICION, `${guard.name} found a bagged camera`);
-      } else if (night && rand(s).chance(BAG_FEED_NOTICED_PER_HOUR / 60)) {
-        removeFloorItem(s, o, 'Someone noticed a dead camera feed. The bag is gone.', 'warn');
-        raiseSuspicion(s, BAG_SUSPICION, 'A camera feed went dark');
-      }
     }
     if (o.type === 'tamagotchi' && night && o.beeping) lureGuard(s, o);
   }
@@ -673,7 +644,7 @@ export function detection(s: GameState, dt: number) {
     }
     if (!blackout) {
       s.cameras.forEach((cam, ci) => {
-        if (!cameraLive(s, cam)) return;
+        if (!cam.active) return;
         const vis = coneSees(cam.x, cam.y, cameraAngle(cam, s.time), CAMERA_FOV, CAMERA_RANGE, c.x, c.y, 0);
         if (vis) {
           rate += 0.55 * vis * stealthMod;

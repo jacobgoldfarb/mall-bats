@@ -5,7 +5,6 @@ import { decoyPrice, inActiveInspection } from '../inspect';
 import { C_OPEN, LAYOUT, N, W, H, idx, inBounds } from '../layout';
 import { remember } from '../needs';
 import { log, sfx, unlock } from '../ops';
-import { onPatrolRoute } from '../npc';
 import type { Crew, GameState, Placed } from '../state';
 import { setDeckTile, removeObjects, relocateObject, addObject, canPlace, getDerived, originalStoreOpen, revalidateRoutes,
   trimStorage } from '../world';
@@ -69,8 +68,6 @@ export function placeObject(s: GameState, type: BuildId, x: number, y: number, f
     return null;
   }
   installObject(s, type, x, y, flipped);
-  if (type === 'out_of_order' && onPatrolRoute(x + 0.5, y + 0.5))
-    log(s, "Security walks right past this camera. The bag won't last long.", 'warn', { x, y, layer: 0 });
   return null;
 }
 

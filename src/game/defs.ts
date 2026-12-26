@@ -40,7 +40,6 @@ export type BuildId =
   | 'disco_ball'
   | 'ball_pit'
   | 'wet_floor'
-  | 'out_of_order'
   | 'tamagotchi'
   | 'hotdog'
   | 'portrait'
@@ -117,7 +116,7 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     desc: '+60 food storage. Nothing spoils.', flavor: 'Still has a Dave Matthews Band sticker.' },
   { id: 'foam', name: 'Egg-Crate Foam', category: 'stealth', cost: 16, level: 2, portable: true, walkable: true, insulation: 0.5,
     insulationRadius: 1, desc: 'Muffles noise on this tile and around it.', flavor: 'The secret to every garage band and every squatter.' },
-  { id: 'fan', name: 'Box Fan', category: 'stealth', cost: 22, parts: 10, level: 3, portable: true, power: 8, noise: 0.4,
+  { id: 'fan', name: 'Box Fan', category: 'stealth', cost: 22, parts: 10, level: 3, portable: true, power: 8, noise: 0.15,
     noiseWhen: 'always', fanRadius: 2, desc: 'Clears smell nearby. Hums a little.', flavor: 'Blows the evidence toward NY Fries.' },
   { id: 'tv', name: 'CRT TV + PS2', category: 'living', cost: 120, parts: 15, level: 5, power: 35, comfort: 6, noise: 2.6, noiseWhen: 'use',
     light: 2.4, lightColor: '120,170,255', hangout: 'Playing Vice City', desc: 'Lifts crew Mood. Loud.',
@@ -141,8 +140,6 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
   { id: 'wet_floor', name: 'Wet Floor Sign', category: 'stealth', cost: 15, level: 5, floor: true, lastsDays: 3,
     desc: 'Guards and the janitor walk around it.', flavor: 'CUIDADO. PISO MOJADO. Nobody questions the yellow sign.' },
-  { id: 'out_of_order', name: 'Out of Order Bag', category: 'stealth', cost: 20, level: 5, floor: true,
-    desc: 'Blinds a camera. Eventually someone looks up.', flavor: 'OUT OF ORDER. SORRY FOR THE INCONVENIENCE. — Management' },
   { id: 'tamagotchi', name: 'Beeping Tamagotchi', category: 'stealth', cost: 30, level: 6, floor: true,
     desc: 'Feed it at night and it beeps until a guard comes looking.', flavor: 'It needs feeding. It always needs feeding.' },
   { id: 'periscope', name: 'Periscope', category: 'stealth', cost: 90, parts: 15, level: 5, portable: true, periscope: true,

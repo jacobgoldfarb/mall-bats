@@ -126,5 +126,11 @@ export function checkArchitecture() {
   assert.equal(copy.cash, 1000);
   assert.equal(execute(copy, { type: 'resolveChoice', modalId: modal.id, choice: modal.choices[0].action }), null);
   assert(copy.cash < 1000);
+
+  const bagged = JSON.parse(serializeGame(opening()));
+  const { objects, cash } = structuredClone(bagged);
+  bagged.objects.push({ id: bagged.nextId++, type: 'out_of_order', x: 12, y: 12, powered: true, supplyLoad: 0, tapRoom: -1, usedUntil: 0 });
+  const refunded = deserializeGame(JSON.stringify(bagged))!;
+  assert.deepEqual([refunded.objects, refunded.cash], [objects, cash + 20], 'saves with a retired item still load');
   console.log('ok  simulation isolation, replay, commands, saves and imports');
 }

@@ -35,7 +35,7 @@ import { drawHeatMap } from './heat';
 import type { Crew, GameState, Inspection, Npc, Placed } from '../game/state';
 import { dayOf, minuteOfDay, phaseAt } from '../game/time';
 import { type InspectionForecast, SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
-import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
+import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, getDerived, previewPower, sightPolygon } from '../game/world';
 import { popupName } from '../game/storefronts';
 import { noiseCoverFactor, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx,
@@ -1088,7 +1088,7 @@ export class Renderer {
     if (map && s.npcs.some((n) => n.kind === 'guard' && n.route === 1 && n.state !== 'offduty')) this.drawPatrolRoute(1);
     if (night && (s.flags.blackoutUntil ?? 0) <= s.time) {
       for (const c of s.cameras) {
-        if (!cameraLive(s, c)) continue;
+        if (!c.active) continue;
         ctx.beginPath();
         this.conePath(ctx, c.x, c.y, cameraAngle(c, s.time), CAMERA_FOV, CAMERA_RANGE);
         ctx.fillStyle = 'rgba(255,40,40,0.10)';

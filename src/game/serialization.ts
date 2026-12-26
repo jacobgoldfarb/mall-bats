@@ -83,6 +83,17 @@ function upgradeFromV6(s: GameState) {
   s.version = SAVE_VERSION;
 }
 
+const RETIRED_ITEMS: Record<string, number> = { out_of_order: 20 };
+
+// Items cut from the game are bought back at full price so their saves still load.
+function buyBackRetired(s: GameState) {
+  s.objects = s.objects.filter((o) => {
+    if (!Object.hasOwn(RETIRED_ITEMS, o.type)) return true;
+    s.cash += RETIRED_ITEMS[o.type];
+    return false;
+  });
+}
+
 export function deserializeGame(raw: string): GameState | null {
   try {
     const s = JSON.parse(raw) as GameState & { sampled?: { noise: [number, number][]; danger: [number, number][] } };
@@ -90,8 +101,9 @@ export function deserializeGame(raw: string): GameState | null {
       || !Array.isArray(s.deck) || s.deck.length !== N || !Array.isArray(s.smell) || s.smell.length !== N
       || !Array.isArray(s.rooms) || s.rooms.length !== LAYOUT.rooms.length
       || ![s.crew, s.objects, s.npcs, s.inspections, s.cameras, s.log, s.modals, s.achievements, s.dailyIncome].every(Array.isArray)
-      || !s.flags || !s.gary || !s.pools || !s.business || !s.stats
-      || s.objects.some((o) => !Object.hasOwn(BUILD, o.type))) return null;
+      || !s.flags || !s.gary || !s.pools || !s.business || !s.stats) return null;
+    buyBackRetired(s);
+    if (s.objects.some((o) => !Object.hasOwn(BUILD, o.type))) return null;
     if (s.pendingMinutes !== undefined && (!Number.isFinite(s.pendingMinutes) || s.pendingMinutes < 0 || s.pendingMinutes >= STEP_MINUTES))
       return null;
     if (s.sampled) {
