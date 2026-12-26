@@ -11,7 +11,7 @@ import { charmRope, coverState, jobBlocked, LIVE_SENSORS, shiftKey, shiftNow } f
 import { BUILD, JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/defs';
 import { powerLoss } from '../game/world';
 import { formatClock } from '../game/time';
-import { blackoutPlan, jobEstimate, shiftHours, shiftStatus } from '../game/jobs';
+import { blackoutPlan, jobEstimate, jobLimitLabel, shiftHours, shiftStatus } from '../game/jobs';
 import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
 import { crewSprite } from '../render/renderer';
@@ -309,7 +309,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
       {event && !paired && (
         <div class="event-strip">
           <span class="event-tag">{event}</span>
-          {score ? `${score.usesLeft} left tonight` : 'Until closing'}
+          {score ? jobLimitLabel(score.usesLeft, 'hauls', shift) : 'Until closing'}
         </div>
       )}
       <div class="jc-top">
@@ -342,7 +342,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
         {e?.returnsStock != null
           ? (
             <div class="jc-limit">
-              <span class="good">{e.returnsStock} left tonight</span>
+              <span class="good">{jobLimitLabel(e.returnsStock, 'parts', shift)}</span>
               {e.limit && ` · ${e.limit}`}
             </div>
           )

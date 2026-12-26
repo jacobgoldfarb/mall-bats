@@ -1,5 +1,6 @@
 import { nightOrderDay, scheduledJob, type Shift } from './orders';
-import { panelTravel, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, POOL_OF, baseCycle, jobUnavailable } from './crew';
+import { panelTravel, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, POOL_UNIT, type PoolUnit, baseCycle,
+  jobUnavailable } from './crew';
 import { JOB, RAID_BONUS, fastRaid, LOT, type JobDef, type JobId } from './defs';
 import { levelOf, projectedSuspicion, suspicionGain } from './ops';
 import { DUMPSTER, VENDING, RADIO_BONUS, PALLET_PARTS, STOCKROOM_GOODS, TINKER_PARTS, GARY_FOOD, BREAKER_SUSPICION, cashTerms, rigSavings,
@@ -118,6 +119,13 @@ export function activeReturnsPageId(s: GameState) {
   return s.flags.returnsPageId;
 }
 
+const singular = { food: 'food', parts: 'part', goods: 'good', searches: 'search', hauls: 'haul' };
+
+export function jobLimitLabel(n: number, unit: PoolUnit | 'hauls', shift: JobDef['shift']) {
+  const amount = unit === 'cash' ? (n ? cash(n) : '<$1') : `${n} ${n === 1 ? singular[unit] : unit}`;
+  return `${amount} left ${shift === 'night' ? 'tonight' : 'today'}`;
+}
+
 function limitText(s: GameState, job: JobId, returnsStock?: number): string | null {
   if (job === 'score' && s.score) {
     const short = (['goods', 'parts'] as const).filter((k) => s.score![k] > freeSpace(s, k));
@@ -126,9 +134,9 @@ function limitText(s: GameState, job: JobId, returnsStock?: number): string | nu
   if (job === 'zalez' && (s.flags.blackoutUntil ?? 0) > s.time)
     return `Sensors off · ${Math.ceil((s.flags.blackoutUntil ?? 0) - s.time)} min left`;
   if (job === 'breakers') return suspicionGain(projectedSuspicion(s, BREAKER_SUSPICION)) + ' Suspicion';
-  const pool = POOL_OF[job];
-  if (pool) {
-    const remaining = s.pools[pool] ?? 0;
+  const unit = POOL_UNIT[job];
+  if (unit) {
+    const remaining = s.pools[job] ?? 0;
     if (remaining <= 0) return null;
     const left = Math.floor(remaining);
     if (job === 'samples' || job === 'pallets') {
@@ -136,7 +144,7 @@ function limitText(s: GameState, job: JobId, returnsStock?: number): string | nu
       if (space < remaining) return space ? `${space} ${space === 1 ? 'fits' : 'fit'} at home` : null;
       if (returnsStock !== undefined) return null;
     }
-    return job === 'fountain' || job === 'arcade' ? `$${left} left today` : `${left} left today`;
+    return jobLimitLabel(left, unit, JOB[job].shift);
   }
   if (job === 'returns' || job === 'kiosk' || job === 'popup' || job === 'listings')
     return s.goods >= 1 ? `${Math.floor(s.goods)} goods in stash` : null;

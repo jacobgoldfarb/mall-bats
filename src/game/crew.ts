@@ -209,21 +209,21 @@ export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
         return `Needs a Rope Drop into ${LAYOUT.rooms[s.score.room].name}`;
       break;
   }
-  const pool = POOL_OF[job];
-  if (pool && (s.pools[pool] ?? 0) <= 0) return 'Picked clean';
+  if (POOL_UNIT[job] && (s.pools[job] ?? 0) <= 0) return 'Picked clean';
   return null;
 }
 
-export const POOL_OF: Partial<Record<JobId, string>> = {
-  fountain: 'fountain',
-  dumpster: 'dumpster',
-  vending: 'vending',
-  arcade: 'arcade',
-  radiohut: 'radiohut',
-  pallets: 'pallets',
-  lostfound: 'lostfound',
-  samples: 'samples',
-  stockroom: 'stockroom',
+export type PoolUnit = Stock | 'cash' | 'searches';
+export const POOL_UNIT: Partial<Record<JobId, PoolUnit>> = {
+  fountain: 'cash',
+  dumpster: 'food',
+  vending: 'food',
+  arcade: 'cash',
+  radiohut: 'parts',
+  pallets: 'parts',
+  lostfound: 'searches',
+  samples: 'food',
+  stockroom: 'goods',
 };
 
 const nightKey = (s: GameState) => dayOf(s.time - 360);

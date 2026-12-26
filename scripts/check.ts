@@ -498,9 +498,26 @@ function jobs() {
   s.totalEarned = levelInfo(s, 4).earned;
   check('Token Shake opens at level 4', assign('arcade') === null);
   s.pools.fountain = 0;
-  check('an empty pool is picked clean', jobBlocked(s, bat, 'fountain') === 'Picked clean');
+  check('an empty pool is picked clean',
+    jobBlocked(s, bat, 'fountain') === 'Picked clean' && jobEstimate(s, bat, 'fountain').limit === null);
   s.pools.fountain = 60;
   check('fountain is open when the pool has coins', jobBlocked(s, bat, 'fountain') === null);
+  s.food = s.parts = 0;
+  for (const [job, amount, label] of [
+    ['fountain', 60, '$60 left tonight'],
+    ['arcade', 0.5, '<$1 left tonight'],
+    ['dumpster', 24, '24 food left tonight'],
+    ['vending', 10, '10 food left tonight'],
+    ['radiohut', 75, '75 parts left tonight'],
+    ['pallets', 1, '1 part left tonight'],
+    ['stockroom', 14, '14 goods left tonight'],
+    ['lostfound', 5, '5 searches left tonight'],
+    ['lostfound', 1, '1 search left tonight'],
+    ['samples', 8, '8 food left today'],
+  ] as const) {
+    s.pools[job] = amount;
+    check(`${job} shows ${label}`, jobEstimate(s, bat, job).limit === label);
+  }
 }
 
 function suspicion() {
