@@ -63,7 +63,7 @@ Browser slot management lives in `src/platform/saves.ts`. The UI, transient feed
 
 ## Crew
 
-Six Bats including the player fill the crew. Away Bats still count. The last admission clears waiting visitors. Further offers and their texts stop while the crew is full. At 100 goodwill with no vacancy Gary stays on patrol as an insider. Existing larger crews keep everyone.
+Six Bats including the player fill the crew. Away Bats still count. Filling the crew clears waiting visitors and stops new ladder arrivals and their texts. At 100 goodwill Gary can always join, even as the seventh Bat, or stay on patrol as an insider. Existing larger crews keep everyone.
 
 `updateCrew` is one function and the first thing it matches wins. An early return skips everything below it. Order:
 

@@ -50,10 +50,25 @@ function fullHouse() {
   runScript(s, MALL_SANTA.day, MALL_SANTA.hour);
   s.gary.affinity = 100;
   dailyCandidates(s);
-  assert(s.gary.insider && !s.gary.recruited);
   assert.equal(s.ladder.length, 0);
   assert.equal(s.pager?.length, pages);
-  assert.equal(s.modals.length, 0);
+  assert.equal(s.modals.length, 1);
+  const offer = deserializeGame(serializeGame(s))!;
+  const modalId = s.modals[0].id;
+  assert.equal(execute(offer, { type: 'resolveChoice', modalId, choice: 'gary_join' }), null);
+  assert.equal(offer.crew.length, MAX_BATS + 1);
+  assert.equal(offer.crew.at(-1)?.archetype, 'gary');
+  assert(offer.gary.recruited && offer.gary.replaced && !offer.gary.insider);
+  const joined = deserializeGame(serializeGame(offer))!;
+  dailyCandidates(joined);
+  offerCandidate(joined, makeCandidate(joined), 'Hey.');
+  assert.equal(joined.crew.length, MAX_BATS + 1);
+  assert.equal(joined.ladder.length, 0);
+  assert.equal(joined.modals.length, 0);
+
+  assert.equal(execute(s, { type: 'resolveChoice', modalId, choice: 'gary_insider' }), null);
+  assert(s.gary.insider && !s.gary.recruited);
+  assert.equal(s.crew.length, MAX_BATS);
   s.crew.pop();
   offerCandidate(s, makeCandidate(s), 'Hey.');
   assert.equal(s.ladder.length, 1);

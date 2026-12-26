@@ -776,11 +776,6 @@ export function randomHourly(s: GameState, hour: number) {
   }
 }
 
-function keepGaryOnPatrol(s: GameState) {
-  s.gary.insider = true;
-  log(s, 'Gary stays on the job. From now on he takes the long way around, and whistles before corners.', 'good');
-}
-
 export function dailyCandidates(s: GameState) {
   // Earlier saves may still have deliveries arranged before a visitor left.
   if (s.contacts?.length) {
@@ -800,7 +795,6 @@ export function dailyCandidates(s: GameState) {
   if (s.gary.affinity >= 100 && !s.flags.garyOffer && !s.gary.recruited) {
     s.flags.garyOffer = 1;
     unlock(s, 'GARY');
-    if (crewFull(s)) return keepGaryOnPatrol(s);
     pushModal(s, {
       title: 'Gary Knows',
       art: 'gary',
@@ -908,7 +902,6 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       sfx(s, 'good');
       return;
     case 'gary_join': {
-      if (crewFull(s)) return keepGaryOnPatrol(s);
       s.gary.recruited = true;
       s.gary.replaced = true;
       clearFriesAssignments(s);
@@ -919,7 +912,9 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       return;
     }
     case 'gary_insider':
-      return keepGaryOnPatrol(s);
+      s.gary.insider = true;
+      log(s, 'Gary stays on the job. From now on he takes the long way around, and whistles before corners.', 'good');
+      return;
   }
 }
 

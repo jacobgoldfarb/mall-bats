@@ -132,13 +132,7 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     s.auctionHistory = balances.map((cash, i) => ({ day: s.lastDay - balances.length + 1 + i, cash }));
     delete s.morningBalances;
   }
-  if (crewFull(s)) {
-    closeLadder(s);
-    if (s.modals.some((m) => m.art === 'gary')) {
-      s.modals = s.modals.filter((m) => m.art !== 'gary');
-      s.gary.insider = true;
-    }
-  }
+  if (crewFull(s)) closeLadder(s);
   if (s.stats.peakCrew >= MAX_BATS && !s.achievements.includes('FULL_HOUSE')) s.achievements.push('FULL_HOUSE');
   for (const modal of s.modals) {
     if (modal.art === 'recruit') {
