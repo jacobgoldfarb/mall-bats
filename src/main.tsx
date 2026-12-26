@@ -161,7 +161,7 @@ function frame(now: number) {
         const dale = activeDale(s);
         if (!watching && dale?.state === 'climbing' && app.watchDale && app.follow === null
           && !app.view.build && !app.view.demolish && !app.view.dragStart && app.selectedObj === null
-          && !s.modals.length && !app.report && !app.auctionOpen && !app.pagerView)
+          && !s.modals.length && !app.report && !app.auctionOpen && !app.phoneView)
         {
           app.view.layer = 1;
           renderer.centerOn(dale.x + 0.5, dale.y + 0.5);
@@ -203,7 +203,7 @@ function frame(now: number) {
 
     while (sfxQueue.length) {
       const sound = sfxQueue.shift()!;
-      if (sound === 'phone') app.pagerBuzzUntil = now + 4700;
+      if (sound === 'phone') app.phoneBuzzUntil = now + 4700;
       audio.play(sound);
     }
     while (noticeQueue.length) toast(noticeQueue.shift()!, 'bad', 4500);

@@ -2,7 +2,7 @@ import { encodeChoice, type ChoiceAction } from './choices';
 import { closeDays, samClosureDay } from './lastShift';
 import { ARCHETYPES, JOB, TENANT_BY_ID, TRAITS, type JobId } from './defs';
 import { inventoryStores, fountainDrained, fountainReopening } from './rules/nightClosures';
-import { BAIL_HOURS, jobBlocked, addCrew, bedCapacity, freeSpace, goTo, makeCandidate } from './crew';
+import { BAIL_HOURS, jobBlocked, addCrew, freeSpace, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
@@ -11,7 +11,7 @@ import { FOOD_PRICE, addMood, mealNeed, roommateEffect } from './needs';
 import { clearFriesAssignments } from './orders';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
-import { AUCTION_DAY, campaignDay, startDay, dayOf, formatClock, formatDate, mallHours, md } from './time';
+import { AUCTION_DAY, HALLOWEEN, MALL_SANTA, campaignDay, startDay, dayOf, formatClock, formatDeadline, mallHours, md } from './time';
 import { ACCESS_STAFF, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
 
 const LADDER_DAYS = 3;
@@ -21,30 +21,27 @@ export function recruitBlocked(s: GameState): string | null {
   return null;
 }
 
-export function showVisitor(s: GameState, v: Visitor) {
+export function visitorBody(s: GameState, v: Visitor) {
   const c = v.candidate;
-  const arch = ARCHETYPES.find((a) => a.id === c.archetype)!;
   const traits = c.traits.map((t) => `${TRAITS[t].name}: ${TRAITS[t].desc}`).join('\n');
-  const short = Math.max(0, 3 - s.food);
-  const foodLabel = short ? `3 food · buy ${short} for $${short * FOOD_PRICE}` : '3 food';
-  const crew = s.crew.filter((b) => b.state !== 'away');
-  const ties = crew.flatMap((b) => {
+  const ties = s.crew.filter((b) => b.state !== 'away').flatMap((b) => {
     const link = roommateEffect(b, c);
     return link ? [b.name + ' · ' + link.text] : [];
   });
-  const bed = bedCapacity(s) > crew.length ? 'Bed available' : 'Sleeping on the floor';
-  const impact = [
-    bed + ' · ' + mealNeed(s) + ' → ' + mealNeed(s, c) + ' food per meal',
-    ...ties,
-  ].join('\n');
-  const waits = `At the ladder until ${formatClock(v.until)} on ${formatDate(dayOf(v.until))}.`;
-  const dots = (n: number) => '●'.repeat(n).padEnd(5, '○');
+  const meals = `${mealNeed(s)} → ${mealNeed(s, c)} food per meal`;
+  const impact = [meals, ...ties, `Until ${formatDeadline(v.until)}`].join('\n');
+  return [v.intro, `"${c.bio}"`, traits, impact].filter(Boolean).join('\n\n');
+}
+
+export function showVisitor(s: GameState, v: Visitor) {
+  const c = v.candidate;
+  const arch = ARCHETYPES.find((a) => a.id === c.archetype)!;
+  const short = Math.max(0, 3 - s.food);
+  const foodLabel = short ? `3 food · buy ${short} for $${short * FOOD_PRICE}` : '3 food';
   pushModal(s, {
     title: `${c.name}, ${arch.title}`,
     art: 'recruit',
-    body: `${v.intro}\n\n"${c.bio}"\n\nStealth ${dots(c.stealth)}   Charm ${dots(c.charm)}   Handy ${dots(c.handy)}${
-      traits ? `\n\n${traits}` : ''
-    }\n\n${impact}\n${waits}`,
+    body: visitorBody(s, v),
     data: { visitor: v.id },
     choices: [
       { label: `Welcome to the ceiling (${foodLabel})`, action: { type: 'recruit' as const, visitorId: v.id },
@@ -61,7 +58,7 @@ export function offerCandidate(s: GameState, c: Candidate, intro: string, referr
   const requests = [
     'hey. got room for one more up there? i’m by the ladder.',
     'earl said to try this number. can i crash with you guys?',
-    'i can sleep on the floor. got space?',
+    'just me and a backpack. got space?',
     'it’s me by the ladder. can we talk about moving in?',
   ];
   v.pageId = phone(s, referral ? '555-0142' : c.name, referral ?? requests[dayOf(s.time) % requests.length], { ...LAYOUT.hatch, layer: 1 });
@@ -222,20 +219,20 @@ const SCRIPT: Scripted[] = [
       ),
   },
   {
-    day: 30,
-    hour: 9,
+    ...HALLOWEEN,
     key: 'halloween',
     run: (s) => {
       const hottest = [...s.crew].filter((c) => c.state !== 'away').sort((a, b) => b.heat - a.heat)[0];
       const spared = hottest && hottest.heat >= HALLOWEEN_NAMES_HEAT
         ? `Officer Dana walked right past ${hottest.name} in a Scream mask.`
         : 'Nobody recognizes anybody today.';
-      s.flags.costumeDay = 30;
+      s.flags.costumeDay = HALLOWEEN.day;
       s.crew.forEach((c) => (c.heat = 0));
       const room = freeSpace(s, 'food');
       const candy = Math.min(12, room);
       s.food += candy;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
+      log(s, "Lava lamps turned up in the clearance bin at Spencer's.", 'info');
       moment(s, 'halloween', 'Halloween at Northgate', candy ? `The candy counts. +${candy} food.` : 'No room in the stash for candy.');
       log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed ${candy} food in candy${candy < 12 ? ' (stash full)' : ''}.`,
         'good');
@@ -257,15 +254,16 @@ const SCRIPT: Scripted[] = [
   } },
   { day: 50, hour: 8, key: 'cold', run: (s) => log(s, 'There was frost on the ducts this morning.', 'warn') },
   {
-    day: 48,
-    hour: 12,
+    ...MALL_SANTA,
     key: 'santa',
-    run: (s) =>
+    run: (s) => {
+      log(s, 'String lights filled the front bins at Zellers.', 'info');
       offerCandidate(
         s,
         makeCandidate(s, 'santa'),
         'The new Mall Santa started today. The OLD Mall Santa is sitting in the food court, still in the suit, eating a pretzel and staring into the middle distance.',
-      ),
+      );
+    },
   },
   { day: afterStart(49, 52), hour: 18, key: 'recruit5', run: offerRecruit },
   {
@@ -816,7 +814,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       s.ladder = s.ladder.filter((x) => x !== v);
       if (v) {
         (s.contacts ??= []).push({ name: v.candidate.name, day: dayOf(s.time) + 2 });
-        log(s, v.candidate.name + ' took your pager number. “I’ll see what I can find out back.”', 'info');
+        log(s, v.candidate.name + ' took your cell number. “I’ll see what I can find out back.”', 'info');
       }
       return;
     }

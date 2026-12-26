@@ -3,7 +3,7 @@ import { checkInspections } from './check-inspections';
 import { checkDiagnostics } from './check-diagnostics';
 import { checkArchitecture } from './check-architecture';
 import { runtime } from '../src/game/engine/runtime';
-import { forkGame } from '../src/game/serialization';
+import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
 import { checkTransitions } from './check-transitions';
 import { checkKingdom } from './check-kingdom';
 import { checkHomeDetails } from './check-home';
@@ -752,6 +752,15 @@ function shifts() {
   check('the call-off ends with the shift', planJob(s, bat) === 'fountain');
   bat.energy = 5;
   check('an exhausted Bat refuses work', planJob(s, bat) === 'rest');
+  bat.timer = 0;
+  updateCrew(s, bat, 0.5);
+  check('exhaustion sends the Bat to bed without cancelling the shift',
+    (bat.state === 'toBed' || bat.state === 'sleeping') && shiftStatus(s, bat, 'night') === 'Too tired to work');
+  for (let minute = 0; minute < 230 && bat.state !== 'toWork'; minute++) {
+    s.time++;
+    updateCrew(s, bat, 1);
+  }
+  check('a rested Bat can return to work before dawn', bat.state === 'toWork' && bat.activeJob === 'fountain');
 }
 
 function reportAt(s: GameState, room: number) {
@@ -1029,9 +1038,15 @@ function playtest() {
     && visitor.pager[0].id === visitor.ladder[0].pageId && visitor.pager[0].focus?.layer === 1);
   showVisitor(visitor, visitor.ladder[0]);
   const m = visitor.modals[0];
-  check('visitors show bed space, meal needs and roommate ties without a mood forecast',
-    m.body.includes('Sleeping on the floor') && m.body.includes('food per meal') && m.body.includes('late-night company')
-      && !/mood forecast|roommates [+-]/i.test(m.body));
+  check('visitors show traits, meals and roommate ties without bed status, skill dots or a mood forecast',
+    m.body.includes('Night Owl') && m.body.includes('Glutton') && m.body.includes('food per meal') && m.body.includes('late-night company')
+      && !/bed available|sleeping on the floor|●|○|mood forecast|roommates [+-]/i.test(m.body));
+  check('visitor deadlines keep the minutes when needed', m.body.endsWith('Until Mon, Oct 18 · 9:35 PM'));
+  const savedOffer = JSON.parse(serializeGame(visitor));
+  savedOffer.modals[0].body = 'Bed available';
+  savedOffer.ladder[0].until = 28 * 1440 + 15 * 60;
+  const body = deserializeGame(JSON.stringify(savedOffer))!.modals[0].body;
+  check('open visitor offers refresh on load', !body.includes('Bed available') && body.endsWith('Until Fri, Oct 29 · 3 PM'));
   resolveModal(visitor, m.id, m.choices[2].action);
   const parts = visitor.parts;
   visitor.time += 2880;
@@ -1059,7 +1074,7 @@ function floorSleep() {
   s.cash = 4;
   showVisitor(s, s.ladder[0]);
   const reply = s.modals[0];
-  check('two Bats can share a home with no beds', reply.body.includes('Sleeping on the floor')
+  check('two Bats can share a home with no beds', !reply.body.includes('Sleeping on the floor')
     && resolveModal(s, reply.id, reply.choices[0].action) && s.crew.length === 2 && !s.ladder.length && s.food === 0 && s.cash === 0);
   const bare = moodReport(s).target;
   s.cash = 100;
@@ -1697,7 +1712,9 @@ function charmTipChecks() {
     updateCrew(s, c, 0.5);
   }
   check('the heist pays out once, ends the tip and triggers the aftermath',
-    s.cash > cash + 1500 && s.pools.zalez === 0 && s.flags.zalezHit === 1 && !s.score && !c.nightOrder && c.nightJob === 'fountain');
+    s.cash > cash + 1500 && s.pools.zalez === 0 && s.flags.zalezHit === 1 && !s.score);
+  check('the Charm runner rests and remains available tonight',
+    assignedJob(s, c) === 'rest' && shiftStatus(s, c, 'night') === null && c.nightJob === 'fountain');
   check('Charm goods are available before the climb home', c.layer === 0 && s.goods === diamonds);
   crewCaught(s, c, 'Gary');
   check('arrest leaves completed rewards intact', c.state === 'away' && s.goods === diamonds && s.cash > cash + 1500);
@@ -1721,11 +1738,51 @@ function gameplayChecks() {
   const tip = forkGame(s);
   tip.time += 17 * 60;
   Object.assign(tip.score!, { cash: 100, goods: 4, parts: 5, usesLeft: 1, needsRope: false });
-  Object.assign(tip.crew[0], { layer: 0, state: 'working', activeJob: 'score', workTimer: 0.5 });
+  Object.assign(tip.crew[0], { x: tip.score!.x + 0.5, y: tip.score!.y + 0.5, layer: 0, state: 'working', activeJob: 'score',
+    workTimer: 0.5 });
   tip.parts = getDerived(tip).partsCap - 2;
   updateCrew(tip, tip.crew[0], 0.5);
   check('one Hot Tip pays cash, goods and only the parts that fit before returning',
     !tip.score && tip.crew[0].layer === 0 && tip.cash > s.cash && tip.goods === 4 && tip.parts === getDerived(tip).partsCap);
+  saveGame(tip, 1);
+  const rested = loadGame(1)!;
+  clearSave(1);
+  const runner = rested.crew[0];
+  rested.time += 90;
+  check('after reload and midnight the finished tip still shows Rest without a recall',
+    assignedJob(rested, runner) === 'rest' && runner.nightJob === 'fountain' && shiftStatus(rested, runner, 'night') === null);
+  check('the same Bat can take a new one-off job that night',
+    execute(rested, { type: 'assignJob', shift: 'night', crewId: runner.id, job: 'breakers' }) === null
+      && planJob(rested, runner) === 'breakers' && runner.nightJob === 'fountain');
+  tip.pools.fountain = 60;
+  const tired = forkGame(tip);
+  tired.crew[0].energy = 5;
+  check('assigning another job cannot turn an exhausted Bat around',
+    execute(tired, { type: 'assignJob', shift: 'night', crewId: tired.crew[0].id, job: 'fountain' }) === null
+      && tired.crew[0].state === 'toHome' && planJob(tired, tired.crew[0]) === 'rest');
+  check('the regular job can be resumed as soon as the tip is finished',
+    execute(tip, { type: 'assignJob', shift: 'night', crewId: tip.crew[0].id, job: 'fountain' }) === null
+      && planJob(tip, tip.crew[0]) === 'fountain');
+  updateCrew(tip, tip.crew[0], 0.5);
+  check('a reassigned Bat goes straight to the new job from the mall floor',
+    tip.crew[0].state === 'toWork' && tip.crew[0].activeJob === 'fountain' && tip.crew[0].layer === 0);
+
+  const team = forkGame(s);
+  team.time += 18 * 60;
+  const partner = addCrew(team, makeCandidate(team, 'goth'));
+  Object.assign(team.score!, { usesLeft: 2, needsRope: false });
+  setAssignment(team, partner, 'night', 'score');
+  const lead = team.crew[0];
+  Object.assign(lead, { layer: 0, state: 'working', activeJob: 'score', workTimer: 0 });
+  updateCrew(team, lead, 0.5);
+  check('a partial haul keeps the Hot Tip active for both Bats',
+    team.score?.usesLeft === 1 && team.crew.every((bat) => assignedJob(team, bat) === 'score'));
+  lead.workTimer = 0;
+  updateCrew(team, lead, 0.5);
+  check('the final haul releases everyone on that tip',
+    !team.score && team.crew.every((bat) => assignedJob(team, bat) === 'rest' && shiftStatus(team, bat, 'night') === null));
+  team.time += 6 * 60;
+  check('temporary Rest expires at dawn', scheduledJob(team, lead, 'night') === 'fountain');
   loaded.score = null;
   loaded.time += 5 * 1440;
   rollNightScore(loaded);
@@ -1736,8 +1793,10 @@ function gameplayChecks() {
   Object.assign(c, { layer: 0, state: 'working', activeJob: 'breakers', workTimer: 0 });
   updateCrew(s, c, 0.5);
   check('breaker trip finishes once and keeps the routine',
-    (s.flags.blackoutUntil ?? 0) > s.time && !c.nightOrder && planJob(s, c) === 'rest' && c.nightJob === 'fountain');
-  check('board explains a called-off shift', shiftStatus(s, c, 'night') === 'Off this shift');
+    (s.flags.blackoutUntil ?? 0) > s.time && assignedJob(s, c) === 'rest' && c.nightJob === 'fountain');
+  check('the electrician is available after the cut', shiftStatus(s, c, 'night') === null);
+  callOff(s, c);
+  check('board explains a deliberate recall', shiftStatus(s, c, 'night') === 'Off this shift');
   s.time += 1440;
   check('next night resumes the routine', planJob(s, c) === 'fountain');
   c.dayJob = 'busk';

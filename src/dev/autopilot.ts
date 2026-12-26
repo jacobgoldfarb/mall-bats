@@ -1,7 +1,7 @@
 import { execute } from '../game/commands';
 // Dev-only autopilot: plays the game in a given style so you can reach realistic states fast.
 // 'good' follows the same plan as scripts/bot.ts (the balance bot).
-import { BUILD, BUILDS, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
+import { BUILD, BUILDS, inBuildCatalogue, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
 import { jobBlocked } from '../game/crew';
 import { recruitBlocked } from '../game/events';
 import { N, W, idx, inBounds } from '../game/layout';
@@ -104,7 +104,7 @@ function manageGood(s: GameState) {
   const reserve = s.crew.length < 3 ? 60 : 20;
   for (const [x, y] of DECK_PLAN) if (s.cash > reserve) execute(s, { type: 'build', item: 'deck', x, y });
   for (const o of OBJ_PLAN) {
-    if (r < BUILD[o.type].level || s.cash < o.minCash + reserve) continue;
+    if (!inBuildCatalogue(s, BUILD[o.type]) || r < BUILD[o.type].level || s.cash < o.minCash + reserve) continue;
     if (s.objects.some((p) => p.x === o.x && p.y === o.y)) continue;
     execute(s, { type: 'build', item: o.type, x: o.x, y: o.y });
   }
@@ -150,7 +150,7 @@ function manageBad(s: GameState) {
 function manageChaotic(s: GameState) {
   const r = levelOf(s);
   for (let i = 0; i < 4; i++) growDeck(s);
-  const buildable = BUILDS.filter((b) => b.level <= r && !b.gift && b.id !== 'deck');
+  const buildable = BUILDS.filter((b) => b.level <= r && inBuildCatalogue(s, b) && b.id !== 'deck');
   for (let i = 0; i < 2; i++) if (chance(0.6)) placeAnywhere(s, pick(buildable).id, 4);
   if (chance(0.06) && s.objects.length) {
     const o = pick(s.objects);

@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { Icon } from './icons';
-import { auctionProgress } from './auctionProgress';
+import { auctionProgress, auctionScale } from './auctionProgress';
 import { app, speedLocked, refresh, selectBuild, selectObject } from '../app';
-import { BUILD, buildName, type BuildId } from '../game/defs';
+import { BUILD, buildName, inBuildCatalogue, type BuildId } from '../game/defs';
 import { canAfford, levelOf } from '../game/ops';
 import type { GameState } from '../game/state';
 import { formatDate } from '../game/time';
@@ -48,7 +48,7 @@ export function AuctionMeter({ s }: { s: GameState }) {
 }
 
 const CHART_WIDTH = 332;
-const PLOT_LEFT = 37;
+const PLOT_LEFT = 43;
 const PLOT_RIGHT = 323;
 const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT;
 const shortDate = (day: number) => formatDate(day).slice(5, -6);
@@ -60,26 +60,26 @@ function AuctionChart({ history, progress }: { history: GameState['auctionHistor
   if (!points.length) return null;
   points.push({ day, cash, bid });
   const start = points[0].day;
-  const peak = Math.max(...points.map((p) => Math.max(p.cash, p.bid ?? 0)));
-  const ceiling = Math.ceil(peak / 10000) * 10000;
+  const { ticks, position } = auctionScale(points);
   const x = (d: number) => PLOT_LEFT + PLOT_WIDTH * (d - start) / (day - start);
-  const y = (value: number) => 99 - 88 * value / ceiling;
+  const y = (value: number) => 99 - 88 * position(value);
   const cashLine = points.map((p) => `${x(p.day)},${y(p.cash)}`).join(' ');
   const bidLine = points.flatMap((p) => p.bid === undefined ? [] : [`${x(p.day)},${y(p.bid)}`]).join(' ');
   const hovered = points.find((p) => p.day === hoverDay);
   const cursor = hovered ?? points.at(-1)!;
   return (
     <div class="auction-chart">
-      <svg viewBox={`0 0 ${CHART_WIDTH} 124`} role="img" aria-label={`Cash and developer’s bid, ${shortDate(start)} to ${shortDate(day)}`}
+      <svg viewBox={`0 0 ${CHART_WIDTH} 124`} role="img"
+        aria-label={`Cash and developer’s bid on a log scale, ${shortDate(start)} to ${shortDate(day)}`}
         onPointerMove={(e) => {
           const bounds = e.currentTarget.getBoundingClientRect();
-          const position = ((e.clientX - bounds.left) * CHART_WIDTH / bounds.width - PLOT_LEFT) / PLOT_WIDTH;
-          setHoverDay(start + Math.round(Math.min(1, Math.max(0, position)) * (day - start)));
+          const fraction = ((e.clientX - bounds.left) * CHART_WIDTH / bounds.width - PLOT_LEFT) / PLOT_WIDTH;
+          setHoverDay(start + Math.round(Math.min(1, Math.max(0, fraction)) * (day - start)));
         }} onPointerLeave={() => setHoverDay(null)}
       >
-        {[0, ceiling / 2, ceiling].map((value) => (
-          <g>
-            <text x="30" y={y(value) + 4} text-anchor="end">{value ? `$${value / 1000}k` : '$0'}</text>
+        {ticks.map((value) => (
+          <g key={value}>
+            <text x={PLOT_LEFT - 6} y={y(value) + 4} text-anchor="end">{value >= 1000 ? `$${value / 1000}k` : money(value)}</text>
             <path d={`M${PLOT_LEFT} ${y(value)}H${PLOT_RIGHT}`} stroke="var(--plum-3)" />
           </g>
         ))}
@@ -152,8 +152,8 @@ function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
             {pending.map((c) => {
               const id = c.wish!;
               const b = BUILD[id];
-              const locked = level < b.level;
               const owned = s.objects.find((o) => o.type === id);
+              const locked = !owned && (!inBuildCatalogue(s, b) || level < b.level);
               const affordable = canAfford(s, b.cost, b.parts);
               return (
                 <button key={c.id} class="wish-pick" disabled={locked} onClick={() => {
@@ -171,7 +171,7 @@ function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
                     {locked
                       ? (
                         <small>
-                          <LockedLevel level={b.level} />
+                          {b.arrival ? shortDate(b.arrival.day) : <LockedLevel level={b.level} />}
                         </small>
                       )
                       : owned

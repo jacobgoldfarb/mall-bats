@@ -1,20 +1,20 @@
 import { execute } from '../../game/commands';
-import { Icon, SkillIcon } from '../icons';
+import { Icon } from '../icons';
 import { app, refresh, toast } from '../../app';
 import { audio } from '../../audio/audio';
 import { assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
-import { BUILD, buildName, COSTUMES, JOB, TRAITS } from '../../game/defs';
+import { BUILD, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { garyCanCover } from '../../game/inspect';
-import { moodStatBonus, roommateEffect } from '../../game/needs';
+import { roommateEffect } from '../../game/needs';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState } from '../../game/state';
 import { dayOf, formatClock, formatDate } from '../../game/time';
 import { crewSprite } from '../../render/renderer';
 import { openJobs } from '../jobs';
-import { Bar, Dots, Portrait } from '../widgets';
-import { money } from '../format';
+import { Bar, Portrait, SkillRow } from '../widgets';
+import { heatReading, money } from '../format';
 
 export function allHome(s: GameState) {
   const error = execute(s, { type: 'callAllHome' });
@@ -87,9 +87,7 @@ function JobSummary({ s, c }: { s: GameState; c: Crew }) {
 }
 
 function coverTitle(c: Crew): string {
-  const cover = coverState(c);
-  if (cover === 'clean') return 'Arrest at 100 Heat.';
-  return cover === 'wanted'
+  return coverState(c) === 'wanted'
     ? `Security has ${c.name}'s photo behind the desk. Arrest at 100 Heat.`
     : `Officer Dana is starting to recognize ${c.name}'s face.`;
 }
@@ -155,21 +153,11 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
         <div class="crew-detail" onClick={(e) => e.stopPropagation()}>
           {c.heat >= 5 && (
             <div class="cover-bar">
-              <small>{Math.floor(c.heat)}/100 · {c.heat >= 60 ? 'Arrest risk at 100' : 'Wanted at 60'}</small>
-              <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label="HEAT" title={coverTitle(c)} />
+              <small>{heatReading(c)}</small>
+              <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label="HEAT" />
             </div>
           )}
-          <div class="statline">
-            <span>
-              <SkillIcon stat="stealth" /> <Dots n={c.stealth} color="#b28dff" bonus={moodStatBonus(s, c, 'stealth')} />
-            </span>
-            <span>
-              <SkillIcon stat="charm" /> <Dots n={c.charm} color="#ff6db3" bonus={moodStatBonus(s, c, 'charm')} />
-            </span>
-            <span>
-              <SkillIcon stat="handy" /> <Dots n={c.handy} color="#ffc93e" bonus={moodStatBonus(s, c, 'handy')} />
-            </span>
-          </div>
+          <SkillRow s={s} crew={c} />
           {(c.traits.length > 0 || c.costume) && (
             <div class="traits">
               {c.costume && <CostumeChip s={s} costume={c.costume} />}
@@ -189,7 +177,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
               </div>
             );
           })}
-          {c.wish && (c.wishDone || level >= BUILD[c.wish].level - 1) && (
+          {c.wish && (c.wishDone || (inBuildCatalogue(s, BUILD[c.wish]) && level >= BUILD[c.wish].level - 1)) && (
             <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
               {c.wishDone ? `Got a ${BUILD[c.wish].name}` : `Wants a ${buildName(BUILD[c.wish], level)}.`}
             </div>

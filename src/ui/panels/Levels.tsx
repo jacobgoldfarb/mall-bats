@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
-import { levelsFor, unlocksAt, type JobDef } from '../../game/defs';
+import { levelsFor, unlocksAt } from '../../game/defs';
 import type { GameState } from '../../game/state';
-import { Icon } from '../icons';
+import { Icon, ShiftIcon } from '../icons';
 import { Bar, BuildIcon } from '../widgets';
 
 export function LevelMeter({ s, level, open, onToggle }: { s: GameState; level: number; open: boolean; onToggle: () => void }) {
@@ -63,7 +63,7 @@ function LevelRow({ title, rank, current }: { title: string; rank: number; curre
               )
               : (
                 <div class="level-activity" key={u.name}>
-                  {u.kind === 'job' ? <ShiftIcon shift={u.shift} /> : <Icon name={u.kind === 'tip' ? 'pager' : 'business'} size={19} />}
+                  {u.kind === 'job' ? <ShiftIcon shift={u.shift} /> : <Icon name={u.kind === 'tip' ? 'phone' : 'business'} size={19} />}
                   {u.name}
                 </div>
               )
@@ -71,25 +71,5 @@ function LevelRow({ title, rank, current }: { title: string; rank: number; curre
         </div>
       )}
     </div>
-  );
-}
-
-function ShiftIcon({ shift }: { shift: JobDef['shift'] }) {
-  const label = shift === 'both' ? 'Day and night' : shift === 'day' ? 'Day shift' : 'Night shift';
-  return (
-    <span class="level-shift" title={label} role="img" aria-label={label}>
-      {shift !== 'night' && (
-        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
-          <path fill="var(--gold)"
-            d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"
-          />
-        </svg>
-      )}
-      {shift !== 'day' && (
-        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
-          <path fill="#a9baff" d="M6 1h2v2H6v5h1v2h2v1h4v-1h2v2h-2v2h-3v1H6v-1H4v-2H2V9H1V6h1V4h2V2h2zM12 1h1v2h2v1h-2v2h-1V4h-2V3h2z" />
-        </svg>
-      )}
-    </span>
   );
 }

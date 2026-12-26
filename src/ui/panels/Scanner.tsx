@@ -101,7 +101,7 @@ export function SuspicionMeter({ s, onToggle }: Feed & { onToggle: () => void })
     <>
       <button class={style + ' radio-preview'} aria-expanded={open} title={BUILD.scanner.name} onClick={onToggle}>
         <i class="radio-side" aria-hidden="true">
-          <i class="pager-led lit" />
+          <i class="radio-led" />
           <i class="radio-grille" />
         </i>
         {status}
@@ -195,7 +195,7 @@ function RadioScanner({ s, channel, tune }: Feed & { channel: RadioChannel; tune
   return (
     <section class="scanner" aria-label={BUILD.scanner.name}>
       <div class="radio-brand">
-        <i class="pager-led lit" />
+        <i class="radio-led" />
         <b>{BUILD.scanner.name}</b> SC–800 <i class="radio-grille" />
       </div>
       <div class="radio-lcd">

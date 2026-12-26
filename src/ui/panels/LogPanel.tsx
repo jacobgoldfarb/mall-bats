@@ -4,23 +4,23 @@ import { useEffect } from 'preact/hooks';
 import { app, focusTile, refresh } from '../../app';
 import { audio } from '../../audio/audio';
 import { garyCanCover } from '../../game/inspect';
-import { campaignDay, dayOf, formatClock, formatDate } from '../../game/time';
+import { campaignDay, dayOf, formatClock, formatDate, formatDeadline } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs';
 import { DogPhoto } from '../art';
 
 const unread = (s: GameState, page: LogEntry) => page.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(page.id);
 
-export function openPager(id?: number) {
-  app.pagerView = { id };
-  app.pagerBuzzUntil = 0;
-  audio.play('click');
+export function openPhone(id?: number) {
+  audio.play(app.phoneView ? 'click' : 'phoneOpen');
+  app.phoneView = { id };
+  app.phoneBuzzUntil = 0;
   refresh();
 }
 
-function closePager() {
-  app.pagerView = null;
-  audio.play('pagerClose');
+export function closePhone() {
+  app.phoneView = null;
+  audio.play('phoneClose');
   refresh();
 }
 
@@ -32,17 +32,6 @@ function Envelope() {
   );
 }
 
-function PagerFace({ lit }: { lit: boolean }) {
-  return (
-    <>
-      <i class={'pager-led' + (lit ? ' lit' : '')} />
-      <strong>NORTHGATE</strong>
-      <span>PG–04</span>
-      <i class="pager-speaker" />
-    </>
-  );
-}
-
 interface Mail {
   s: GameState;
   pages: LogEntry[];
@@ -50,19 +39,19 @@ interface Mail {
   tip?: LogEntry;
 }
 
-function PagerLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: LogEntry }) {
+function PhoneLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: LogEntry }) {
   const visitor = s.ladder.find((v) => v.pageId !== current?.id);
   const hotTip = tip !== current ? tip : undefined;
   if (!visitor && !hotTip) return null;
   return (
-    <div class="pager-links">
+    <div class="phone-links">
       {visitor && (
-        <button onClick={() => openPager(visitor.pageId)} title={`${visitor.candidate.name} is at the ladder`}>
+        <button onClick={() => openPhone(visitor.pageId)} title={`${visitor.candidate.name} is at the ladder`}>
           <Envelope /> Ladder
         </button>
       )}
       {hotTip && (
-        <button onClick={() => openPager(hotTip.id)} title={hotTip.text}>
+        <button onClick={() => openPhone(hotTip.id)} title={hotTip.text}>
           <Envelope /> Hot tip
         </button>
       )}
@@ -70,8 +59,8 @@ function PagerLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: L
   );
 }
 
-function Pager({ s, pages, fresh, tip }: Mail) {
-  const id = app.pagerView?.id ?? fresh[fresh.length - 1]?.id;
+function FlipPhone({ s, pages, fresh, tip }: Mail) {
+  const id = app.phoneView?.id ?? fresh[fresh.length - 1]?.id;
   const index = pages.findIndex((p) => p.id === id);
   const i = index < 0 ? pages.length - 1 : index;
   const page = pages[i];
@@ -81,73 +70,91 @@ function Pager({ s, pages, fresh, tip }: Mail) {
   const visitor = page && s.ladder.find((v) => v.pageId === page.id);
   useEffect(() => {
     // Pin the displayed page even if another comes in while reading.
-    if (!app.pagerView || !page) return;
-    app.pagerView.id = page.id;
+    if (!app.phoneView || !page) return;
+    app.phoneView.id = page.id;
     if (fresh.includes(page)) {
       (s.readPages ??= []).push(page.id);
       refresh();
     }
   }, [s, page?.id]);
   return (
-    <section class="logpanel pager" aria-label="Pocket pager">
-      <div class="pager-case">
-        <div class="pager-brand">
-          <PagerFace lit={!!next} />
-          <PagerLinks s={s} tip={tip} current={page} />
-          <button class="pager-close" onClick={closePager} title="Put away (P)" aria-label="Close pager">×</button>
-        </div>
-        <div class="pager-screen" aria-live="polite">
-          <div class="pager-status">
-            <i class="pager-signal" />
-            <span>{page ? formatDate(dayOf(page.t)).slice(0, -6) : 'STANDBY'}</span>
-            <span>{formatClock(page?.t ?? s.time)}</span>
-            <span>{page ? pages.length - i : 0} / {pages.length}</span>
-            <i class="pager-battery" />
+    <section class="logpanel flip-phone" aria-label="Cellphone">
+      <div class="phone-lid">
+        <i class="earpiece" />
+        <div class="phone-screen" aria-live="polite">
+          <div class="phone-status">
+            <i class="phone-signal" />
+            <span>Messages</span>
+            {page && <span>{pages.length - i}/{pages.length}</span>}
+            <i class="phone-battery" />
           </div>
-          <div class="pager-copy" key={page?.id}>
-            <b>{page?.from ?? 'No messages'}</b>
-            {visitor && <small>Until {formatClock(visitor.until)} · {formatDate(dayOf(visitor.until)).slice(0, -6)}</small>}
-            {page && page === tip && <small>Ends at 6 AM</small>}
-            {page?.from === 'Hot Tip' && page !== tip && <small>Ended</small>}
-            <div>{page?.text ?? 'Standing by.'}</div>
-          </div>
+          {page
+            ? (
+              <>
+                <div class="phone-sender">
+                  <Envelope /> <b>{page.from}</b>
+                </div>
+                <time>{formatDate(dayOf(page.t)).slice(0, -6)} · {formatClock(page.t)}</time>
+                <div class="phone-copy" key={page.id}>{page.text}</div>
+                {visitor && <small>Until {formatDeadline(visitor.until)}</small>}
+                {page === tip && <small>Ends at 6 AM</small>}
+                {page.from === 'Hot Tip' && page !== tip && <small>Ended</small>}
+              </>
+            )
+            : (
+              <div class="phone-empty">
+                <Envelope />No messages
+              </div>
+            )}
         </div>
-        <div class="pager-keys">
-          <button disabled={i <= 0} onClick={() => openPager(pages[i - 1].id)}>◀ Older</button>
-          <button disabled={i >= pages.length - 1} onClick={() => openPager(pages[i + 1].id)}>Newer ▶</button>
-          <button class="pager-next" disabled={!next} onClick={() => next && openPager(next.id)}>Unread {others.length || ''}</button>
-          <button class="pager-locate" disabled={!page?.focus} onClick={() => {
+        <PhoneLinks s={s} tip={tip} current={page} />
+      </div>
+      <div class="phone-base">
+        <div class="phone-hinge" />
+        <div class="phone-keys">
+          <button disabled={i <= 0} onClick={() => openPhone(pages[i - 1].id)}>◀ Older</button>
+          <button class="phone-next" disabled={!next} onClick={() => next && openPhone(next.id)}>
+            <Envelope /> Unread {others.length || ''}
+          </button>
+          <button disabled={i >= pages.length - 1} onClick={() => openPhone(pages[i + 1].id)}>Newer ▶</button>
+          <button class="phone-locate" disabled={!page?.focus} onClick={() => {
             if (!page?.focus) return;
             if (order) locateVisit(order);
             else focusTile(page.focus.x, page.focus.y, page.focus.layer);
-            closePager();
+            closePhone();
           }}>
             Locate
           </button>
           {page && page === tip && (
-            <button class="pager-action" onClick={() => {
-              closePager();
+            <button class="phone-action" onClick={() => {
+              closePhone();
               openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night');
             }}>
               {s.score?.id === 'zalez' ? 'Plan' : 'Assign'}
             </button>
           )}
           {order && garyCanCover(s, order) && (
-            <button class="pager-action" title="Once a week" onClick={() => {
+            <button class="phone-action" title="Once a week" onClick={() => {
               execute(s, { type: 'coverInspection', inspectionId: order.id });
-              closePager();
+              closePhone();
             }}>
               Ask Gary
             </button>
           )}
           {visitor && (
-            <button class="pager-action" onClick={() => {
+            <button class="phone-action" onClick={() => {
               execute(s, { type: 'visit', visitorId: visitor.id });
-              closePager();
+              closePhone();
             }}>
               Reply
             </button>
           )}
+          <button class="phone-close" onClick={closePhone} title="Close phone (P)" aria-label="Close phone">
+            <svg width="20" height="12" viewBox="0 0 10 6" fill="currentColor" aria-hidden="true">
+              <path d="M0 2h1V1h2V0h4v1h2v1h1v3H7V2H3v3H0z" />
+            </svg>
+            End
+          </button>
         </div>
       </div>
     </section>
@@ -155,35 +162,26 @@ function Pager({ s, pages, fresh, tip }: Mail) {
 }
 
 function Pocket({ s, pages, fresh, tip }: Mail) {
-  const now = performance.now();
   const recent = pages[pages.length - 1];
-  const incoming = !!recent && now < app.pagerBuzzUntil;
+  const incoming = !!recent && performance.now() < app.phoneBuzzUntil;
   const preview = incoming ? recent : fresh[fresh.length - 1] ?? recent;
-  const cycle = now % 15000;
-  const display = !preview || cycle > 11500 ? formatClock(s.time) : cycle < 4500 ? preview.from : preview.text;
   return (
-    <div class={'pocket pager' + (incoming ? ' incoming' : '')} key={recent?.id}>
-      <div class="pager-case">
-        <button class="pocket-open" title="Open pocket pager (P)" aria-label={'Open pager, ' + fresh.length + ' unread'}
-          onClick={() => openPager(preview?.id)}
-        >
-          <span class="pager-brand">
-            <PagerFace lit={!!fresh.length} />
-            <kbd>P</kbd>
+    <div class={'pocket' + (incoming ? ' incoming' : '')} key={recent?.id}>
+      <button class="pocket-open" title="Open phone (P)" aria-label={'Open phone, ' + fresh.length + ' unread'}
+        onClick={() => openPhone(preview?.id)}
+      >
+        <kbd>P</kbd>
+        <i class="phone-camera" />
+        <span class="outer-screen">
+          <span class="phone-line">
+            <Envelope />
+            <strong>{preview?.from ?? 'No messages'}</strong>
+            {fresh.length > 0 ? <b>{fresh.length} new</b> : <time>{formatClock(s.time)}</time>}
           </span>
-          <span class="pager-screen">
-            <span class="pager-line">
-              <i class="pager-signal" />
-              <strong class="idle-display">{display}</strong>
-              <strong class="raised-display">{preview?.from ?? formatClock(s.time)}</strong>
-              {fresh.length > 0 && <span class="new-count">{fresh.length} new</span>}
-              <i class="pager-battery" />
-            </span>
-            <span class="pager-snippet">{preview?.text ?? 'No messages'}</span>
-          </span>
-        </button>
-        <PagerLinks s={s} tip={tip} />
-      </div>
+          {preview && <span class="phone-snippet">{preview.text}</span>}
+        </span>
+      </button>
+      <PhoneLinks s={s} tip={tip} />
     </div>
   );
 }
@@ -191,7 +189,7 @@ function Pocket({ s, pages, fresh, tip }: Mail) {
 function Entry({ s, entry: l }: { s: GameState; entry: LogEntry }) {
   const message = l.kind === 'phone';
   const look = () => {
-    if (message) openPager(l.id);
+    if (message) openPhone(l.id);
     else if (l.focus) {
       focusTile(l.focus.x, l.focus.y, l.focus.layer);
       refresh();
@@ -220,37 +218,37 @@ export function LogPanel({ s }: { s: GameState }) {
   const tip = score && score.usesLeft > 0
     ? pages.slice().reverse().find((p) => score.pageId ? p.id === score.pageId : p.from === 'Hot Tip' && p.text.startsWith(score.name))
     : undefined;
-  if (app.pagerView) {
+  if (app.phoneView) {
     // History can still contain a message that rolled off the device.
-    const id = app.pagerView.id;
+    const id = app.phoneView.id;
     const archived = id && !pages.some((p) => p.id === id) && s.log.find((l) => l.id === id && l.kind === 'phone');
-    return <Pager s={s} pages={archived ? [archived, ...pages] : pages} fresh={fresh} tip={tip} />;
+    return <FlipPhone s={s} pages={archived ? [archived, ...pages] : pages} fresh={fresh} tip={tip} />;
   }
   const last = s.log[s.log.length - 1];
   return (
     <section class={'logpanel pocket-dock' + (app.logOpen ? '' : ' mini')}>
-      {app.logOpen
-        ? (
-          <div class="log panel" aria-label="Mall history">
-            {s.log.slice().reverse().map((l) => <Entry s={s} entry={l} key={l.id} />)}
-          </div>
-        )
-        : last && last.kind !== 'phone' && !app.toasts.some((t) => t.moment)
-          && (
-            <div class="activity-line" key={last.id}>
-              <Entry s={s} entry={last} />
-            </div>
-          )}
-      <div class="dock-row">
-        <Pocket s={s} pages={pages} fresh={fresh} tip={tip} />
-        <button class="history-toggle" aria-expanded={app.logOpen} onClick={() => {
-          app.logOpen = !app.logOpen;
-          audio.play('click');
-          refresh();
-        }}>
-          History {app.logOpen ? '▾' : '▴'}
-        </button>
-      </div>
+      {app.logOpen && (
+        <div class="log panel" aria-label="Mall history">
+          {s.log.slice().reverse().map((l) => <Entry s={s} entry={l} key={l.id} />)}
+        </div>
+      )}
+      {!app.logOpen && last && last.kind !== 'phone' && !app.toasts.some((t) => t.moment) && (
+        <div class="activity-line" key={last.id}>
+          <Entry s={s} entry={last} />
+        </div>
+      )}
+      <button class="history-toggle" aria-label="History" title={app.logOpen ? 'Collapse history' : 'Expand history'}
+        aria-expanded={app.logOpen} onClick={() => {
+        app.logOpen = !app.logOpen;
+        audio.play('click');
+        refresh();
+      }}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M2 4h2V2h2V0h4v2h2v2h2v3h-3V5H9V3H7v2H5v2H2zM0 10h16v2H0zM0 14h16v2H0z" />
+        </svg>
+        History
+      </button>
+      <Pocket s={s} pages={pages} fresh={fresh} tip={tip} />
     </section>
   );
 }

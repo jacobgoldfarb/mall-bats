@@ -35,8 +35,17 @@ export function orderDay(s: GameState, job: JobId) {
 
 export function scheduledJob(s: GameState, c: Crew, shift: Shift): JobId {
   const order = shift === 'day' ? c.dayOrder : c.nightOrder;
+  if (shift === 'night' && order?.job === 'rest' && order.day === nightOrderDay(s)) return 'rest';
   if (order && order.day === orderDay(s, order.job)) return order.job;
   return routine(c, shift);
+}
+
+export function finishNightOrder(s: GameState, job: JobId) {
+  const day = nightOrderDay(s);
+  // The last haul ends the order for the whole team. Keep their routines for tomorrow.
+  for (const { nightOrder } of s.crew) {
+    if (nightOrder?.day === day && nightOrder.job === job) nightOrder.job = 'rest';
+  }
 }
 
 export function setAssignment(s: GameState, c: Crew, shift: Shift, job: JobId) {

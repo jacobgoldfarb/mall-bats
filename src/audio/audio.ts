@@ -527,16 +527,20 @@ export class AudioEngine {
       case 'click':
         this.tone(1800, 0.03, 'square', 0.025);
         break;
-      case 'pagerClose':
+      case 'phoneOpen':
+        this.burst(0.03, 1600, 0.11);
+        this.burst(0.04, 3600, 0.17, 0.105);
+        this.tone(740, 0.046, 'triangle', 0.06, 0.11, 350);
+        break;
+      case 'phoneClose':
         this.burst(0.035, 2300, 0.18);
         this.tone(540, 0.048, 'triangle', 0.06, 0.012, 180);
         this.burst(0.026, 980, 0.1, 0.052);
         break;
       case 'phone':
-        for (const delay of [0, 0.23]) {
-          this.tone(108, 0.17, 'sawtooth', 0.021, delay, 128);
-          this.tone(1318, 0.075, 'square', 0.029, delay + 0.045);
-        }
+        this.tone(112, 0.22, 'sawtooth', 0.018, 0, 128);
+        this.tone(1046, 0.095, 'square', 0.026, 0.025);
+        this.tone(1568, 0.18, 'square', 0.022, 0.135);
         break;
       case 'squeak':
         this.tone(1800, 0.15, 'sine', 0.08, 0, 2600);

@@ -27,6 +27,7 @@ Cut on sight:
 
 - Doing arithmetic for the player. Highlight the price they can’t cover. Cut “$13 short” when cash and price are visible.
 - Forecasting hidden targets. A bed preview can show the price and location. Cut “Mood trend” from placement and recruitment.
+- Announcing the next status on a meter. Show “Wanted” when it happens. Keep “Arrest at 100” when the Bat is in danger.
 - Restating what the tab, icon or label already says ("A Bat sets it up on the mall floor" in the Mall tab).
 - Parenthetical rules ("(raises Suspicion a little)", "(5 parts to clear)").
 - "Separate from X", "which means", "so that", "Note:", "Game over."

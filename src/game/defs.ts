@@ -1,5 +1,6 @@
 import type { GameState } from './state';
 import type { SpotId } from './layout';
+import { HALLOWEEN, MALL_SANTA } from './time';
 
 export type BuildId =
   | 'deck'
@@ -55,6 +56,7 @@ export interface BuildDef {
   cost: number;
   parts?: number;
   level: number;
+  arrival?: { day: number; hour: number };
   desc: string;
   flavor: string;
   power?: number;
@@ -117,13 +119,13 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     insulationRadius: 1, desc: 'Muffles noise on this tile and around it.', flavor: 'The secret to every garage band and every squatter.' },
   { id: 'fan', name: 'Box Fan', category: 'stealth', cost: 22, parts: 10, level: 3, portable: true, power: 8, noise: 0.4,
     noiseWhen: 'always', fanRadius: 2, desc: 'Clears smell nearby. Hums a little.', flavor: 'Blows the evidence toward NY Fries.' },
-  { id: 'tv', name: 'CRT TV + PS2', category: 'living', cost: 120, parts: 15, level: 4, power: 35, comfort: 6, noise: 2.6, noiseWhen: 'use',
+  { id: 'tv', name: 'CRT TV + PS2', category: 'living', cost: 120, parts: 15, level: 5, power: 35, comfort: 6, noise: 2.6, noiseWhen: 'use',
     light: 2.4, lightColor: '120,170,255', hangout: 'Playing Vice City', desc: 'Lifts crew Mood. Loud.',
     flavor: 'Vice City, volume down. Mostly.' },
   { id: 'rope', name: 'Rope Drop', category: 'structure', cost: 30, level: 2, drop: true,
     desc: 'A shortcut down into the store below. The loose tile gets noticed.', flavor: 'Mind the gap.' },
-  { id: 'lava_lamp', name: 'Lava Lamp', category: 'living', cost: 30, parts: 5, level: 3, portable: true, power: 4, comfort: 2, light: 2.2,
-    lightColor: '255,90,200', hangout: 'Staring at the lava lamp', desc: 'Lifts crew Mood.',
+  { id: 'lava_lamp', name: 'Lava Lamp', category: 'living', cost: 30, parts: 5, level: 1, arrival: HALLOWEEN, portable: true, power: 4,
+    comfort: 2, light: 2.2, lightColor: '255,90,200', hangout: 'Staring at the lava lamp', desc: 'Lifts crew Mood.',
     flavor: "Spencer's floor model. It wasn't going to buy itself." },
 
   { id: 'workbench', name: 'Workbench', category: 'work', cost: 150, parts: 20, level: 4, power: 30, noise: 3.4, noiseWhen: 'use', light: 2,
@@ -150,8 +152,9 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     flavor: 'Earl patched the hole. You peeled off the tape.' },
   { id: 'bunk', name: 'Bunk Bed', category: 'living', cost: 140, parts: 10, level: 6, beds: 2, comfort: 2, desc: 'Sleeps two.',
     flavor: 'Top bunk is a privilege.' },
-  { id: 'xmas', name: 'String Lights', category: 'living', cost: 25, parts: 5, level: 4, portable: true, power: 6, comfort: 2, light: 2.8,
-    lightColor: '255,120,120', desc: 'Lifts crew Mood.', flavor: 'Left up since December 2002. Most of the bulbs still work.' },
+  { id: 'xmas', name: 'String Lights', category: 'living', cost: 25, parts: 5, level: 1, arrival: MALL_SANTA, portable: true, power: 6,
+    comfort: 2, light: 2.8, lightColor: '255,120,120', desc: 'Lifts crew Mood.',
+    flavor: 'Left up since December 2002. Most of the bulbs still work.' },
 
   { id: 'heater', name: 'Space Heater', category: 'living', cost: 50, parts: 10, level: 6, portable: true, power: 45, light: 1.6,
     lightColor: '255,110,40', desc: 'Keeps the crew warm in winter.', flavor: 'The ducts get cold in winter.' },
@@ -169,12 +172,12 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     desc: 'Lifts crew Mood. Sharpens Handy while hanging out. Loud.', flavor: 'Galaxy "lost" a Galaga.' },
   { id: 'bean_bag', name: 'Bean Bag', category: 'living', cost: 25, level: 2, seat: true, portable: true, comfort: 2,
     hangout: 'Sinking into the bean bag', desc: 'Lifts crew Mood.', flavor: 'Filled with mystery beads. Some of them are Skittles.' },
-  { id: 'card_table', name: 'Card Table', category: 'living', cost: 20, level: 2, portable: true, comfort: 1,
+  { id: 'card_table', name: 'Card Table', category: 'living', cost: 20, level: 4, portable: true, comfort: 1,
     hangout: 'Playing Egyptian Ratscrew', desc: 'Lifts crew Mood.', flavor: 'One leg is a stack of Yellow Pages.' },
-  { id: 'dartboard', name: 'Dartboard', category: 'living', cost: 35, level: 4, comfort: 2, noise: 1.2, noiseWhen: 'use',
+  { id: 'dartboard', name: 'Dartboard', category: 'living', cost: 35, level: 7, comfort: 2, noise: 1.2, noiseWhen: 'use',
     hangout: "Throwing darts at the developer's headshot", desc: 'Lifts crew Mood. Noisy during games.',
     flavor: "The developer's face is pinned to the bullseye." },
-  { id: 'disco_ball', name: 'Disco Ball', category: 'living', cost: 90, parts: 10, level: 6, power: 10, comfort: 4, light: 3,
+  { id: 'disco_ball', name: 'Disco Ball', category: 'living', cost: 90, parts: 10, level: 8, power: 10, comfort: 4, light: 3,
     lightColor: '210,225,255', hangout: 'Practicing the Cha-Cha Slide', desc: 'Lifts crew Mood.',
     flavor: "Rescued from the Spencer's clearance bin. Still spins." },
   { id: 'ball_pit', name: 'Ball Pit', category: 'living', cost: 120, parts: 50, level: 9, seat: true, comfort: 7, noise: 1.5,
@@ -597,6 +600,12 @@ export const KIOSK_LEVEL = 6;
 export const POPUP_LEVEL = 9;
 export const levelInfo = (s: GameState, level: number) => levelsFor(s)[level - 1];
 
+export function inBuildCatalogue(s: Pick<GameState, 'time'>, item: BuildDef) {
+  if (item.gift) return false;
+  const at = item.arrival;
+  return !at || s.time >= at.day * 1440 + at.hour * 60;
+}
+
 export const buildName = (item: BuildDef, level: number) => level < item.level && item.lockedName ? item.lockedName : item.name;
 
 type LevelUnlock =
@@ -608,7 +617,7 @@ export function unlocksAt(level: number, currentLevel = level): LevelUnlock[] {
   if (level > currentLevel + 1) return [];
   const unlocks: LevelUnlock[] = [];
   for (const item of BUILDS) {
-    if (item.level !== level || item.gift) continue;
+    if (item.level !== level || item.gift || item.arrival) continue;
     const name = buildName(item, currentLevel);
     unlocks.push({ kind: 'item', name, sprite: name === item.name ? item.id : null });
   }

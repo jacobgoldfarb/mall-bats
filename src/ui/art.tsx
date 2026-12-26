@@ -72,7 +72,7 @@ export function StoryArt({ s, modal }: { s: GameState; modal: Modal }) {
   if (!src)
     return (
       <div class="modal-art">
-        <Icon name={`art.${art && HIJINX.has(art) ? art : 'pager'}`} size={128} />
+        <Icon name={art && HIJINX.has(art) ? `art.${art}` : 'phone'} size={128} />
       </div>
     );
 

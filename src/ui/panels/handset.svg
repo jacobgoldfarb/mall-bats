@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <!-- Stepped shoulders, chrome lip and recessed blue faceplate -->
+  <path fill="#1b1622" d="M10 0h140v2h5v3h3v5h2v103h-2v4h-4v3H6v-3H2v-4H0V10h2V5h3V2h5z"/>
+  <path fill="#5a6574" d="M10 2h140v2h4v3h2v4h2v101h-2v4h-4v2H8v-2H4v-4H2V11h2V7h2V4h4z"/>
+  <path fill="#cbd3d8" d="M10 2h139v2h3v3h3v4h1v99h-2v4h-4v2H8v-2H4v-4H2V11h2V7h2V4h4z"/>
+  <path fill="#fbf6ec" d="M10 2h137v1H10v2H7v3H5v4H4v93H3V11h1V7h2V4h4z"/>
+  <path fill="#a5afb8" d="M13 5h133v2h4v4h2v97h-3v4H11v-4H8V11h2V7h3z"/>
+  <path fill="#7e8a96" d="M154 15h2v93h-2zm-4 95h4v3h-4zm-139 4h139v2H11z"/>
+  <path fill="#fbf6ec" d="M7 107h2v3h3v1h136v-1h3v-3h2v4h-3v2H10v-2H7z"/>
+  <path fill="#3d4655" d="M13 13h134v1h4v94h-3v3H12v-3H9V14h4z"/>
+  <path fill="#262c38" d="M14 14h132v2h3v91h-3v2H14v-2h-3V16h3z"/>
+  <path fill="#7e8a96" d="M18 6h2v1h-2zm-2 1h2v1h-2zm-2 1h2v1h-2zm7 0h2v1h-2zm-2 1h2v1h-2zm122 103h2v1h-2zm-2 1h2v1h-2z"/>
+</svg>

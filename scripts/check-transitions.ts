@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { auctionProgress } from '../src/ui/auctionProgress';
+import { auctionProgress, auctionScale } from '../src/ui/auctionProgress';
 import { newGame } from '../src/game/create';
 import { execute, offered } from '../src/game/commands';
 import { clearSave, loadGame, saveGame, saveOnExit } from '../src/platform/saves';
@@ -41,6 +41,44 @@ function row(s: GameState, end = 13) {
 
 function downstairs(c: Crew, x: number, y: number) {
   Object.assign(c, { x: x + 0.5, y: y + 0.5, layer: 0, climb: 0 });
+}
+
+function furniturePacing() {
+  function homeAt(level: number) {
+    return unlocksAt(level).flatMap((u) => u.kind === 'item' && u.sprite && BUILD[u.sprite].category === 'living' ? [u.sprite] : []);
+  }
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(homeAt), [
+    ['sleeping_bag', 'crate', 'lamp'],
+    ['bean_bag'],
+    ['futon'],
+    ['card_table'],
+    ['tv'],
+    ['bunk', 'heater'],
+  ]);
+
+  const old = fixture(22);
+  Object.assign(old, { level: 3, totalEarned: 600, parts: 30 });
+  row(old);
+  const table = put(old, 'card_table', 10);
+  const loaded = deserializeGame(serializeGame(old))!;
+  assert.equal(execute(loaded, { type: 'move', objectId: table.id, x: 11, y: 3 }), null);
+  const buy = { type: 'build', item: 'card_table', x: 10, y: 3 } as const;
+  assert.equal(execute(loaded, buy), 'Unavailable');
+  loaded.totalEarned = 1500;
+  assert.equal(execute(loaded, buy), null);
+  const tv = { type: 'build', item: 'tv', x: 12, y: 3 } as const;
+  assert.equal(execute(loaded, tv), 'Unavailable');
+  loaded.totalEarned = 4200;
+  assert.equal(execute(loaded, tv), null);
+
+  for (const [item, day, hour] of [['lava_lamp', 30, 9], ['xmas', 48, 12]] as const) {
+    const s = fixture(day, hour * 60 - 1);
+    row(s, 10);
+    const order = { type: 'build', item, x: 10, y: 3 } as const;
+    assert.equal(execute(s, order), 'Unavailable');
+    s.time++;
+    assert.equal(execute(s, order), null);
+  }
 }
 
 function campaignPacing() {
@@ -180,6 +218,16 @@ function calendar() {
 }
 
 function auctionHistory() {
+  const scale = auctionScale([{ day: 1, cash: 0 }, { day: 2, cash: 100, bid: 49500 }]);
+  assert.deepEqual(scale.ticks, [0, 1, 10, 100, 1000, 10000, 100000]);
+  assert.equal(scale.position(0), 0);
+  assert(scale.position(1) > scale.position(0));
+  assert.equal(scale.position(100), 0.5);
+  assert.equal(scale.position(100000), 1);
+  const late = auctionScale([{ day: 80, cash: 35000, bid: 40000 }]);
+  assert.deepEqual(late.ticks, [10000, 20000, 50000, 100000]);
+  assert(late.position(35000) < late.position(40000));
+
   const s = fixture(60, 359.5);
   const legacy = JSON.parse(serializeGame(s));
   delete legacy.auctionHistory;
@@ -520,6 +568,7 @@ function appliances() {
 
 export function checkTransitions() {
   campaignPacing();
+  furniturePacing();
   calendar();
   auctionHistory();
   winningSave();

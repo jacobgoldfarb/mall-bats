@@ -260,7 +260,7 @@ export async function renderScore() {
   noise(0, 4.7, 0.051, 830, 380, 0.25, side(-0.37));
   sweep(3.28, 1.33, 0.103);
   sound(8, 'phone');
-  sound(11.6, 'pagerClose');
+  sound(11.6, 'phoneClose');
   let note = 0;
   for (const { beat: offset, drag } of purchases) {
     const start = 12 + offset;

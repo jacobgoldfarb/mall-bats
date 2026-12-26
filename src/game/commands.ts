@@ -1,7 +1,7 @@
 import { coverInspection, garyCanCover } from './inspect';
 import { knockCeiling, feedTamagotchi, feedBlocked } from './npc';
-import { BUILD, canRotate, CARPETS, JOB, KIOSK_LEVEL, POPUP_LEVEL, isTipJob, type JobId, type BuildId } from './defs';
-import { MAX_PER_SPOT, callOff, callAllHome, shiftKey, shiftNow } from './crew';
+import { BUILD, inBuildCatalogue, canRotate, CARPETS, JOB, KIOSK_LEVEL, POPUP_LEVEL, isTipJob, type JobId, type BuildId } from './defs';
+import { MAX_PER_SPOT, callOff, callAllHome, planJob, shiftKey, shiftNow } from './crew';
 import { levelOf } from './ops';
 import { orderDay, scheduledJob, routine, setAssignment, type Shift } from './orders';
 import { resolveModal, showVisitor } from './events';
@@ -160,7 +160,13 @@ function apply(s: GameState, a: Single): string | null {
       if (scheduledJob(s, c, a.shift) === a.job) return null;
       const { unavailable } = staffing(s, c, a.shift, a.job);
       if (unavailable) return unavailable;
+      const returningFromOrder = a.shift === 'night' && c.nightOrder?.job === 'rest' && c.state === 'toHome'
+        && c.layer === 0 && !c.hiding && c.climb <= 0;
       setAssignment(s, c, a.shift, a.job);
+      if (returningFromOrder && planJob(s, c) !== 'rest') {
+        c.state = 'idle';
+        c.timer = 0;
+      }
       return null;
     }
     case 'visit': {
@@ -194,7 +200,7 @@ function apply(s: GameState, a: Single): string | null {
       }
       if (!Object.hasOwn(BUILD, a.item)) return 'Unknown item';
       const def = BUILD[a.item];
-      if (def.gift || levelOf(s) < def.level) return 'Unavailable';
+      if (!inBuildCatalogue(s, def) || levelOf(s) < def.level) return 'Unavailable';
       if (a.swatch !== undefined && (!Number.isInteger(a.swatch) || a.swatch < 0 || a.swatch >= CARPETS.length)) return 'Invalid colour';
       return placeObject(s, a.item, a.x, a.y, a.flipped, a.swatch);
     }

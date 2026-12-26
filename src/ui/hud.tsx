@@ -27,7 +27,7 @@ import { Badge, jobArt, Scene, StoryArt } from './art';
 import { Icon } from './icons';
 import { Delta } from './delta';
 import { LevelMeter } from './panels/Levels';
-import { BuildIcon, Portrait, PurchaseButton } from './widgets';
+import { BuildIcon, Portrait, PurchaseButton, SkillRow } from './widgets';
 import { peakHeat, rampGradient, type HeatKind } from '../render/heat';
 import { locateComplaint, SuspicionMeter } from './panels/Scanner';
 import { AuctionMeter } from './auction';
@@ -401,8 +401,6 @@ export function BottomBar({ s }: { s: GameState }) {
     { id: 'smell', label: 'Smell' },
     { id: 'power', label: 'Power' },
   ] as const;
-  const phase = phaseAt(s.time);
-  const knockErr = knockBlocked(s);
   const build = app.view.build;
   const hover = app.view.hover;
   const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? BUILD[build].cost : 0;
@@ -452,27 +450,23 @@ export function BottomBar({ s }: { s: GameState }) {
           </button>
         ))}
       </div>
-      {
-        <button
-          class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
-          disabled={!!knockErr && !app.view.knock}
-          title={knockErr ?? `Knock on a deck or the hatch to lure a guard within ${KNOCK_RANGE} tiles (K)`}
-          onClick={() => {
-            const err = toggleKnock(s);
-            if (err) toast(err, 'bad');
-            audio.play(err ? 'bad' : 'click');
-            refresh();
-          }}
-        >
-          Knock<kbd>K</kbd>
-          {knockErr && (phase === 'closing' || phase === 'night') && !app.view.knock && <small>{knockErr}</small>}
-        </button>
-      }
+      <button
+        class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
+        title={`Knock on a deck or the hatch to lure a guard within ${KNOCK_RANGE} tiles (K)`}
+        onClick={() => {
+          const err = toggleKnock(s);
+          if (err) toast(err, 'bad');
+          audio.play(err ? 'bad' : 'click');
+          refresh();
+        }}
+      >
+        Knock<kbd>K</kbd>
+      </button>
       {(app.view.overlay === 'noise' || app.view.overlay === 'smell') && <HeatLegend s={s} kind={app.view.overlay} />}
       {app.view.knock
         ? (
           <div class="hint active">
-            {knockErr ?? 'Pick a deck or the hatch.'}
+            Pick a deck or the hatch.
             <span>
               <kbd>RMB</kbd>/<kbd>Esc</kbd> stop
             </span>
@@ -957,11 +951,13 @@ export function SelectedObject({ s }: { s: GameState }) {
 export function ModalView({ s }: { s: GameState }) {
   const m = s.modals[0];
   if (!m) return null;
+  const visitor = m.art === 'recruit' && s.ladder.find((v) => v.id === m.data?.visitor);
   return (
     <div class="modal-wrap">
       <div class="modal panel story-modal" key={m.id}>
         <StoryArt s={s} modal={m} />
         <h2>{m.title}</h2>
+        {visitor && <SkillRow candidate={visitor.candidate} />}
         <div class="modal-body">{m.body.split('\n').map((p) => (p ? <p>{p}</p> : <br />))}</div>
         <div class="modal-choices">
           {m.choices.map((c) => (

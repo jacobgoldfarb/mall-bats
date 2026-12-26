@@ -22,8 +22,8 @@ export function startGame(s: GameState, slot = app.slot) {
   clearFeedback(s);
   resetView();
   app.state = s;
-  app.pagerView = null;
-  app.pagerBuzzUntil = 0;
+  app.phoneView = null;
+  app.phoneBuzzUntil = 0;
   app.slot = slot;
   app.closeCall = null;
   app.closeUntil = 0;
@@ -436,7 +436,7 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              Night shift pages you when a ceiling check is booked. The Bats hide on their own, but Dale can still spot a bed from his
+              Night shift texts you when a ceiling check is booked. The Bats hide on their own, but Dale can still spot a bed from his
               ladder. Police can tear up your home.
             </p>
           </section>
@@ -485,8 +485,7 @@ function Help() {
               <Icon name="work" /> Jobs
             </h4>
             <p>
-              Give each Bat a day and night job on the <b>Job Board</b> (J). Risky jobs and close calls get a Bat <b>Noticed</b>, then{' '}
-              <b>Wanted</b>. At 100 Heat, Officer Dana makes an arrest.
+              Give each Bat a day and night job on the <b>Job Board</b> (J). At 100 Heat, Officer Dana makes an arrest.
             </p>
           </section>
           <section>
@@ -507,18 +506,17 @@ function Help() {
           </section>
           <section>
             <h4>
-              <Icon name="pager" /> Pager
+              <Icon name="phone" /> Cellphone
             </h4>
             <p>
-              Press <b>P</b> for messages from your contacts. <b>Reply</b>{' '}
-              to meet someone at the ladder. A flashing envelope means there's a hot tip for tonight. Open <b>History</b>{' '}
-              for missed pages and PA announcements.
+              Press <b>P</b> to read your texts. Choose <b>Reply</b> to meet someone at the ladder. <b>History</b>{' '}
+              keeps older texts and PA announcements.
             </p>
           </section>
           <section>
             <h4>Controls</h4>
             <p>
-              Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Pager · B Build · Delete or Backspace to
+              Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Phone · B Build · Delete or Backspace to
               remove · M Move · R Rotate or change carpet colour · K Knock to lure guards · G All home · O cycle overlays · X toggle x-ray
               (or hold Alt) · Esc for the menu
             </p>

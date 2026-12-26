@@ -6,8 +6,8 @@ import { getDerived } from './world';
 
 export const rand = (s: GameState) => runtime(s).rand;
 
-export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'pagerClose'
-  | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
+export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'phoneOpen'
+  | 'phoneClose' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
 
 export const sfx = (s: GameState, name: Sfx) => {
   const { sfxQueue } = runtime(s);

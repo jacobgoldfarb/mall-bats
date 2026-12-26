@@ -1,5 +1,6 @@
 import { execute, staffing, offered } from '../game/commands';
 import { jobArt } from './art';
+import { heatReading } from './format';
 import { moodStatBonus } from '../game/needs';
 import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
@@ -12,13 +13,11 @@ import { blackoutPlan, jobEstimate, shiftHours, shiftStatus } from '../game/jobs
 import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
 import { crewSprite } from '../render/renderer';
-import { SkillIcon } from './icons';
-import { Bar, Dots, LockedLevel, Portrait } from './widgets';
+import { ShiftIcon, SkillIcon } from './icons';
+import { Bar, Dots, LockedLevel, Portrait, SkillRow, STAT_COLOR } from './widgets';
 import { routine, scheduledJob, upcomingShift, type Shift } from '../game/orders';
 
 const RISK_TEXT: Record<JobDef['risk'], string> = { none: 'Safe', low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
-const STAT_COLOR = { stealth: '#b28dff', charm: '#ff6db3', handy: '#ffc93e' };
-const STATS = ['stealth', 'charm', 'handy'] as const;
 
 let draggedCrew: number | null = null;
 
@@ -112,7 +111,7 @@ export function JobsMenu({ s }: { s: GameState }) {
           {regular.map((def) => <StaffCard key={def.id} s={s} def={def} crew={crew} selected={selected} shift={shift} />)}
           {locked.filter((j) => j.level === nextLevel).map((j) => (
             <div key={j.id} class="staff-card next-job" title={j.desc}>
-              <b>{j.name}</b>
+              <b>{j.name}{j.shift === 'both' && <ShiftIcon shift={j.shift} />}</b>
               <LockedLevel level={j.level} />
             </div>
           ))}
@@ -121,7 +120,8 @@ export function JobsMenu({ s }: { s: GameState }) {
           <div class="locked-row">
             {locked.filter((j) => j.level > nextLevel).map((def) => (
               <span title={def.desc}>
-                {def.name} <i>· LV {def.level}</i>
+                {def.name}
+                {def.shift === 'both' && <ShiftIcon shift={def.shift} />} <i>· LV {def.level}</i>
               </span>
             ))}
           </div>
@@ -195,7 +195,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
     <div class="crew-tray">
       <div class="tray-head">
         <span class="tray-label">
-          {selected && shift === 'day' && `${selected.name} · Heat ${Math.floor(selected.heat)}/100`}
+          {selected && shift === 'day' && `${selected.name} · Heat ${heatReading(selected)}`}
           {crew.length > 1 && (
             <>
               {' '}
@@ -230,20 +230,13 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
               <Portrait look={c.look} sprite={crewSprite(c)} size={32} bg={c.layer === 0 ? '#3a1a2a' : '#1a2040'} />
               <div class="chip-body">
                 <div class="chip-name">
-                  <b title={`Heat ${Math.floor(c.heat)}/100 · Wanted at 60 · risk of arrest at 100`}>{c.name}</b>
+                  <b title={selected === c && shift === 'day' ? undefined : `Heat ${heatReading(c)}`}>{c.name}</b>
                   {cover !== 'clean' && <i class={`cover-badge ${cover}`}>{cover === 'wanted' ? 'WANTED' : 'NOTICED'}</i>}
                 </div>
                 <small class={status ? 'waiting' : ''} title={status ? `${JOB[job].name} · ${status}` : JOB[job].name}>
                   {status ?? JOB[job].name}
                 </small>
-                <div class="chip-stats">
-                  {STATS.map((st) => (
-                    <span title={st}>
-                      <SkillIcon stat={st} />
-                      <Dots n={c[st]} color={STAT_COLOR[st]} bonus={moodStatBonus(s, c, st)} />
-                    </span>
-                  ))}
-                </div>
+                <SkillRow s={s} crew={c} compact />
                 <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} title={`Energy ${Math.round(c.energy)}`} />
               </div>
             </div>
@@ -308,7 +301,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
           </div>
         )}
         <div class="jc-head">
-          <b>{title}</b>
+          <b>{title}{def.shift === 'both' && <ShiftIcon shift={def.shift} />}</b>
           {risk && <i class={`risk ${risk}`}>{RISK_TEXT[risk]}</i>}
         </div>
         {e && <div class="jc-yield">{e.yields}</div>}

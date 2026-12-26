@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { BuildId } from '../game/defs';
-import { statWithMood } from '../game/needs';
-import type { Look } from '../game/state';
+import { moodStatBonus, statWithMood } from '../game/needs';
+import type { Candidate, Crew, GameState, Look } from '../game/state';
+import { SkillIcon } from './icons';
 import { drawPerson } from '../render/draw';
 import { isoX, isoY } from '../render/iso';
 import { drawBuildable } from '../render/objects';
@@ -90,6 +91,23 @@ export function Bar({ value, color, label, title }: { value: number; color: stri
       <div class="bar-track">
         <div class="bar-fill" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color }} />
       </div>
+    </div>
+  );
+}
+
+export const STAT_COLOR = { stealth: '#b28dff', charm: '#ff6db3', handy: '#ffc93e' };
+const STATS = ['stealth', 'charm', 'handy'] as const;
+
+export function SkillRow(props: { candidate: Candidate } | { s: GameState; crew: Crew; compact?: boolean }) {
+  const person = 'crew' in props ? props.crew : props.candidate;
+  return (
+    <div class={'compact' in props && props.compact ? 'chip-stats' : 'statline'}>
+      {STATS.map((stat) => (
+        <span key={stat} title={stat}>
+          <SkillIcon stat={stat} />
+          <Dots n={person[stat]} color={STAT_COLOR[stat]} bonus={'crew' in props ? moodStatBonus(props.s, props.crew, stat) : 0} />
+        </span>
+      ))}
     </div>
   );
 }

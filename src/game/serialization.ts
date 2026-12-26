@@ -3,7 +3,7 @@ import { decodeChoice, encodeChoice } from './choices';
 import { SAVE_VERSION } from './create';
 import { runtime } from './engine/runtime';
 import { repairRecruitNames } from './recruit';
-import { recruitBlocked } from './events';
+import { recruitBlocked, visitorBody } from './events';
 import { earn, log } from './ops';
 import { clearFriesAssignments, migrateAssignment } from './orders';
 import { ARCHETYPE_WISH, BUILD, GARY_STEALTH } from './defs';
@@ -119,12 +119,17 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     s.auctionHistory = balances.map((cash, i) => ({ day: s.lastDay - balances.length + 1 + i, cash }));
     delete s.morningBalances;
   }
-  for (const modal of s.modals)
+  for (const modal of s.modals) {
+    if (modal.art === 'recruit') {
+      const visitor = s.ladder.find((v) => v.id === modal.data?.visitor);
+      if (visitor) modal.body = visitorBody(s, visitor);
+    }
     for (const c of modal.choices) {
       if (typeof c.action !== 'string') return null;
       c.action = decodeChoice(c.action);
       if (typeof c.action !== 'string' && c.action.type === 'recruit') c.disabled = recruitBlocked(s) ?? undefined;
     }
+  }
   repairRecruitNames(s);
   if (s.gary.recruited) clearFriesAssignments(s);
   // Older saves could keep a visitor after their page rolled off the pager.

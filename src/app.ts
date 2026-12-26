@@ -34,8 +34,8 @@ export interface AppState {
   levelUp: { level: number; until: number } | null;
   renderer: Renderer | null;
   logOpen: boolean;
-  pagerBuzzUntil: number;
-  pagerView: { id?: number } | null;
+  phoneBuzzUntil: number;
+  phoneView: { id?: number } | null;
   objectiveOpen: boolean;
   report?: 'mood' | 'security' | 'stock' | 'levels';
   crewExpanded: number | null;
@@ -90,8 +90,8 @@ export const app: AppState = {
   levelUp: null,
   renderer: null,
   logOpen: false,
-  pagerBuzzUntil: 0,
-  pagerView: null,
+  phoneBuzzUntil: 0,
+  phoneView: null,
   objectiveOpen: true,
   crewExpanded: null,
   follow: null,

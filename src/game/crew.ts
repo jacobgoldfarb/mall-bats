@@ -8,7 +8,7 @@ import { type CashJob, DUMPSTER, VENDING, RADIO_BONUS, PALLET_PARTS, STOCKROOM_G
   rigSavings, radioParts, goodwill, scoreCash, has, costumeOf, saleTerms, jobSkill, LOST_FOUND } from './rules/rewards';
 export { has, costumeOf, saleTerms, jobSkill, LOST_FOUND, charmValue } from './rules/rewards';
 import { inActiveInspection, activeDale, forecastInspection } from './inspect';
-import { orderDay, scheduledJob, setAssignment } from './orders';
+import { finishNightOrder, orderDay, scheduledJob, setAssignment } from './orders';
 import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, isHomeJob, isTipJob, type JobId } from './defs';
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { remember, addMood, moodRestMult, stat, workMult } from './needs';
@@ -709,11 +709,9 @@ function chooseActivity(s: GameState, c: Crew, job: JobId) {
   if (c.energy > ERRAND_MIN_ENERGY && startErrand(s, c)) return;
   if (canWork) return startWork(s, c, job);
   if (assignedJob(s, c) !== 'rest' && c.calledOff !== shiftKey(s) && jobUnavailable(s, c, assignedJob(s, c)) === TOO_TIRED) {
-    c.calledOff = shiftKey(s);
     const today = dayOf(s.time);
     if ((s.flags[`tired_${c.id}`] ?? -1) !== today) {
-      log(s, `${c.name} is too tired to go out. They're sleeping this shift off.`, 'warn', { x: Math.floor(c.x), y: Math.floor(c.y),
-        layer: 1 });
+      log(s, `${c.name} went to bed exhausted.`, 'warn', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
       s.flags[`tired_${c.id}`] = today;
     }
   }
@@ -1191,13 +1189,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
           if (dayOf(s.time) > c.firstFloorShift) c.regularOnFloor = true;
         }
         if (c.layer === 0 && JOB[job].shift === 'night') c.workedNight = nightKey(s);
-        if (job === 'breakers' || (isTipJob(job) && !more)) {
-          for (const bat of s.crew) {
-            if (bat !== c && bat.nightOrder?.job !== job) continue;
-            bat.calledOff = shiftKey(s);
-            delete bat.nightOrder;
-          }
-        }
+        if (!more && (isTipJob(job) || job === 'breakers')) finishNightOrder(s, job);
         rewardBubble(s, c, before, cash);
         if (!more || planJob(s, c) !== job) {
           c.useObj = -1;

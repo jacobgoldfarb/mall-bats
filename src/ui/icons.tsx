@@ -1,5 +1,10 @@
+import phone from './phone.svg';
+import type { JobDef } from '../game/defs';
+
 const urls = import.meta.glob('../assets/icons/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const ICONS = Object.fromEntries(Object.entries(urls).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url]));
+
+ICONS.phone = phone;
 
 export function Icon({ name, size = 32 }: { name: string; size?: number }) {
   return <img class="icon" src={ICONS[name]} width={size} height={size} alt="" draggable={false} />;
@@ -22,5 +27,25 @@ export function SkillIcon({ stat }: { stat: keyof typeof skills }) {
       <title>{stat}</title>
       <path fill={color} fill-rule="evenodd" d={path} />
     </svg>
+  );
+}
+
+export function ShiftIcon({ shift }: { shift: JobDef['shift'] }) {
+  const label = shift === 'both' ? 'Day and night' : shift === 'day' ? 'Day shift' : 'Night shift';
+  return (
+    <span class="shift-icon" title={label} role="img" aria-label={label}>
+      {shift !== 'night' && (
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="var(--gold)"
+            d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"
+          />
+        </svg>
+      )}
+      {shift !== 'day' && (
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="#a9baff" d="M6 1h2v2H6v5h1v2h2v1h4v-1h2v2h-2v2h-3v1H6v-1H4v-2H2V9H1V6h1V4h2V2h2zM12 1h1v2h2v1h-2v2h-1V4h-2V3h2z" />
+        </svg>
+      )}
+    </span>
   );
 }

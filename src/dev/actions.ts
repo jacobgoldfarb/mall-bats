@@ -1,5 +1,5 @@
 // Dev-only state manipulation. No DOM here, so these can also be driven headless (bun) or from the console.
-import { ARCHETYPES, BUILD, levelInfo, MAX_LEVEL, type BuildId, type Stat } from '../game/defs';
+import { ARCHETYPES, BUILD, inBuildCatalogue, levelInfo, MAX_LEVEL, type BuildId, type Stat } from '../game/defs';
 import { addCrew, callOff, crewCaught, crewLeaves, makeCandidate, startFlee, updateCrew } from '../game/crew';
 import { newGame } from '../game/create';
 import { devEvents, offerCandidate } from '../game/events';
@@ -280,14 +280,18 @@ export async function buildScenario(o: ScenarioOptions, onProgress?: (p: number)
   s.modals = [];
   if (o.stage === 'fresh') return { state: s };
 
+  const time = stage.day * 1440 + stage.hour * 60;
   if (o.mode === 'simulate') {
-    const r = await simulate(s, stage.day * 1440 + stage.hour * 60 - s.time, o.style, onProgress);
+    const r = await simulate(s, time - s.time, o.style, onProgress);
     return { state: s, stopped: r.stopped };
   }
 
   setLevel(s, stage.level);
   for (const [x, y] of DECK_PLAN.slice(0, stage.decks)) freePlace(s, 'deck', x, y);
-  for (const p of OBJ_PLAN) if (BUILD[p.type].level <= stage.level) freePlace(s, p.type, p.x, p.y);
+  for (const p of OBJ_PLAN) {
+    const item = BUILD[p.type];
+    if (item.level <= stage.level && inBuildCatalogue({ time }, item)) freePlace(s, p.type, p.x, p.y);
+  }
   while (s.crew.length < stage.crew) addBat(s);
   completeObjectives(s);
   warpToDay(s, stage.day, stage.hour);

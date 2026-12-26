@@ -4,6 +4,7 @@ import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, start
 import { audio } from './audio/audio';
 import { BUILD, CARPETS } from './game/defs';
 import { openJobs } from './ui/jobs';
+import { openPhone, closePhone } from './ui/panels/LogPanel';
 import { allHome } from './ui/hud';
 import { idx, inBounds } from './game/layout';
 import { haulPose } from './render/haul';
@@ -281,16 +282,13 @@ export function attachInput(canvas: HTMLCanvasElement) {
       }
       case 'p':
       case 'P':
-        app.pagerView = app.pagerView ? null : {};
-        app.pagerBuzzUntil = 0;
-        audio.play(app.pagerView ? 'click' : 'pagerClose');
-        break;
+        if (app.phoneView) closePhone();
+        else openPhone();
+        return;
       case 'Escape':
         if (app.menu !== 'none') app.menu = app.menu === 'pause' || app.menu === 'jobs' ? 'none' : 'pause';
-        else if (app.pagerView) {
-          app.pagerView = null;
-          audio.play('pagerClose');
-        } else if (app.logOpen) app.logOpen = false;
+        else if (app.phoneView) return closePhone();
+        else if (app.logOpen) app.logOpen = false;
         else if (app.report) app.report = undefined;
         else if (app.auctionOpen) app.auctionOpen = false;
         else if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);

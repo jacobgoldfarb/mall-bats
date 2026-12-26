@@ -4,6 +4,8 @@ export const START_YEAR = 2004;
 export const START_MONTH = 9;
 export const START_DATE = 1;
 export const AUCTION_DAY = 91;
+export const HALLOWEEN = { day: 30, hour: 9 };
+export const MALL_SANTA = { day: 48, hour: 12 };
 
 // Calendar days always count from October 1, including in saves and queued orders.
 export const startDay = (s: Pick<GameState, 'campaignVersion'>) => s.campaignVersion === 2 ? 14 : 0;
@@ -21,9 +23,17 @@ export function dateOf(day: number): Date {
 export const dayOf = (t: number) => Math.floor(t / 1440);
 export const minuteOfDay = (t: number) => ((t % 1440) + 1440) % 1440;
 
+function calendarDate(d: Date) {
+  return `${WEEKDAYS[d.getDay()].slice(0, 3)}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+}
+
 export function formatDate(day: number): string {
   const d = dateOf(day);
-  return `${WEEKDAYS[d.getDay()].slice(0, 3)}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  return `${calendarDate(d)}, ${d.getFullYear()}`;
+}
+
+export function formatDeadline(t: number) {
+  return `${calendarDate(dateOf(dayOf(t)))} · ${formatClock(t).replace(':00 ', ' ')}`;
 }
 
 export function formatClock(t: number): string {

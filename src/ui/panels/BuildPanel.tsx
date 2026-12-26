@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'preact/hooks';
 import { app, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
-import { BUILD, BUILDS, buildName, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
+import { BUILD, BUILDS, buildName, inBuildCatalogue, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
   type NookId } from '../../game/defs';
 import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
@@ -40,7 +40,7 @@ export function BuildPanel({ s }: { s: GameState }) {
       </div>
     );
   }
-  const items = BUILDS.filter((b) => b.category === app.buildCategory && !b.gift).sort((a, b) => a.level - b.level);
+  const items = BUILDS.filter((b) => b.category === app.buildCategory && inBuildCatalogue(s, b));
   return (
     <div class="buildpanel panel">
       <div class="panel-head">
