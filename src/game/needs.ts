@@ -96,25 +96,6 @@ export function serveMeal(s: GameState) {
   }
 }
 
-// Count each pair once. The shared mood bonus stays small even with a full crew.
-type Roommate = Pick<Candidate, 'name' | 'traits'>;
-export function roommateEffect(a: Roommate, b: Roommate) {
-  const pair = (t: typeof a.traits[number], u: typeof a.traits[number]) =>
-    (a.traits.includes(t) && b.traits.includes(u)) || (b.traits.includes(t) && a.traits.includes(u));
-  if (pair('lightsleeper', 'snorer') || pair('lightsleeper', 'loud')) return { mood: -2, text: 'too noisy for a light sleeper' };
-  if (pair('nightowl', 'earlybird')) return { mood: -2, text: 'opposite sleep schedules' };
-  if (pair('gearhead', 'returnspro')) return { mood: 2, text: 'fixing returns together' };
-  if (pair('quick', 'quick')) return { mood: 2, text: 'race each other to the hatch' };
-  if (pair('nightowl', 'nightowl')) return { mood: 2, text: 'late-night company' };
-  if (pair('performer', 'salesman')) return { mood: 2, text: 'rehearse sales pitches together' };
-}
-
-export function roommateMood(crew: Roommate[]) {
-  let total = 0;
-  for (let i = 1; i < crew.length; i++) for (let j = 0; j < i; j++) total += roommateEffect(crew[i], crew[j])?.mood ?? 0;
-  return Math.max(-6, Math.min(6, total));
-}
-
 export function moodReport(s: GameState) {
   const d = getDerived(s);
   const residents = present(s);
@@ -130,7 +111,6 @@ export function moodReport(s: GameState) {
   const bedding = d.bedComfort.slice(0, count).reduce((sum, value) => sum + value, 0);
   add('Furnishings', Math.min(26, 3.5 * (d.comfort + bedding) / count));
   for (const n of NOOKS) if (d.nookSet.has(n.id)) add(n.name, n.comfort);
-  add('Roommates', roommateMood(residents));
   if (residents.some((c) => c.traits.includes('jolly'))) add('Good company', 6);
   if (cold) add('Freezing ducts', -14);
   const tired = residents.filter((c) => c.energy < TIRED_MOOD_ENERGY);

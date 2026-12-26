@@ -32,7 +32,7 @@ import { moveAgent, assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, u
 import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolveAuction, tenants } from '../src/game/ending';
 import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, dailyCandidates, planDay, resolveModal, rollNightScore,
   runScript, salvaging } from '../src/game/events';
-import { moodReport, roommateMood, moodStatBonus, serveMeal } from '../src/game/needs';
+import { moodReport, moodStatBonus, serveMeal } from '../src/game/needs';
 import { GUIDE_LEN } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
@@ -213,6 +213,17 @@ function lighting() {
   check('indoor lights fade separately from the sky',
     evening.lamps === night.lamps && evening.power === 1 && daylight(22 * 60).power > night.power && night.power === 0);
   check('December sunsets come earlier', daylight(81 * 1440 + 17 * 60).lamps > daylight(17 * 60).lamps);
+  for (const day of [22, 81]) {
+    const at = (minutes: number) => daylight(day * 1440 + minutes);
+    const blue = at(18 * 60 + 45);
+    check(`day ${day} has a blue evening between twilight and night`,
+      at(16 * 60).blueHour === 0 && at(18 * 60).blueHour > 0 && blue.blueHour === 1 && at(19 * 60 + 30).blueHour > 0.5
+        && blue.depth < at(21 * 60).depth && at(21 * 60).blueHour === 0);
+    const halfway = at(20 * 60);
+    check(`day ${day} stars brighten as the evening sky darkens`,
+      blue.stars === 0 && halfway.stars === 0.5 && halfway.blueHour === 0.5 && at(20 * 60 + 45).stars === 1
+        && blue.depth < halfway.depth && halfway.depth < at(21 * 60).depth);
+  }
   const christmas = daylight(85 * 1440 + 12 * 60);
   check('daylight still reaches the court and lot on a closed holiday',
     christmas.beam > 0 && christmas.sunlight === 1 && christmas.power === 0);
@@ -1002,6 +1013,7 @@ function playtest() {
   tick(closing, 2);
   check('the PA gives one half-hour warning', closing.log.filter((e) => e.kind === 'pa' && e.text.includes('thirty minutes')).length === 1);
   const inbox = game();
+  inbox.totalEarned = levelInfo(inbox, 4).earned;
   inbox.agenda = [{ key: 'clearance', hour: 20 }, { key: 'garynap', hour: 22 }];
   randomHourly(inbox, 20);
   randomHourly(inbox, 22);
@@ -1032,32 +1044,32 @@ function playtest() {
   check('the three-day crackdown gets a banner and a public announcement', runtime(visitor).momentQueue[0]?.art === 'crackdown'
     && visitor.flags.crackdownUntil === visitor.time + 4320 && visitor.log.some((l) => l.kind === 'pa'));
   const candidate = makeCandidate(visitor, 'emo');
-  check('two night owls share one friendship bonus', roommateMood([...visitor.crew, candidate]) === 2);
   offerCandidate(visitor, candidate, 'Hello');
   check('visitors page first and wait for a reply', !visitor.modals.length && !!visitor.pager?.[0]
     && visitor.pager[0].id === visitor.ladder[0].pageId && visitor.pager[0].focus?.layer === 1);
   showVisitor(visitor, visitor.ladder[0]);
   const m = visitor.modals[0];
-  check('visitors show traits, meals and roommate ties without bed status, skill dots or a mood forecast',
-    m.body.includes('Night Owl') && m.body.includes('Glutton') && m.body.includes('food per meal') && m.body.includes('late-night company')
-      && !/bed available|sleeping on the floor|●|○|mood forecast|roommates [+-]/i.test(m.body));
+  check('visitors show individual traits and meal needs without a compatibility forecast',
+    m.body.includes('Night Owl') && m.body.includes('Glutton') && m.body.includes('food per meal')
+      && !/bed available|sleeping on the floor|●|○|mood forecast|late-night company/i.test(m.body));
   check('visitor deadlines keep the minutes when needed', m.body.endsWith('Until Mon, Oct 18 · 9:35 PM'));
   const savedOffer = JSON.parse(serializeGame(visitor));
   savedOffer.modals[0].body = 'Bed available';
+  savedOffer.modals[0].choices[2].label = 'Pass';
   savedOffer.ladder[0].until = 28 * 1440 + 15 * 60;
-  const body = deserializeGame(JSON.stringify(savedOffer))!.modals[0].body;
+  const { body, choices } = deserializeGame(JSON.stringify(savedOffer))!.modals[0];
   check('open visitor offers refresh on load', !body.includes('Bed available') && body.endsWith('Until Fri, Oct 29 · 3 PM'));
-  resolveModal(visitor, m.id, m.choices[2].action);
+  check('new and restored offers can send the visitor away', m.choices[2].label === 'Get lost' && choices[2].label === 'Get lost');
   const parts = visitor.parts;
+  check('declining ends the visit',
+    resolveModal(visitor, m.id, m.choices[2].action) && !visitor.ladder.length && !visitor.contacts?.length);
   visitor.time += 2880;
   dailyCandidates(visitor);
-  dailyCandidates(visitor);
-  check('a declined visitor sends parts exactly once', !visitor.ladder.length && visitor.parts === parts + 2
-    && visitor.pager?.length === 2 && visitor.pager[1].from === candidate.name);
+  check('declined visitors send no parts or follow-up texts', visitor.parts === parts && visitor.pager?.length === 1);
   phone(visitor, 'Maintenance', 'Check the ladder.', { ...LAYOUT.hatch, layer: 1 });
   for (let i = 0; i < 130; i++) log(visitor, 'Routine activity');
   check('private messages outlast the activity log', !visitor.log.some((l) => l.kind === 'phone')
-    && visitor.pager?.[2]?.focus?.layer === 1);
+    && visitor.pager?.at(-1)?.focus?.layer === 1);
   store.clear();
   runtime(visitor).momentQueue.length = runtime(visitor).noticeQueue.length = 0;
 }
@@ -1076,7 +1088,13 @@ function floorSleep() {
   const reply = s.modals[0];
   check('two Bats can share a home with no beds', !reply.body.includes('Sleeping on the floor')
     && resolveModal(s, reply.id, reply.choices[0].action) && s.crew.length === 2 && !s.ladder.length && s.food === 0 && s.cash === 0);
+  s.crew[0].traits = ['nightowl'];
+  s.crew[1].traits = [];
   const bare = moodReport(s).target;
+  s.crew[1].traits = ['earlybird'];
+  check('opposite sleep schedules leave shared Mood unchanged', moodReport(s).target === bare);
+  s.crew[1].traits = ['nightowl'];
+  check('matching sleep schedules leave shared Mood unchanged', moodReport(s).target === bare);
   s.cash = 100;
   placeObject(s, 'deck', 10, 3);
   placeObject(s, 'sleeping_bag', 10, 3);

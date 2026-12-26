@@ -77,6 +77,7 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
     todayIncome: 0,
     spottedTonight: false,
     score: null,
+    recentScoreIds: [],
     briefing: null,
     over: null,
   };

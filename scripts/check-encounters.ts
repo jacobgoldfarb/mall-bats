@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { newGame } from '../src/game/create';
 import { loadGame, saveGame } from '../src/platform/saves';
 import { execute } from '../src/game/commands';
-import { randomHourly } from '../src/game/events';
+import { planDay, randomHourly, rollNightScore } from '../src/game/events';
+import { activeReturnsPageId, jobEstimate } from '../src/game/jobs';
+import { JOB, levelInfo } from '../src/game/defs';
 import { updateClerk } from '../src/game/retail';
 import { deserializeGame, serializeGame } from '../src/game/serialization';
 import type { GameState } from '../src/game/state';
@@ -10,7 +12,7 @@ import { dayOf } from '../src/game/time';
 import { jobBlocked, planJob, updateCrew } from '../src/game/crew';
 import { bedtime, lampAsleep, mailedParcel, mallEncounters, morningMail, shopperRole, tiptoeing } from '../src/game/encounters';
 import { keepPlaying, resolveAuction } from '../src/game/ending';
-import { pretzelDelivery, HIJINX_KEYS, patrolNote, resolveHijinx, startHijinx, ventOfferings } from '../src/game/hijinx';
+import { forceHijinx, pretzelDelivery, HIJINX_KEYS, patrolNote, resolveHijinx, startHijinx, ventOfferings } from '../src/game/hijinx';
 import { revealInspection } from '../src/game/inspect';
 import { LAYOUT, idx, N } from '../src/game/layout';
 import { spawnNpc, updateMallItems } from '../src/game/npc';
@@ -194,6 +196,105 @@ function nightClosures() {
   assert(loaded.pools.fountain > 0);
 }
 
+function tipRotation() {
+  const s = game();
+  s.time = 22 * 1440 + 360;
+  s.rng = 0;
+  rollNightScore(s);
+  assert.equal(s.score?.id, 'docktruck');
+  s.score = null; // The crew finished both hauls before Receiving called.
+  const returns = (s: GameState, day: number) => {
+    s.time = day * 1440 + 20 * 60;
+    s.agenda = [{ key: 'clearance', hour: 20 }];
+    randomHourly(s, 20);
+  };
+  const pallets = s.pools.pallets;
+  returns(s, 22);
+  assert.equal(s.pools.pallets, pallets);
+  returns(s, 23);
+  assert.equal(s.pools.pallets, pallets + 50);
+  const loaded = deserializeGame(serializeGame(s))!;
+  returns(loaded, 29);
+  assert.equal(loaded.pools.pallets, pallets + 50);
+  returns(loaded, 30);
+  assert.equal(loaded.pools.pallets, pallets + 100);
+  loaded.rng = 0;
+  rollNightScore(loaded);
+  assert(loaded.score && loaded.score.id !== 'docktruck');
+
+  const old = JSON.parse(serializeGame(s));
+  delete old.recentScoreIds;
+  delete old.flags.lastReturnsDay;
+  delete old.flags.returnsPageId;
+  const restored = deserializeGame(JSON.stringify(old))!;
+  assert.deepEqual(restored.recentScoreIds, ['docktruck']);
+  assert.equal(restored.flags.lastReturnsDay, 23);
+  assert.equal(activeReturnsPageId(restored), restored.pager!.at(-1)!.id);
+  const history = ['docktruck'];
+  for (let day = 24; day < 70; day++) {
+    restored.time = day * 1440 + 360;
+    rollNightScore(restored);
+    planDay(restored);
+    if (day < 30 || restored.score?.id === 'docktruck') assert(!restored.agenda.some((a) => a.key === 'clearance'));
+    if (!restored.score) continue;
+    assert(!history.slice(-2).includes(restored.score.id));
+    history.push(restored.score.id);
+    assert.deepEqual(restored.recentScoreIds, history.slice(-2).reverse());
+  }
+  assert(history.length >= 12);
+  const short = game();
+  short.time = 30 * 1440 + 360;
+  short.totalEarned = 600;
+  short.flags.fountainUntil = short.time + 1440;
+  for (const id of ['ebgamez', 'spenceleys']) short.rooms[LAYOUT.roomIndex[id]].vacant = true;
+  short.recentScoreIds = ['safe', 'docktruck'];
+  rollNightScore(short);
+  assert.equal(short.score?.id, 'docktruck');
+}
+
+function dockReturns() {
+  const s = game();
+  s.time = 22 * 1440 + 20 * 60;
+  const deliver = () => {
+    s.agenda = [{ key: 'clearance', hour: 20 }];
+    randomHourly(s, 20);
+  };
+  s.totalEarned = levelInfo(s, JOB.pallets.level).earned - 1;
+  deliver();
+  assert.equal(s.flags.lastReturnsDay, undefined);
+  s.totalEarned++;
+  s.pools.pallets = 80;
+  s.parts = getDerived(s).partsCap - 10;
+  deliver();
+  const page = s.pager!.at(-1)!;
+  assert.equal(page.from, 'Receiving');
+  assert.equal(activeReturnsPageId(s), page.id);
+  const loaded = deserializeGame(serializeGame(s))!;
+  loaded.time += 5 * 60;
+  assert.equal(activeReturnsPageId(loaded), page.id);
+  const bat = loaded.crew[0];
+  const estimate = jobEstimate(loaded, bat, 'pallets');
+  assert.equal(estimate.returnsStock, 130);
+  assert.equal(estimate.limit, '10 fit at home');
+  assert.equal(execute(loaded, { type: 'assignJob', crewId: bat.id, shift: 'night', job: 'pallets' }), null);
+  assert.equal(bat.nightJob, 'pallets');
+  loaded.pools.pallets = 1;
+  assert.equal(jobEstimate(loaded, bat, 'pallets').returnsStock, 1);
+  assert.equal(jobEstimate(loaded, bat, 'pallets').limit, null);
+  Object.assign(bat, { layer: 0, state: 'working', activeJob: 'pallets', workTimer: 0 });
+  updateCrew(loaded, bat, 0.5);
+  assert.equal(loaded.pools.pallets, 0);
+  assert.equal(activeReturnsPageId(loaded), undefined);
+  assert.equal(jobEstimate(loaded, bat, 'pallets').returnsStock, undefined);
+  s.time = 23 * 1440 + 360;
+  assert.equal(activeReturnsPageId(s), undefined);
+  assert.equal(jobEstimate(s, s.crew[0], 'pallets').returnsStock, undefined);
+  s.time += 6 * 1440 + 14 * 60;
+  deliver();
+  assert.notEqual(activeReturnsPageId(s), page.id);
+  assert.equal(activeReturnsPageId(s), s.pager!.at(-1)!.id);
+}
+
 function eventChoices() {
   const s = game();
   const c = s.crew[0];
@@ -228,6 +329,8 @@ function eventChoices() {
   c.xp.handy = 500;
   const energy = c.energy;
   assert.equal(draw('workshop'), 'workshop');
+  assert.match(s.modals[0].choices[0].label, /20 Energy/);
+  assert.doesNotMatch(s.modals[0].choices[0].label, /Handy/);
   choose(s);
   assert.equal(c.energy, energy - 20);
   assert.equal(c.handy, 2);
@@ -236,6 +339,7 @@ function eventChoices() {
   delete s.flags.hjx_openMic;
   c.charm = 2;
   assert.equal(draw('openMic', 18), 'openMic');
+  assert.equal(s.modals[0].choices[0].label, 'Sing');
   const flop = deserializeGame(serializeGame(s))!;
   flop.rng = 4;
   s.rng = 7;
@@ -244,6 +348,7 @@ function eventChoices() {
   assert(s.cash > cash);
   assert.equal(flop.cash, cash);
   assert.equal(flop.mood, s.mood - 4);
+  assert.doesNotMatch(flop.log.at(-1)!.text, /Mood/);
   assert.equal(flop.crew[0].xp.charm, 240);
   assert.equal(c.xp.charm, 240);
   for (let i = 0; i < 2; i++) {
@@ -260,6 +365,31 @@ function eventChoices() {
   assert.equal(c.heat, 15);
   const restored = deserializeGame(serializeGame(s))!;
   assert.equal(restored.objects.find((o) => o.type === 'portrait')?.portrait?.sprite, c.sprite);
+}
+
+function hijinxWarnings() {
+  const s = game();
+  s.time = 22 * 1440 + 720;
+  const c = s.crew[0];
+  c.layer = 0;
+  c.traits = [];
+  c.heat = 85;
+  const label = (key: string, index: number) => {
+    assert(forceHijinx(s, key));
+    return s.modals.pop()!.choices[index].label;
+  };
+  assert.doesNotMatch(label('pretzel', 0), /arrest/i);
+  assert.match(label('mannequin', 1), /arrest/i);
+  s.flags.crackdownUntil = s.time + 60;
+  assert.match(label('pretzel', 0), /arrest/i);
+  resolveHijinx(s, 'pretzel', 0, c.id);
+  assert.equal(c.state, 'away');
+  const pet = game();
+  pet.parts = 2;
+  assert(forceHijinx(pet, 'ferret'));
+  assert.match(pet.modals[0].choices[0].label, /−2 parts/);
+  resolveHijinx(pet, 'ferret', 0, pet.crew[0].id);
+  assert.equal(pet.parts, 0);
 }
 
 function favors() {
@@ -294,7 +424,10 @@ function favors() {
 
 export function checkEncounters() {
   nightClosures();
+  tipRotation();
+  dockReturns();
   eventChoices();
+  hijinxWarnings();
   favors();
   callbacks();
   reunions();

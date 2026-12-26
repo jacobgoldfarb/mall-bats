@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Icon } from './icons';
 import { auctionProgress, auctionScale } from './auctionProgress';
-import { app, speedLocked, refresh, selectBuild, selectObject } from '../app';
+import { app, ceilingInspection, refresh, selectBuild, selectObject } from '../app';
 import { BUILD, buildName, inBuildCatalogue, type BuildId } from '../game/defs';
 import { canAfford, levelOf } from '../game/ops';
 import type { GameState } from '../game/state';
@@ -120,8 +120,8 @@ function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
     ? `${fleeing.name} is running from security`
     : app.closeCall !== null
     ? 'Close call'
-    : speedLocked(s)
-    ? 'Auto-slow · 1×'
+    : ceilingInspection(s)
+    ? 'Inspection'
     : null;
   return (
     <div class="panel auction-plan">

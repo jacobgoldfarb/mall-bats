@@ -2,12 +2,13 @@ import { encodeChoice, type ChoiceAction } from './choices';
 import { closeDays, samClosureDay } from './lastShift';
 import { ARCHETYPES, JOB, TENANT_BY_ID, TRAITS, type JobId } from './defs';
 import { inventoryStores, fountainDrained, fountainReopening } from './rules/nightClosures';
+import { ZELLERS_RETURN_PARTS } from './rules/rewards';
 import { BAIL_HOURS, jobBlocked, addCrew, freeSpace, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
-import { FOOD_PRICE, addMood, mealNeed, roommateEffect } from './needs';
+import { FOOD_PRICE, addMood, mealNeed } from './needs';
 import { clearFriesAssignments } from './orders';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
@@ -15,6 +16,7 @@ import { AUCTION_DAY, HALLOWEEN, MALL_SANTA, campaignDay, startDay, dayOf, forma
 import { ACCESS_STAFF, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
 
 const LADDER_DAYS = 3;
+export const DECLINE_VISITOR_LABEL = 'Get lost';
 
 export function recruitBlocked(s: GameState): string | null {
   if (s.cash < Math.max(0, 3 - s.food) * FOOD_PRICE) return 'Not enough cash for food';
@@ -24,12 +26,8 @@ export function recruitBlocked(s: GameState): string | null {
 export function visitorBody(s: GameState, v: Visitor) {
   const c = v.candidate;
   const traits = c.traits.map((t) => `${TRAITS[t].name}: ${TRAITS[t].desc}`).join('\n');
-  const ties = s.crew.filter((b) => b.state !== 'away').flatMap((b) => {
-    const link = roommateEffect(b, c);
-    return link ? [b.name + ' · ' + link.text] : [];
-  });
   const meals = `${mealNeed(s)} → ${mealNeed(s, c)} food per meal`;
-  const impact = [meals, ...ties, `Until ${formatDeadline(v.until)}`].join('\n');
+  const impact = `${meals}\nUntil ${formatDeadline(v.until)}`;
   return [v.intro, `"${c.bio}"`, traits, impact].filter(Boolean).join('\n\n');
 }
 
@@ -47,7 +45,7 @@ export function showVisitor(s: GameState, v: Visitor) {
       { label: `Welcome to the ceiling (${foodLabel})`, action: { type: 'recruit' as const, visitorId: v.id },
         disabled: recruitBlocked(s) ?? undefined },
       { label: 'Not yet', action: 'ok' },
-      { label: 'Pass · ask for spare parts instead', action: { type: 'decline' as const, visitorId: v.id } },
+      { label: DECLINE_VISITOR_LABEL, action: { type: 'decline' as const, visitorId: v.id } },
     ],
   });
 }
@@ -404,6 +402,8 @@ const beforeHalloween = (s: GameState) => {
 };
 
 const SETBACK_GAP_MINUTES = 5 * 1440;
+const RETURNS_GAP_DAYS = 7;
+const RECENT_TIPS = 2;
 const MAINTENANCE_NIGHTS = 2;
 const availableJob = (s: GameState, job: JobId) => s.crew.some((c) => c.state !== 'away' && !jobBlocked(s, c, job));
 
@@ -467,8 +467,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     when: () => true,
     run: (s) => {
       s.rooms.forEach((r) => (r.complaint = Math.max(0, r.complaint - 25)));
-      pa(s, 'Good news, staff: Pest Control caught a REAL raccoon in the Food Court ceiling. Mystery solved!');
-      log(s, 'An actual raccoon took the blame. The stores below calm down.', 'good');
+      pa(s, 'Attention staff. Pest Control caught a raccoon above the Food Court. Thank you to everyone who called.');
     },
   },
   {
@@ -478,9 +477,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     when: (s) => !s.gary.replaced && (s.flags.patrolMapUntil ?? 0) <= s.time,
     run: (s) => {
       s.flags.garyAsleepUntil = s.time + GARY_NAP_HOURS * 60;
-      phone(s, 'Night shift',
-        'Gary brought a pillow. Security office couch until ' + formatClock(s.flags.garyAsleepUntil) + '. Take the long way past the desk.',
-        { x: 33, y: 1, layer: 0 });
+      phone(s, 'Night shift', 'Gary brought a pillow and a silk eye mask to work. Quiet night anticipated.', { x: 33, y: 1, layer: 0 });
       for (const n of s.npcs) {
         if (!n.isGary) continue;
         n.state = 'toNap';
@@ -503,17 +500,26 @@ const RANDOM_EVENTS: RandomEvent[] = [
           ? 'Mall Management reminds guests: masks and costumes are not permitted until Halloween. Loitering is prohibited.'
           : 'Mall Management reminds guests: our Parental Escort Policy is now in effect. Loitering is prohibited.',
       );
-      log(s, 'Mall Management is cracking down on loiterers. Day jobs run hot for three days.', 'warn');
     },
   },
   {
     key: 'clearance',
     weight: 1,
     hours: [20, 21],
-    when: () => true,
+    when: (s) => {
+      if (levelOf(s) < JOB.pallets.level) return false;
+      const day = dayOf(s.time);
+      if (day - (s.flags.lastReturnsDay ?? -Infinity) < RETURNS_GAP_DAYS) return false;
+      return s.flags.lastScoreDay !== day || s.recentScoreIds[0] !== 'docktruck';
+    },
     run: (s) => {
-      s.pools.pallets = (s.pools.pallets ?? 0) + 50;
-      phone(s, 'Receiving', 'Zellers returns just came in. Fifty extra parts on the dock tonight.', { x: 46, y: 3, layer: 0 });
+      s.flags.lastReturnsDay = dayOf(s.time);
+      s.pools.pallets = (s.pools.pallets ?? 0) + ZELLERS_RETURN_PARTS;
+      s.flags.returnsPageId = phone(s, 'Receiving', 'Zellers returns just came in. Pallets are stacked two high on the dock.', {
+        x: 46,
+        y: 3,
+        layer: 0,
+      });
     },
   },
   {
@@ -594,6 +600,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   },
   {
     id: 'docktruck',
+    when: (s) => s.flags.lastReturnsDay !== dayOf(s.time),
     name: 'Unattended Zellers Trailer',
     desc: 'A driver left the dock trailer unlocked overnight.',
     stat: 'handy',
@@ -684,6 +691,25 @@ const SCORE_SPECS: ScoreSpec[] = [
   },
 ];
 
+// Older saves kept the messages but no offer history.
+export function restoreEventHistory(s: GameState) {
+  if (s.recentScoreIds && (s.flags.lastReturnsDay === undefined || s.flags.returnsPageId !== undefined)) return;
+  const messages = (s.pager ?? s.log).slice().reverse();
+  const returns = messages.find((p) => p.from === 'Receiving');
+  if (returns) {
+    s.flags.lastReturnsDay ??= dayOf(returns.t);
+    if (s.flags.lastReturnsDay === dayOf(returns.t)) s.flags.returnsPageId = returns.id;
+  }
+  if (s.recentScoreIds) return;
+  s.recentScoreIds = [];
+  for (const page of messages) {
+    if (page.from !== 'Hot Tip') continue;
+    const spec = SCORE_SPECS.find((sp) => page.text.startsWith(sp.name));
+    if (spec) s.recentScoreIds.push(spec.id);
+    if (s.recentScoreIds.length === RECENT_TIPS) break;
+  }
+}
+
 export function rollNightScore(s: GameState) {
   const day = dayOf(s.time);
   if (s.score && day >= s.score.expiresDay) s.score = null;
@@ -691,8 +717,13 @@ export function rollNightScore(s: GameState) {
   const last = s.flags.lastScoreDay ?? -10;
   if (day - last < 2) return;
   if (day - last < 4 && !rand(s).chance(0.45)) return;
-  const eligible = SCORE_SPECS.filter((sp) => !sp.when || sp.when(s));
+  let eligible = SCORE_SPECS.filter((sp) => !sp.when || sp.when(s));
   if (!eligible.length) return;
+  // Newest first so a short list of open stores lets the oldest tip return first.
+  for (const id of s.recentScoreIds) {
+    if (eligible.length === 1) break;
+    eligible = eligible.filter((sp) => sp.id !== id);
+  }
   const pick = rand(s).pick(eligible);
   const ri = LAYOUT.roomIndex[pick.roomId];
   const r = LAYOUT.rooms[ri];
@@ -714,6 +745,7 @@ export function rollNightScore(s: GameState) {
     needsRope: pick.needsRope,
   };
   s.score = score;
+  s.recentScoreIds = [pick.id, ...s.recentScoreIds].slice(0, RECENT_TIPS);
   s.flags.lastScoreDay = day;
   const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
   score.pageId = phone(s, 'Hot Tip', `${score.name}. ${score.desc}${ropeNote}`, { x: score.x, y: score.y, layer: 0 });
@@ -740,6 +772,7 @@ export function randomHourly(s: GameState, hour: number) {
 }
 
 export function dailyCandidates(s: GameState) {
+  // Earlier saves may still have deliveries arranged before a visitor left.
   if (s.contacts?.length) {
     const today = dayOf(s.time);
     for (const contact of s.contacts) {
@@ -810,11 +843,9 @@ function applyChoice(s: GameState, action: ChoiceAction) {
     }
     case 'decline': {
       const v = s.ladder.find((x) => x.id === choice.visitorId);
+      if (!v) return;
       s.ladder = s.ladder.filter((x) => x !== v);
-      if (v) {
-        (s.contacts ??= []).push({ name: v.candidate.name, day: dayOf(s.time) + 2 });
-        log(s, v.candidate.name + ' took your cell number. “I’ll see what I can find out back.”', 'info');
-      }
+      log(s, `${v.candidate.name} left the ladder.`, 'info');
       return;
     }
     case 'laststand':

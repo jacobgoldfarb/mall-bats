@@ -11,10 +11,10 @@ import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
 import { Badge, Scene } from './art';
 import { Ending } from './ending';
-import { Icon } from './icons';
+import { Help } from './help';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
-import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
+import { DIFFICULTIES, SlotCard, LoadMenu } from './saves';
 import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject,
   Toasts, Tooltip, TopBar } from './hud';
 
@@ -28,6 +28,7 @@ export function startGame(s: GameState, slot = app.slot) {
   app.closeCall = null;
   app.closeUntil = 0;
   app.slowUntil = 0;
+  app.manualSpeedInspectionId = null;
   app.advancing = false;
   app.levelUp = null;
   app.toasts = [];
@@ -44,7 +45,7 @@ export function startGame(s: GameState, slot = app.slot) {
 
 function quitToTitle(menu: 'none' | 'newgame' = 'none') {
   if (app.state && !saveOnExit(app.state, app.slot)) {
-    toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
+    toast("Couldn't save. Free up storage and try again.", 'bad', 4500);
     return;
   }
   resetView();
@@ -102,7 +103,7 @@ export function App() {
           s={s}
           onKeepPlaying={() => {
             execute(s, { type: 'keepPlaying' });
-            if (!saveGame(s, app.slot)) toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
+            if (!saveGame(s, app.slot)) toast("Couldn't save. Free up storage and try again.", 'bad', 4500);
             app.paused = false;
             refresh();
           }}
@@ -115,7 +116,6 @@ export function App() {
       {app.menu === 'credits' && <Credits />}
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
-      {app.menu === 'save' && <SlotMenu mode="save" s={s} />}
     </>
   );
 }
@@ -184,7 +184,7 @@ function Title() {
       </div>
       <Toasts />
       {app.menu === 'newgame' && <NewGame />}
-      {app.menu === 'load' && <SlotMenu mode="load" onLoad={(s, slot) => startGame(s, slot)} />}
+      {app.menu === 'load' && <LoadMenu onLoad={startGame} />}
       {app.menu === 'settings' && <Settings />}
       {app.menu === 'credits' && <Credits />}
       {app.menu === 'help' && <Help />}
@@ -289,9 +289,6 @@ function PauseMenu({ s }: { s: GameState }) {
           >
             Save
           </button>
-          <button class="btn big" onClick={() => ((app.menu = 'save'), refresh())}>
-            Save to Slot…
-          </button>
           <button class="btn big" onClick={() => ((app.menu = 'help'), refresh())}>
             How to Play
           </button>
@@ -309,7 +306,7 @@ function PauseMenu({ s }: { s: GameState }) {
               class="btn big"
               onClick={() => {
                 if (saveGame(s, app.slot)) window.desktop!.quit();
-                else toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
+                else toast("Couldn't save. Free up storage and try again.", 'bad', 4500);
               }}
             >
               Save & Quit Game
@@ -415,27 +412,6 @@ function Settings() {
         {slider('Master volume', 'master')}
         {slider('Muzak', 'music')}
         {slider('Sound effects', 'sfx')}
-        <label class="field check">
-          <input
-            type="checkbox"
-            checked={app.watchDale}
-            onChange={(e) => {
-              app.watchDale = (e.target as HTMLInputElement).checked;
-              localStorage.setItem('dropceiling.watchDale', app.watchDale ? '1' : '0');
-              refresh();
-            }}
-          />
-          <span>Show Dale when he opens the ceiling</span>
-        </label>
-        <label class="field check">
-          <input type="checkbox" checked={app.autoSlow} onChange={(e) => {
-            app.autoSlow = (e.target as HTMLInputElement).checked;
-            app.slowUntil = 0;
-            localStorage.setItem('dropceiling.slow', app.autoSlow ? '1' : '0');
-            refresh();
-          }} />
-          <span>Slow down for Dale and the first close call each night</span>
-        </label>
         {window.desktop && (
           <button class="btn" onClick={() => window.desktop!.toggleFullscreen()}>
             Toggle fullscreen
@@ -444,130 +420,6 @@ function Settings() {
         <div class="modal-choices">
           <button class="btn big" onClick={() => ((app.menu = app.screen === 'game' ? 'pause' : 'none'), refresh())}>
             Done
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Help() {
-  return (
-    <div class="modal-wrap">
-      <div class="modal panel help">
-        <h2>How to Squat a Mall</h2>
-        <div class="help-grid">
-          <section>
-            <h4>
-              <Icon name="art.intro" /> The Ceiling
-            </h4>
-            <p>
-              Your kingdom lives above the drop ceiling. Lay <b>plywood</b> out from the hatch in the Service Corridor, then move in.{' '}
-              <b>Tab</b> flips between the ceiling and the mall.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="leisure" /> Noise & Smell
-            </h4>
-            <p>
-              The <b>Noise</b> and <b>Smell</b> overlays show what reaches the stores below.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="art.gary" /> Inspections
-            </h4>
-            <p>
-              Night shift texts you when a ceiling check is booked. The Bats hide on their own, but Dale can still spot a bed from his
-              ladder. Police can tear up your home.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="food" /> Food & Mood
-            </h4>
-            <p>
-              The Bats eat together at <b>8 AM and 8 PM</b>. A missed meal tanks the crew’s Mood until everybody eats.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="rank" /> Levels
-            </h4>
-            <p>
-              The level meter shows upcoming jobs and gear.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="sets" /> Furniture Sets
-            </h4>
-            <p>
-              Some furniture is better together. Check the <b>Sets</b> tab for the recipes.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="mall" /> Mall Floor
-            </h4>
-            <p>
-              A Bat carries floor gear from the <b>Hide</b> tab down to the mall. Guards can spot them on the way.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="power" /> Power Bills
-            </h4>
-            <p>
-              Each Power Splice runs up the bill downstairs. The electrician checks the bills on Mondays.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="work" /> Jobs
-            </h4>
-            <p>
-              Give each Bat a day and night job on the <b>Job Board</b> (J). At 100 Heat, Officer Dana makes an arrest.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="alert" /> Suspicion
-            </h4>
-            <p>
-              Security thinks someone lives upstairs. At <b>100%</b> Suspicion, the Bats are evicted.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="cash" /> The Goal
-            </h4>
-            <p>
-              Northgate Mall goes to auction at noon on <b>Dec 31, 2004</b>. Have more <b>cash</b> than the developer bids.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="phone" /> Cellphone
-            </h4>
-            <p>
-              Press <b>P</b> to read your texts. Choose <b>Reply</b> to meet someone at the ladder. <b>History</b>{' '}
-              keeps older texts and PA announcements.
-            </p>
-          </section>
-          <section>
-            <h4>Controls</h4>
-            <p>
-              Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Phone · B Build · Delete or Backspace to
-              remove · M Move · R Rotate or change carpet colour · K Knock to lure guards · G All home · O cycle overlays · X toggle x-ray
-              (or hold Alt) · Esc for the menu
-            </p>
-          </section>
-        </div>
-        <div class="modal-choices">
-          <button class="btn big" onClick={() => ((app.menu = app.screen === 'game' ? 'pause' : 'none'), refresh())}>
-            Got it
           </button>
         </div>
       </div>

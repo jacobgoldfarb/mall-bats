@@ -1,7 +1,7 @@
 import { nightOrderDay, scheduledJob, type Shift } from './orders';
 import { panelTravel, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, POOL_OF, baseCycle, jobUnavailable } from './crew';
 import { JOB, RAID_BONUS, fastRaid, LOT, type JobDef, type JobId } from './defs';
-import { projectedSuspicion, suspicionGain } from './ops';
+import { levelOf, projectedSuspicion, suspicionGain } from './ops';
 import { DUMPSTER, VENDING, RADIO_BONUS, PALLET_PARTS, STOCKROOM_GOODS, TINKER_PARTS, GARY_FOOD, BREAKER_SUSPICION, cashTerms, rigSavings,
   radioParts, goodwill, scoreCash, LOST_FOUND, jobSkill, saleTerms } from './rules/rewards';
 import type { Crew, GameState } from './state';
@@ -30,6 +30,7 @@ export interface JobEstimate {
   yields: string;
   darkYield?: string;
   limit: string | null;
+  returnsStock?: number;
   risk: JobDef['risk'];
   stat: { name: string; value: number };
   blocked: string | null;
@@ -112,7 +113,12 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
   }
 }
 
-function limitText(s: GameState, job: JobId): string | null {
+export function activeReturnsPageId(s: GameState) {
+  if (s.flags.lastReturnsDay !== nightOrderDay(s) || !s.pools.pallets || levelOf(s) < JOB.pallets.level) return;
+  return s.flags.returnsPageId;
+}
+
+function limitText(s: GameState, job: JobId, returnsStock?: number): string | null {
   if (job === 'score' && s.score) {
     const short = (['goods', 'parts'] as const).filter((k) => s.score![k] > freeSpace(s, k));
     if (short.length) return `Not enough space for all ${short.join(' and ')}`;
@@ -128,6 +134,7 @@ function limitText(s: GameState, job: JobId): string | null {
     if (job === 'samples' || job === 'pallets') {
       const space = freeSpace(s, job === 'samples' ? 'food' : 'parts');
       if (space < remaining) return space ? `${space} ${space === 1 ? 'fits' : 'fit'} at home` : null;
+      if (returnsStock !== undefined) return null;
     }
     return job === 'fountain' || job === 'arcade' ? `$${left} left today` : `${left} left today`;
   }
@@ -162,13 +169,15 @@ export function blackoutPlan(s: GameState) {
 export function jobEstimate(s: GameState, c: Crew, job: JobId): JobEstimate {
   const def = JOB[job];
   const skill = jobSkill(s, c, job);
+  const returnsStock = job === 'pallets' && activeReturnsPageId(s) ? Math.floor(s.pools.pallets) : undefined;
   return {
     yields: yieldText(s, c, job,
       (60 / baseCycle(s, c, job)) * (fastRaid(job) && (s.flags.blackoutUntil ?? 0) > s.time ? 1 + RAID_BONUS : 1)),
     darkYield: fastRaid(job) && !((s.flags.blackoutUntil ?? 0) > s.time) && blackoutPlan(s)?.overlap
       ? yieldText(s, c, job, 60 * (1 + RAID_BONUS) / baseCycle(s, c, job))
       : undefined,
-    limit: limitText(s, job),
+    limit: limitText(s, job, returnsStock),
+    returnsStock,
     risk: def.risk,
     stat: { name: skill.key.toUpperCase(), value: skill.rank },
     blocked: job === 'rest' ? null : jobUnavailable(s, c, job),

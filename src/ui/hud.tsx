@@ -1,6 +1,6 @@
 import { execute } from '../game/commands';
 import { runtime } from '../game/engine/runtime';
-import { app, buildLayer, followBat, refresh, selectObject, startMove, speedLocked, SPEEDS, toast, toggleKnock, toggleOverlay,
+import { app, buildLayer, followBat, refresh, selectObject, startMove, currentSpeed, selectSpeed, SPEEDS, toast, toggleKnock, toggleOverlay,
   toggleXray } from '../app';
 import { visibleBandit } from '../game/bandit';
 import { shiftKey } from '../game/crew';
@@ -43,7 +43,7 @@ export function TopBar({ s }: { s: GameState }) {
   const phase = phaseAt(s.time);
   const d = getDerived(s);
   const level = levelOf(s);
-  const locked = speedLocked(s);
+  const speed = currentSpeed(s);
   return (
     <div class="topbar panel">
       <div class="logo" onClick={() => ((app.menu = 'pause'), refresh())}>
@@ -63,9 +63,8 @@ export function TopBar({ s }: { s: GameState }) {
           <i class="glyph-pause" />
         </button>
         {SPEEDS.map((sp, i) => (
-          <button class={`btn ${!app.paused && !app.advancing && (locked ? 1 : app.speed) === sp ? 'on' : 'ghost'}`}
-            onClick={() => ((app.advancing = false), (app.slowUntil = 0), (app.speed = sp), (app.paused = false), refresh())}
-            disabled={locked} title={locked ? 'Auto-slow · 1×' : `Speed ${sp}x (${i + 1})`}
+          <button class={`btn ${!app.paused && !app.advancing && speed === sp ? 'on' : 'ghost'}`} onClick={() => selectSpeed(s, sp)}
+            title={`Speed ${sp}x (${i + 1})`}
           >
             {SPEEDS.slice(0, i + 1).map(() => <i class="glyph-play" />)}
           </button>

@@ -4,6 +4,7 @@ import { useEffect } from 'preact/hooks';
 import { app, focusTile, refresh } from '../../app';
 import { audio } from '../../audio/audio';
 import { garyCanCover } from '../../game/inspect';
+import { activeReturnsPageId } from '../../game/jobs';
 import { campaignDay, dayOf, formatClock, formatDate, formatDeadline } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs';
@@ -70,6 +71,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
   const index = pages.findIndex((p) => p.id === id);
   const i = index < 0 ? pages.length - 1 : index;
   const page = pages[i];
+  const returns = page && page.id === activeReturnsPageId(s);
   const others = fresh.filter((p) => p !== page);
   const next = others[others.length - 1];
   const order = page && s.inspections.find((ins) => ins.pageId === page.id && ins.state === 'scheduled');
@@ -104,7 +106,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
                 <div class="phone-copy" key={page.id}>{page.text}</div>
                 {visitor && <small>Until {formatDeadline(visitor.until)}</small>}
                 {page === tip && <small>Ends at 6 AM</small>}
-                {page.from === 'Hot Tip' && page !== tip && <small>Ended</small>}
+                {((page.from === 'Hot Tip' && page !== tip) || (page.from === 'Receiving' && !returns)) && <small>Ended</small>}
               </>
             )
             : (
@@ -131,12 +133,12 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
           }}>
             Locate
           </button>
-          {page && page === tip && (
+          {page && (page === tip || returns) && (
             <button class="phone-action" onClick={() => {
               closePhone();
-              openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night');
+              openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night', returns ? 'pallets' : undefined);
             }}>
-              {s.score?.id === 'zalez' ? 'Plan' : 'Assign'}
+              {page === tip && s.score?.id === 'zalez' ? 'Plan' : 'Assign'}
             </button>
           )}
           {order && garyCanCover(s, order) && (
@@ -171,21 +173,33 @@ function Pocket({ s, pages, fresh, tip }: Mail) {
   const recent = pages[pages.length - 1];
   const id = incomingTextId();
   const incoming = id == null ? undefined : pages.find((p) => p.id === id);
-  const preview = incoming ?? fresh[fresh.length - 1] ?? recent;
+  const [clock, period] = formatClock(s.time).split(' ');
   return (
-    <div class={'pocket' + (incoming ? ' incoming' : '')} key={preview?.id}>
-      <button class="pocket-open" title="Open phone (P)" aria-label={'Open phone, ' + fresh.length + ' unread'}
-        onClick={() => openPhone(preview?.id)}
+    <div class={'pocket' + (incoming ? ' incoming' : '')}>
+      <button class="pocket-open" key={recent?.id} title="Open phone (P)" aria-keyshortcuts="P"
+        aria-label={`Open phone, ${fresh.length} unread${incoming ? ', new text from ' + incoming.from : ''}`} onClick={() => openPhone()}
       >
         <kbd>P</kbd>
-        <i class="phone-camera" />
         <span class="outer-screen">
-          <span class="phone-line">
-            <Envelope />
-            <strong>{preview?.from ?? 'No messages'}</strong>
-            {fresh.length > 0 ? <b>{fresh.length} new</b> : <time>{formatClock(s.time)}</time>}
+          <span class="outer-status">
+            {fresh.length
+              ? (
+                <span class="outer-unread">
+                  <Envelope />
+                  {fresh.length}
+                </span>
+              )
+              : <i class="phone-signal" />}
+            <i class="phone-battery" />
           </span>
-          {preview && <span class="phone-snippet">{preview.text}</span>}
+          {incoming
+            ? <strong>{incoming.from}</strong>
+            : (
+              <time>
+                {clock}
+                <small>{period}</small>
+              </time>
+            )}
         </span>
       </button>
       <PhoneLinks s={s} tip={tip} />

@@ -296,7 +296,8 @@ type GameFlag = `ev_${string}` | `hjx_${string}` | `arrests_${number}` | `tired_
   | 'pillowTo' | 'premiumWarned' | 'pretzelWheel' | 'quietBat' | 'quietUntil' | 'reviewDue' | 'reviews' | 'safeReturn' | 'salvageUntil'
   | 'santaDay' | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile' | 'sunfireAt'
   | 't1Noted' | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'zalezHit' | 'lastSetbackAt'
-  | 'inventoryRoom' | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay' | 'patrolMapUntil';
+  | 'inventoryRoom' | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay' | 'patrolMapUntil'
+  | 'lastReturnsDay' | 'returnsPageId';
 
 export interface GameState {
   campaignVersion: 1 | 2;
@@ -355,6 +356,7 @@ export interface GameState {
   todayIncome: number;
   spottedTonight: boolean;
   score: NightScore | null;
+  recentScoreIds: string[];
   briefing: Briefing | null;
   over: GameOver | null;
 }

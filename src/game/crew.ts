@@ -1381,9 +1381,13 @@ function heatGainMult(s: GameState, c: Crew): number {
   return invisible * crackdown * halloween * blackFridayCrowd * noticed;
 }
 
+export function heatGain(s: GameState, c: Crew, rate: number, dt: number) {
+  return rate * (rate > 0 ? heatGainMult(s, c) : 1) * dt;
+}
+
 export function heatTick(s: GameState, c: Crew, rate: number, dt: number) {
   const before = c.heat;
-  addHeat(c, rate * (rate > 0 ? heatGainMult(s, c) : 1) * dt);
+  addHeat(c, heatGain(s, c, rate, dt));
   if (before < HEAT_WARNING && c.heat >= HEAT_WARNING)
     log(s, `Security pinned ${c.name}'s photo behind the desk. Arrest at 100 Heat.`, 'bad', {
       x: Math.floor(c.x),

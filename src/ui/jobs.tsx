@@ -48,12 +48,17 @@ function setJob(s: GameState, c: Crew, shift: Shift, job: JobId) {
   refresh();
 }
 
-export function openJobs(crewId: number | null, shift?: Shift) {
+export function openJobs(crewId: number | null, shift?: Shift, scrollToJob?: JobId) {
   draggedCrew = null;
   app.jobsCrew = crewId;
   app.jobsShift = shift ?? app.jobsShift ?? upcomingShift(app.state!);
   app.menu = 'jobs';
   refresh();
+  if (scrollToJob) {
+    requestAnimationFrame(() => {
+      document.querySelector(`.staff-card[data-job="${scrollToJob}"]`)?.scrollIntoView({ block: 'nearest' });
+    });
+  }
 }
 
 function shiftJobs(s: GameState, shift: Shift): JobDef[] {
@@ -270,6 +275,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
   const risk = shift === 'night' ? def.risk : null;
   return (
     <div
+      data-job={def.id}
       class={`staff-card ${risk ? `risk-${risk}` : ''} ${event || paired ? 'event-job' : ''} ${art ? 'has-art' : ''} ${
         over && draggedCrew !== null && canAdd ? 'over' : ''
       } ${canAdd ? 'can-add' : unavailable && !assigned ? 'closed' : ''} ${assigned ? 'has-pick' : ''}`}
@@ -326,7 +332,14 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
             </span>
           )}
         </div>
-        {e?.limit && <div class="jc-limit">{e.limit}</div>}
+        {e?.returnsStock != null
+          ? (
+            <div class="jc-limit">
+              <span class="good">{e.returnsStock} left tonight</span>
+              {e.limit && ` · ${e.limit}`}
+            </div>
+          )
+          : e?.limit && <div class="jc-limit">{e.limit}</div>}
         {def.id === 'breakers' && <BreakerEffects s={s} />}
         {def.id === 'zalez' && <div class="jc-blocked">Police sweep after a break-in</div>}
         {waiting

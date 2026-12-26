@@ -7,7 +7,6 @@ import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
 import { BUILD, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { garyCanCover } from '../../game/inspect';
-import { roommateEffect } from '../../game/needs';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState } from '../../game/state';
 import { dayOf, formatClock, formatDate } from '../../game/time';
@@ -169,14 +168,6 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             </div>
           )}
           <div class="bio">"{c.bio}"</div>
-          {s.crew.map((other) => {
-            const link = other !== c && c.state !== 'away' && other.state !== 'away' && roommateEffect(c, other);
-            return link && (
-              <div class={link.mood > 0 ? 'good' : 'warn'} title="Crew mood">
-                {other.name} · {link.text}
-              </div>
-            );
-          })}
           {c.wish && (c.wishDone || (inBuildCatalogue(s, BUILD[c.wish]) && level >= BUILD[c.wish].level - 1)) && (
             <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
               {c.wishDone ? `Got a ${BUILD[c.wish].name}` : `Wants a ${buildName(BUILD[c.wish], level)}.`}

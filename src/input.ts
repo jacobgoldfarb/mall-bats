@@ -1,6 +1,6 @@
 import { execute, executeDrag } from './game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
-  speedLocked, SPEEDS } from './app';
+  selectSpeed, SPEEDS } from './app';
 import { audio } from './audio/audio';
 import { BUILD, CARPETS } from './game/defs';
 import { openJobs } from './ui/jobs';
@@ -11,6 +11,7 @@ import { haulPose } from './render/haul';
 import { getDerived } from './game/world';
 
 const keys = new Set<string>();
+let panning = false;
 
 function worldActive() {
   return app.screen === 'game' && app.menu === 'none' && app.state && !app.state.over && !app.state.modals.length;
@@ -43,7 +44,6 @@ function pickCrew(sx: number, sy: number) {
 }
 
 export function attachInput(canvas: HTMLCanvasElement) {
-  let panning = false;
   let panMoved = 0;
   let last = { x: 0, y: 0 };
 
@@ -257,11 +257,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
             app.jobsCrew = pick.id;
             audio.play('click');
           }
-        } else if (Number(e.key) <= SPEEDS.length && !speedLocked(app.state)) {
-          app.advancing = false;
-          app.speed = SPEEDS[Number(e.key) - 1];
-          app.paused = false;
-        }
+        } else if (Number(e.key) <= SPEEDS.length) selectSpeed(app.state, SPEEDS[Number(e.key) - 1]);
         break;
       case 'ArrowLeft':
       case 'ArrowRight':
@@ -401,4 +397,5 @@ export function updateKeyboardPan(dt: number) {
     r.cam.y += dy;
     r.clampCamera();
   }
+  return panning || dx !== 0 || dy !== 0;
 }

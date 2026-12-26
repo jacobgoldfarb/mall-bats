@@ -125,12 +125,12 @@ Let Dale remember previous finds in dialogue and work orders. Trial a little mor
 
 ## 3 · Give the household one Mood
 
-Mood is the only household score players manage. Energy belongs to individual Bats. Keep wishes, favourite seats, friendships, incompatibilities and little personal rituals. Drop generic “+Comfort” copy everywhere, including furniture, set bonuses, help, recruitment and tooltips. No personal happiness bars.
+Mood is the only household score players manage. Energy belongs to individual Bats. Keep wishes, favourite seats, and little personal rituals. Drop generic “+Comfort” copy everywhere, including furniture, set bonuses, help, recruitment and tooltips. No personal happiness bars.
 
 ### Make the direction of change trustworthy
 
 - Keep current Mood, gradual hourly movement and existing work and skill effects for the first test. Derive the direction and the explanation from the same calculation. Show the number, a short description and an arrow. Expand it to see a few reasons grouped under home, people and recent events. Each fixable problem leads to the relevant object, store, crew member or build category.
-- Treat beds, working appliances, usable common space, meals, cold, exhaustion and roommate effects as living conditions. Compute them for Bats actually living there. Avoid charging the same missing bed twice through crowding. Trial usable deck area per resident only if bed capacity and furnishing variety fail to distinguish cramped layouts. Exclude disconnected flooring.
+- Treat beds, working appliances, usable common space, meals, cold and exhaustion as living conditions. Compute them for Bats actually living there. Avoid charging the same missing bed twice through crowding. Trial usable deck area per resident only if bed capacity and furnishing variety fail to distinguish cramped layouts. Exclude disconnected flooring.
 - Give repeated decorative items diminishing value. Trial full value for the first, half for the second, a quarter for subsequent copies with a per-type cap. Preserve each bed slot, watt, storage slot and functional use. A second bedroom should work. A corridor full of clip lamps should have limited appeal.
 - Make completed sets the largest furnishing milestones. Preview the missing pieces, placement radius and marginal Mood effect before purchase. Movie Night should provide more enjoyment than its scattered pieces. Retain distinct functional perks such as the Kitchenette reducing smell. Test powered membership and make an outage explain any suspended perk.
 - Show whether accepting a visitor leaves enough beds and whether the household will feel more crowded. Expectations follow residents and physical conditions. Winter changes the need for heat. The calendar never creates a luxury quota.

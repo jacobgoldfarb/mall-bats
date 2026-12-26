@@ -25,6 +25,8 @@ Prefer a local function or table while it stays easy to follow. Introduce an abs
 
 ## Let players discover the rules
 
+**Apply the player-facing writing rules to proposals in chat as well as shipped code.** Never append a mechanical explanation to a line that already implies its effect. Trust the player to make the connection. Before presenting copy, check whether the final sentence or clause can be deleted.
+
 Show what is happening, what a choice costs, and what is at risk. Let players infer the mechanic from changes in the world, the numbers and the characters’ reactions. Never use a panel, item description or character line to explain how the simulation is implemented.
 
 Before shipping UI, read it in play. Cut any line that explains a nearby reading, gives unsolicited strategy, or sounds like a code comment. If removing it leaves a specific ambiguity that would mislead the player, put one short hint on the relevant control’s tooltip. Keep blockers, irreversible costs and serious dangers visible before the player acts.

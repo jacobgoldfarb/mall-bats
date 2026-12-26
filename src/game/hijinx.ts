@@ -1,6 +1,6 @@
 import { installObject } from './rules/construction';
 import { fountainDrained } from './rules/nightClosures';
-import { HEAT_WANTED, addHeat, freeSpace, gainXp, heatTick } from './crew';
+import { HEAT_WANTED, addHeat, freeSpace, gainXp, heatGain, heatTick } from './crew';
 import type { CostumeId } from './defs';
 import { LAYOUT, N, W } from './layout';
 import { addMood, stat } from './needs';
@@ -12,7 +12,7 @@ import { canPlace, getDerived, originalStoreOpen } from './world';
 type Stat = 'stealth' | 'charm' | 'handy';
 
 interface HijinxChoice {
-  label: (c: Crew) => string;
+  label: (c: Crew, s: GameState) => string;
   disabled?: (s: GameState) => string | undefined;
   run: (s: GameState, c: Crew) => void;
 }
@@ -49,6 +49,11 @@ const TRAINING_MINUTES = 4 * 60;
 const WORKSHOP_ENERGY = 20;
 const STAGE_FRIGHT_MOOD = 4;
 const PORTRAIT_HEAT = 15;
+const PHOTO_HEAT = 15;
+const PRETZEL_HEAT = 10;
+const BANDIT_PARTS = 5;
+const BANDIT_REWARD = 25;
+const BLIZZARD_PRICE = 8;
 const FUTON_PARTS = 8;
 const FIRST_PRETZELS_DAYS = 3;
 const PRETZEL_INTERVAL_DAYS = 7;
@@ -107,7 +112,7 @@ export function costumesWearOff(s: GameState) {
     }
     const hung = placeGift(s, 'hotdog');
     if (hung) good(s, `${c.name}'s hot dog suit finally split down the seam. The crew hung it from the rafters.`, hung);
-    else log(s, `${c.name}'s hot dog suit finally split down the seam. ${c.name} is a person again.`, 'info');
+    else log(s, `${c.name}'s hot dog suit finally split down the seam.`, 'info');
   }
 }
 
@@ -120,8 +125,7 @@ export function pretzelDelivery(s: GameState) {
   if (!food) return;
   s.flags.pretzelDeliveryDay = day + PRETZEL_INTERVAL_DAYS;
   s.food += food;
-  log(s, `The pretzel vendor left a bag at the ladder. “For the one who caught the cart.” +${food} food.`, 'good', { ...LAYOUT.hatch,
-    layer: 1 });
+  log(s, 'The pretzel vendor left a bag at the ladder. “For the one who caught the cart.”', 'good', { ...LAYOUT.hatch, layer: 1 });
 }
 
 export function patrolNote(s: GameState) {
@@ -153,7 +157,7 @@ export function ventOfferings(s: GameState) {
   }
   const food = Math.min(OFFERING_FOOD, freeSpace(s, 'food'));
   s.food += food;
-  if (food) log(s, `Fresh Bagel Bites under the EB Games vent, left for the Voice of the Ceiling. +${food} food.`, 'good');
+  if (food) log(s, 'Fresh Bagel Bites under the EB Games vent, left for the Voice of the Ceiling.', 'good');
   else log(s, 'No room for the Bagel Bites under the EB Games vent.', 'info');
 }
 
@@ -180,7 +184,7 @@ const HIJINX: Hijinx[] = [
         disabled: (s) => freeSpace(s, 'parts') < FUTON_PARTS ? 'Not enough storage' : undefined,
         run: (s, c) => {
           gain(s, { parts: FUTON_PARTS });
-          good(s, `${c.name} saved the hinges and springs. +${FUTON_PARTS} parts.`);
+          good(s, `${c.name} saved the hinges and springs.`);
         },
       },
       { label: () => 'Leave it', run: () => {} },
@@ -197,7 +201,7 @@ const HIJINX: Hijinx[] = [
     body: () => 'The clerk has laid out twelve little radios for the free soldering workshop. Nobody’s signed up.',
     choices: [
       {
-        label: (c) => `Send ${c.name} · Handy practice · −${WORKSHOP_ENERGY} Energy`,
+        label: (c) => `Send ${c.name} · −${WORKSHOP_ENERGY} Energy`,
         run: (s, c) => {
           c.energy = Math.max(0, c.energy - WORKSHOP_ENERGY);
           gainXp(s, c, 'handy', TRAINING_MINUTES);
@@ -215,20 +219,21 @@ const HIJINX: Hijinx[] = [
     hours: [17, 21],
     when: (s) => storeOpen(s, 'foodcourt'),
     accepts: (c) => c.charm < 5,
-    body: (_s, c) => `The act at the Food Court hasn’t shown up. The emcee hands ${c.name} a mic and puts out a tip jar.`,
+    body: (_s, c) =>
+      `The act at the Food Court hasn’t shown up. The emcee hands ${c.name} a mic and puts out a tip jar. Even the blender goes quiet.`,
     choices: [
       {
-        label: () => `Sing · Charm practice · Risk −${STAGE_FRIGHT_MOOD} Mood`,
+        label: () => 'Sing',
         run: (s, c) => {
           const applause = passes(s, c, 'charm');
           gainXp(s, c, 'charm', TRAINING_MINUTES);
           if (!applause) {
             addMood(s, -STAGE_FRIGHT_MOOD);
-            return bad(s, `${c.name} lost the words. Somebody switched the blender back on. −${STAGE_FRIGHT_MOOD} Mood.`);
+            return bad(s, `${c.name} lost the words. Somebody switched the blender back on.`);
           }
           const tips = rand(s).int(20, 40);
           earn(s, tips);
-          good(s, `By the second verse the whole Food Court was singing with ${c.name}. $${tips} in tips.`);
+          good(s, `By the second verse the whole Food Court was singing with ${c.name}. The jar held $${tips}.`);
         },
       },
       { label: () => 'Pass the mic', run: () => {} },
@@ -246,13 +251,16 @@ const HIJINX: Hijinx[] = [
       `Three stores nominated ${c.name}. Nobody knows which one signs the paycheques.\n\nManagement wants a photo for the staff entrance. You get a framed copy.`,
     choices: [
       {
-        label: (c) => `Pose for the portrait · +${PORTRAIT_HEAT} Heat${c.heat + PORTRAIT_HEAT >= HEAT_WANTED ? ' · Wanted' : ''}`,
+        label: (c) => {
+          const wanted = c.heat < HEAT_WANTED && c.heat + PORTRAIT_HEAT >= HEAT_WANTED;
+          return `Pose for the portrait · +${PORTRAIT_HEAT} Heat${wanted ? ' · Wanted' : ''}`;
+        },
         disabled: (s) => !giftSpot(s, 'portrait') ? 'No free deck space' : undefined,
         run: (s, c) => {
           const at = placeGift(s, 'portrait', c);
           if (!at) return;
           addHeat(c, PORTRAIT_HEAT);
-          good(s, `${c.name} hung the portrait at home. Officer Dana took a copy for the desk. +${PORTRAIT_HEAT} Heat.`, at);
+          good(s, `${c.name} hung the portrait at home. Officer Dana took a copy for the desk.`, at);
         },
       },
       { label: () => 'Quietly decline', run: () => {} },
@@ -263,7 +271,7 @@ const HIJINX: Hijinx[] = [
     art: 'wallet',
     title: 'A Wallet Under the Bench',
     where: 'mall',
-    body: (_s, c) => `${c.name} found a velcro wallet under a bench. Inside: $40, a Blockbuster card, and a Polaroid of somebody's dog.`,
+    body: (_s, c) => `${c.name} found a Velcro wallet under a bench. It holds $40, a Blockbuster card and a Polaroid of somebody's dog.`,
     choices: [
       { label: () => 'Keep the $40', run: (s) => (earn(s, 40), sfx(s, 'cash')) },
       {
@@ -272,10 +280,9 @@ const HIJINX: Hijinx[] = [
           if (!s.flags.dogCard) s.flags.walletThanks ??= dayOf(s.time) + 3;
           raiseSuspicion(s, -3, 'good deed');
           addMood(s, 4);
-          if (s.gary.replaced)
-            return good(s, 'Turned in the wallet. Officer Kowalski logged it without looking up. Things feel a bit lighter anyway.');
+          if (s.gary.replaced) return good(s, 'Officer Kowalski logged the wallet without looking up.');
           s.gary.affinity = Math.min(100, s.gary.affinity + WALLET_GOODWILL);
-          good(s, `Turned in the wallet. Gary was touched. Gary's goodwill +${WALLET_GOODWILL}.`);
+          good(s, 'Gary counted the bills twice. “All forty?”');
         },
       },
     ],
@@ -296,8 +303,7 @@ const HIJINX: Hijinx[] = [
           if (passes(s, c, 'stealth')) {
             gain(s, { goods: 5 });
             addMood(s, 3);
-            good(s,
-              `${c.name} held perfectly still for six hours. A teen took their picture for LiveJournal. They walked out at closing still wearing the $60 hoodie.`);
+            good(s, `A teen took ${c.name}'s picture for LiveJournal. At closing, ${c.name} walked out in the cargo shorts.`);
           } else {
             raiseSuspicion(s, 8, 'mannequin sneezed');
             complain(s, 'abercromp', 25);
@@ -306,12 +312,12 @@ const HIJINX: Hijinx[] = [
         },
       },
       {
-        label: () => 'Offer photos for five bucks',
+        label: (c, s) => 'Offer photos for five bucks' + (c.heat + heatGain(s, c, PHOTO_HEAT, 1) >= 100 ? ' · Risk arrest' : ''),
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
             const tips = rand(s).int(25, 55);
             earn(s, tips);
-            heatTick(s, c, 15, 1);
+            heatTick(s, c, PHOTO_HEAT, 1);
             good(s, `${c.name} made $${tips} posing with shoppers. Someone brought a graduation gown.`);
           } else {
             raiseSuspicion(s, 5, 'window photos');
@@ -332,9 +338,9 @@ const HIJINX: Hijinx[] = [
       `The pretzel cart lost a wheel at the top of the Center Court ramp. It is rolling toward the fountain at alarming speed. The vendor is chasing it, yelling "MY SALT!"`,
     choices: [
       {
-        label: (c) => `${c.name} dives in front of it`,
+        label: (c, s) => `${c.name} dives in front of it` + (c.heat + heatGain(s, c, PRETZEL_HEAT, 1) >= 100 ? ' · Certain arrest' : ''),
         run: (s, c) => {
-          heatTick(s, c, 10, 1);
+          heatTick(s, c, PRETZEL_HEAT, 1);
           if (passes(s, c, 'handy')) {
             s.flags.pretzelDeliveryDay ??= dayOf(s.time) + FIRST_PRETZELS_DAYS;
             gain(s, { food: 8 });
@@ -370,20 +376,23 @@ const HIJINX: Hijinx[] = [
       `A ferret escaped from Pet Palace and moved into your ceiling. So far he has stolen a spork, two AA batteries, and ${c.name}'s left sock. He is staring at you. He is vibrating.`,
     choices: [
       {
-        label: () => 'Keep him. His name is Bandit.',
+        label: (_c, s) => {
+          const parts = Math.min(s.parts, BANDIT_PARTS);
+          return 'Keep him' + (parts ? ` · −${parts} ${parts === 1 ? 'part' : 'parts'}` : '');
+        },
         run: (s) => {
           s.flags.ferret = 1;
-          gain(s, { parts: -5 });
+          gain(s, { parts: -BANDIT_PARTS });
           addMood(s, 6);
-          good(s, 'Bandit lives here now. He sleeps in a Pringles can. Every morning he drags a snack back from the vents.');
+          good(s, 'The crew named him Bandit. He sleeps in a Pringles can.');
         },
       },
       {
-        label: () => 'Return him for the reward',
+        label: () => `Return him for $${BANDIT_REWARD}`,
         run: (s) => {
-          earn(s, 25);
+          earn(s, BANDIT_REWARD);
           raiseSuspicion(s, 3, 'suspiciously good at ferrets');
-          bad(s, 'Pet Palace paid the $25 reward, then asked where exactly you found him. You said "around."');
+          bad(s, 'Pet Palace asked where exactly you found him. You said “around.”');
         },
       },
     ],
@@ -406,10 +415,10 @@ const HIJINX: Hijinx[] = [
           const card = rand(s).int(0, 2);
           if (card === 0) {
             raiseSuspicion(s, -6, 'the spirits are calm');
-            good(s, 'The Moon card. "The eyes that watch will grow tired." Mall security seems strangely relaxed today.');
+            good(s, 'The Moon. “The eyes that watch will grow tired.”');
           } else if (card === 1) {
             s.pools.fountain = (s.pools.fountain ?? 0) + 30;
-            good(s, 'The Ace of Cups. "Wealth... from water." There is $30 more than usual in the fountain tonight.');
+            good(s, 'The Ace of Cups. “Wealth… from water.”');
           } else {
             s.cash += 20;
             addMood(s, -2);
@@ -422,8 +431,7 @@ const HIJINX: Hijinx[] = [
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
             s.rooms.forEach((r) => (r.complaint = Math.max(0, r.complaint - 20)));
-            good(s,
-              `Madame Zelda, insulted, tells every store manager the mall is haunted. Now every thump in the ceiling is "probably just the ghost."`);
+            good(s, 'Madame Zelda told every store manager the mall was haunted.');
           } else {
             c.energy = Math.max(0, c.energy - 25);
             addMood(s, -5);
@@ -440,30 +448,29 @@ const HIJINX: Hijinx[] = [
     where: 'any',
     hours: [7, 11],
     body: (_s, c) =>
-      `The Northgate Mallwalkers Club says ${c.name} has been cutting corners on their laps. Their captain, Doris, 81, in a matching teal tracksuit, demands satisfaction.\n\nThree laps. Loser buys Dairy Queen.`,
+      `The Northgate Mallwalkers Club says ${c.name} has been cutting corners on their laps. Their captain, Doris, 81, in a matching teal tracksuit, demands satisfaction.\n\nThree laps. Loser buys an $${BLIZZARD_PRICE} Blizzard.`,
     choices: [
       {
         label: () => 'Race Doris',
         run: (s, c) => {
           if (rand(s).chance(0.25 + c.energy / 250)) {
             raiseSuspicion(s, -4, 'mallwalker approved');
-            good(s,
-              `${c.name} edged out Doris by a visor. The Mallwalkers now walk in formation around ${c.name} every morning, like a tiny teal Secret Service.`);
+            good(s, `${c.name} edged out Doris by a visor. She asked to see the tape.`);
           } else {
             c.energy = Math.max(0, c.energy - 40);
-            s.cash = Math.max(0, s.cash - 8);
-            bad(s, `Doris lapped ${c.name} twice and didn't break a sweat. ${c.name} bought her a Blizzard. She ordered a large.`);
+            s.cash = Math.max(0, s.cash - BLIZZARD_PRICE);
+            bad(s, `Doris lapped ${c.name} twice. She was already in line at Dairy Queen.`);
           }
         },
       },
       {
-        label: () => 'Join the club ($10 dues)',
+        label: () => 'Join the club · $10 dues',
         disabled: (s) => (s.cash < 10 ? 'Not enough cash' : undefined),
         run: (s, c) => {
           s.cash -= 10;
           c.heat = Math.max(0, c.heat - 40);
           wear(s, c, 'mallwalker', MALLWALKER_DAYS);
-          good(s, `${c.name} got a visor, a pedometer, and a laminated membership card. Nobody looks twice at a mallwalker.`);
+          good(s, `${c.name} got a visor, a pedometer and a laminated membership card.`);
         },
       },
     ],
@@ -485,7 +492,7 @@ const HIJINX: Hijinx[] = [
             gain(s, { food: OFFERING_FOOD });
             s.flags.ceilingVoice = 1;
             s.flags.ventOfferingsUntil = dayOf(s.time) + OFFERING_DAYS;
-            good(s, 'The kids of EB Games now leave offerings of Bagel Bites under the vent. The Voice of the Ceiling is pleased.');
+            good(s, 'Someone slid a plate of Bagel Bites under the vent.');
           } else {
             complain(s, 'ebgamez', 35);
             raiseSuspicion(s, 3, 'the ceiling swore');
@@ -498,7 +505,7 @@ const HIJINX: Hijinx[] = [
         run: (s) => {
           s.flags.ventKid ??= s.time;
           addMood(s, 3);
-          good(s, "The kid beat the level. He looked up, nodded once, and told nobody. That's a good kid.");
+          good(s, 'The kid beat the level. He looked up and nodded once.');
         },
       },
     ],
@@ -518,15 +525,14 @@ const HIJINX: Hijinx[] = [
           c.heat = 0;
           earn(s, tips);
           wear(s, c, 'hotdog', HOTDOG_DAYS);
-          good(s,
-            `Nobody recognizes a hot dog. ${c.name} posed for photos with toddlers all afternoon and made $${tips}. The suit is staying on.`);
+          good(s, `${c.name} made $${tips} posing for photos with toddlers.`);
         },
       },
       {
         label: () => 'Sell it on eBay',
         run: (s) => {
           gain(s, { goods: 10 });
-          good(s, 'Listed as "VINTAGE MASCOT SUIT RARE L@@K." Worth about ten goods to the right weirdo.');
+          good(s, 'Listed as “VINTAGE MASCOT SUIT RARE L@@K”.');
         },
       },
       {
@@ -559,8 +565,7 @@ const HIJINX: Hijinx[] = [
         run: (s, c) => {
           if (passes(s, c, 'charm')) {
             raiseSuspicion(s, -5, 'the Furby vouched for you');
-            good(s,
-              'A clerk found the Furby in the morning. It said "CEILING EMPTY" and everyone laughed. Rumors of ceiling people sound sillier now.');
+            good(s, 'A clerk found the Furby. It said “CEILING EMPTY” and everyone laughed.');
           } else {
             raiseSuspicion(s, 6, 'snitch Furby');
             bad(s,
@@ -572,7 +577,7 @@ const HIJINX: Hijinx[] = [
         label: () => 'Take out the batteries',
         run: (s) => {
           gain(s, { parts: 5 });
-          log(s, 'One last, slow "me... love... you..." and then silence. +5 parts.', 'info');
+          log(s, 'One last, slow “me… love… you…” and then silence.', 'info');
         },
       },
     ],
@@ -587,14 +592,13 @@ const HIJINX: Hijinx[] = [
       `${c.name} wandered into the free makeover promo at the Glamour Shots booth. They now have frosted tips, a denim-on-denim outfit, and a feather boa. A photographer is fogging the backdrop.`,
     choices: [
       {
-        label: () => 'Buy the photo package ($15)',
+        label: () => 'Buy the photo package · $15',
         disabled: (s) => (s.cash < 15 ? 'Not enough cash' : undefined),
         run: (s, c) => {
           s.cash -= 15;
           c.heat = Math.max(0, c.heat - 40);
           addMood(s, 5);
-          good(s,
-            `The crew framed ${c.name}'s soft-focus portrait over the futon. ${c.name} keeps the frosted tips. The mall cops don't recognize them at all.`);
+          good(s, `Officer Dana looked straight at ${c.name} and held the door.`);
         },
       },
       {
@@ -602,7 +606,7 @@ const HIJINX: Hijinx[] = [
         run: (s, c) => {
           gain(s, { parts: 15 });
           if (!passes(s, c, 'stealth')) raiseSuspicion(s, 4, 'missing fog machine');
-          good(s, `${c.name} walked out of Glamour Shots inside a cloud of fog, carrying the fog machine. Stripped for 15 parts.`);
+          good(s, `${c.name} walked out of Glamour Shots inside a cloud of fog, carrying the fog machine.`);
         },
       },
     ],
@@ -638,7 +642,7 @@ function showHijinx(s: GameState, h: Hijinx, c: Crew) {
     title: h.title,
     art: h.art,
     body: h.body(s, c),
-    choices: h.choices.map((ch, i) => ({ label: ch.label(c), action: { type: 'hijinx' as const, key: h.key, index: i, crewId: c.id },
+    choices: h.choices.map((ch, i) => ({ label: ch.label(c, s), action: { type: 'hijinx' as const, key: h.key, index: i, crewId: c.id },
       disabled: ch.disabled?.(s) })
     ),
   });

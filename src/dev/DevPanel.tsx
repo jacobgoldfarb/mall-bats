@@ -1,7 +1,7 @@
 // Dev-only floating panel. Toggle with the backquote key (`). Never bundled into production builds.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { SPEEDS, app, focusTile, refresh, subscribe, toast } from '../app';
+import { SPEEDS, app, currentSpeed, selectSpeed, focusTile, refresh, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import type { Cue } from '../audio/score';
 import type { Tape } from '../audio/tapes';
@@ -518,9 +518,7 @@ function TimeTab({ s, run }: { s: GameState; run: (label: string, fn: (p: (n: nu
             {app.paused ? 'Paused' : 'Pause'}
           </button>
           {[...SPEEDS, 20, 60].map((n) => (
-            <button class={`btn small ${app.speed === n ? 'on' : 'ghost'}`}
-              onClick={() => ((app.speed = n), (app.paused = false), refresh())}
-            >
+            <button class={`btn small ${currentSpeed(s) === n ? 'on' : 'ghost'}`} onClick={() => selectSpeed(s, n)}>
               {n}×
             </button>
           ))}

@@ -2,7 +2,8 @@ import { runtime } from './game/engine/runtime';
 import { inject } from '@vercel/analytics';
 import { render } from 'preact';
 
-import { app, speedLocked, followBat, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh, toast } from './app';
+import { app, ceilingInspection, currentSpeed, followBat, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh,
+  toast } from './app';
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
 import { newGame } from './game/create';
@@ -10,7 +11,7 @@ import { firstEmptySlot, loadGame, saveGame } from './platform/saves';
 import { auctionBid, ACHIEVEMENTS, clearFeedback } from './game/ops';
 import { placeObject, tick } from './game/sim';
 import { courtSound } from './game/retail';
-import { activeDale, scheduleInspection } from './game/inspect';
+import { scheduleInspection } from './game/inspect';
 import type { GameState } from './game/state';
 import { AUCTION_DAY, dayOf, phaseAt } from './game/time';
 import { LAYOUT } from './game/layout';
@@ -92,7 +93,7 @@ function watchNight(s: GameState, now: number) {
     app.closeUntil = now + 3600;
   } else if (!danger && now >= app.closeUntil) app.closeCall = null;
   const day = dayOf(s.time - 360);
-  if (danger && app.autoSlow && app.speed > 1 && s.flags.slowNight !== day && !app.view.dragStart) {
+  if (danger && app.speed > 1 && s.flags.slowNight !== day && !app.view.dragStart) {
     s.flags.slowNight = day;
     app.slowUntil = now + 4000;
   }
@@ -106,11 +107,17 @@ function isRunning(s: GameState) {
   return !app.paused && app.menu === 'none' && !s.modals.length && !s.over;
 }
 
+function cameraIsFree(s: GameState) {
+  const { build, demolish, knock, dragStart } = app.view;
+  if (build || demolish || knock || dragStart || app.selectedObj !== null || app.follow !== null) return false;
+  return !s.modals.length && !app.report && !app.auctionOpen && !app.phoneView && !app.logOpen;
+}
+
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   renderer.trackFrame(dt);
-  updateKeyboardPan(dt);
+  const panning = updateKeyboardPan(dt);
 
   if (app.screen === 'title') {
     audio.setScene(TITLE);
@@ -133,17 +140,18 @@ function frame(now: number) {
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
     if (running) {
       const firstPay = s.flags.firstPay;
+      const previousInspection = ceilingInspection(s);
       if (app.advancing) {
         const tip = s.score;
         const visitors = s.ladder.length;
         const startDate = dayOf(s.time);
-        let left = dt * MINUTES_PER_SECOND * (speedLocked(s, now) ? 1 : 32);
+        let left = dt * MINUTES_PER_SECOND * 32;
         while (left > 0) {
           const step = Math.min(left, 1);
           tick(s, step);
           left -= step;
           watchNight(s, now);
-          if (s.over || s.modals.length || speedLocked(s, now) || s.inspections.some((i) => i.kind === 'sweep') || noticeQueue.length
+          if (s.over || s.modals.length || ceilingInspection(s) || s.inspections.some((i) => i.kind === 'sweep') || noticeQueue.length
             || app.closeCall !== null
             || (s.score && s.score !== tip) || s.ladder.length > visitors
             || Math.floor(s.cash) <= auctionBid(s) || s.crew.some((c) => c.state === 'fleeing')
@@ -157,16 +165,7 @@ function frame(now: number) {
         }
       } else {
         const before = s.time;
-        const watching = activeDale(s)?.state === 'climbing';
-        tick(s, dt * MINUTES_PER_SECOND * (speedLocked(s, now) ? 1 : app.speed));
-        const dale = activeDale(s);
-        if (!watching && dale?.state === 'climbing' && app.watchDale && app.follow === null
-          && !app.view.build && !app.view.demolish && !app.view.dragStart && app.selectedObj === null
-          && !s.modals.length && !app.report && !app.auctionOpen && !app.phoneView)
-        {
-          app.view.layer = 1;
-          renderer.centerOn(dale.x + 0.5, dale.y + 0.5);
-        }
+        tick(s, dt * MINUTES_PER_SECOND * currentSpeed(s, now));
         if (app.view.layer === 0 && phaseAt(s.time) === 'open' && !((s.flags.blackoutUntil ?? 0) > s.time)) {
           for (const n of s.npcs) {
             const sound = courtSound(n, s.time - before);
@@ -177,6 +176,11 @@ function frame(now: number) {
           }
         }
         watchNight(s, now);
+      }
+      const visit = ceilingInspection(s);
+      if (visit && visit !== previousInspection && !panning && cameraIsFree(s)) {
+        app.view.layer = 1;
+        renderer.centerOn(visit.x + 0.5, visit.y + 0.5);
       }
       if (!firstPay && s.flags.firstPay) {
         const name = s.crew.find((c) => c.id === s.flags.firstPayBat)?.name ?? s.playerName;

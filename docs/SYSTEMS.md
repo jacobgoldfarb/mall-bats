@@ -48,6 +48,7 @@ Keep October 1 as calendar day zero. Save dates, orders, holidays and the Decemb
 - `score` stores the active nightly opportunity. The morning report goes into the log.
 - `auctionHistory` records cash after rent and the developer’s bid each morning until the auction. Older saves retain up to eight cash readings. Bid history starts with the first recorded price. The HUD shows the bid and up to seven days of net cash change throughout the campaign. In December it also counts down to the auction. The panel warns when buying a wish would forfeit a lead. Ties go to the developer.
 - `dayJob` and `nightJob` store the routine. Optional `dayOrder` and `nightOrder` carry a specific date and job. Hold a Spot in Line is available only while the mall is open on Black Friday. The regular day job resumes afterward. Hot Tips and breaker trips expire at morning turnover. On the last haul of a Hot Tip or a completed breaker trip, the order becomes Rest for that night. The player can replace it immediately. A Bat still downstairs can go straight to the new job. If left alone, the normal routine resumes the next night. Older saves with a special job in a routine slot fall back to Rest after that order.
+- `recentScoreIds` keeps the last two Hot Tip offers, newest first, even if the crew ignored them. The draw skips those offers. If that would leave no eligible tip, the oldest available one returns first. Zellers returns are at least seven days apart and cannot coincide with the Zellers trailer. Older saves recover this history from retained messages.
 - At level 9, The Charm Job joins the Hot Tip rotation while the store is open and its display case is full. A missed tip can return. The heist uses the `zalez` job for its longer work cycle and Stealth payout. It requires a Rope Drop even with Gary and a blackout to disable the sensors. While the tip is live, the board pairs Charm and Electrical. Each role has its own Bat. Trip the Breakers stays on the ordinary night board at other times.
 - `workedNight` on a Bat marks a completed night cycle downstairs. A return to the ceiling records the night in `flags.safeReturn`. At dawn a clean crew earns one credit or, if still out, waits for its first safe return. An assignment alone earns nothing.
 - Crew carry `xp` (`{ stealth, charm, handy }`) for organic stat level-ups and a personal `wish` (`BuildId`) + `wishDone`.
@@ -88,13 +89,15 @@ States: `idle`, `toWork`, `working`, `toHome`, `sleeping`, `eating`, `leisure`, 
 
 ### Night jobs and power
 
+From level 4, Zellers returns add 50 parts to the Dock Pallets stock for the night. Assign in Receiving’s text opens the night board. The regular Dock Pallets card highlights the remaining stock. The shortcut and highlight expire when the dock empties or the night shift ends.
+
 When a breaker worker heads to Electrical, the Charm runner can wait at the rope for the sensors to go dark. The job board estimates the cut time from the route and work time. During the actual outage, the stockroom, electronics, pallet, arcade and vending raids work 40% faster. Splices stop supplying the home. Batteries keep nearby gear running. Listings pause while the phone lines are down. A store that closes drops out of the weekly power review. A new tenant starts with a fresh meter.
 
 ### Stock and shared Mood
 
-A completed workbench batch grants XP only if the parts and storage space are still available. Parts go into construction, upgrades and workbench production. Retail consumes Goods. A contact retries a delivery when the stash is full. The stock report shows available stock and capacity.
+A completed workbench batch grants XP only if the parts and storage space are still available. Parts go into construction, upgrades and workbench production. Retail consumes Goods. The stock report shows available stock and capacity.
 
-`moodReport` computes the target for current residents. The report shows current Mood and contributing conditions. The target stays internal. Furnishings contribute per resident. Count the best sleeping places up to the number of residents, splitting bunk quality across two slots. Each missing bed lowers the shared Mood target. Floor sleepers recover Energy at the ordinary bed rate. In winter a powered heater removes the 14-point cold penalty. Additional heaters give no extra Mood. Each Bat below 20 Energy contributes a proportional share of the fatigue penalty. The penalty reaches 22 points if everyone is completely exhausted. Sets, roommate compatibility and recent events also count. Energy remains personal. Every hour the crew moves 10% toward its Mood target.
+`moodReport` computes the target for current residents. The report shows current Mood and contributing conditions. The target stays internal. Furnishings contribute per resident. Count the best sleeping places up to the number of residents, splitting bunk quality across two slots. Each missing bed lowers the shared Mood target. Floor sleepers recover Energy at the ordinary bed rate. In winter a powered heater removes the 14-point cold penalty. Additional heaters give no extra Mood. Each Bat below 20 Energy contributes a proportional share of the fatigue penalty. The penalty reaches 22 points if everyone is completely exhausted. Sets and recent events also count. Energy remains personal. Every hour the crew moves 10% toward its Mood target.
 
 At 08:00 and 20:00, the crew uses its food and buys any missing portions it can afford for $3 each. A completely missed meal immediately costs 30 Mood, then 40 for another empty meal. Partial meals scale the loss by the fraction missing. Mood cannot recover toward its target until everyone eats a full meal.
 
@@ -108,7 +111,7 @@ Once the crew owns the mall, each tier adds 5% of the base cost to bring in a ne
 
 ## Weather and closing time
 
-`weatherAt(time, seed)` samples two six-hour weather fronts and blends them over 45 game minutes. The weather, outside traffic and seasonal ground cover are cosmetic. They use no simulation RNG. The renderer and the sound effects bus use the same storm clock.
+`weatherAt(time, seed)` samples two six-hour weather fronts and blends them over 45 game minutes. The weather, outside traffic and seasonal ground cover are cosmetic. They use no simulation RNG. The renderer and the sound effects bus use the same storm clock. The sky settles into muted indigo after sunset. Stars brighten as the sky and ambient light fade to night from 7:15 to 8:45 PM. Store lighting follows mall hours.
 
 Shoppers leave at closing. Store clerks stay for 24–40 minutes and food staff for 42–58 minutes before heading to an exit. The two janitors finish 112 and 131 minutes after closing and return to their closet. Their shift ends are absolute times so a late shift can cross midnight.
 
@@ -122,7 +125,7 @@ Portable gear and corrections within ten game minutes of purchase move instantly
 
 ## Recruitment and messages
 
-Visitors show base skills, traits, meal needs, roommate ties and the deadline to reply. Each pair contributes once toward shared target mood, capped at ±6. Joining costs three food, with any shortage bought from cash. No bed is required. Visitors wait at the ladder for exactly three days. Passing ends the offer and leaves a contact who delivers two parts in two days. Undelivered parts stay with the contact until space opens up.
+Visitors show base skills, traits, meal needs and the deadline to reply. Joining costs three food, with any shortage bought from cash. No bed is required. Visitors wait at the ladder for exactly three days. “Not yet” keeps the offer open until the deadline. “Get lost” ends the visit immediately. Only deliveries already arranged in older saves can still arrive.
 
 History keeps the last 120 events in one timeline. PA announcements share the activity line above the phone and carry a gold PA tag in History. Routine opening, half-hour and closing calls are silent. Special announcements keep the chime. Major events such as the three-day crackdown also get a banner.
 
@@ -150,9 +153,9 @@ Dale files one report when he leaves. A workbench adds 2 Suspicion, a PC adds 4,
 
 The board outlines all searched tiles. Dashed lines connect appliances to splices. Only the endpoints are checked along a wire outside the local search. A scent trail adds every step to the search. See `searchTiles` and `forecastInspection` in the [mechanics index](MECHANICS.md).
 
-## Optional time controls
+## Camera and time controls
 
-Camera follow, close-call slowdown and the December advance button live in the UI. The slowdown preference uses local storage. Auto-slow holds 1× during Dale’s flashlight sweep and for four seconds on the first high-speed close call each night. Speed buttons and their shortcuts lock together. Pause stays available. Close-call banners linger for at least 3.6 seconds. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, police sweeps, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
+When an inspector opens the ceiling, the camera centers on the ladder unless the player is busy with another view, action or panel. All five inspection types slow the clock to 1× during the search. The first high-speed close call each night slows it for four seconds. The previous speed resumes afterward unless the player chooses a speed with the buttons or number keys. A manual choice overrides the current slowdown only. Pause stays available. Close-call banners linger for at least 3.6 seconds. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, active inspections, police sweeps, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
 
 ## Endings
 

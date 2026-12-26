@@ -1,5 +1,4 @@
 import { knockBlocked } from './game/npc';
-import { activeDale } from './game/inspect';
 import { BUILD, type BuildCategory, type BuildId } from './game/defs';
 import type { Moment } from './game/ops';
 import type { Crew, GameState, Placed } from './game/state';
@@ -23,7 +22,7 @@ export interface AppState {
   view: ViewState;
   speed: number;
   paused: boolean;
-  menu: 'none' | 'pause' | 'settings' | 'credits' | 'help' | 'newgame' | 'jobs' | 'load' | 'save';
+  menu: 'none' | 'pause' | 'settings' | 'credits' | 'help' | 'newgame' | 'jobs' | 'load';
   slot: number;
   jobsCrew: number | null;
   jobsShift: 'day' | 'night' | null;
@@ -42,11 +41,10 @@ export interface AppState {
   follow: number | null;
   closeCall: number | null;
   closeUntil: number;
-  autoSlow: boolean;
+  manualSpeedInspectionId: number | null;
   slowUntil: number;
   auctionOpen: boolean;
   advancing: boolean;
-  watchDale: boolean;
   uiScale: number;
   hudSize: number;
 }
@@ -97,11 +95,10 @@ export const app: AppState = {
   follow: null,
   closeCall: null,
   closeUntil: 0,
-  autoSlow: localStorage.getItem('dropceiling.slow') !== '0',
+  manualSpeedInspectionId: null,
   slowUntil: 0,
   auctionOpen: false,
   advancing: false,
-  watchDale: localStorage.getItem('dropceiling.watchDale') !== '0',
   uiScale: 1,
   hudSize: savedHudSize >= HUD_SIZE.min && savedHudSize <= HUD_SIZE.max && savedHudSize % HUD_SIZE.step === 0
     ? savedHudSize
@@ -251,8 +248,22 @@ export function followBat(c: Crew) {
   refresh();
 }
 
-export const speedLocked = (s: GameState, now = performance.now()) =>
-  app.autoSlow && (now < app.slowUntil || activeDale(s)?.state === 'climbing');
+export const ceilingInspection = (s: GameState) => s.inspections.find((i) => i.state === 'climbing');
+
+export function currentSpeed(s: GameState, now = performance.now()) {
+  const inspection = ceilingInspection(s);
+  const slow = now < app.slowUntil || (inspection && inspection.id !== app.manualSpeedInspectionId);
+  return slow ? 1 : app.speed;
+}
+
+export function selectSpeed(s: GameState, speed: number) {
+  app.advancing = false;
+  app.slowUntil = 0;
+  app.manualSpeedInspectionId = ceilingInspection(s)?.id ?? null;
+  app.speed = speed;
+  app.paused = false;
+  refresh();
+}
 
 export const SPEEDS = [1, 3, 8];
 export const MINUTES_PER_SECOND = 5;

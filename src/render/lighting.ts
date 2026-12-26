@@ -47,25 +47,27 @@ export function drawSky(ctx: Ctx, sky: Daylight, width: number, height: number, 
   ctx.save();
   const horizon = height * 0.4;
   const night = mix('#0b0a1a', sky.shade, 0.22);
+  const blue = sky.blueHour * (1 - 0.55 * cloud);
   ctx.fillStyle = night;
-  if (sky.skylight) {
+  if (sky.skylight || blue) {
     const haze = mix(sky.glass, '#d0eaf4', sky.sunlight);
     const gradient = ctx.createLinearGradient(0, 0, 0, height);
-    gradient.addColorStop(0, mix(night, '#4999d1', sky.skylight));
-    gradient.addColorStop(0.4, mix(night, haze, sky.skylight));
-    gradient.addColorStop(0.63, mix(night, '#91bace', sky.skylight));
-    gradient.addColorStop(1, mix(night, '#608baa', sky.skylight));
+    const skyColor = (day: string, evening: string) => mix(mix(night, day, sky.skylight), evening, blue);
+    gradient.addColorStop(0, skyColor('#4999d1', '#222a51'));
+    if (blue) gradient.addColorStop(0.2, skyColor(mix('#4999d1', haze, 0.5), '#525581'));
+    gradient.addColorStop(0.4, skyColor(haze, '#c38583'));
+    gradient.addColorStop(0.63, skyColor('#91bace', '#544464'));
+    gradient.addColorStop(1, skyColor('#608baa', '#24223e'));
     ctx.fillStyle = gradient;
   }
   ctx.fillRect(0, 0, width, height);
 
-  const stars = sky.lamps * (1 - sky.skylight);
-  if (stars) {
+  if (sky.stars) {
     ctx.fillStyle = '#e4ebff';
     for (let i = 0; i < 100; i++) {
       const x = Math.floor(hash2(i, 31) * width);
       const y = Math.floor(hash2(i, 32) * horizon);
-      ctx.globalAlpha = stars * (0.66 + Math.sin(t * 0.034 + i) * 0.32);
+      ctx.globalAlpha = sky.stars * (0.66 + Math.sin(t * 0.034 + i) * 0.32);
       ctx.fillRect(x, y, 2, 2);
       if (i % 11 === 0) {
         ctx.fillRect(x - 2, y, 6, 1);

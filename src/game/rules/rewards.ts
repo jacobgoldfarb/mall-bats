@@ -49,6 +49,7 @@ export const DUMPSTER = { food: roll(2, 4), parts: 5 };
 export const VENDING = { food: 2, cash: roll(3, 6) };
 export const RADIO_BONUS = { goods: 5, chance: 0.2 };
 export const PALLET_PARTS = roll(5, 10);
+export const ZELLERS_RETURN_PARTS = 50;
 export const STOCKROOM_GOODS = 2;
 export const TINKER_PARTS = 2 * LOT;
 export const GARY_FOOD = 2;

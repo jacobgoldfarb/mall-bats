@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { app, refresh, toast } from '../app';
-import { canLoad, clearSave, listSlots, loadGame, saveGame, type SlotInfo } from '../platform/saves';
+import { canLoad, clearSave, listSlots, loadGame, type SlotInfo } from '../platform/saves';
 import type { Difficulty, GameState } from '../game/state';
 import { dayOf, formatClock, formatDate } from '../game/time';
 import { Portrait } from './widgets';
@@ -19,15 +19,11 @@ function savedLabel(at: number) {
 }
 
 export function SlotCard(
-  { slot, info, on, current, onClick, disabled }: { slot: number; info: SlotInfo | null; on?: boolean; current?: boolean;
-    onClick: () => void; disabled?: boolean },
+  { slot, info, on, onClick, disabled }: { slot: number; info: SlotInfo | null; on?: boolean; onClick: () => void; disabled?: boolean },
 ) {
   return (
     <button aria-pressed={on} class={`slot ${on ? 'on' : ''} ${info ? '' : 'empty'}`} onClick={onClick} disabled={disabled}>
-      <span class="slot-num">
-        Slot {slot}
-        {current && <em>playing</em>}
-      </span>
+      <span class="slot-num">Slot {slot}</span>
       {info
         ? (
           <span class="slot-body">
@@ -58,57 +54,30 @@ export function SlotCard(
   );
 }
 
-type Confirm = { slot: number; kind: 'overwrite' | 'delete' } | null;
-
-function back() {
-  app.menu = app.screen === 'game' ? 'pause' : 'none';
-  refresh();
-}
-
-export function SlotMenu({ mode, s, onLoad }: { mode: 'load' | 'save'; s?: GameState; onLoad?: (s: GameState, slot: number) => void }) {
-  const [confirm, setConfirm] = useState<Confirm>(null);
+export function LoadMenu({ onLoad }: { onLoad: (s: GameState, slot: number) => void }) {
+  const [deleteSlot, setDeleteSlot] = useState<number | null>(null);
   const slots = listSlots();
+  const target = deleteSlot && slots[deleteSlot - 1];
 
-  const save = (slot: number) => {
-    if (!s) return;
-    if (!saveGame(s, slot)) {
-      toast("Couldn't save. Storage is full.", 'bad', 3500);
-      return;
-    }
-    app.slot = slot;
-    app.menu = 'none';
-    toast(`Saved to Slot ${slot}`, 'good', 2000);
+  const load = (slot: number) => {
+    setDeleteSlot(null);
+    const loaded = loadGame(slot);
+    if (loaded) onLoad(loaded, slot);
+    else toast("That save couldn't be read.", 'bad', 3000);
   };
 
-  const pick = (slot: number, info: SlotInfo | null) => {
-    setConfirm(null);
-    if (mode === 'load') {
-      if (!canLoad(info)) return;
-      const loaded = loadGame(slot);
-      if (loaded) onLoad?.(loaded, slot);
-      else toast("That save couldn't be read.", 'bad', 3000);
-      return;
-    }
-    if (info && slot !== app.slot) setConfirm({ slot, kind: 'overwrite' });
-    else save(slot);
-  };
-
-  const target = confirm && slots[confirm.slot - 1];
   return (
     <div class="modal-wrap">
       <div class="modal panel slots-menu">
-        <h2>{mode === 'load' ? 'Load Game' : 'Save Game'}</h2>
+        <h2>Load Game</h2>
         <div class="slots">
           {slots.map((info, i) => {
             const slot = i + 1;
-            const current = app.screen === 'game' && slot === app.slot;
             return (
               <div class="slot-row">
-                <SlotCard slot={slot} info={info} current={current} on={confirm?.slot === slot} disabled={mode === 'load' && !canLoad(info)}
-                  onClick={() => pick(slot, info)}
-                />
-                {mode === 'load' && info && (
-                  <button class="btn small ghost slot-del" title="Delete this save" onClick={() => setConfirm({ slot, kind: 'delete' })}>
+                <SlotCard slot={slot} info={info} on={deleteSlot === slot} disabled={!canLoad(info)} onClick={() => load(slot)} />
+                {info && (
+                  <button class="btn small ghost slot-del" title="Delete this save" onClick={() => setDeleteSlot(slot)}>
                     Delete
                   </button>
                 )}
@@ -116,32 +85,23 @@ export function SlotMenu({ mode, s, onLoad }: { mode: 'load' | 'save'; s?: GameS
             );
           })}
         </div>
-        {confirm && target && (
+        {deleteSlot !== null && target && (
           <div class="slot-confirm">
-            <span>
-              {confirm.kind === 'delete'
-                ? `Delete ${target.name}'s game in Slot ${confirm.slot}?`
-                : `Save over ${target.name}'s game in Slot ${confirm.slot}?`}
-            </span>
-            <button
-              class="btn danger"
-              onClick={() => {
-                if (confirm.kind === 'delete') {
-                  clearSave(confirm.slot);
-                  setConfirm(null);
-                  refresh();
-                } else save(confirm.slot);
-              }}
-            >
-              {confirm.kind === 'delete' ? 'Delete' : 'Save over it'}
+            <span>Delete {target.name}'s game in Slot {deleteSlot}?</span>
+            <button class="btn danger" onClick={() => {
+              clearSave(deleteSlot);
+              setDeleteSlot(null);
+              refresh();
+            }}>
+              Delete
             </button>
-            <button class="btn ghost" onClick={() => setConfirm(null)}>
+            <button class="btn ghost" onClick={() => setDeleteSlot(null)}>
               Cancel
             </button>
           </div>
         )}
         <div class="modal-choices">
-          <button class="btn big" onClick={back}>
+          <button class="btn big" onClick={() => ((app.menu = 'none'), refresh())}>
             Back
           </button>
         </div>

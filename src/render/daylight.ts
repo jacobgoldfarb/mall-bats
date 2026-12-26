@@ -34,6 +34,7 @@ interface Sky {
   lamps: number;
 }
 
+const duskMinutes = 36;
 const midnight: Sky = { sun: '#0a1030', shade: '#0a1030', glass: '#709bff', depth: 0.82, beam: 0, lamps: 1 };
 const noon: Sky = { sun: '#fff5cb', shade: '#436ba0', glass: '#fff9d5', depth: 0.07, beam: 0.46, lamps: 0 };
 
@@ -60,8 +61,7 @@ const dusk: [number, Sky][] = [
   [-145, { sun: '#ff971a', shade: '#562957', glass: '#ffb42f', depth: 0.43, beam: 0.94, lamps: 0 }],
   [-48, { sun: '#fb5824', shade: '#3a175a', glass: '#ff912b', depth: 0.56, beam: 1, lamps: 0.25 }],
   [5, { sun: '#bc3862', shade: '#322567', glass: '#ff857e', depth: 0.63, beam: 0.4, lamps: 0.68 }],
-  [65, { sun: '#552e83', shade: '#152661', glass: '#b498ff', depth: 0.71, beam: 0, lamps: 1 }],
-  [150, midnight],
+  [duskMinutes, { sun: '#553e60', shade: '#253158', glass: '#cbb2c3', depth: 0.64, beam: 0, lamps: 1 }],
 ];
 
 function sample(keys: [number, Sky][], minute: number) {
@@ -85,19 +85,24 @@ export function daylight(time: number) {
   const rise = 372 + winter * 102;
   const set = 1128 - winter * 126;
   const mid = (rise + set) / 2;
-  const sky = minute < mid ? sample(dawn, minute - rise) : sample(dusk, minute - set);
+  const base = minute < mid ? sample(dawn, minute - rise) : sample(dusk, minute - set);
+  // Winter sunsets arrive early, but the glow still lasts through the dinner rush.
+  const nightfall = clamp((minute - (19 * 60 + 15)) / 90);
+  const blueHour = clamp((minute - set) / duskMinutes) * (1 - nightfall);
+  const sky = nightfall ? blend(base, midnight, nightfall) : base;
   const direction = minute < rise ? -minute / rise : minute > set ? (1440 - minute) / (1440 - set) : (minute - mid) / ((set - rise) / 2);
   // Broad daylight outside peaks when the angled beams indoors are weakest.
   const altitude = Math.min(minute - rise, set - minute);
   const sunlight = clamp((altitude + 12) / 95);
   const skylight = clamp((altitude + 50) / 110);
+  const stars = minute < mid ? sky.lamps * (1 - skylight) : nightfall;
 
   // Fluorescents come up as staff arrive and wind down during closing.
   // Late holiday shopping and an empty mall at noon have different lighting.
   const hours = mallHours(day);
   const start = hours && hours.open < 360 ? hours.open - 60 : 360;
   const power = hours ? clamp((minute - start) / 55) * clamp(1 - (minute - hours.close) / CLOSING_SPAN) : 0;
-  return { ...sky, direction, power, sunlight, skylight };
+  return { ...sky, direction, power, sunlight, skylight, blueHour, stars };
 }
 
 export type Daylight = ReturnType<typeof daylight>;
