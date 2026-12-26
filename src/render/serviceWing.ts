@@ -5,7 +5,7 @@ import { TH, isoX, isoY } from './iso';
 import type { LightMap } from './lighting';
 
 const hall = LAYOUT.rooms[LAYOUT.roomIndex.corridor];
-const tubes = [9, 13, 18, 23, 29, 34, 39];
+const tubes = [7, 13, 18, 23, 29, 34, 39];
 const singleTube = 23;
 const workLights = [11, 19, 25, 36];
 const litDoors = [10, 32];
@@ -169,28 +169,6 @@ export function serviceLights(light: LightMap, lamps: number) {
     light.pool(x + 0.5, hall.y0 + 0.22, 1.07, lamps * 0.33, '#ffb054');
   }
   l.restore();
-}
-
-// A trouble light hooked to the ladder, just under the lip of the hatch.
-export function ladderLamp(ctx: Ctx, powered: boolean) {
-  const { x, y } = LAYOUT.hatch;
-  ctx.save();
-  ctx.translate(isoX(x + 0.5, y + 0.5) + 10, isoY(x + 0.5, y + 0.5, 49));
-  ctx.fillStyle = '#262c38';
-  ctx.fillRect(-5, -17, 2, 10);
-  ctx.fillRect(-5, -9, 6, 2);
-  ctx.fillRect(-1, -8, 2, 5);
-  ctx.fillRect(-4, -5, 8, 11);
-  ctx.fillStyle = '#cf781a';
-  ctx.fillRect(-3, -5, 6, 2);
-  ctx.fillRect(-3, 4, 6, 1);
-  ctx.fillStyle = powered ? '#ffc93e' : '#5a6574';
-  ctx.fillRect(-3, -3, 6, 7);
-  ctx.fillStyle = powered ? '#fbf6ec' : '#7e8a96';
-  ctx.fillRect(-2, -2, 3, 5);
-  ctx.fillStyle = '#463d48';
-  ctx.fillRect(-3, 1, 6, 1);
-  ctx.restore();
 }
 
 export function hatchGlow(ctx: Ctx, lamps: number, t: number) {

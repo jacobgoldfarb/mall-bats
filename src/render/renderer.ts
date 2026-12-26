@@ -20,7 +20,7 @@ import { guardCone, knockBlocked, knockTarget, knockTargetError } from '../game/
 import { weatherAt } from '../game/weather';
 import { OUTER_H, WALL_H, cloudCover, pavement, precipitation, roadsideTrees, verge } from './exterior';
 import { daylight, type Daylight } from './daylight';
-import { hatchGlow, ladderLamp, serviceFloor, serviceLights, serviceWall } from './serviceWing';
+import { hatchGlow, serviceFloor, serviceLights, serviceWall } from './serviceWing';
 import { drawSky, LightMap, Skylight } from './lighting';
 import { entryMat, landmarkLights, restaurantGarland, southDoors, wallDetails } from './landmarks';
 import { paintAccent, shopAccents } from './shopLights';
@@ -809,6 +809,16 @@ export class Renderer {
     }
     for (const f of LAYOUT.fixtures) {
       if (!this.visible(f.x + f.w / 2, f.y + f.d / 2, 128)) continue;
+      if (f.kind === 'ladder') {
+        // Tuck the ladder behind maintenance supplies, inside the cutaway corridor wall.
+        const { x, y } = f;
+        items.push({ depth: x + y + 0.4, order: 1, fn: () => {
+          drawFixture(ctx, f, t, dark, false, stock);
+          drawPropSprite(ctx, 'fixture.shelf.maint', x - 0.55, y - 0.05);
+        } });
+        items.push({ depth: x + y + 1.4, order: 1, fn: () => drawPropSprite(ctx, 'fixture.boxes', x + 0.37, y + 0.03) });
+        continue;
+      }
       const rs = f.room >= 0 ? s.rooms[f.room] : null;
       const vacant = !!rs && rs.vacant && !rs.popup;
       items.push({
@@ -828,7 +838,6 @@ export class Renderer {
             paintAccent(ctx, f, accent, powered && !lightsOutForGood(s, f.room) && !(dark && accent.closesWithMall));
           }
           if (lunch && f.kind === 'booth' && f.x === 45) lunchRegular(ctx, f, t);
-          if (f.kind === 'ladder') ladderLamp(ctx, powered);
           if (f.kind === 'tvstack') tvScreens(ctx, f, t, powered);
           if (!powered) return;
           if (f.kind === 'palm' && lamps && !lightsOutForGood(s, f.room)) palmLights(ctx, f, lamps, t);
@@ -1187,9 +1196,6 @@ export class Renderer {
         if (f.kind === 'fountain' && !fountainDrained(s)) {
           light.pool(x, y, 4.8, 0.86 * strength, undefined, 16);
           light.pool(x, y, 4.6, 0.24 * strength, '#68e0d6', 12);
-        } else if (f.kind === 'ladder') {
-          light.pool(x + 0.16, y - 0.16, 1.4, 0.9 * strength, undefined, 49, 1);
-          light.pool(x + 0.16, y - 0.16, 1.1, 0.46 * strength, '#ffac49', 49, 1);
         } else if (f.kind === 'directory') {
           light.pool(x, y, 1.8, 0.78 * strength, undefined, 24, 0.9);
           light.pool(x, y, 1.6, 0.18 * strength, '#fff2c9', 24, 0.9);
