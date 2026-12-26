@@ -11,7 +11,7 @@ import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
 import { Badge, Scene } from './art';
 import { Ending } from './ending';
-import { Icon } from './icons';
+import { Help } from './help';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
 import { DIFFICULTIES, SlotCard, SlotMenu } from './saves';
@@ -444,130 +444,6 @@ function Settings() {
         <div class="modal-choices">
           <button class="btn big" onClick={() => ((app.menu = app.screen === 'game' ? 'pause' : 'none'), refresh())}>
             Done
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Help() {
-  return (
-    <div class="modal-wrap">
-      <div class="modal panel help">
-        <h2>How to Squat a Mall</h2>
-        <div class="help-grid">
-          <section>
-            <h4>
-              <Icon name="art.intro" /> The Ceiling
-            </h4>
-            <p>
-              Your kingdom lives above the drop ceiling. Lay <b>plywood</b> out from the hatch in the Service Corridor, then move in.{' '}
-              <b>Tab</b> flips between the ceiling and the mall.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="leisure" /> Noise & Smell
-            </h4>
-            <p>
-              The <b>Noise</b> and <b>Smell</b> overlays show what reaches the stores below.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="art.gary" /> Inspections
-            </h4>
-            <p>
-              Night shift texts you when a ceiling check is booked. The Bats hide on their own, but Dale can still spot a bed from his
-              ladder. Police can tear up your home.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="food" /> Food & Mood
-            </h4>
-            <p>
-              The Bats eat together at <b>8 AM and 8 PM</b>. A missed meal tanks the crew’s Mood until everybody eats.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="rank" /> Levels
-            </h4>
-            <p>
-              The level meter shows upcoming jobs and gear.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="sets" /> Furniture Sets
-            </h4>
-            <p>
-              Some furniture is better together. Check the <b>Sets</b> tab for the recipes.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="mall" /> Mall Floor
-            </h4>
-            <p>
-              A Bat carries floor gear from the <b>Hide</b> tab down to the mall. Guards can spot them on the way.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="power" /> Power Bills
-            </h4>
-            <p>
-              Each Power Splice runs up the bill downstairs. The electrician checks the bills on Mondays.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="work" /> Jobs
-            </h4>
-            <p>
-              Give each Bat a day and night job on the <b>Job Board</b> (J). At 100 Heat, Officer Dana makes an arrest.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="alert" /> Suspicion
-            </h4>
-            <p>
-              Security thinks someone lives upstairs. At <b>100%</b> Suspicion, the Bats are evicted.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="cash" /> The Goal
-            </h4>
-            <p>
-              Northgate Mall goes to auction at noon on <b>Dec 31, 2004</b>. Have more <b>cash</b> than the developer bids.
-            </p>
-          </section>
-          <section>
-            <h4>
-              <Icon name="phone" /> Cellphone
-            </h4>
-            <p>
-              Press <b>P</b> to read your texts. Choose <b>Reply</b> to meet someone at the ladder. <b>History</b>{' '}
-              keeps older texts and PA announcements.
-            </p>
-          </section>
-          <section>
-            <h4>Controls</h4>
-            <p>
-              Right-drag or WASD to pan · Wheel to zoom · Space to pause · 1/2/3 for speed · P Phone · B Build · Delete or Backspace to
-              remove · M Move · R Rotate or change carpet colour · K Knock to lure guards · G All home · O cycle overlays · X toggle x-ray
-              (or hold Alt) · Esc for the menu
-            </p>
-          </section>
-        </div>
-        <div class="modal-choices">
-          <button class="btn big" onClick={() => ((app.menu = app.screen === 'game' ? 'pause' : 'none'), refresh())}>
-            Got it
           </button>
         </div>
       </div>

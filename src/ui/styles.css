@@ -2892,7 +2892,7 @@ button:focus-visible {
 }
 
 /* modal */
-.modal-wrap, .credits::backdrop {
+.modal-wrap, :is(.credits, .help)::backdrop {
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 4px), radial-gradient(ellipse at center, rgba(40, 21, 79, 0.55), rgba(0, 0, 0, 0.82));
 }
 
@@ -4089,42 +4089,88 @@ button:focus-visible {
 }
 
 .help {
-  width: 840px;
+  width: 900px;
+  max-height: calc(100vh / var(--ui-scale, 1) - 40px);
+  border: none;
+  color: var(--text);
+  pointer-events: auto;
 }
 
-.help-grid {
+.help-plan {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin: 18px 0 22px;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--cream);
 }
 
-.help section {
-  background: var(--plum-2);
-  padding: 10px 12px;
-  box-shadow: inset 0 -2px 0 var(--plum-0);
+.help-art {
+  width: 100%;
+  height: 112px;
+  margin-bottom: 10px;
+  box-shadow: var(--outline);
 }
 
-.help h4 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 5px;
-  font-family: var(--display);
-  font-weight: normal;
-  font-size: 24px;
-  line-height: 1;
+.help-columns {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  gap: 32px;
+  padding-top: 18px;
+  border-top: 2px solid var(--plum-3);
+}
+
+.help dl,
+.help dd {
+  margin: 0;
+}
+
+.help li,
+.help dd {
+  text-wrap: balance;
+}
+
+.help-stuck {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.help-stuck dt {
+  font: 22px/1.1 var(--display);
   color: var(--teal-4);
 }
 
-.help p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
+.help-controls {
+  columns: 2;
+  column-gap: 20px;
 }
 
-.help p b {
-  color: var(--cream);
+.help-controls > div {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  break-inside: avoid;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.help-controls dt {
+  display: flex;
+  gap: 3px;
+}
+
+.help-controls kbd {
+  margin: 0;
+  padding: 3px 5px 2px;
+  font-size: 16px;
+  background: var(--plum-3);
 }
 
 .pause {
