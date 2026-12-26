@@ -126,7 +126,8 @@ function frame(now: number) {
     clearFeedback(app.demo);
   } else if (app.state) {
     const s = app.state;
-    const { achievementQueue, levelUpQueue, momentQueue, noticeQueue, sfxQueue } = runtime(s);
+    const feedback = runtime(s);
+    const { achievementQueue, levelUpQueue, momentQueue, noticeQueue, sfxQueue } = feedback;
     const startDay = s.lastDay;
     const running = isRunning(s);
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
@@ -201,11 +202,12 @@ function frame(now: number) {
     renderer.clampCamera();
     renderer.draw(s, app.view, animationClock, isRunning(s));
 
-    while (sfxQueue.length) {
-      const sound = sfxQueue.shift()!;
-      if (sound === 'phone') app.phoneBuzzUntil = now + 4700;
-      audio.play(sound);
+    if (feedback.incomingTextId != null) {
+      app.phoneBuzz = { id: feedback.incomingTextId, until: now + 4700 };
+      feedback.incomingTextId = undefined;
+      refresh();
     }
+    while (sfxQueue.length) audio.play(sfxQueue.shift()!);
     while (noticeQueue.length) toast(noticeQueue.shift()!, 'bad', 4500);
     if (levelUpQueue.length && !s.modals.length) {
       app.levelUp = { level: Math.max(...levelUpQueue), until: performance.now() + LEVEL_UP_MS };
@@ -214,10 +216,8 @@ function frame(now: number) {
     }
     if (momentQueue.length && !s.over && !s.modals.length && app.menu === 'none' && !app.toasts.some((t) => t.moment && t.until > now)) {
       const m = momentQueue.shift()!;
-      if (!m.tip || (m.tip === s.score && m.tip.usesLeft > 0)) {
-        const duration = m.tip ? 8000 : m.art === 'crackdown' || m.art === 'complaint' ? 6000 : 4200;
-        toast(m.title, 'info', duration, { moment: m });
-      }
+      const duration = m.art === 'crackdown' || m.art === 'complaint' ? 6000 : 4200;
+      toast(m.title, 'info', duration, { moment: m });
     }
     while (achievementQueue.length && (!s.modals.length || s.over)) {
       const id = achievementQueue.shift()!;

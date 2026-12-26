@@ -717,7 +717,6 @@ export function rollNightScore(s: GameState) {
   s.flags.lastScoreDay = day;
   const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
   score.pageId = phone(s, 'Hot Tip', `${score.name}. ${score.desc}${ropeNote}`, { x: score.x, y: score.y, layer: 0 });
-  moment(s, 'hot-tip', 'Hot Tip', score.name, { tip: score });
 }
 
 export function planDay(s: GameState) {

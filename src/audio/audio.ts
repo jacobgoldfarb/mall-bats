@@ -538,9 +538,10 @@ export class AudioEngine {
         this.burst(0.026, 980, 0.1, 0.052);
         break;
       case 'phone':
-        this.tone(112, 0.22, 'sawtooth', 0.018, 0, 128);
-        this.tone(1046, 0.095, 'square', 0.026, 0.025);
-        this.tone(1568, 0.18, 'square', 0.022, 0.135);
+        this.setMusicVolume(1.3);
+        if (!this.recordings?.playPhone(this.sfxBus)) {
+          for (const delay of [0, 0.76]) this.tone(125, 0.55, 'sawtooth', 0.04, delay, 145);
+        }
         break;
       case 'squeak':
         this.tone(1800, 0.15, 'sine', 0.08, 0, 2600);

@@ -11,15 +11,20 @@ import { DogPhoto } from '../art';
 
 const unread = (s: GameState, page: LogEntry) => page.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(page.id);
 
-export function openPhone(id?: number) {
+function incomingTextId() {
+  return app.phoneBuzz && performance.now() < app.phoneBuzz.until ? app.phoneBuzz.id : undefined;
+}
+
+export function openPhone(id = incomingTextId()) {
   audio.play(app.phoneView ? 'click' : 'phoneOpen');
   app.phoneView = { id };
-  app.phoneBuzzUntil = 0;
+  app.phoneBuzz = null;
   refresh();
 }
 
 export function closePhone() {
   app.phoneView = null;
+  app.phoneBuzz = null;
   audio.play('phoneClose');
   refresh();
 }
@@ -60,6 +65,7 @@ function PhoneLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: L
 }
 
 function FlipPhone({ s, pages, fresh, tip }: Mail) {
+  const incoming = incomingTextId() != null;
   const id = app.phoneView?.id ?? fresh[fresh.length - 1]?.id;
   const index = pages.findIndex((p) => p.id === id);
   const i = index < 0 ? pages.length - 1 : index;
@@ -78,7 +84,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
     }
   }, [s, page?.id]);
   return (
-    <section class="logpanel flip-phone" aria-label="Cellphone">
+    <section class={'logpanel flip-phone' + (incoming ? ' incoming' : '')} aria-label="Cellphone">
       <div class="phone-lid">
         <i class="earpiece" />
         <div class="phone-screen" aria-live="polite">
@@ -163,10 +169,11 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
 
 function Pocket({ s, pages, fresh, tip }: Mail) {
   const recent = pages[pages.length - 1];
-  const incoming = !!recent && performance.now() < app.phoneBuzzUntil;
-  const preview = incoming ? recent : fresh[fresh.length - 1] ?? recent;
+  const id = incomingTextId();
+  const incoming = id == null ? undefined : pages.find((p) => p.id === id);
+  const preview = incoming ?? fresh[fresh.length - 1] ?? recent;
   return (
-    <div class={'pocket' + (incoming ? ' incoming' : '')} key={recent?.id}>
+    <div class={'pocket' + (incoming ? ' incoming' : '')} key={preview?.id}>
       <button class="pocket-open" title="Open phone (P)" aria-label={'Open phone, ' + fresh.length + ' unread'}
         onClick={() => openPhone(preview?.id)}
       >

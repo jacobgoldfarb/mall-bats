@@ -2411,12 +2411,17 @@ button:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .phone-links svg, .phone-line:has(b) svg, .radio-led { animation: message-blink 1.4s steps(1) infinite; }
   .pocket { transition: height .18s steps(5); }
-  .pocket.incoming { animation: vibrate .1s steps(2) 5; }
+  /* The second pulse in phone.mp3 starts 760 ms after the first. */
+  .pocket.incoming, .flip-phone.incoming { animation: phone-buzz .76s steps(2) 2; }
   .pocket.incoming::after, .phone-base::after { animation: charm-swing .55s steps(10); }
   .phone-lid { animation: flip-open .16s steps(8); }
 }
 @keyframes message-blink { 65% { opacity: .38; } }
-@keyframes vibrate { 25% { left: -2px; } 75% { left: 2px; } }
+@keyframes phone-buzz {
+  6%, 18%, 30%, 42%, 54%, 66% { transform: translate(-4px, -2px) rotate(-1deg); }
+  12%, 24%, 36%, 48%, 60%, 72% { transform: translate(4px, -2px) rotate(1deg); }
+  78%, 100% { transform: none; }
+}
 @keyframes flip-open { from { transform: perspective(600px) rotateX(-80deg); } }
 @keyframes charm-swing { 25% { transform: rotate(-15deg); } 65% { transform: rotate(8deg); } }
 
@@ -3484,8 +3489,6 @@ button:focus-visible {
   border-color: #ff9664;
 }
 .toast.crackdown b { color: #ffce7c; }
-.toast.hot-tip b { color: var(--gold); }
-.toasts.over-menu .hot-tip { display: none; }
 .moment-art {
   width: 144px;
   height: 81px;

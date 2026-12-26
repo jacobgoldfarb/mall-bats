@@ -1379,10 +1379,15 @@ function newSystems() {
   check('the active tip points to its exact page',
     !!sc.score?.pageId && sc.pager?.some((p) => p.id === sc.score?.pageId && p.from === 'Hot Tip') === true);
   rollNightScore(sc);
-  check('a new Hot Tip queues one illustration for the paged job',
-    runtime(sc).momentQueue.length === 1 && runtime(sc).momentQueue[0].art === 'hot-tip'
-      && runtime(sc).momentQueue[0].tip === sc.score && runtime(sc).momentQueue[0].detail === sc.score?.name);
-  runtime(sc).momentQueue.length = 0;
+  check('a new Hot Tip buzzes the phone once without a banner',
+    runtime(sc).incomingTextId === sc.score?.pageId && runtime(sc).sfxQueue.filter((sound) => sound === 'phone').length === 1
+      && !runtime(sc).momentQueue.length);
+  phone(sc, 'Receiving', 'Same morning');
+  check('simultaneous texts share one vibration alert and keep the Hot Tip visible',
+    runtime(sc).incomingTextId === sc.score?.pageId && runtime(sc).sfxQueue.filter((sound) => sound === 'phone').length === 1);
+  runtime(sc).incomingTextId = undefined;
+  rollNightScore(sc);
+  check('the same Hot Tip does not buzz again', runtime(sc).incomingTextId === undefined);
 
   const own = game();
   own.cash = auctionBid(own) + 5000;

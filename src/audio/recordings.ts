@@ -2,6 +2,7 @@ import { stormClock, type Weather } from '../game/weather';
 import type { soundField } from './world';
 
 const files = {
+  phone: new URL('./phone.mp3', import.meta.url),
   rain: new URL('./rain.mp3', import.meta.url),
   thunder: new URL('./thunder.mp3', import.meta.url),
   crowd: new URL('./crowd.mp3', import.meta.url),
@@ -11,7 +12,7 @@ const files = {
   fryer: new URL('./fryer.mp3', import.meta.url),
 };
 type Clip = keyof typeof files;
-type Bed = Exclude<Clip, 'thunder'>;
+type Bed = Exclude<Clip, 'thunder' | 'phone'>;
 // Half a second of matching audio on either side keeps encoder padding out of the loops.
 const lengths = { rain: 36, crowd: 19, fountain: 15, hvac: 7, grill: 7, fryer: 5 };
 interface Voice {
@@ -28,7 +29,22 @@ export class Recordings {
   private thunder?: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; strength: number };
   private nextThunder = 0;
 
-  constructor(private ctx: AudioContext, private output: GainNode) {}
+  constructor(private ctx: AudioContext, private output: GainNode) {
+    this.buffer('phone');
+  }
+
+  // Phone alerts go straight to the effects bus, even while the mall ambience is paused.
+  playPhone(output: GainNode) {
+    const buffer = this.buffer('phone');
+    if (!buffer) return false;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.48;
+    source.connect(gain).connect(output);
+    source.start();
+    return true;
+  }
 
   // Downloads never trigger playback. The camera, weather or game can change
   // during a decode, so only the next live update may start a source.

@@ -23,7 +23,7 @@ export function startGame(s: GameState, slot = app.slot) {
   resetView();
   app.state = s;
   app.phoneView = null;
-  app.phoneBuzzUntil = 0;
+  app.phoneBuzz = null;
   app.slot = slot;
   app.closeCall = null;
   app.closeUntil = 0;

@@ -1,7 +1,7 @@
 import { levelsFor, SUSPICION_LEVELS, levelInfo } from './defs';
 import { dayOf, md } from './time';
 import { runtime } from './engine/runtime';
-import type { Crew, GameState, InspectionKind, LogKind, Modal, NightScore, RadioChannel } from './state';
+import type { Crew, GameState, InspectionKind, LogKind, Modal, RadioChannel } from './state';
 import { getDerived } from './world';
 
 export const rand = (s: GameState) => runtime(s).rand;
@@ -16,18 +16,14 @@ export const sfx = (s: GameState, name: Sfx) => {
 
 // Illustrated updates never pause the simulation or interrupt fast-forward.
 export interface Moment {
-  art: 'crackdown' | 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | 'hot-tip'
-    | InspectionKind;
+  art: 'crackdown' | 'closed' | 'returned' | 'left' | 'blackout' | 'heist' | 'blackfriday' | 'halloween' | 'clear' | InspectionKind;
   title: string;
   detail: string;
   bat?: Crew;
-  tip?: NightScore;
   inspectionRoom?: number;
 }
 
-export function moment(s: GameState, art: Moment['art'], title: string, detail: string,
-  subject?: Pick<Moment, 'bat' | 'tip' | 'inspectionRoom'>)
-{
+export function moment(s: GameState, art: Moment['art'], title: string, detail: string, subject?: Pick<Moment, 'bat' | 'inspectionRoom'>) {
   const { momentQueue } = runtime(s);
   momentQueue.push({ art, title, detail, ...subject });
   if (momentQueue.length > 4) momentQueue.shift();
@@ -60,6 +56,7 @@ export function canAfford(stock: Pick<GameState, 'cash' | 'parts'>, cost: number
 }
 
 export function clearFeedback(s: GameState) {
+  runtime(s).incomingTextId = undefined;
   const { sfxQueue, achievementQueue, levelUpQueue, noticeQueue, momentQueue } = runtime(s);
   sfxQueue.length = achievementQueue.length = levelUpQueue.length = 0;
   noticeQueue.length = momentQueue.length = 0;
@@ -77,7 +74,10 @@ export function transmit(s: GameState, channel: RadioChannel, text: string) {
 
 export function phone(s: GameState, from: string, text: string, focus?: GameState['log'][number]['focus']) {
   const id = log(s, text, 'phone', focus, from);
-  sfx(s, 'phone');
+  const feedback = runtime(s);
+  // A visitor can text on the same morning tick as the tip. Keep the tip on the outer screen.
+  if (feedback.incomingTextId == null || feedback.incomingTextId !== s.score?.pageId) feedback.incomingTextId = id;
+  if (!feedback.sfxQueue.includes('phone')) sfx(s, 'phone');
   return id;
 }
 

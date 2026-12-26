@@ -34,7 +34,7 @@ export interface AppState {
   levelUp: { level: number; until: number } | null;
   renderer: Renderer | null;
   logOpen: boolean;
-  phoneBuzzUntil: number;
+  phoneBuzz: { id: number; until: number } | null;
   phoneView: { id?: number } | null;
   objectiveOpen: boolean;
   report?: 'mood' | 'security' | 'stock' | 'levels';
@@ -90,7 +90,7 @@ export const app: AppState = {
   levelUp: null,
   renderer: null,
   logOpen: false,
-  phoneBuzzUntil: 0,
+  phoneBuzz: null,
   phoneView: null,
   objectiveOpen: true,
   crewExpanded: null,

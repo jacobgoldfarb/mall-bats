@@ -23,7 +23,7 @@ import { weatherAt } from '../game/weather';
 import { guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, phaseAt, phaseLabel } from '../game/time';
 import { getDerived, previewHome, powerLoss, previewPower } from '../game/world';
 import { crewSprite } from '../render/renderer';
-import { Badge, jobArt, Scene, StoryArt } from './art';
+import { Badge, Scene, StoryArt } from './art';
 import { Icon } from './icons';
 import { Delta } from './delta';
 import { LevelMeter } from './panels/Levels';
@@ -1025,9 +1025,7 @@ export function Toasts() {
           {t.moment
             ? (
               <>
-                {t.moment.tip
-                  ? <img class="scene moment-art" src={jobArt(t.moment.tip.id) || jobArt('score')} draggable={false} alt="" />
-                  : t.moment.art === 'crackdown'
+                {t.moment.art === 'crackdown'
                   ? <Icon name="alert" size={44} />
                   : <Scene class="moment-art" name={t.moment.art} />}
                 {t.moment.bat && <Portrait look={t.moment.bat.look} sprite={crewSprite(t.moment.bat)} size={44} />}

@@ -15,6 +15,7 @@ function createRuntime(s: GameState) {
     floorAvoid: new Float32Array(N),
     path: pathScratch(N * 2),
     sfxQueue: [] as Sfx[],
+    incomingTextId: undefined as number | undefined,
     momentQueue: [] as Moment[],
     noticeQueue: [] as string[],
     levelUpQueue: [] as number[],
