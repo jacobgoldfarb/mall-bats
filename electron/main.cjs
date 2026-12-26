@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -36,6 +36,11 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  const externalLinks = new Set(['https://github.com/jacobgoldfarb/mall-bats/issues', 'https://www.reddit.com/r/mallbats/']);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (externalLinks.has(url)) shell.openExternal(url).catch((err) => console.warn('Could not open link', err));
+    return { action: 'deny' };
+  });
 
   if (!app.isPackaged && process.env.VITE_DEV_SERVER_URL) {
     win.loadURL(process.env.VITE_DEV_SERVER_URL);

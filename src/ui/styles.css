@@ -2887,10 +2887,13 @@ button:focus-visible {
 }
 
 /* modal */
+.modal-wrap, .credits::backdrop {
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 4px), radial-gradient(ellipse at center, rgba(40, 21, 79, 0.55), rgba(0, 0, 0, 0.82));
+}
+
 .modal-wrap {
   position: fixed;
   inset: 0;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 4px), radial-gradient(ellipse at center, rgba(40, 21, 79, 0.55), rgba(0, 0, 0, 0.82));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2959,7 +2962,7 @@ button:focus-visible {
   pointer-events: none;
 }
 
-.story-modal, .gameover {
+.story-modal, .gameover, .credits {
   max-height: calc(100vh / var(--ui-scale, 1) - 40px);
 }
 
@@ -4524,13 +4527,55 @@ button:focus-visible {
   position: absolute; right: 0; bottom: -14px; padding: 0 5px; font: 13px var(--label);
 }
 
+.credits {
+  border: none;
+  color: var(--text);
+  pointer-events: auto;
+}
+
+.credits dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 8px 20px;
+  margin: 20px 0 14px;
+  font-size: 16px;
+}
+
+.credits dt {
+  font: 21px var(--label);
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.credits dd { margin: 0; }
+
+.credits-links {
+  display: flex;
+  justify-content: space-around;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-block: 2px solid var(--plum-3);
+  padding: 16px 0;
+}
+
+.credits-links a {
+  font-size: 16px;
+  color: var(--teal-4);
+  text-underline-offset: 4px;
+}
+
+.credits-links a:is(:hover, :focus-visible), .sound-credits summary:hover { color: var(--gold); }
+
 .sound-credits {
-  color: var(--muted);
+  color: var(--text);
   font-size: 13px;
   margin-bottom: 14px;
 }
 
 .sound-credits summary {
+  color: var(--teal-4);
+  font-size: 15px;
   cursor: pointer;
 }
 

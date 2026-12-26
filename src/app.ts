@@ -23,7 +23,7 @@ export interface AppState {
   view: ViewState;
   speed: number;
   paused: boolean;
-  menu: 'none' | 'pause' | 'settings' | 'help' | 'newgame' | 'jobs' | 'load' | 'save';
+  menu: 'none' | 'pause' | 'settings' | 'credits' | 'help' | 'newgame' | 'jobs' | 'load' | 'save';
   slot: number;
   jobsCrew: number | null;
   jobsShift: 'day' | 'night' | null;

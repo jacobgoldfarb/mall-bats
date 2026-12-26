@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import soundCredits from '../audio/credits.txt?raw';
 import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
@@ -9,7 +9,7 @@ import { execute } from '../game/commands';
 import { ACHIEVEMENTS, clearFeedback } from '../game/ops';
 import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
-import { Badge } from './art';
+import { Badge, Scene } from './art';
 import { Ending } from './ending';
 import { Icon } from './icons';
 import { Portrait } from './widgets';
@@ -112,6 +112,7 @@ export function App() {
       )}
       {app.menu === 'pause' && <PauseMenu s={s} />}
       {app.menu === 'settings' && <Settings />}
+      {app.menu === 'credits' && <Credits />}
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
       {app.menu === 'save' && <SlotMenu mode="save" s={s} />}
@@ -170,6 +171,9 @@ function Title() {
           <button class="btn big" onClick={() => ((app.menu = 'settings'), refresh())}>
             Settings
           </button>
+          <button class="btn big" onClick={() => ((app.menu = 'credits'), refresh())}>
+            Credits
+          </button>
           {window.desktop && (
             <button class="btn big" onClick={() => window.desktop!.quit()}>
               Quit
@@ -182,6 +186,7 @@ function Title() {
       {app.menu === 'newgame' && <NewGame />}
       {app.menu === 'load' && <SlotMenu mode="load" onLoad={(s, slot) => startGame(s, slot)} />}
       {app.menu === 'settings' && <Settings />}
+      {app.menu === 'credits' && <Credits />}
       {app.menu === 'help' && <Help />}
     </div>
   );
@@ -293,6 +298,9 @@ function PauseMenu({ s }: { s: GameState }) {
           <button class="btn big" onClick={() => ((app.menu = 'settings'), refresh())}>
             Settings
           </button>
+          <button class="btn big" onClick={() => ((app.menu = 'credits'), refresh())}>
+            Credits
+          </button>
           <button class="btn big" onClick={() => quitToTitle()}>
             Save & Quit to Title
           </button>
@@ -326,6 +334,45 @@ function setHudSize(size: number) {
   app.hudSize = size;
   localStorage.setItem('dropceiling.hudSize', String(size));
   refresh();
+}
+
+function Credits() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  return (
+    <dialog ref={dialog} class="modal panel credits" aria-labelledby="credits-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') e.stopPropagation();
+      }} onClose={() => ((app.menu = app.screen === 'game' ? 'pause' : 'none'), refresh())}
+    >
+      <div class="story">
+        <Scene name="atrium" class="credits-art" />
+      </div>
+      <h2 id="credits-title">Credits</h2>
+      <dl>
+        <dt>Created by</dt>
+        <dd>Jacob Goldfarb</dd>
+        <dt>Sprites</dt>
+        <dd>PixelLab</dd>
+        <dt>Fonts</dt>
+        <dd>Jersey 10, Pixelify Sans, VT323</dd>
+      </dl>
+      <details class="sound-credits">
+        <summary>Sound &amp; music credits</summary>
+        <div tabIndex={0}>{soundCredits}</div>
+      </details>
+      <div class="credits-links">
+        <a href="https://github.com/jacobgoldfarb/mall-bats/issues" target="_blank" rel="noopener noreferrer">Feedback on GitHub ↗</a>
+        <a href="https://www.reddit.com/r/mallbats/" target="_blank" rel="noopener noreferrer">r/mallbats ↗</a>
+      </div>
+      <div class="modal-choices">
+        <button class="btn big" autoFocus onClick={() => dialog.current?.close()}>Done</button>
+      </div>
+    </dialog>
+  );
 }
 
 function Settings() {
@@ -368,10 +415,6 @@ function Settings() {
         {slider('Master volume', 'master')}
         {slider('Muzak', 'music')}
         {slider('Sound effects', 'sfx')}
-        <details class="sound-credits">
-          <summary>Sound credits</summary>
-          <div tabIndex={0}>{soundCredits}</div>
-        </details>
         <label class="field check">
           <input
             type="checkbox"
