@@ -1,6 +1,7 @@
 import { visitDrag } from '../game/rules/drag';
 export { visitDrag };
 import { BUILD, type BuildId } from '../game/defs';
+import { canAfford } from '../game/ops';
 import { idx } from '../game/layout';
 import { buildCost, moveBlocked, moveCost } from '../game/sim';
 import type { GameState } from '../game/state';
@@ -11,7 +12,7 @@ export function previewPlacement(s: GameState, type: BuildId, x: number, y: numb
   const error = moving ? moveBlocked(s, moving, x, y) : canPlace(s, type, x, y);
   const cost = moving ? moveCost(s, moving, x, y) : buildCost(s, type, x, y);
   const parts = moving ? 0 : BUILD[type].parts ?? 0;
-  return { error, cost, parts, short: !moving && (s.cash < cost || s.parts < parts) };
+  return { error, cost, parts, short: !moving && !canAfford(s, cost, parts) };
 }
 
 export function previewDrag(s: GameState, type: 'deck' | 'carpet' | 'foam', tiles: [number, number][]) {

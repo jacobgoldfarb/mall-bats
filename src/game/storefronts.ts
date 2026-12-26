@@ -1,6 +1,19 @@
 import { E_GATE, E_OPEN, E_PUBLIC, LAYOUT, N, W, edgeBetween, idx } from './layout';
 import { mallWalkable } from './world';
-import type { TenantDef } from './defs';
+import { TENANT_BY_ID, type TenantDef } from './defs';
+import type { GameState } from './state';
+import { dayOf, md } from './time';
+
+export function popupName(s: GameState): string {
+  const [m] = md(dayOf(s.time));
+  return m === 10 ? 'Haunt Hut' : "Santa's Surplus";
+}
+
+export function roomLabel(s: GameState, ri: number) {
+  const { popup, tenant } = s.rooms[ri];
+  if (popup) return popupName(s);
+  return (tenant && TENANT_BY_ID[tenant]?.name) || LAYOUT.rooms[ri].name;
+}
 
 // Measure once with all public entrances open. Stop at the first shop tile
 // so neither a vacancy nor a shortcut through another tenant changes a lease.

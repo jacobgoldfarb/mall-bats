@@ -1,5 +1,5 @@
 import { advanceClock } from './engine/clock';
-import { storefront } from './storefronts';
+import { popupName, roomLabel, storefront } from './storefronts';
 import { bedtime, mailedParcel, mallEncounters, morningMail } from './encounters';
 import { homeMinute } from './homeDetails';
 import { garyBreakfast } from './gary';
@@ -10,7 +10,8 @@ import { collectRent, evict, isOwner } from './ending';
 import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, revealAuction, rollNightScore, runScript, salvaging,
   visitorsLeave } from './events';
 import { banditForage, updateBandit } from './bandit';
-import { costumesWearOff, ventOfferings } from './hijinx';
+import { fountainDrained } from './rules/nightClosures';
+import { costumesWearOff, ventOfferings, pretzelDelivery, patrolNote } from './hijinx';
 import { inspectionHotspotUpdate, rollInspection, scheduleInspection } from './inspect';
 import { LAYOUT, N, idx, inBounds } from './layout';
 import { FOOD_PRICE, MEAL_HOURS, TIRED_MOOD_ENERGY, addMood, moodSalesMult, hourlyMood, serveMeal } from './needs';
@@ -20,8 +21,8 @@ import { auctionBid, earn, log, pa, pressure, pushModal, raiseSuspicion, rand, s
 import { detection, ensureStaff, spawnDiner, spawnShopper, startInspector, trackStaffDoors, updateCrewDanger, updateMallItems,
   updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
-import { AUCTION_DAY, dayOf, hourCurve, mallHours, md, minuteOfDay, phaseAt, seasonFactor, weekday, type Phase } from './time';
-import { setPopup, getDerived, markDirty, roomTiles, storeHasPower, originalStoreOpen } from './world';
+import { AUCTION_DAY, campaignDay, dayOf, hourCurve, mallHours, md, minuteOfDay, phaseAt, seasonFactor, weekday, type Phase } from './time';
+import { foodStorage, setPopup, getDerived, markDirty, roomTiles, storeHasPower, originalStoreOpen } from './world';
 import { runtime } from './engine/runtime';
 import { advanceHaul, cancelHaul, checkWishes } from './rules/construction';
 
@@ -70,12 +71,8 @@ function updateSmell(s: GameState, dt: number) {
   for (const o of s.objects) {
     if (o.type === 'hot_tub' && o.powered) emit(o.x, o.y, 0.22 * smellMult * dt);
   }
-  if (!d.fridge && s.food >= 8) {
-    const foodBox = s.objects.find((o) => o.type === 'cooler' || o.type === 'crate');
-    const fx = foodBox ? foodBox.x : LAYOUT.hatch.x;
-    const fy = foodBox ? foodBox.y : LAYOUT.hatch.y;
-    emit(fx, fy, 0.14 * smellMult * dt);
-  }
+  const foodBox = foodStorage(s);
+  if (foodBox) emit(foodBox.x, foodBox.y, 0.14 * smellMult * dt);
   for (let i = 0; i < N; i++) {
     if (s.smell[i] <= 0.01) {
       s.smell[i] = 0;
@@ -121,7 +118,7 @@ function strainStore(s: GameState, ri: number) {
   const focus = { x: Math.floor((r.x0 + r.x1) / 2), y: Math.floor((r.y0 + r.y1) / 2), layer: 1 as const };
   if (rs.strain >= STRAIN_CLOSE) closeStore(s, r.id, true);
   else if (before < STRAIN_WARN && rs.strain >= STRAIN_WARN)
-    log(s, `The manager at ${r.name} told Ms. Pruitt that one more bad week and they're breaking the lease.`, 'warn', focus);
+    log(s, `The manager at ${roomLabel(s, ri)} told Ms. Pruitt that one more bad week and they're breaking the lease.`, 'warn', focus);
 }
 
 function reportStore(s: GameState, ri: number, reason: string) {
@@ -131,7 +128,7 @@ function reportStore(s: GameState, ri: number, reason: string) {
   strainStore(s, ri);
   if (lockdown) {
     if (!s.inspections.some((i) => i.kind === 'sweep' && i.state !== 'done'))
-      scheduleInspection(s, ri, 'sweep', 'Mall Management called the police.');
+      scheduleInspection(s, ri, 'sweep', 'Management called it in. Saw the desk log.');
     return;
   }
   scheduleInspection(s, ri, 'complaint', reason);
@@ -140,6 +137,14 @@ function reportStore(s: GameState, ri: number, reason: string) {
 export function noiseCoverFactor(s: GameState, phase = phaseAt(s.time)) {
   return phase === 'open' ? 0.55 + 0.45 * Math.min(1, crowdNow(s)) : 0.3;
 }
+
+const tenantCalls = {
+  noises: 'That thumping’s back.',
+  'a weird smell': 'Something smells off up here.',
+  'a leak': 'Ceiling’s dripping again.',
+  'a rope': 'There’s a rope hanging from the ceiling.',
+  'missing coins': 'We’re short on change again.',
+};
 
 function complaints(s: GameState, dt: number) {
   const { noiseField } = runtime(s);
@@ -185,7 +190,7 @@ function complaints(s: GameState, dt: number) {
     rs.complaint += rate * dt;
     rs.complaintRate = (rate - 0.025) * 60;
     if (rs.complaint < 15) continue;
-    const causes: [string, number][] = [
+    const causes: [keyof typeof tenantCalls, number][] = [
       ['noises', thumps],
       ['a weird smell', odour],
       ['a leak', drips * 0.06],
@@ -229,13 +234,13 @@ function complaints(s: GameState, dt: number) {
     }
     if (rs.complaint >= 60 && rs.lastWarn !== dayOf(s.time)) {
       rs.lastWarn = dayOf(s.time);
-      transmit(s, 'tenants', `${tenant?.name ?? r.name} called again about ${what}. Dale, you there?`);
+      transmit(s, 'tenants', `${tenant?.name ?? r.name} to Maintenance. ${tenantCalls[what]}`);
       log(s, `Staff at ${tenant?.name ?? r.name} keep complaining about ${what} in the ceiling.`, 'warn', { x: rs.hotW ? rs.hotX : r.x0,
         y: rs.hotW ? rs.hotY : r.y0, layer: 1 });
     }
     if (rs.complaint >= 100) {
       rs.complaint = COMPLAINT_AFTER_REPORT;
-      reportStore(s, ri, `${tenant?.name ?? r.name} called maintenance about ${what} in the ceiling.`);
+      reportStore(s, ri, `Work order says “${what}”.`);
     }
   }
 }
@@ -259,7 +264,7 @@ function skimRackets(s: GameState) {
     earn(s, Math.round(rand(s).range(4, 9) * (r.traffic ?? 0.6) * crowd * (o.upgraded ? 1.35 : 1)));
     if (rand(s).chance(o.upgraded ? JAM_CHANCE * 0.5 : JAM_CHANCE)) {
       o.jammed = true;
-      log(s, `The Coin Siphon above ${r.name} jammed on a Canadian quarter. Clear it for 5 parts.`, 'warn', { x: o.x, y: o.y, layer: 1 });
+      log(s, `The Coin Siphon above ${r.name} jammed on a Canadian quarter.`, 'warn', { x: o.x, y: o.y, layer: 1 });
     }
   }
 }
@@ -326,26 +331,27 @@ function overBudget(s: GameState, projection: number) {
   return LAYOUT.rooms
     .map((r, ri) => ({ ri, ratio: r.ceiling && storeHasPower(s, ri) ? (s.rooms[ri].power * projection) / powerCap(s, ri) : 0 }))
     .filter((o) => o.ratio > 1)
+    .map((o) => ({ ...o, name: roomLabel(s, o.ri) }))
     .sort((a, b) => b.ratio - a.ratio);
 }
 
 function billReview(s: GameState) {
   const [worst, ...squeaked] = overBudget(s, 1);
   transmit(s, 'maintenance',
-    worst ? `Send an electrician to ${LAYOUT.rooms[worst.ri].name}. The meter’s way up.` : 'Meters look fine this week. File the bills.');
+    worst ? `Send an electrician to ${worst.name}. The meter’s way up.` : 'Meters look fine this week. File the bills.');
   if (worst) {
-    scheduleInspection(s, worst.ri, 'power', `The electric bill is ${Math.round(worst.ratio * 100)}% of normal.`, biggestTap(s, worst.ri));
+    scheduleInspection(s, worst.ri, 'power', `Saw the bill. ${Math.round(worst.ratio * 100)}% of normal.`, biggestTap(s, worst.ri));
     strainStore(s, worst.ri);
   }
   for (const rs of s.rooms) {
     rs.power = 0;
     rs.decoys = 0;
   }
-  const others = squeaked.map((o) => LAYOUT.rooms[o.ri].name).join(', ');
+  const others = squeaked.map((o) => o.name).join(', ');
   log(
     s,
     worst
-      ? `Monday utility review: ${LAYOUT.rooms[worst.ri].name}'s bill got flagged.${others ? ` ${others} squeaked by.` : ''}`
+      ? `Monday utility review flagged the bill at ${worst.name}.${others ? ` ${others} squeaked by.` : ''}`
       : 'Monday utility review: all electric bills look normal. Nice.',
     worst ? 'bad' : 'good',
   );
@@ -356,8 +362,8 @@ const DAYS_BEFORE_REVIEW = 4;
 function billPreview(s: GameState) {
   const running = overBudget(s, 7 / DAYS_BEFORE_REVIEW);
   if (!running.length) return;
-  const names = running.map((o) => LAYOUT.rooms[o.ri].name).join(', ');
-  transmit(s, 'maintenance', `Keep an eye on the meter at ${LAYOUT.rooms[running[0].ri].name}.`);
+  const names = running.map((o) => o.name).join(', ');
+  transmit(s, 'maintenance', `Keep an eye on the meter at ${running[0].name}.`);
   const at = biggestTap(s, running[0].ri);
   log(s, `The electric bills at ${names} are running high.`, 'warn', at && { ...at, layer: 1 });
 }
@@ -393,7 +399,7 @@ function refillPools(s: GameState) {
   const day = dayOf(s.time);
   const tf = seasonFactor(day) * (0.5 + 0.6 * s.mallHealth);
   const open = (id: string) => originalStoreOpen(s, LAYOUT.roomIndex[id]);
-  s.pools.fountain = Math.round(30 + 90 * tf);
+  s.pools.fountain = fountainDrained(s) ? 0 : Math.round(30 + 90 * tf);
   s.pools.dumpster = Math.round(12 + 18 * tf);
   s.pools.vending = 10;
   s.pools.arcade = open('funzone') ? Math.round(60 + 140 * tf) : 0;
@@ -411,7 +417,7 @@ function creditNight(s: GameState) {
   if (s.stats.nightsClean > 0 && s.stats.nightsClean % 5 === 0) {
     addMood(s, 6);
     raiseSuspicion(s, -2, 'Five clean nights');
-    log(s, `${s.stats.nightsClean} clean nights in a row. Crew mood up, Suspicion down.`, 'good');
+    log(s, `${s.stats.nightsClean} clean nights in a row.`, 'good');
     sfx(s, 'good');
   }
 }
@@ -424,7 +430,7 @@ function newDay(s: GameState) {
   if (!d.fridge && s.food > 0) {
     const spoiled = Math.ceil(s.food * 0.08);
     s.food -= spoiled;
-    if (spoiled >= 2) log(s, `${spoiled} food spoiled overnight. A Mini-Fridge would fix that.`, 'info');
+    if (spoiled >= 2) log(s, `${spoiled} food spoiled overnight.`, 'info');
   }
   if (!((s.flags.blackoutUntil ?? 0) > s.time)) s.food = Math.min(s.food, d.foodCap);
   s.mallHealth = Math.max(0.1, s.mallHealth - 0.0035);
@@ -463,11 +469,14 @@ function newDay(s: GameState) {
   if (!isOwner(s)) developerPressure(s);
   rollNightScore(s);
   checkWishes(s);
-  if (day >= 1) morningReport(s);
+  const elapsedDays = campaignDay(s);
+  if (elapsedDays >= 1) morningReport(s);
 
-  const balances = (s.morningBalances ??= []);
-  balances.push(Math.floor(s.cash));
-  if (balances.length > 8) balances.shift();
+  if (!isOwner(s)) {
+    const history = s.auctionHistory;
+    while (history.length && history.at(-1)!.day >= day) history.pop();
+    history.push({ day, cash: Math.floor(s.cash), bid: auctionBid(s) });
+  }
   s.dailyIncome.push(Math.round(s.todayIncome));
   s.todayIncome = 0;
   collectRent(s);
@@ -477,19 +486,19 @@ function newDay(s: GameState) {
   garyBreakfast(s);
   banditForage(s);
   ventOfferings(s);
+  patrolNote(s);
   costumesWearOff(s);
   planDay(s);
-  if (isOwner(s)) log(s, `Day ${day + 1}. Cash: $${Math.floor(s.cash).toLocaleString()}.`, 'info');
-  else if (day >= 3)
-    log(s, `Day ${day + 1}. Developer bid: $${auctionBid(s).toLocaleString()}. Cash: $${Math.floor(s.cash).toLocaleString()}.`, 'info');
+  if (isOwner(s)) log(s, `Day ${elapsedDays + 1}. Cash: $${Math.floor(s.cash).toLocaleString()}.`, 'info');
+  else if (elapsedDays >= 3)
+    log(s, `Day ${elapsedDays + 1}. Developer bid: $${auctionBid(s).toLocaleString()}. Cash: $${Math.floor(s.cash).toLocaleString()}.`,
+      'info');
 }
 
 const MISERY_WARN = 12;
 const MISERY_QUIT = 18;
 
-const worstOff = (s: GameState): Crew =>
-  [...s.crew].filter((c) => c.state !== 'away').sort((a, b) => Number(b.bedId < 0) - Number(a.bedId < 0) || a.energy - b.energy)[0]
-    ?? s.crew[0];
+const worstOff = (s: GameState): Crew => s.crew.filter((c) => c.state !== 'away').sort((a, b) => a.energy - b.energy)[0] ?? s.crew[0];
 
 function misery(s: GameState) {
   if (!s.crew.length) return;
@@ -578,7 +587,7 @@ function onHour(s: GameState) {
   runScript(s, day, hour);
   if (s.over) return;
   randomHourly(s, hour);
-  if (hour === 14 && phaseAt(s.time) === 'open' && day % 5 === 2) {
+  if (hour === 14 && phaseAt(s.time) === 'open' && day % 5 === 2 && s.flags.lastSetbackAt !== s.time) {
     const pages = [
       'Would the owner of a beige Pontiac Sunfire please return to your vehicle? Your lights are on.',
       'A set of keys has been turned in to Customer Service. The keychain says “World’s Best Uncle.”',
@@ -587,7 +596,7 @@ function onHour(s: GameState) {
     ];
     const index = Math.floor(day / 5) % pages.length;
     if (index === 0) s.flags.sunfireAt = s.time;
-    pa(s, pages[index]);
+    if (index !== 3 || !fountainDrained(s)) pa(s, pages[index]);
   }
   if (hour === 8 && weekday(day) === 1) billReview(s);
   if (hour === 8 && weekday(day) === 5) billPreview(s);
@@ -602,18 +611,31 @@ function onHour(s: GameState) {
   dripSabotage(s);
 }
 
+const NOVEMBER_OPENINGS: Record<number, string> = {
+  5: 'Now hiring holiday cashiers! Applications at Customer Service. Please bring a pen.',
+  16: 'Attention merchants. Extra cash registers for the Christmas rush are ready at the loading dock.',
+  24: 'Black Friday doors open at 5 AM. The line for Zellers starts outside, please.',
+  29: 'Our holiday hours start Wednesday. Northgate will stay open until 10 PM Monday through Saturday.',
+};
+
+function announceOpening(s: GameState) {
+  if (campaignDay(s) === 1) return pa(s, 'Good morning, shoppers! Welcome to Northgate Mall, where the fun never ends.');
+  const [month, date] = md(dayOf(s.time));
+  if (month === 11 && NOVEMBER_OPENINGS[date]) return pa(s, NOVEMBER_OPENINGS[date]);
+  pa(s, 'Good morning, shoppers! Northgate Mall is now open.', 'routine');
+}
+
 function onPhase(s: GameState, next: Phase) {
   if (next === 'morning' && s.score && s.score.expiresDay <= dayOf(s.time)) s.score = null;
   if (next === 'open') {
     const day = dayOf(s.time);
     // Special openings have their own announcement in the event calendar.
-    if (![56, 84, 86].includes(day))
-      pa(s, day === 1
-        ? 'Good morning, shoppers! Welcome to Northgate Mall, where the fun never ends.'
-        : 'Good morning, shoppers! Northgate Mall is now open.');
+    if (![56, 84, 86].includes(day)) announceOpening(s);
   }
   if (next === 'closing') {
-    pa(s, 'Attention shoppers: Northgate Mall is now closed. Please make your way to the nearest exit. Thank you for shopping with us!');
+    pretzelDelivery(s);
+    pa(s, 'Attention shoppers: Northgate Mall is now closed. Please make your way to the nearest exit. Thank you for shopping with us!',
+      'routine');
     for (const c of s.crew)
       if (c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing') sendCrewHome(s, c, 'Shift over. Heading home');
   }
@@ -638,7 +660,7 @@ function perMinute(s: GameState) {
   const m = Math.floor(s.time);
   const hours = mallHours(dayOf(m));
   if (hours && minuteOfDay(m) === hours.close - 30)
-    pa(s, 'Attention shoppers. Northgate Mall will close in thirty minutes. Please bring your purchases to the register.');
+    pa(s, 'Attention shoppers. Northgate Mall will close in thirty minutes. Please bring your purchases to the register.', 'routine');
   if (m % 5 === 0) inspectionHotspotUpdate(s, noiseField, s.smell);
   if (phaseAt(s.time) === 'open') {
     mallEncounters(s);
@@ -742,11 +764,6 @@ export function leaseKiosk(s: GameState): string | null {
   return null;
 }
 
-export function popupName(s: GameState): string {
-  const [m] = md(dayOf(s.time));
-  return m === 10 ? 'Haunt Hut' : "Santa's Surplus";
-}
-
 export function openPopup(s: GameState, roomIdx: number): string | null {
   const rs = s.rooms[roomIdx];
   if (s.business.popupRoom >= 0) return 'Already leased';
@@ -763,7 +780,7 @@ export function openPopup(s: GameState, roomIdx: number): string | null {
 export function buyFood(s: GameState, n: number): string | null {
   const room = freeSpace(s, 'food');
   const amt = Math.min(n, room, Math.floor(s.cash / FOOD_PRICE));
-  if (amt <= 0) return room <= 0 ? 'No room after incoming food' : 'Not enough cash';
+  if (amt <= 0) return room <= 0 ? 'Food storage full' : 'Not enough cash';
   s.cash -= amt * FOOD_PRICE;
   s.food += amt;
   return null;

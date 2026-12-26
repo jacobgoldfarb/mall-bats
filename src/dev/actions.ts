@@ -1,6 +1,6 @@
 // Dev-only state manipulation. No DOM here, so these can also be driven headless (bun) or from the console.
-import { ARCHETYPES, BUILD, LEVELS, MAX_LEVEL, type BuildId } from '../game/defs';
-import { addCrew, crewCaught, crewLeaves, makeCandidate } from '../game/crew';
+import { ARCHETYPES, BUILD, levelInfo, MAX_LEVEL, type BuildId, type Stat } from '../game/defs';
+import { addCrew, callOff, crewCaught, crewLeaves, makeCandidate, startFlee, updateCrew } from '../game/crew';
 import { newGame } from '../game/create';
 import { devEvents, offerCandidate } from '../game/events';
 import { forceHijinx } from '../game/hijinx';
@@ -9,7 +9,7 @@ import { LAYOUT } from '../game/layout';
 import { OBJECTIVES } from '../game/objectives';
 import { auctionBid, earn, updateCameras } from '../game/ops';
 import { placeObject } from '../game/sim';
-import type { Difficulty, GameState, InspectionKind } from '../game/state';
+import type { Crew, Difficulty, GameState, InspectionKind } from '../game/state';
 import { START_DATE, START_MONTH, START_YEAR, dayOf, minuteOfDay, phaseAt, type Phase } from '../game/time';
 import { markDirty } from '../game/world';
 import { DECK_PLAN, OBJ_PLAN, simulate, type Playstyle } from './autopilot';
@@ -30,7 +30,7 @@ export function setResource(s: GameState, key: Resource, value: number) {
 
 export function setLevel(s: GameState, level: number) {
   const n = Math.max(1, Math.min(MAX_LEVEL, level));
-  const target = LEVELS[n - 1].earned;
+  const target = levelInfo(s, n).earned;
   if (target > s.totalEarned) {
     // earn() is what fires the level-up log + banner; give the cash back so only the level moves.
     const { cash, todayIncome } = s;
@@ -74,14 +74,16 @@ function miserable(s: GameState) {
 export const dayFor = (month: number, date: number) =>
   Math.round((new Date(START_YEAR, month - 1, date).getTime() - new Date(START_YEAR, START_MONTH, START_DATE).getTime()) / 86400000);
 
-/** Put every Bat back in the ceiling at the hatch, idle. */
+function homeBat(c: Crew) {
+  if (c.state === 'away') return;
+  Object.assign(c, { layer: 1, x: LAYOUT.hatch.x + 0.5, y: LAYOUT.hatch.y + 0.5, path: [], pathI: 0, goal: -1, state: 'idle', timer: 0,
+    useObj: -1, hiding: false, detect: 0, climb: 0, moving: false, thought: 'At the hatch' });
+  delete c.resumeThought;
+  delete c.bubble;
+}
+
 export function homeAll(s: GameState) {
-  for (const c of s.crew) {
-    if (c.state === 'away') continue;
-    Object.assign(c, { layer: 1, x: LAYOUT.hatch.x + 0.5, y: LAYOUT.hatch.y + 0.5, path: [], pathI: 0, goal: -1, state: 'idle', timer: 0,
-      useObj: -1, hiding: false, detect: 0, climb: 0 });
-    c.carrying = { cash: 0, food: 0, parts: 0, goods: 0 };
-  }
+  s.crew.forEach(homeBat);
 }
 
 /**
@@ -91,7 +93,7 @@ export function homeAll(s: GameState) {
 export function warpTo(s: GameState, t: number) {
   const toDay = dayOf(t);
   const skipped = toDay - dayOf(s.time);
-  for (const e of devEvents.scripted()) {
+  for (const e of devEvents.scripted(s)) {
     const passed = e.day < toDay || (e.day === toDay && e.hour * 60 <= minuteOfDay(t));
     if (!passed || s.flags[`ev_${e.key}`]) continue;
     if (e.key.startsWith('close')) devEvents.fireScripted(s, e.key);
@@ -139,6 +141,39 @@ export function addBat(s: GameState, archetype?: string) {
 export function removeBat(s: GameState, id: number) {
   const c = s.crew.find((x) => x.id === id);
   if (c) crewLeaves(s, c, 'Removed with dev tools.');
+}
+
+type BatStat = 'heat' | 'energy' | 'detect' | Stat;
+
+export function setBatStat(c: Crew, key: BatStat, value: number) {
+  if (!Number.isFinite(value)) return;
+  if (key === 'detect') c.detect = Math.max(0, Math.min(1, value));
+  else if (key === 'heat' || key === 'energy') c[key] = Math.max(0, Math.min(100, value));
+  else c[key] = Math.max(1, Math.min(5, Math.round(value)));
+}
+
+export type BatAction = 'home' | 'recall' | 'flee' | 'caught' | 'release';
+
+export function setBatState(s: GameState, c: Crew, action: BatAction) {
+  if (action === 'release') {
+    if (c.state !== 'away') return 'Already free';
+    if (c.awayUntil === Infinity) return 'Resolve the bail decision first';
+    c.awayUntil = s.time;
+    updateCrew(s, c, 0);
+    return;
+  }
+  if (c.state === 'away') return 'Release this Bat first';
+  switch (action) {
+    case 'home':
+      return homeBat(c);
+    case 'recall':
+      return callOff(s, c);
+    case 'flee':
+      if (c.layer !== 0) return 'Already upstairs';
+      return startFlee(s, c);
+    case 'caught':
+      return crewCaught(s, c, 'Gary');
+  }
 }
 
 export function setAllCrew(s: GameState, patch: { energy?: number; heat?: number }) {

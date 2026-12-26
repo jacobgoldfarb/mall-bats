@@ -1,11 +1,13 @@
-import { freeSpace, heatTick } from './crew';
+import { installObject } from './rules/construction';
+import { fountainDrained } from './rules/nightClosures';
+import { HEAT_WANTED, addHeat, freeSpace, gainXp, heatTick } from './crew';
 import type { CostumeId } from './defs';
 import { LAYOUT, N, W } from './layout';
 import { addMood, stat } from './needs';
-import { earn, log, pa, pushModal, rand, raiseSuspicion, sfx } from './ops';
+import { earn, log, pa, phone, pushModal, rand, raiseSuspicion, sfx } from './ops';
 import type { Crew, GameState } from './state';
-import { dayOf, mallHours } from './time';
-import { addObject, canPlace, getDerived, originalStoreOpen } from './world';
+import { dayOf, formatClock, mallHours, weekday } from './time';
+import { canPlace, getDerived, originalStoreOpen } from './world';
 
 type Stat = 'stealth' | 'charm' | 'handy';
 
@@ -24,6 +26,7 @@ interface Hijinx {
   where: Where;
   hours?: [number, number];
   when?: (s: GameState) => boolean;
+  accepts?: (c: Crew) => boolean;
   body: (s: GameState, c: Crew) => string;
   choices: HijinxChoice[];
 }
@@ -42,6 +45,14 @@ function complain(s: GameState, roomId: string, amount: number) {
   rs.complaint = Math.max(0, rs.complaint + amount);
 }
 
+const TRAINING_MINUTES = 4 * 60;
+const WORKSHOP_ENERGY = 20;
+const STAGE_FRIGHT_MOOD = 4;
+const PORTRAIT_HEAT = 15;
+const FUTON_PARTS = 8;
+const FIRST_PRETZELS_DAYS = 3;
+const PRETZEL_INTERVAL_DAYS = 7;
+const PATROL_NOTE_DAYS = 3;
 const WALLET_GOODWILL = 10;
 export const HIJINX_HOURS: [number, number] = [9, 21];
 
@@ -58,7 +69,9 @@ function wear(s: GameState, c: Crew, id: CostumeId, days: number) {
   c.costume = { id, until: s.time + days * 1440 };
 }
 
-function hotdogSpot(s: GameState): { x: number; y: number } | null {
+type Gift = 'hotdog' | 'portrait' | 'futon';
+
+function giftSpot(s: GameState, type: Gift): { x: number; y: number } | null {
   const anchor = getDerived(s).beds[0]?.obj ?? LAYOUT.hatch;
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
@@ -67,7 +80,7 @@ function hotdogSpot(s: GameState): { x: number; y: number } | null {
     const x = i % W;
     const y = Math.floor(i / W);
     const d = Math.hypot(x - anchor.x, y - anchor.y);
-    if (d < bestD && !canPlace(s, 'hotdog', x, y)) {
+    if (d < bestD && !canPlace(s, type, x, y)) {
       best = { x, y };
       bestD = d;
     }
@@ -75,10 +88,11 @@ function hotdogSpot(s: GameState): { x: number; y: number } | null {
   return best;
 }
 
-function hangHotdog(s: GameState): Focus | null {
-  const spot = hotdogSpot(s);
+function placeGift(s: GameState, type: Gift, subject?: Crew): Focus | null {
+  const spot = giftSpot(s, type);
   if (!spot) return null;
-  addObject(s, 'hotdog', spot.x, spot.y);
+  const gift = installObject(s, type, spot.x, spot.y);
+  if (subject) gift.portrait = { name: subject.name, sprite: subject.sprite ?? `char.crew.${subject.archetype}` };
   return { ...spot, layer: 1 };
 }
 
@@ -91,13 +105,40 @@ export function costumesWearOff(s: GameState) {
       log(s, `${c.name}'s Mallwalkers membership lapsed. Doris took back the visor.`, 'info');
       continue;
     }
-    const hung = hangHotdog(s);
+    const hung = placeGift(s, 'hotdog');
     if (hung) good(s, `${c.name}'s hot dog suit finally split down the seam. The crew hung it from the rafters.`, hung);
     else log(s, `${c.name}'s hot dog suit finally split down the seam. ${c.name} is a person again.`, 'info');
   }
 }
 
 const storeOpen = (s: GameState, id: string) => originalStoreOpen(s, LAYOUT.roomIndex[id]);
+
+export function pretzelDelivery(s: GameState) {
+  const day = dayOf(s.time);
+  if (day < (s.flags.pretzelDeliveryDay ?? Infinity)) return;
+  const food = Math.min(3, freeSpace(s, 'food'));
+  if (!food) return;
+  s.flags.pretzelDeliveryDay = day + PRETZEL_INTERVAL_DAYS;
+  s.food += food;
+  log(s, `The pretzel vendor left a bag at the ladder. “For the one who caught the cart.” +${food} food.`, 'good', { ...LAYOUT.hatch,
+    layer: 1 });
+}
+
+export function patrolNote(s: GameState) {
+  const day = dayOf(s.time);
+  if (s.flags.ventKid === undefined || day < dayOf(s.flags.ventKid) + PATROL_NOTE_DAYS) return;
+  const hours = mallHours(day);
+  if (!hours) return;
+  delete s.flags.ventKid;
+  s.flags.patrolMapUntil = (day + 1) * 1440 + 360;
+  const desk = LAYOUT.nightRoutes[0][0];
+  phone(s, 'EB Games kid',
+    `thx for the codes. drew u tonight’s patrol route. shift starts at ${formatClock(hours.close)}. first ${desk.wait} min at the desk.`, {
+    x: desk.x,
+    y: desk.y,
+    layer: 0,
+  });
+}
 
 export function ventOfferings(s: GameState) {
   const until = s.flags.ventOfferingsUntil;
@@ -117,6 +158,106 @@ export function ventOfferings(s: GameState) {
 }
 
 const HIJINX: Hijinx[] = [
+  {
+    key: 'floorModel',
+    art: 'floorModel',
+    title: 'Floor Model',
+    where: 'any',
+    hours: [11, 18],
+    when: (s) => storeOpen(s, 'searz') && s.flags.hjx_floorModel === undefined && !!giftSpot(s, 'futon'),
+    body: () => 'Sears is throwing out the display futon. There’s a cigarette burn on the cushion. The price tag is still on it.',
+    choices: [
+      {
+        label: () => 'Take the futon home',
+        disabled: (s) => !giftSpot(s, 'futon') ? 'No free deck space' : undefined,
+        run: (s, c) => {
+          const at = placeGift(s, 'futon');
+          if (at) good(s, `${c.name} got the futon up the ladder.`, at);
+        },
+      },
+      {
+        label: () => `Strip it for ${FUTON_PARTS} parts`,
+        disabled: (s) => freeSpace(s, 'parts') < FUTON_PARTS ? 'Not enough storage' : undefined,
+        run: (s, c) => {
+          gain(s, { parts: FUTON_PARTS });
+          good(s, `${c.name} saved the hinges and springs. +${FUTON_PARTS} parts.`);
+        },
+      },
+      { label: () => 'Leave it', run: () => {} },
+    ],
+  },
+  {
+    key: 'workshop',
+    art: 'workshop',
+    title: 'Saturday at The Source',
+    where: 'any',
+    hours: [10, 18],
+    when: (s) => weekday(dayOf(s.time)) === 6 && storeOpen(s, 'radiohut'),
+    accepts: (c) => c.handy < 5 && c.energy >= WORKSHOP_ENERGY,
+    body: () => 'The clerk has laid out twelve little radios for the free soldering workshop. Nobody’s signed up.',
+    choices: [
+      {
+        label: (c) => `Send ${c.name} · Handy practice · −${WORKSHOP_ENERGY} Energy`,
+        run: (s, c) => {
+          c.energy = Math.max(0, c.energy - WORKSHOP_ENERGY);
+          gainXp(s, c, 'handy', TRAINING_MINUTES);
+          good(s, `${c.name} got a station on the first try. The clerk stayed to hear the weather.`);
+        },
+      },
+      { label: () => 'Keep walking', run: () => {} },
+    ],
+  },
+  {
+    key: 'openMic',
+    art: 'openMic',
+    title: 'Open Mic Night',
+    where: 'mall',
+    hours: [17, 21],
+    when: (s) => storeOpen(s, 'foodcourt'),
+    accepts: (c) => c.charm < 5,
+    body: (_s, c) => `The act at the Food Court hasn’t shown up. The emcee hands ${c.name} a mic and puts out a tip jar.`,
+    choices: [
+      {
+        label: () => `Sing · Charm practice · Risk −${STAGE_FRIGHT_MOOD} Mood`,
+        run: (s, c) => {
+          const applause = passes(s, c, 'charm');
+          gainXp(s, c, 'charm', TRAINING_MINUTES);
+          if (!applause) {
+            addMood(s, -STAGE_FRIGHT_MOOD);
+            return bad(s, `${c.name} lost the words. Somebody switched the blender back on. −${STAGE_FRIGHT_MOOD} Mood.`);
+          }
+          const tips = rand(s).int(20, 40);
+          earn(s, tips);
+          good(s, `By the second verse the whole Food Court was singing with ${c.name}. $${tips} in tips.`);
+        },
+      },
+      { label: () => 'Pass the mic', run: () => {} },
+    ],
+  },
+  {
+    key: 'employee',
+    art: 'employee',
+    title: 'Employee of the Month',
+    where: 'mall',
+    hours: [11, 20],
+    when: (s) => s.flags.hjx_employee === undefined && !!giftSpot(s, 'portrait'),
+    accepts: (c) => !!c.regularOnFloor && !c.costume && c.heat + PORTRAIT_HEAT < 100,
+    body: (_s, c) =>
+      `Three stores nominated ${c.name}. Nobody knows which one signs the paycheques.\n\nManagement wants a photo for the staff entrance. You get a framed copy.`,
+    choices: [
+      {
+        label: (c) => `Pose for the portrait · +${PORTRAIT_HEAT} Heat${c.heat + PORTRAIT_HEAT >= HEAT_WANTED ? ' · Wanted' : ''}`,
+        disabled: (s) => !giftSpot(s, 'portrait') ? 'No free deck space' : undefined,
+        run: (s, c) => {
+          const at = placeGift(s, 'portrait', c);
+          if (!at) return;
+          addHeat(c, PORTRAIT_HEAT);
+          good(s, `${c.name} hung the portrait at home. Officer Dana took a copy for the desk. +${PORTRAIT_HEAT} Heat.`, at);
+        },
+      },
+      { label: () => 'Quietly decline', run: () => {} },
+    ],
+  },
   {
     key: 'wallet',
     art: 'wallet',
@@ -182,6 +323,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'pretzel',
+    when: (s) => !fountainDrained(s),
     art: 'pretzel',
     title: 'Runaway Pretzel Cart',
     where: 'mall',
@@ -194,6 +336,7 @@ const HIJINX: Hijinx[] = [
         run: (s, c) => {
           heatTick(s, c, 10, 1);
           if (passes(s, c, 'handy')) {
+            s.flags.pretzelDeliveryDay ??= dayOf(s.time) + FIRST_PRETZELS_DAYS;
             gain(s, { food: 8 });
             good(s, `${c.name} caught the cart by the axle, one-handed. The vendor wept and paid them in pretzels.`);
           } else {
@@ -247,16 +390,17 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'psychic',
+    when: (s) => !fountainDrained(s),
     art: 'psychic',
     title: 'Madame Zelda Senses Something',
     where: 'mall',
     hours: [10, 20],
     body: (_s, c) =>
-      `The psychic at the Center Court kiosk grabs ${c.name}'s wrist as they walk by.\n\n“There’s something above you. Something expensive.”\n\nShe turns over a card, looks at it, and covers it with her hand.\n\n“Twenty dollars.”`,
+      `The psychic at the Center Court kiosk grabs ${c.name}'s wrist as they walk by.\n\n“There’s something above you. Something expensive.”\n\nShe turns over a card, looks at it, and covers it with her hand.`,
     choices: [
       {
         label: () => 'Pay $20 for a reading',
-        disabled: (s) => (s.cash < 20 ? 'Needs $20' : undefined),
+        disabled: (s) => (s.cash < 20 ? 'Not enough cash' : undefined),
         run: (s) => {
           s.cash -= 20;
           const card = rand(s).int(0, 2);
@@ -314,7 +458,7 @@ const HIJINX: Hijinx[] = [
       },
       {
         label: () => 'Join the club ($10 dues)',
-        disabled: (s) => (s.cash < 10 ? 'Needs $10' : undefined),
+        disabled: (s) => (s.cash < 10 ? 'Not enough cash' : undefined),
         run: (s, c) => {
           s.cash -= 10;
           c.heat = Math.max(0, c.heat - 40);
@@ -352,7 +496,7 @@ const HIJINX: Hijinx[] = [
       {
         label: () => 'Whisper him the cheat codes',
         run: (s) => {
-          s.flags.ventKid = s.time;
+          s.flags.ventKid ??= s.time;
           addMood(s, 3);
           good(s, "The kid beat the level. He looked up, nodded once, and told nobody. That's a good kid.");
         },
@@ -389,9 +533,13 @@ const HIJINX: Hijinx[] = [
         label: () => 'Hang it in the ceiling',
         disabled: (
           s,
-        ) => (s.objects.some((o) => o.type === 'hotdog') ? 'One hot dog is enough' : !hotdogSpot(s) ? 'No free deck space' : undefined),
+        ) => (s.objects.some((o) => o.type === 'hotdog')
+          ? 'One hot dog is enough'
+          : !giftSpot(s, 'hotdog')
+          ? 'No free deck space'
+          : undefined),
         run: (s) => {
-          const at = hangHotdog(s)!;
+          const at = placeGift(s, 'hotdog')!;
           good(s, 'The hot dog hangs from the rafters now. It watches over the crew. They salute it before bed.', at);
         },
       },
@@ -440,7 +588,7 @@ const HIJINX: Hijinx[] = [
     choices: [
       {
         label: () => 'Buy the photo package ($15)',
-        disabled: (s) => (s.cash < 15 ? 'Needs $15' : undefined),
+        disabled: (s) => (s.cash < 15 ? 'Not enough cash' : undefined),
         run: (s, c) => {
           s.cash -= 15;
           c.heat = Math.max(0, c.heat - 40);
@@ -472,13 +620,15 @@ function inHours(s: GameState, h: Hijinx, hour: number): boolean {
 const isAt = (c: Crew, where: Where) =>
   c.state !== 'away' && c.state !== 'fleeing' && c.state !== 'sleeping' && (where === 'any' || (where === 'mall') === (c.layer === 0));
 
+const canTakePart = (c: Crew, h: Hijinx) => isAt(c, h.where) && (!h.accepts || h.accepts(c));
+
 export function startHijinx(s: GameState, hour: number) {
-  const eligible = HIJINX.filter((h) => inHours(s, h, hour) && (!h.when || h.when(s)) && s.crew.some((c) => isAt(c, h.where)));
+  const eligible = HIJINX.filter((h) => inHours(s, h, hour) && (!h.when || h.when(s)) && s.crew.some((c) => canTakePart(c, h)));
   if (!eligible.length) return;
   const lastSeen = (h: Hijinx) => s.flags[`hjx_${h.key}`] ?? -99;
   const stalest = Math.min(...eligible.map(lastSeen));
   const h = rand(s).pick(eligible.filter((e) => lastSeen(e) <= stalest + 7));
-  const c = rand(s).pick(s.crew.filter((x) => isAt(x, h.where)));
+  const c = rand(s).pick(s.crew.filter((x) => canTakePart(x, h)));
   showHijinx(s, h, c);
 }
 
@@ -505,7 +655,7 @@ export const HIJINX_KEYS = HIJINX.map((h) => h.key);
 export function forceHijinx(s: GameState, key: string): boolean {
   const h = HIJINX_BY_KEY[key];
   if (!h) return false;
-  const c = s.crew.find((x) => isAt(x, h.where)) ?? s.crew.find((x) => x.state !== 'away');
+  const c = s.crew.find((x) => canTakePart(x, h)) ?? s.crew.find((x) => x.state !== 'away');
   if (!c) return false;
   showHijinx(s, h, c);
   return true;

@@ -1,4 +1,4 @@
-import { LEVELS, SUSPICION_LEVELS, levelInfo, unlocksAt } from './defs';
+import { levelsFor, SUSPICION_LEVELS, levelInfo } from './defs';
 import { dayOf, md } from './time';
 import { runtime } from './engine/runtime';
 import type { Crew, GameState, InspectionKind, LogKind, Modal, NightScore, RadioChannel } from './state';
@@ -22,9 +22,12 @@ export interface Moment {
   detail: string;
   bat?: Crew;
   tip?: NightScore;
+  inspectionRoom?: number;
 }
 
-export function moment(s: GameState, art: Moment['art'], title: string, detail: string, subject?: Pick<Moment, 'bat' | 'tip'>) {
+export function moment(s: GameState, art: Moment['art'], title: string, detail: string,
+  subject?: Pick<Moment, 'bat' | 'tip' | 'inspectionRoom'>)
+{
   const { momentQueue } = runtime(s);
   momentQueue.push({ art, title, detail, ...subject });
   if (momentQueue.length > 4) momentQueue.shift();
@@ -41,7 +44,9 @@ export function log(s: GameState, text: string, kind: LogKind = 'info', focus?: 
     const pager = s.pager ??= s.log.filter((l) => l.kind === 'phone').slice(-23);
     pager.push(entry);
     if (pager.length > 24) {
-      const removed = pager.shift()!;
+      // A waiting visitor's page is the only way to reply.
+      const oldest = pager.findIndex((page) => !s.ladder.some((v) => v.pageId === page.id));
+      const [removed] = pager.splice(oldest, 1);
       if (s.readPages) s.readPages = s.readPages.filter((id) => id !== removed.id);
     }
   }
@@ -50,17 +55,19 @@ export function log(s: GameState, text: string, kind: LogKind = 'info', focus?: 
   return entry.id;
 }
 
-export function clearFeedback(s: GameState) {
-  const { sfxQueue, achievementQueue, levelUpQueue, noticeQueue, momentQueue, paQueue } = runtime(s);
-  sfxQueue.length = achievementQueue.length = levelUpQueue.length = 0;
-  noticeQueue.length = momentQueue.length = paQueue.length = 0;
+export function canAfford(stock: Pick<GameState, 'cash' | 'parts'>, cost: number, parts = 0) {
+  return stock.cash >= cost && stock.parts >= parts;
 }
 
-export function pa(s: GameState, text: string) {
+export function clearFeedback(s: GameState) {
+  const { sfxQueue, achievementQueue, levelUpQueue, noticeQueue, momentQueue } = runtime(s);
+  sfxQueue.length = achievementQueue.length = levelUpQueue.length = 0;
+  noticeQueue.length = momentQueue.length = 0;
+}
+
+export function pa(s: GameState, text: string, kind: 'routine' | 'special' = 'special') {
   log(s, text, 'pa');
-  const { paQueue } = runtime(s);
-  paQueue.push({ text, at: s.time });
-  if (paQueue.length > 3) paQueue.shift();
+  if (kind === 'special' && !runtime(s).sfxQueue.includes('chime')) sfx(s, 'chime');
 }
 
 // The scanner holds the last call on each channel. No pages, alerts or RNG draws.
@@ -99,11 +106,11 @@ export function earn(s: GameState, amount: number) {
   while (levelOf(s) > s.level) levelUp(s, s.level + 1);
 }
 
-export const levelOf = (s: GameState) => LEVELS.filter((l) => s.totalEarned >= l.earned).length;
+export const levelOf = (s: GameState) => levelsFor(s).filter((l) => s.totalEarned >= l.earned).length;
 
 export function pressure(s: GameState, fromLevel: number, fullAtLevel: number): number {
-  const from = levelInfo(fromLevel).earned;
-  const full = levelInfo(fullAtLevel).earned;
+  const from = levelInfo(s, fromLevel).earned;
+  const full = levelInfo(s, fullAtLevel).earned;
   return Math.min(1, Math.max(0, (s.totalEarned - from) / (full - from)));
 }
 
@@ -115,8 +122,8 @@ const RAMP_HINTS: Record<number, string> = {
 
 function levelUp(s: GameState, level: number) {
   s.level = level;
-  const { title } = levelInfo(level);
-  log(s, `Level ${level}: ${title}. New: ${unlocksAt(level).join(', ')}.`, 'good');
+  const { title } = levelInfo(s, level);
+  log(s, `Level ${level} · ${title}`, 'good');
   if (RAMP_HINTS[level]) log(s, RAMP_HINTS[level], 'warn');
   runtime(s).levelUpQueue.push(level);
   sfx(s, 'levelup');

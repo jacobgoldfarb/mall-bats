@@ -12,8 +12,8 @@ import type { Crew, GameState, Npc, NpcKind, Placed } from './state';
 import { clockIn, finishSale, lunchBreak, shoppingStop, sitDown, startVisit, updateClerk, waitInLine } from './retail';
 import { dayOf, mallHours, minuteOfDay, phaseAt, type Phase } from './time';
 import { originalStoreOpen, ACCESS_SHOPPER, ACCESS_STAFF, CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, coneSees, getDerived,
-  lineOfSight, mallWalkable, removeObjects, markDirty, nearestWalkableInRoom, nodeOf, roomTiles } from './world';
-import { INSPECTORS, SEARCH_MINUTES, sweepCrew, revealInspection } from './inspect';
+  lineOfSight, mallWalkable, removeObjects, nearestWalkableInRoom, nodeOf, roomTiles } from './world';
+import { dispatchInspector, updateInspector } from './inspections/lifecycle';
 
 export function spawnNpc(s: GameState, kind: NpcKind, x: number, y: number, extra: Partial<Npc> = {}): Npc {
   const look = makeLook(s, null);
@@ -332,16 +332,6 @@ function updateGuard(s: GameState, n: Npc, dt: number, noise: Float32Array) {
           crewCaught(s, target, n.name);
           return;
         }
-        const k = target.carrying;
-        const hadLoot = k.cash > 0 || k.food > 0 || k.parts > 0 || k.goods > 0;
-        if (hadLoot) {
-          k.cash = Math.floor(k.cash / 2);
-          k.food = Math.floor(k.food / 2);
-          k.parts = Math.floor(k.parts / 2);
-          k.goods = Math.floor(k.goods / 2);
-          log(s, `${n.name} nearly grabbed ${target.name}—half the haul hit the terrazzo.`, 'bad', { x: Math.floor(target.x),
-            y: Math.floor(target.y), layer: 0 });
-        }
         raiseSuspicion(s, 2, `${n.name} nearly grabbed someone`);
         target.bubble = { text: '!!', until: s.time + 8, tone: 'alert' };
       }
@@ -388,54 +378,8 @@ function updateJanitor(s: GameState, n: Npc, dt: number) {
   patrolStep(s, n, dt);
 }
 
-function updateInspector(s: GameState, n: Npc, dt: number) {
-  // Done inspections leave the schedule before the walk back is complete.
-  if (n.state === 'leave') {
-    if (moveAgent(n, n.speed, dt)) n.state = 'gone';
-    return;
-  }
-  const ins = s.inspections.find((i) => i.id === n.inspectionId);
-  if (!ins) {
-    n.state = 'gone';
-    return;
-  }
-  if (n.state === 'walk') {
-    if (moveAgent(n, n.speed, dt)) {
-      n.state = 'climb';
-      n.timer = SEARCH_MINUTES;
-      ins.state = 'climbing';
-      sfx(s, 'ladder');
-      n.bubble = { text: 'Hmm...', until: s.time + SEARCH_MINUTES, tone: 'info' };
-    }
-  } else if (n.state === 'climb') {
-    n.timer -= dt;
-    if (ins.kind === 'complaint') sweepCrew(s, ins, n.timer, dt);
-    if (n.timer <= 0) {
-      revealInspection(s, ins);
-      n.state = 'leave';
-      goTo(s, n, [nodeOf(0, 10, 1)], ACCESS_STAFF);
-    }
-  }
-}
-
 export function startInspector(s: GameState, insId: number) {
-  const ins = s.inspections.find((i) => i.id === insId)!;
-  const n = spawnNpc(s, 'inspector', 10, 1, {
-    name: INSPECTORS[ins.kind].npc,
-    inspectionId: ins.id,
-    speed: 0.32,
-  });
-  ins.npcId = n.id;
-  const spot = nearestWalkableInRoom(ins.room, ins.x, ins.y);
-  if (goTo(s, n, [nodeOf(0, spot.x, spot.y)], ACCESS_STAFF)) {
-    n.state = 'walk';
-    ins.state = 'walking';
-  } else {
-    n.state = 'climb';
-    n.timer = SEARCH_MINUTES;
-    ins.state = 'climbing';
-  }
-  if (ins.lightsOut) markDirty(s);
+  dispatchInspector(s, insId, spawnNpc);
 }
 
 export function updateNpcs(s: GameState, dt: number, noise: Float32Array) {

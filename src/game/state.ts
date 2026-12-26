@@ -31,13 +31,6 @@ export interface Agent {
 export type CrewState = 'idle' | 'toWork' | 'working' | 'toHome' | 'sleeping' | 'eating' | 'leisure' | 'toLeisure' | 'toBed' | 'fleeing'
   | 'evacuating' | 'ducking' | 'hauling' | 'toErrand' | 'errand' | 'away';
 
-export interface Carry {
-  cash: number;
-  food: number;
-  parts: number;
-  goods: number;
-}
-
 export interface Crew extends Agent {
   name: string;
   archetype: string;
@@ -56,13 +49,14 @@ export interface Crew extends Agent {
   dayOrder?: { day: number; job: JobId };
   nightOrder?: { day: number; job: JobId };
   workedNight?: number;
+  firstFloorShift?: number;
+  regularOnFloor?: boolean;
   activeJob: JobId;
   jobCooldown: Partial<Record<JobId, number>>;
   state: CrewState;
   timer: number;
   workTimer: number;
   useObj: number;
-  carrying: Carry;
   detect: number;
   bedId: number;
   favouriteSeats?: Partial<Record<BuildId, number>>;
@@ -126,6 +120,7 @@ export interface Placed {
   deterred?: number;
   upgraded?: boolean;
   placedAt?: number;
+  portrait?: { name: string; sprite: string };
   movedAt?: number;
   haul?: { bat: number; x: number; y: number; fee: number; lifting: boolean };
 }
@@ -143,6 +138,7 @@ export interface Inspection {
   at: number;
   state: 'scheduled' | 'walking' | 'climbing' | 'done';
   npcId: number;
+  partner?: { x: number; y: number; npcId: number };
   reason: string;
   facing?: number;
   lightsOut?: boolean;
@@ -293,15 +289,17 @@ export type RadioChannel = 'security' | 'tenants' | 'maintenance';
 type GameFlag = `ev_${string}` | `hjx_${string}` | `arrests_${number}` | `tired_${number}` | `closedAt_${number}` | 'auctionKnown'
   | 'awaitingReturn' | 'bedtimeLamp' | 'blackoutUntil' | 'boardDay' | 'ceilingVoice' | 'costumeDay' | 'crackdownUntil' | 'dogCard'
   | 'doorbusterDay' | 'doorbusterIncome' | 'ferret' | 'firstBoard' | 'firstHaul' | 'firstPay' | 'firstPayBat' | 'firstTrip' | 'flickerUntil'
-  | 'foodTip' | 'garyAsleepUntil' | 'garyCookiesUntil' | 'garyDinner' | 'garyFedAt' | 'garyFeedingUntil' | 'garyGiftDay' | 'garyKnockAt'
-  | 'garyOffer' | 'garyPetAt' | 'garyShowDay' | 'garyShows' | 'garyWhistledAt' | 'kingdomTrial' | 'knockCooldown' | 'knockUntil' | 'knockX'
-  | 'knockY' | 'lampOffAt' | 'lastChance' | 'lastReview' | 'lastScoreDay' | 'lastStandUntil' | 'mascot' | 'moppingAt' | 'nextReview'
-  | 'outageEnd' | 'outageStart' | 'owner' | 'packing' | 'pagerRead' | 'pcOutageEnd' | 'photoAt' | 'photoDay' | 'photographer' | 'pillowAt'
-  | 'pillowFrom' | 'pillowTo' | 'premiumWarned' | 'pretzelWheel' | 'quietBat' | 'quietUntil' | 'reviewDue' | 'reviews' | 'safeReturn'
-  | 'salvageUntil' | 'santaDay' | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile'
-  | 'sunfireAt' | 't1Noted' | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'wishTip' | 'zalezHit';
+  | 'garyAsleepUntil' | 'garyCookiesUntil' | 'garyDinner' | 'garyFedAt' | 'garyFeedingUntil' | 'garyGiftDay' | 'garyKnockAt' | 'garyOffer'
+  | 'garyPetAt' | 'garyShowDay' | 'garyShows' | 'garyWhistledAt' | 'kingdomTrial' | 'knockCooldown' | 'knockUntil' | 'knockX' | 'knockY'
+  | 'lampOffAt' | 'lastChance' | 'lastReview' | 'lastScoreDay' | 'lastStandUntil' | 'mascot' | 'moppingAt' | 'nextReview' | 'outageEnd'
+  | 'outageStart' | 'owner' | 'packing' | 'pagerRead' | 'pcOutageEnd' | 'photoAt' | 'photoDay' | 'photographer' | 'pillowAt' | 'pillowFrom'
+  | 'pillowTo' | 'premiumWarned' | 'pretzelWheel' | 'quietBat' | 'quietUntil' | 'reviewDue' | 'reviews' | 'safeReturn' | 'salvageUntil'
+  | 'santaDay' | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile' | 'sunfireAt'
+  | 't1Noted' | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'zalezHit' | 'lastSetbackAt'
+  | 'inventoryRoom' | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay' | 'patrolMapUntil';
 
 export interface GameState {
+  campaignVersion: 1 | 2;
   version: number;
   seed: number;
   rng: number;
@@ -353,7 +351,7 @@ export interface GameState {
   ebayTimer: number;
   lastDay: number;
   dailyIncome: number[];
-  morningBalances?: number[];
+  auctionHistory: { day: number; cash: number; bid?: number }[];
   todayIncome: number;
   spottedTonight: boolean;
   score: NightScore | null;

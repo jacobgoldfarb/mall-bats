@@ -58,7 +58,13 @@ export const charmValue = (s: GameState, c: Crew) => 1600 + stat(s, c, 'stealth'
 
 export const rigSavings = (s: GameState, c: Crew) => 2.5 + stat(s, c, 'handy') * 0.7;
 export const radioParts = (s: GameState, c: Crew) => stat(s, c, 'stealth') >= 4 ? 15 : 10;
-export const goodwill = (s: GameState, c: Crew) => 6 + stat(s, c, 'charm') * 2;
+export function goodwill(s: GameState, c: Crew) {
+  const charm = stat(s, c, 'charm');
+  if (s.campaignVersion === 1) return 6 + charm * 2;
+  // The first few dinners go further. Even at Charm 1 a gift beats the morning decay.
+  const gain = Math.round((2 + charm) * (1.25 - 0.5 * s.gary.affinity / 100));
+  return Math.min(100 - s.gary.affinity, gain);
+}
 export const scoreCash = (s: GameState, c: Crew, sc: NightScore) => sc.cash * (0.85 + stat(s, c, sc.stat) * 0.08);
 
 export type CashJob = 'fountain' | 'arcade' | 'busk' | 'returns' | 'listings' | 'doorbuster' | 'zalez';

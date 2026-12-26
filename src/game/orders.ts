@@ -52,6 +52,11 @@ export function setAssignment(s: GameState, c: Crew, shift: Shift, job: JobId) {
   delete c.jobCooldown[job];
 }
 
+export function clearFriesAssignments(s: GameState) {
+  // Keep tonight's one-off orders when retiring the underlying routine.
+  for (const c of s.crew) if (c.nightJob === 'gary') c.nightJob = 'rest';
+}
+
 // Old saves had no underlying routine for one-off jobs.
 export function migrateAssignment(s: GameState, c: Crew) {
   for (const shift of ['day', 'night'] as const) {

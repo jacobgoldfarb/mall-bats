@@ -85,7 +85,7 @@ function watchNight(s: GameState, now: number) {
   }
   const danger = night && s.crew.find((c) =>
     c.layer === 0 && c.state !== 'away' && c.state !== 'fleeing'
-    && (c.carrying.food || c.carrying.parts || c.carrying.goods) && (c.detect > 0.12 || (c.camWait > 0 && !c.moving))
+    && c.workedNight !== undefined && (c.detect > 0.12 || (c.camWait > 0 && !c.moving))
   );
   if (danger && app.closeCall !== danger.id) {
     app.closeCall = danger.id;
@@ -126,7 +126,7 @@ function frame(now: number) {
     clearFeedback(app.demo);
   } else if (app.state) {
     const s = app.state;
-    const { achievementQueue, levelUpQueue, momentQueue, noticeQueue, paQueue, sfxQueue } = runtime(s);
+    const { achievementQueue, levelUpQueue, momentQueue, noticeQueue, sfxQueue } = runtime(s);
     const startDay = s.lastDay;
     const running = isRunning(s);
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
@@ -177,12 +177,6 @@ function frame(now: number) {
         }
         watchNight(s, now);
       }
-      if (!s.flags.wishTip && dayOf(s.time) >= AUCTION_DAY - 30 && s.flags.auctionKnown && !s.flags.owner && s.cash > auctionBid(s)
-        && s.crew.some((c) => !c.wishDone && c.wish))
-      {
-        s.flags.wishTip = 1;
-        toast('Ahead of the bid. Click Auction to see the crew’s wishes.', 'good', 6500);
-      }
       if (!firstPay && s.flags.firstPay) {
         const name = s.crew.find((c) => c.id === s.flags.firstPayBat)?.name ?? s.playerName;
         toast(`First night pay · ${name} put $${s.flags.firstPay} in the stash.`, 'good', 4200);
@@ -211,14 +205,6 @@ function frame(now: number) {
       const sound = sfxQueue.shift()!;
       if (sound === 'phone') app.pagerBuzzUntil = now + 4700;
       audio.play(sound);
-    }
-    // Fast-forward can cross an entire shift. Don't announce yesterday's closing.
-    while (paQueue.length && s.time - paQueue[0].at > 25) paQueue.shift();
-    if (paQueue.length && !s.over && !s.modals.length && app.menu === 'none' && (!app.announcement || app.announcement.until <= now)) {
-      const { text } = paQueue.shift()!;
-      app.announcement = { text, until: now + Math.max(4200, text.length * 54) };
-      audio.play('chime');
-      refresh();
     }
     while (noticeQueue.length) toast(noticeQueue.shift()!, 'bad', 4500);
     if (levelUpQueue.length && !s.modals.length) {
@@ -284,7 +270,6 @@ if ((import.meta.env.DEV || import.meta.env.VITE_KINGDOM_PREVIEW === '1')
     app.paused = true;
     app.buildOpen = false;
     app.jobsShift = 'night';
-    if (preview === 'scanner') app.report = 'security';
     if (preview === 'dale' && !resume) app.view.layer = 0;
     renderer.cam.zoom = 1.7;
     renderer.centerOn(12, 16);

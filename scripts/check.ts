@@ -1,6 +1,9 @@
+import { tileWarning, visitQueue } from '../src/render/visitPreview';
+import { checkInspections } from './check-inspections';
 import { checkDiagnostics } from './check-diagnostics';
 import { checkArchitecture } from './check-architecture';
 import { runtime } from '../src/game/engine/runtime';
+import { forkGame } from '../src/game/serialization';
 import { checkTransitions } from './check-transitions';
 import { checkKingdom } from './check-kingdom';
 import { checkHomeDetails } from './check-home';
@@ -9,11 +12,10 @@ import { checkMallDetails } from './check-mall';
 import { checkEncounters } from './check-encounters';
 import { zellersStock } from '../src/render/departments';
 import { weatherAt } from '../src/game/weather';
-import { ARCHETYPES } from '../src/game/defs';
+import { ARCHETYPES, levelInfo } from '../src/game/defs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { daylight, moonPhase } from '../src/render/daylight';
 import { previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
-import { shortfall } from '../src/ui/format';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
 import { Rotation } from '../src/audio/tapes';
 import { soundField } from '../src/audio/world';
@@ -30,7 +32,7 @@ import { moveAgent, assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, u
 import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolveAuction, tenants } from '../src/game/ending';
 import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, dailyCandidates, planDay, resolveModal, rollNightScore,
   runScript, salvaging } from '../src/game/events';
-import { roommateMood, moodStatBonus, serveMeal } from '../src/game/needs';
+import { moodReport, roommateMood, moodStatBonus, serveMeal } from '../src/game/needs';
 import { GUIDE_LEN } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
@@ -40,11 +42,11 @@ import { finding, takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLights
   scheduleInspection } from '../src/game/inspect';
 import { LAYOUT, idx, W, N, C_OPEN } from '../src/game/layout';
 import { storefront } from '../src/game/storefronts';
-import { auctionBid, log, phone, suspicionDecay } from '../src/game/ops';
+import { auctionBid, canAfford, log, phone, suspicionDecay } from '../src/game/ops';
 import { moveCost, buildCost, removalCash, powerProjected, noiseCoverFactor, demolishAt, moveObject, openPopup, popupWalkIns, placeObject,
   tick, upgradeObject } from '../src/game/sim';
 import type { GameState, Inspection } from '../src/game/state';
-import { mallHours, AUCTION_DAY, dayOf, phaseAt } from '../src/game/time';
+import { startDay, mallHours, AUCTION_DAY, dayOf, phaseAt } from '../src/game/time';
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -135,7 +137,7 @@ function popupStaff() {
     s.time = 74 * 1440 + 13 * 60;
     s.cash = 2000;
     s.goods = 10;
-    s.totalEarned = 30000;
+    s.totalEarned = levelInfo(s, 10).earned;
     s.level = 10;
     s.rooms[ri].vacant = true;
     const opened = openPopup(s, ri) === null;
@@ -352,9 +354,8 @@ function placementFeedback() {
   const s = game();
   s.cash = 12;
   s.parts = 4;
-  check('shortfalls list only missing resources', shortfall(s, 12, 5) === '1 part short'
-    && shortfall(s, 25, 6) === '$13 + 2 parts short' && shortfall(s, 12, 4) === '');
-  check('hidden fractional cash cannot round a shortage down to zero', shortfall({ cash: 11.9, parts: 4 }, 12) === '$1 short');
+  check('purchases require both resources', !canAfford(s, 12, 5) && !canAfford(s, 25, 4) && canAfford(s, 12, 4));
+  check('fractional cash cannot round up to the price', !canAfford({ cash: 11.9, parts: 4 }, 12));
   const prices = previewDrag(s, 'deck', [[10, 3], [11, 3], [12, 3], [14, 3]]);
   check('drag prices follow connected decks in purchase order', prices.get(idx(10, 3)) === 6
     && prices.get(idx(11, 3)) === 12 && prices.get(idx(12, 3)) === 18 && !prices.has(idx(14, 3)));
@@ -429,7 +430,7 @@ function playerFeedback() {
   runtime(search).momentQueue.length = 0;
 
   const jobs = game();
-  jobs.totalEarned = 30000;
+  jobs.totalEarned = levelInfo(jobs, 9).earned;
   const bat = jobs.crew[0];
   jobs.time = 56 * 1440 + 180;
   check('Black Friday night work ends before the early opening', shiftHours(jobs, 'night').includes('4:00 AM')
@@ -439,7 +440,7 @@ function playerFeedback() {
     && phaseAt(jobs.time + 59) === 'closing' && phaseAt(jobs.time + 60) === 'night');
   jobs.business.popupRoom = room;
   jobs.goods = jobs.parts = 0;
-  check('empty pop-up points to a supply job', jobBlocked(jobs, bat, 'popup')?.includes('Tinker') === true);
+  check('empty pop-up reports the missing stock', jobBlocked(jobs, bat, 'popup') === 'No goods to sell');
   jobs.parts = 10;
   check('the pop-up never sells Parts', !!jobBlocked(jobs, bat, 'popup'));
   check('job yields leave Heat to the day shift label',
@@ -472,7 +473,19 @@ function placement() {
 function jobs() {
   const s = game();
   const bat = s.crew[0];
-  check('returns is locked at level 1', jobBlocked(s, bat, 'returns') === 'Unlocks at Level 4');
+  const assign = (job: 'boundaries' | 'returns' | 'stockroom' | 'arcade') =>
+    execute(s, { type: 'assignJob', crewId: bat.id, shift: job === 'returns' || job === 'boundaries' ? 'day' : 'night', job });
+  check('Coles is locked at level 1', assign('boundaries') === 'Unlocks at Level 2');
+  s.totalEarned = levelInfo(s, 2).earned;
+  check('Coles opens at level 2 while both goods jobs wait', assign('boundaries') === null
+    && assign('returns') === 'Unlocks at Level 3' && assign('stockroom') === 'Unlocks at Level 3');
+  s.totalEarned = levelInfo(s, 3).earned;
+  s.pools.stockroom = 14;
+  s.goods = 5;
+  check('Sears and the stockroom pair at level 3', assign('returns') === null && assign('stockroom') === null
+    && !jobBlocked(s, bat, 'returns') && !jobBlocked(s, bat, 'stockroom') && assign('arcade') === 'Unlocks at Level 4');
+  s.totalEarned = levelInfo(s, 4).earned;
+  check('Token Shake opens at level 4', assign('arcade') === null);
   s.pools.fountain = 0;
   check('an empty pool is picked clean', jobBlocked(s, bat, 'fountain') === 'Picked clean');
   s.pools.fountain = 60;
@@ -522,8 +535,8 @@ function illustratedEvents() {
   s.cash = 12.75;
   crewCaught(s, bat, 'Gary');
   const m = s.modals[0];
-  check('the booking photo identifies the arrested Bat and bail shows the cash gap',
-    m.art === 'caught' && m.data?.crewId === bat.id && m.choices[0].disabled === '$113 short');
+  check('the booking photo identifies the arrested Bat and bail shows the full price',
+    m.art === 'caught' && m.data?.crewId === bat.id && m.choices[0].label.includes('$125') && m.choices[0].disabled === 'Not enough cash');
   resolveModal(s, m.id, m.choices[0].action);
   check('unaffordable bail leaves the decision open', s.modals[0] === m && s.cash === 12.75);
   resolveModal(s, m.id, m.choices[1].action);
@@ -558,6 +571,18 @@ function illustratedEvents() {
 }
 
 function inspections() {
+  const queue = game();
+  const first = inspectionAt('complaint');
+  const second = { ...inspectionAt('fire'), id: 2, at: 1440 };
+  queue.inspections = [second, first];
+  check('the first visit previews by default and later visits can be selected', visitQueue(queue).visit === first
+    && visitQueue(queue, second.id).visit === second && queue.inspections[0] === second);
+  first.state = 'walking';
+  check('the arriving inspector takes priority over a later preview', visitQueue(queue, second.id).visit === first);
+  first.state = 'done';
+  check('completed visits disappear even before the next tick',
+    visitQueue(queue, first.id).visit === second && visitQueue(queue).visits.length === 1);
+
   check('the strongest evidence determines a bounded report',
     finding([], false).points === 0 && finding(['workbench', 'workbench'], false).points === 2
       && finding(['bunk'], false).points === 6 && finding(['bunk', 'fridge'], false).points === 8
@@ -568,7 +593,11 @@ function inspections() {
     site.parts = 50;
     placeObject(site, 'deck', 10, 3);
     placeObject(site, kind === 'pest' ? 'fridge' : 'splice', 10, 3);
-    revealInspection(site, inspectionAt(kind));
+    const order = inspectionAt(kind);
+    const warning = tileWarning(order, forecastInspection(site, order), idx(10, 3));
+    check(kind + ' distinguishes possible confiscation from reportable evidence',
+      !!warning?.includes(kind === 'power' ? 'Splice at risk' : 'In plain sight'));
+    revealInspection(site, order);
     check(kind + ' reports the find and only the electrician disconnects a splice',
       site.suspicion > 0 && site.objects.length === (kind === 'power' ? 0 : 1));
   }
@@ -602,6 +631,8 @@ function inspections() {
   check('a complaint finds the unattended bag but leaves the deck',
     !routine.crewHome && routine.exposed.length === 1 && !routine.confiscated.length && !routine.deckTiles.length && routine.value === 0);
   const caught = forecastInspection(home, inspectionAt('sweep'));
+  check('the tile warning includes both police losses',
+    tileWarning(inspectionAt('sweep'), caught, idx(10, 3))?.includes('Gear and deck at risk') === true);
   check('a sweep finds both the unattended bag and deck',
     !caught.crewHome && caught.confiscated.length === 1 && caught.deckTiles.length === 1 && caught.value === 15 + 6);
 
@@ -623,6 +654,7 @@ function inspections() {
   check('beam points at TV and leaves gear behind Dale alone', forecastInspection(beam, ins).exposed[0]?.type === 'tv'
     && !forecastInspection(beam, { ...ins, facing: Math.PI }).exposed.length);
   placeObject(beam, 'crate', 11, 3);
+  check('no inspection warning behind the crate', tileWarning(ins, forecastInspection(beam, ins), idx(12, 3)) === null);
   check('a milk crate screens the TV', !forecastInspection(beam, ins).visible.has(idx(12, 3)));
   demolishAt(beam, 11, 3);
   placeObject(beam, 'raccoon', 11, 3);
@@ -842,7 +874,7 @@ function simultaneousArrests() {
   const remaining = s.cash;
   resolveModal(s, first.id, first.choices[0].action);
   check('posting bail twice cannot charge twice', remaining === 55 && s.cash === remaining);
-  check('a second arrest uses the remaining bail budget', next.choices[0].disabled === '$90 short');
+  check('a second arrest uses the remaining bail budget', next.choices[0].disabled === 'Not enough cash');
 }
 
 function workshop() {
@@ -970,6 +1002,9 @@ function playtest() {
   check('the pager expires read markers with old pages', inbox.pager?.length === 24 && inbox.readPages?.length === 0);
   const waiting = game();
   offerCandidate(waiting, makeCandidate(waiting, 'emo'), 'Hello');
+  const pageId = waiting.ladder[0].pageId;
+  for (let i = 0; i < 25; i++) phone(waiting, 'Test', String(i));
+  check('a full pager keeps the waiting visitor’s page', waiting.pager?.length === 24 && waiting.pager[0].id === pageId);
   waiting.time = waiting.ladder[0].until - 0.5;
   waiting.lastDay = dayOf(waiting.time - 360);
   tick(waiting, 0.25);
@@ -977,6 +1012,8 @@ function playtest() {
   tick(waiting, 0.5);
   check('a three-day visit ends without waiting for dawn',
     !waiting.ladder.length && waiting.log.some((l) => l.text.includes('stopped waiting')));
+  phone(waiting, 'Test', 'Next page');
+  check('an expired offer rolls off the pager normally', !waiting.pager?.some((p) => p.id === pageId));
 
   const visitor = game();
   addCrew(visitor, makeCandidate(visitor, 'goth'));
@@ -992,6 +1029,9 @@ function playtest() {
     && visitor.pager[0].id === visitor.ladder[0].pageId && visitor.pager[0].focus?.layer === 1);
   showVisitor(visitor, visitor.ladder[0]);
   const m = visitor.modals[0];
+  check('visitors show bed space, meal needs and roommate ties without a mood forecast',
+    m.body.includes('Sleeping on the floor') && m.body.includes('food per meal') && m.body.includes('late-night company')
+      && !/mood forecast|roommates [+-]/i.test(m.body));
   resolveModal(visitor, m.id, m.choices[2].action);
   const parts = visitor.parts;
   visitor.time += 2880;
@@ -1007,6 +1047,44 @@ function playtest() {
   runtime(visitor).momentQueue.length = runtime(visitor).noticeQueue.length = 0;
 }
 
+function floorSleep() {
+  const s = game();
+  s.food = 1;
+  s.cash = 0;
+  offerCandidate(s, makeCandidate(s, 'mallrat'), 'Hello');
+  showVisitor(s, s.ladder[0]);
+  const offer = s.modals[0];
+  check('a visitor still needs food', !!offer.choices[0].disabled && !resolveModal(s, offer.id, offer.choices[0].action));
+  resolveModal(s, offer.id, 'ok');
+  s.cash = 4;
+  showVisitor(s, s.ladder[0]);
+  const reply = s.modals[0];
+  check('two Bats can share a home with no beds', reply.body.includes('Sleeping on the floor')
+    && resolveModal(s, reply.id, reply.choices[0].action) && s.crew.length === 2 && !s.ladder.length && s.food === 0 && s.cash === 0);
+  const bare = moodReport(s).target;
+  s.cash = 100;
+  placeObject(s, 'deck', 10, 3);
+  placeObject(s, 'sleeping_bag', 10, 3);
+  const oneBed = moodReport(s).target;
+  s.crew[0].bedId = s.objects[0].id;
+  for (const c of s.crew) {
+    c.traits = [];
+    c.energy = 30;
+    c.state = 'sleeping';
+    updateCrew(s, c, 1);
+  }
+  check('floor sleepers recover as fast as sleeping bag users', s.crew[0].energy > 30 && s.crew[1].energy === s.crew[0].energy);
+  const floorSleeper = s.crew[1];
+  const unhappy = forkGame(s);
+  unhappy.crew[1].energy = 90;
+  unhappy.miserable = 20;
+  atSixAM(unhappy);
+  check('a floor sleeper is not singled out when Mood stays low', unhappy.crew.length === 1 && unhappy.crew[0].id === floorSleeper.id);
+  placeObject(s, 'deck', 11, 3);
+  placeObject(s, 'sleeping_bag', 11, 3);
+  check('each missing bed costs shared Mood', bare < oneBed && oneBed < moodReport(s).target);
+}
+
 function saves() {
   store.clear();
   const legacy = newGame({ name: 'Josh', sprite: 'char.crew.drifter.f' }, 'normal', 99);
@@ -1019,6 +1097,7 @@ function saves() {
   addCrew(legacy, { ...makeCandidate(legacy, 'goth'), name: 'Tyler' });
   offerCandidate(legacy, { ...makeCandidate(legacy, 'mallrat'), name: 'Tiffany' }, 'Hello');
   showVisitor(legacy, legacy.ladder[0]);
+  legacy.modals[0].choices[0].disabled = 'Build another bed first';
   saveGame(legacy, 1);
   const fixed = loadGame(1)!;
   const visitorName = fixed.ladder[0].candidate.name;
@@ -1028,6 +1107,11 @@ function saves() {
   check('waiting recruits match their page, log and conversation after loading', mallrat.names.includes(visitorName)
     && fixed.pager?.[0].from === visitorName && fixed.log.some((l) => l.from === visitorName)
     && fixed.modals[0].title.startsWith(visitorName) && !fixed.modals[0].body.includes('Tiffany'));
+  check('an old offer no longer blocks joining over beds', !fixed.modals[0].choices[0].disabled);
+  legacy.pager = [];
+  saveGame(legacy, 1);
+  const recovered = loadGame(1)!;
+  check('old saves restore a missing visitor page', !!recovered.pager?.[0] && recovered.pager[0].id === recovered.ladder[0].pageId);
   store.clear();
   const s = newGame({ name: 'Ada' }, 'hard', 42);
   s.modals = [];
@@ -1073,6 +1157,20 @@ function saves() {
   };
   check('a full metadata cache cannot hide a saved game', saveGame(b, 2) && slotInfo(2)?.name === 'Bo' && loadGame(2)?.cash === 5);
   localStorage.setItem = write;
+  saveGame(s, 2);
+  const inProgress = JSON.parse(store.get(key)!);
+  inProgress.version = 6;
+  inProgress.crew[0].carrying = { cash: 5, food: 2, parts: 4, goods: 3 };
+  store.set(key, JSON.stringify(inProgress));
+  store.delete(key + '.meta');
+  const credited = loadGame(2)!;
+  check('version 6 saves credit outstanding rewards', canLoad(slotInfo(2)) && credited.cash === s.cash + 5
+    && credited.crew[0].earned === s.crew[0].earned + 5 && credited.food === s.food + 2 && credited.parts === s.parts + 4
+    && credited.goods === s.goods + 3 && !('carrying' in credited.crew[0]));
+  saveGame(credited, 2);
+  const reloaded = loadGame(2)!;
+  check('a second load never pays twice', reloaded.food === credited.food && reloaded.parts === credited.parts
+    && reloaded.goods === credited.goods && reloaded.cash === credited.cash);
   saveGame(s, 2);
   const old = JSON.parse(store.get(key)!);
   old.version = 4;
@@ -1167,12 +1265,12 @@ function ending() {
   check('losing the auction has no endless mode',
     !!lost.over && !lost.over.won && !lost.over.endless && (lost.over.scenes?.length ?? 0) > 0);
 
-  check('the shortfall includes the dollar needed to win', lost.over?.text === 'You were $101 short.');
+  check('the auction result names the winning bid', lost.over?.text.includes(auctionBid(lost).toLocaleString()) === true);
 
   const tie = game();
   tie.cash = auctionBid(tie);
   resolveAuction(tie);
-  check('exact tie explains being $1 short', !!tie.over && !tie.over.won && tie.over.text.includes('$1 short'));
+  check('an exact tie goes to the developer', !!tie.over && !tie.over.won && tie.over.text.includes('matched'));
 
   won.suspicion = 100;
   tick(won, 0.5);
@@ -1256,7 +1354,7 @@ function newSystems() {
 
   // Nightly score & Endless mode tenant leasing
   const sc = game();
-  sc.time = 6 * 1440 + 6 * 60;
+  sc.time = (startDay(sc) + 6) * 1440 + 6 * 60;
   runtime(sc).momentQueue.length = 0;
   rollNightScore(sc);
   check('nightly score waits until Level 3', !sc.score);
@@ -1319,11 +1417,11 @@ function guide() {
   tick(s, 1);
   check('finishing the guide brings the news', s.objective >= GUIDE_LEN && news(s) === 1,
     `step ${s.objective}/${GUIDE_LEN}, news ${news(s)}`);
-  runScript(s, 4, 9);
+  runScript(s, startDay(s) + 4, 9);
   check('Day 4 does not repeat the news', news(s) === 1, `news ${news(s)}`);
 
   const slow = game();
-  runScript(slow, 4, 9);
+  runScript(slow, startDay(slow) + 4, 9);
   check('Day 4 brings the news to an unfinished guide', news(slow) === 1 && !!slow.flags.auctionKnown);
 }
 
@@ -1509,14 +1607,14 @@ function orchestration() {
   for (let seed = 1; seed <= 20; seed++) {
     const s = game(seed);
     s.crew[0].dayJob = 'busk';
-    runScript(s, 9, 15);
+    runScript(s, startDay(s) + 11, 15);
     if (s.ladder[0]?.candidate.archetype === 'theater') theaters++;
   }
   check('busking tends to attract a Theater Kid', theaters >= 8, `${theaters}/20`);
 
   const naps = (affinity: number) => {
     const s = game();
-    s.time = 10 * 1440 + 6 * 60;
+    s.time = (startDay(s) + 10) * 1440 + 6 * 60;
     s.crew.push({ ...s.crew[0], id: 999 });
     s.gary.affinity = affinity;
     let n = 0;
@@ -1538,25 +1636,28 @@ function orchestration() {
 
   const hungry = game();
   hungry.food = 0;
+  const cash = hungry.cash;
   serveMeal(hungry);
+  check('emergency food reports its cost', hungry.cash === cash - 3 && hungry.log.at(-1)?.text.includes('$3') === true);
+  hungry.cash = 0;
   serveMeal(hungry);
-  check('an empty stash points at free food once', hungry.log.filter((l) => l.text.includes('Tan Tan Wok')).length === 1);
+  check('an empty stash reports a missed meal', hungry.missedMeals === 1 && hungry.log.at(-1)?.text.includes('0/1 portions') === true);
 }
 
 function charmTipChecks() {
   // The same draw picks Charm when it's eligible.
-  function roll(earned: number, stock = 1, vacant = false) {
+  function roll(offset: number, stock = 1, vacant = false) {
     const s = game(2);
-    s.time = 6 * 1440 + 360;
-    s.totalEarned = earned;
+    s.time = (startDay(s) + 6) * 1440 + 360;
+    s.totalEarned = levelInfo(s, 9).earned + offset;
     s.rooms[LAYOUT.roomIndex.zalez].vacant = vacant;
     s.pools.zalez = stock;
     rollNightScore(s);
     return s;
   }
   check('Charm stays out of the tip pool before level 9, after closure or once looted',
-    [roll(20999), roll(21000, 1, true), roll(21000, 0)].every((s) => s.score?.id !== 'zalez' && orderDay(s, 'zalez') === null));
-  const s = roll(21000);
+    [roll(-1), roll(0, 1, true), roll(0, 0)].every((s) => s.score?.id !== 'zalez' && orderDay(s, 'zalez') === null));
+  const s = roll(0);
   const c = s.crew[0];
   c.nightJob = 'fountain';
   check('Charm fills a single Hot Tip slot and warns about motion sensors',
@@ -1590,21 +1691,25 @@ function charmTipChecks() {
   check('the Charm preview never promises goods with a full stash', !jobEstimate(s, c, 'zalez').yields.includes('goods'));
   s.goods = 0;
   const cash = s.cash;
+  const diamonds = s.score!.goods;
   while (s.score && s.time < s.flags.blackoutUntil) {
     s.time += 0.5;
     updateCrew(s, c, 0.5);
   }
   check('the heist pays out once, ends the tip and triggers the aftermath',
     s.cash > cash + 1500 && s.pools.zalez === 0 && s.flags.zalezHit === 1 && !s.score && !c.nightOrder && c.nightJob === 'fountain');
+  check('Charm goods are available before the climb home', c.layer === 0 && s.goods === diamonds);
+  crewCaught(s, c, 'Gary');
+  check('arrest leaves completed rewards intact', c.state === 'away' && s.goods === diamonds && s.cash > cash + 1500);
 }
 
 function gameplayChecks() {
   const s = game();
   const c = s.crew[0];
   check('closing opens the night board', upcomingShift(s) === 'night');
-  s.time = 6 * 1440 + 6 * 60;
+  s.time = (startDay(s) + 6) * 1440 + 6 * 60;
   check('morning opens the day board', upcomingShift(s) === 'day');
-  s.totalEarned = 34000;
+  s.totalEarned = levelInfo(s, 10).earned;
   rollNightScore(s);
   c.nightJob = 'fountain';
   setAssignment(s, c, 'night', 'score');
@@ -1613,12 +1718,20 @@ function gameplayChecks() {
   clearSave(1);
   check('a saved tip keeps the regular job',
     scheduledJob(loaded, loaded.crew[0], 'night') === 'score' && loaded.crew[0].nightJob === 'fountain');
+  const tip = forkGame(s);
+  tip.time += 17 * 60;
+  Object.assign(tip.score!, { cash: 100, goods: 4, parts: 5, usesLeft: 1, needsRope: false });
+  Object.assign(tip.crew[0], { layer: 0, state: 'working', activeJob: 'score', workTimer: 0.5 });
+  tip.parts = getDerived(tip).partsCap - 2;
+  updateCrew(tip, tip.crew[0], 0.5);
+  check('one Hot Tip pays cash, goods and only the parts that fit before returning',
+    !tip.score && tip.crew[0].layer === 0 && tip.cash > s.cash && tip.goods === 4 && tip.parts === getDerived(tip).partsCap);
   loaded.score = null;
   loaded.time += 5 * 1440;
   rollNightScore(loaded);
   check('an expired assignment never signs up for a new tip',
     !!loaded.score && scheduledJob(loaded, loaded.crew[0], 'night') === 'fountain');
-  s.time = 6 * 1440 + 23 * 60;
+  s.time = (startDay(s) + 6) * 1440 + 23 * 60;
   setAssignment(s, c, 'night', 'breakers');
   Object.assign(c, { layer: 0, state: 'working', activeJob: 'breakers', workTimer: 0 });
   updateCrew(s, c, 0.5);
@@ -1647,18 +1760,20 @@ function gameplayChecks() {
 
   const samples = game();
   const bat = samples.crew[0];
-  bat.dayJob = 'samples';
-  tick(samples, 1440);
-  check('samples stop once the stash is full',
-    samples.log.some((l) => l.text.includes('brought home 8 food.')) && !samples.log.some((l) => l.text.includes('wasted')));
-  check('day deliveries do not complete a night objective', !samples.flags.firstHaul);
-  samples.food = 9;
-  bat.carrying.food = 2;
-  check('incoming hauls count against capacity',
+  samples.time = startDay(samples) * 1440 + 720;
+  Object.assign(bat, { layer: 0, state: 'working', activeJob: 'samples', dayJob: 'samples', workTimer: 1 });
+  samples.food = 11;
+  const available = 8;
+  samples.pools.samples = available;
+  updateCrew(samples, bat, 0.5);
+  check('unfinished work leaves the last slot free',
     freeSpace(samples, 'food') === 1 && jobEstimate(samples, bat, 'samples').limit === '1 fits at home');
-  bat.carrying.food++;
-  check('a full incoming haul blocks another trip', !!jobBlocked(samples, bat, 'samples'));
-  samples.food--;
+  updateCrew(samples, bat, 0.5);
+  check('samples fill the last slot downstairs and leave excess at the counter',
+    bat.layer === 0 && samples.food === 12 && samples.pools.samples === available - 1 && bat.bubble?.text === '+1 food');
+  check('day jobs do not complete a night objective', !samples.flags.firstHaul);
+  check('a full stash blocks another trip', !!jobBlocked(samples, bat, 'samples'));
+  serveMeal(samples);
   check('collection resumes when space opens', !jobBlocked(samples, bat, 'samples'));
 
   const idle = game();
@@ -1684,7 +1799,7 @@ function gameplayChecks() {
   check('return after dawn credits the correct night once', late.stats.nightsClean === 1);
 
   const grid = game();
-  grid.cash = grid.parts = grid.totalEarned = 34000;
+  grid.cash = grid.parts = grid.totalEarned = levelInfo(grid, 10).earned;
   for (let x = 10; x <= 13; x++) placeObject(grid, 'deck', x, 3);
   placeObject(grid, 'splice', 10, 3);
   placeObject(grid, 'hot_tub', 11, 3);
@@ -1723,6 +1838,7 @@ workshop();
 returnFromCounty();
 simultaneousArrests();
 playtest();
+floorSleep();
 saves();
 hijinx();
 ending();
@@ -1732,6 +1848,7 @@ foodCourtDay();
 foodCourtTalk();
 determinism();
 checkArchitecture();
+checkInspections();
 checkDiagnostics();
 orchestration();
 newSystems();

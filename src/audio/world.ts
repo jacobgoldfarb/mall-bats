@@ -1,3 +1,4 @@
+import { fountainDrained } from '../game/rules/nightClosures';
 import { onWayToWork } from '../game/gary';
 import { C_AC, LAYOUT, W, idx } from '../game/layout';
 import { isCooking } from '../game/retail';
@@ -40,7 +41,7 @@ export function soundField(s: GameState, { cam, width, height }: Listener, ceili
   const phase = phaseAt(s.time);
   const powered = !((s.flags.blackoutUntil ?? 0) > s.time);
   const water = point(fountain.x + fountain.w / 2, fountain.y + fountain.d / 2, 9);
-  water.gain *= powered ? detail * (ceiling ? 0.16 : 1) : 0;
+  water.gain *= powered && !fountainDrained(s) ? detail * (ceiling ? 0.16 : 1) : 0;
 
   // One motor sound for the mechanical room or the closest group of roof units.
   const hvac = point(fan.x + 0.5, fan.y + 0.5, 7);

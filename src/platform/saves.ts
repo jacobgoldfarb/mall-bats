@@ -104,7 +104,7 @@ export function listSlots(): (SlotInfo | null)[] {
 }
 
 export function canLoad(info: SlotInfo | null): info is SlotInfo {
-  return !!info && (info.version === SAVE_VERSION || info.version === 5 || info.version === 4);
+  return !!info && [4, 5, 6, SAVE_VERSION].includes(info.version);
 }
 
 export function latestSlot(): SlotInfo | null {

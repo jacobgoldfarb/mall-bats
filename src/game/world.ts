@@ -6,6 +6,7 @@ import type { GameState, Mover, Placed } from './state';
 import { dayOf, mallHours, minuteOfDay, phaseAt } from './time';
 
 export interface Derived {
+  powerSource: Map<number, Placed>;
   objAt: Map<number, Placed>;
   floorAt: Map<number, Placed>;
   drops: Set<number>;
@@ -108,7 +109,12 @@ export function storeHasPower(s: GameState, roomIdx: number): boolean {
   return !rs.vacant || rs.popup;
 }
 
-function allocatePower(s: GameState, objects: Placed[]) {
+export function foodStorage(s: GameState) {
+  if (getDerived(s).fridge || s.food < 8) return;
+  return s.objects.find((o) => o.type === 'cooler' || o.type === 'crate') ?? LAYOUT.hatch;
+}
+
+function allocatePower(s: GameState, objects: Placed[], powerSource?: Map<number, Placed>) {
   const lightsOut = s.inspections.some((i) => i.lightsOut && (i.state === 'walking' || i.state === 'climbing'));
   const sources = objects.filter((o) => BUILD[o.type].supply);
   const remaining = new Map<number, number>();
@@ -137,6 +143,7 @@ function allocatePower(s: GameState, objects: Placed[]) {
     if (best) {
       remaining.set(best.id, remaining.get(best.id)! - need);
       best.supplyLoad += need;
+      powerSource?.set(o.id, best);
       o.powered = true;
       o.tapRoom = best.tapRoom;
     } else {
@@ -202,6 +209,7 @@ function computeDerived(s: GameState, preview = false): Derived {
   const fanAt = new Float32Array(N);
   const periscopeAt = new Uint8Array(N);
   const d: Derived = {
+    powerSource: new Map(),
     objAt,
     floorAt: new Map(),
     drops,
@@ -230,7 +238,7 @@ function computeDerived(s: GameState, preview = false): Derived {
   for (const o of s.objects) (BUILD[o.type].floor ? d.floorAt : objAt).set(idx(o.x, o.y), o);
   if (!preview) markFloorAvoid(s);
 
-  allocatePower(s, s.objects);
+  allocatePower(s, s.objects, d.powerSource);
 
   const copies = new Map<BuildId, number>();
   const spencersRi = LAYOUT.roomIndex['spenceleys'];

@@ -1,20 +1,25 @@
 import { LAYOUT } from './layout';
 import type { GameState } from './state';
-import { dayOf, mallHours } from './time';
+import { dayOf, mallHours, startDay } from './time';
 
 // The PA runs the morning after the staff close up for the last time.
+export const samClosureDay = (s: GameState) => startDay(s) + 12;
 export const closeDays: Record<string, number> = {
-  samgroovy: 12,
   blockbusted: 38,
   claire: 60,
   kbtoyz: 70,
   radiohut: 80,
 };
 
+function closureDay(s: GameState, room: number) {
+  const id = LAYOUT.rooms[room].id;
+  return id === 'samgroovy' ? samClosureDay(s) : closeDays[id];
+}
+
 export const cleanupMinutes = (room: number) => (LAYOUT.rooms[room].kind === 'food' ? 42 : 24) + room % 17;
 
 export function lightsOutForGood(s: GameState, room: number) {
-  const closeDay = closeDays[LAYOUT.rooms[room].id];
+  const closeDay = closureDay(s, room);
   if (!closeDay || s.rooms[room].popup || s.rooms[room].tenant) return false;
   const last = closeDay - 1;
   if (dayOf(s.time) === closeDay) return true;
@@ -24,7 +29,7 @@ export function lightsOutForGood(s: GameState, room: number) {
 }
 
 export function lastLook(s: GameState, room: number, elapsed: number) {
-  const closeDay = closeDays[LAYOUT.rooms[room].id];
+  const closeDay = closureDay(s, room);
   if (s.rooms[room].vacant) {
     // A broken lease can cut a shift short without notice.
     if (dayOf(s.time) === closeDay) return -1;

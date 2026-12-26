@@ -1,22 +1,26 @@
 import { strict as assert } from 'node:assert';
+import { auctionProgress } from '../src/ui/auctionProgress';
 import { newGame } from '../src/game/create';
+import { execute, offered } from '../src/game/commands';
 import { clearSave, loadGame, saveGame, saveOnExit } from '../src/platform/saves';
 import { addCrew, agentNode, callAllHome, callOff, crewCaught, goTo, heatTick, jobBlocked, jobTarget, makeCandidate, planJob, shiftKey,
   startFlee, updateCrew } from '../src/game/crew';
-import { JOB, type BuildId } from '../src/game/defs';
+import { BUILD, JOB, unlocksAt, type BuildId } from '../src/game/defs';
 import { leaseTenant, resolveAuction } from '../src/game/ending';
 import { closeStore, resolveModal, rollNightScore, runScript } from '../src/game/events';
 import { revealInspection, scheduleInspection, sweepCrew } from '../src/game/inspect';
 import { blackoutPlan } from '../src/game/jobs';
 import { LAYOUT as L, N, idx } from '../src/game/layout';
-import { serveMeal } from '../src/game/needs';
+import { serveMeal, stat } from '../src/game/needs';
 import { detection, spawnNpc } from '../src/game/npc';
-import { auctionBid, earn } from '../src/game/ops';
+import { goodwill } from '../src/game/rules/rewards';
+import { deserializeGame, serializeGame } from '../src/game/serialization';
+import { auctionBid, earn, levelOf, pressure } from '../src/game/ops';
 import { scheduledJob, setAssignment } from '../src/game/orders';
 import { demolishAt, moveBlocked, moveObject, placeObject, powerProjected, tick } from '../src/game/sim';
 import type { Crew, GameState } from '../src/game/state';
-import { dayOf, guardShiftEnd } from '../src/game/time';
-import { getDerived } from '../src/game/world';
+import { campaignDay, dayOf, formatDate, guardShiftEnd } from '../src/game/time';
+import { addObject, getDerived } from '../src/game/world';
 
 function fixture(day = 15, minute = 1380) {
   const s = newGame({ name: 'Em' }, 'normal', 2004);
@@ -39,13 +43,94 @@ function downstairs(c: Crew, x: number, y: number) {
   Object.assign(c, { x: x + 0.5, y: y + 0.5, layer: 0, climb: 0 });
 }
 
+function campaignPacing() {
+  const opening = newGame({ name: 'Em' }, 'normal', 2004);
+  assert.equal(formatDate(dayOf(opening.time)), 'Fri, Oct 15, 2004');
+  assert.equal(campaignDay(opening), 0);
+  assert.equal(opening.lastDay, 14);
+  const current = deserializeGame(serializeGame(opening))!;
+  assert.equal(current.campaignVersion, 2);
+  current.modals = [];
+  runScript(current, 16, 11);
+  assert.equal(current.ladder.length, 1);
+  runScript(current, 25, 15);
+  assert.equal(current.ladder.length, 2);
+  current.totalEarned = 34000;
+  assert.equal(levelOf(current), 8);
+  const tub = BUILD.hot_tub;
+  const preview = unlocksAt(tub.level, tub.level - 1);
+  assert.deepEqual(preview, [{ kind: 'item', name: '?????', sprite: null }]);
+  assert.deepEqual(unlocksAt(tub.level), [{ kind: 'item', name: tub.name, sprite: tub.id }]);
+  assert.deepEqual(unlocksAt(5, 3), []);
+  assert.deepEqual(unlocksAt(3).filter((u) => u.kind !== 'item'), [
+    { kind: 'job', name: JOB.returns.name, shift: 'day' },
+    { kind: 'job', name: JOB.stockroom.name, shift: 'night' },
+    { kind: 'tip', name: 'Hot Tips' },
+  ]);
+  assert(unlocksAt(4, 3).some((u) => u.kind === 'job' && u.name === JOB.tinker.name && u.shift === 'both'));
+  assert(unlocksAt(6).some((u) => u.kind === 'lease' && u.name === 'Kiosk lease'));
+  assert(unlocksAt(9).some((u) => u.kind === 'lease' && u.name === 'Pop-up lease'));
+  current.totalEarned = 12000;
+  assert(pressure(current, 6, 8) < 1);
+
+  const before = fixture(51);
+  before.cash = 28000;
+  before.totalEarned = 34000;
+  before.gary.recruited = before.gary.replaced = true;
+  before.crew[0].nightJob = 'gary';
+  setAssignment(before, before.crew[0], 'night', 'breakers');
+  addCrew(before, makeCandidate(before, 'gary')).stealth = 4;
+  const raw = JSON.parse(serializeGame(before));
+  delete raw.campaignVersion;
+  const original = deserializeGame(JSON.stringify(raw))!;
+  assert.equal(original.campaignVersion, 1);
+  assert.equal(campaignDay(original), 51);
+  assert.equal(original.cash, 28000);
+  assert.equal(levelOf(original), 10);
+  assert(original.gary.recruited);
+  assert.equal(original.crew[0].nightJob, 'rest');
+  assert.equal(scheduledJob(original, original.crew[0], 'night'), 'breakers');
+  assert.equal(original.crew.find((c) => c.archetype === 'gary')?.stealth, 6);
+  assert.equal(deserializeGame(serializeGame(original))?.campaignVersion, 1);
+  original.totalEarned = 12000;
+  assert.equal(pressure(original, 6, 8), 1);
+  runScript(original, 9, 15);
+  assert.equal(original.ladder.length, 1);
+
+  const bat = current.crew[0];
+  bat.charm = 3;
+  assert.equal(goodwill(original, bat), 12);
+  const first = goodwill(current, bat);
+  current.gary.affinity = 80;
+  assert(goodwill(current, bat) < first);
+  current.gary.affinity = 99;
+  assert.equal(goodwill(current, bat), 1);
+}
+
 function calendar() {
   for (const affinity of [99, 100]) {
     const s = fixture(16, 359.5);
+    const assignFries = () => execute(s, { type: 'assignJob', crewId: s.crew[0].id, shift: 'night', job: 'gary' });
+    assert.equal(assignFries(), null);
     s.gary.affinity = affinity;
     tick(s, 0.5);
     assert.equal(s.modals.some((m) => m.art === 'gary'), affinity === 100);
     assert.equal(s.achievements.includes('GARY'), affinity === 100);
+    assert(offered(s, 'night', 'gary'));
+    if (affinity !== 100) continue;
+    assert(resolveModal(s, s.modals[0].id, 'gary_join'));
+    assert(!offered(s, 'night', 'gary'));
+    assert.equal(scheduledJob(s, s.crew[0], 'night'), 'rest');
+    assert.equal(assignFries(), 'Unavailable');
+    const gary = s.crew.find((c) => c.archetype === 'gary')!;
+    assert.equal(gary.stealth, 6);
+    s.mood = 50;
+    assert.equal(stat(s, gary, 'stealth'), 6);
+    s.mood = 90;
+    assert.equal(stat(s, gary, 'stealth'), 6);
+    assert.equal(stat(s, addCrew(s, makeCandidate(s, 'goth')), 'stealth'), 5);
+    s.mood = 20;
+    assert.equal(stat(s, gary, 'stealth'), 5);
   }
 
   const early = fixture(56, 239);
@@ -94,6 +179,35 @@ function calendar() {
   assert.equal(end.goods, 10, 'the noon sale cannot settle after the auction');
 }
 
+function auctionHistory() {
+  const s = fixture(60, 359.5);
+  const legacy = JSON.parse(serializeGame(s));
+  delete legacy.auctionHistory;
+  legacy.morningBalances = [400, 1300, 1800, 2100, 2400, 2800, 2850, 2900];
+  const restored = deserializeGame(JSON.stringify(legacy))!;
+  assert.deepEqual(restored.auctionHistory[0], { day: 52, cash: 400 });
+  assert.equal(auctionProgress(restored).recent?.net, 2500);
+  restored.business.kiosk = true;
+  tick(restored, 0.5);
+  assert.deepEqual(restored.auctionHistory.at(-1), { day: 60, cash: 2980, bid: auctionBid(restored) });
+  assert.deepEqual(deserializeGame(serializeGame(restored))?.auctionHistory, restored.auctionHistory);
+  const november = auctionProgress(restored);
+  assert.equal(november.recent?.net, 1680);
+  assert(!november.december);
+  restored.time = 61 * 1440 + 720;
+  assert(auctionProgress(restored).december);
+  assert.equal(auctionProgress(restored).recent?.net, november.recent?.net);
+  const december = fixture(91, 719);
+  december.cash = auctionBid(december) + 0.99;
+  assert.equal(auctionProgress(december).cushion, -1);
+  december.cash = auctionBid(december) + 1;
+  assert.equal(auctionProgress(december).cushion, 0);
+
+  const opening = fixture(54, 599.5);
+  tick(opening, 0.5);
+  assert(opening.log.some((l) => l.kind === 'pa' && l.text.includes('Black Friday')));
+}
+
 function winningSave() {
   const s = fixture(91, 720);
   s.cash = auctionBid(s) + 1001;
@@ -116,6 +230,29 @@ function winningSave() {
   assert(winner.flags.owner && !winner.over && winner.cash === 1000);
   clearSave(1);
   clearSave(2);
+}
+
+function popupBills() {
+  const s = fixture(35, 479.5); // Friday, November 5
+  const room = L.roomIndex.blockbusted;
+  closeStore(s, 'blockbusted', true);
+  assert.equal(execute(s, { type: 'openPopup', room }), null);
+  addObject(s, 'scanner', 16, 18);
+  addObject(s, 'splice', 17, 18);
+  s.rooms[room].power = L.rooms[room].powerCap * 2;
+  tick(s, 0.5);
+  assert.match(s.radio?.maintenance?.text ?? '', /Santa's Surplus/);
+  assert(s.log.some((l) => l.text.includes("electric bills at Santa's Surplus")));
+
+  s.time = 38 * 1440 + 479.5; // Monday review
+  s.lastDay = 38;
+  tick(s, 0.5);
+  assert.match(s.radio?.maintenance?.text ?? '', /electrician to Santa's Surplus/);
+  assert(s.log.some((l) => l.text.includes("flagged the bill at Santa's Surplus")));
+  const visit = s.inspections.find((i) => i.kind === 'power' && i.room === room)!;
+  assert.match(s.pager?.find((p) => p.id === visit.pageId)?.text ?? '', /Electrician above Santa's Surplus/);
+  revealInspection(s, visit);
+  assert(s.log.some((l) => l.text.includes("power splice above Santa's Surplus")));
 }
 
 function storesAndStorage() {
@@ -166,9 +303,13 @@ function storesAndStorage() {
     if (outage) food.flags.blackoutUntil = food.time + 100;
     food.food = outage ? 50 : 69;
     downstairs(food.crew[0], 15, 4);
-    food.crew[0].carrying.food = 3;
+    const legacy = JSON.parse(serializeGame(food));
+    legacy.version = 6;
+    legacy.crew[0].carrying = { cash: 0, food: 3, parts: 0, goods: 0 };
+    const restored = deserializeGame(JSON.stringify(legacy))!;
+    assert.equal(restored.food, food.food + 3, 'a blackout does not erase food already collected in a legacy save');
     tick(food, 0.5);
-    assert.equal(food.food, outage ? 46 : 69, 'protect outage stock and incoming reservations');
+    assert.equal(food.food, outage ? 46 : 72, 'morning gifts use available storage and preserve stock during an outage');
   }
 }
 
@@ -378,8 +519,11 @@ function appliances() {
 }
 
 export function checkTransitions() {
+  campaignPacing();
   calendar();
+  auctionHistory();
   winningSave();
+  popupBills();
   storesAndStorage();
   routes();
   security();

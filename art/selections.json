@@ -228,5 +228,8 @@
   "job.score": 0,
   "job.tinker": 0,
   "job.rig": 0,
-  "job.listings": 0
+  "job.listings": 0,
+  "char.npc.officer": 1,
+  "char.npc.guard": 1,
+  "char.crew.gary": 1
 }

@@ -4,7 +4,7 @@ import { addCrew, freeSpace, jobBlocked, makeCandidate, panelTravel, updateCrew 
 import { newGame } from '../src/game/create';
 import { loadGame, saveGame, clearSave } from '../src/platform/saves';
 import { dailyCandidates, resolveModal } from '../src/game/events';
-import { forecastInspection } from '../src/game/inspect';
+import { forecastInspection, scheduleInspection } from '../src/game/inspect';
 import { blackoutPlan, jobEstimate } from '../src/game/jobs';
 import { LAYOUT } from '../src/game/layout';
 import { addMood, hourlyMood, moodReport, remember, serveMeal } from '../src/game/needs';
@@ -59,8 +59,9 @@ function householdBalance() {
   assert(target() >= 80, 'eight rested Bats can thrive with two recreation sets');
 }
 
-function policeScanner() {
+function radioScanner() {
   const s = newGame({ name: 'Drew' }, 'normal', 123);
+  const pages = s.pager?.length ?? 0;
   transmit(s, 'security', 'Before purchase');
   addObject(s, 'scanner', 10, 3);
   transmit(s, 'security', 'No power');
@@ -72,10 +73,33 @@ function policeScanner() {
   assert.equal(projectedSuspicion(s, 10), 10);
   transmit(s, 'security', 'Missed call');
   assert.equal(s.radio?.security?.text, 'Last call');
+  assert.equal(s.pager?.length ?? 0, pages, 'radio traffic stays off the pager');
+  const sweep = scheduleInspection(s, LAYOUT.roomIndex.boundaries, 'sweep', 'Saw the desk log.')!;
+  const warning = s.pager?.find((page) => page.id === sweep.pageId);
+  assert.equal(warning?.from, 'Night shift');
+  assert.match(warning.text, /Police sweep above Coles/);
+  assert.equal(s.radio?.security?.text, 'Last call', 'a page during a blackout leaves the radio alone');
   addObject(s, 'battery', 12, 3);
   assert.equal(projectedSuspicion(s, 10), 8.5);
   transmit(s, 'security', 'On battery');
   assert.equal(s.radio?.security?.text, 'On battery');
+
+  const mall = kingdomTrial();
+  addObject(mall, 'scanner', 11, 15);
+  const store = mall.rooms[LAYOUT.roomIndex.boundaries];
+  store.lastWarn = -1;
+  store.complaint = 60;
+  const before = mall.pager?.length;
+  tick(mall, 1);
+  assert.match(mall.radio?.tenants?.text ?? '', /Coles/);
+  assert.equal(mall.pager?.length, before);
+  assert.equal(mall.inspections.length, 0);
+  store.complaint = 100;
+  tick(mall, 1);
+  const page = mall.pager?.at(-1);
+  assert.equal(page?.from, 'Night shift');
+  assert.equal(page.id, mall.inspections[0].pageId);
+  assert.ok(mall.radio!.tenants!.t < page.t);
 
   const scene = scannerTrial();
   assert(scene.radio?.security && scene.radio.tenants && scene.radio.maintenance);
@@ -89,7 +113,7 @@ function policeScanner() {
 }
 
 export function checkKingdom() {
-  policeScanner();
+  radioScanner();
   householdBalance();
   const s = newGame({ name: 'Drew' }, 'normal', 123);
   s.modals = [];
@@ -224,8 +248,10 @@ export function checkKingdom() {
   updateCrew(raid, bat, 1);
   assert.equal(bat.workTimer, 7.6);
   bat.workTimer = 0;
+  const { goods, parts } = raid;
   updateCrew(raid, bat, 1);
-  assert.equal(bat.carrying.goods, 2);
-  assert.equal(bat.carrying.parts, 0);
+  assert.equal(bat.layer, 0);
+  assert.equal(raid.goods, goods + 2);
+  assert.equal(raid.parts, parts);
   console.log('ok  shared Mood, shortages, power, delivery, work orders, raids and a full Charm night');
 }

@@ -8,9 +8,9 @@ Read this before changing rules. `docs/VOICE.md` still owns copy.
 
 Run `npm run dev -- --host 127.0.0.1` and add `?try=kingdom` to the printed URL. For a local static preview, build with `VITE_KINGDOM_PREVIEW=1 npm run build` and serve `dist`. The scenario opens paused on December 2 in a free slot. Reloading the same tab resumes that save. A new link with no free slot opens the title screen.
 
-Use `?try=scanner` to open the powered Police Scanner after an overnight run with calls on all three channels.
+Use `?try=scanner` to try the powered Radio Scanner after an overnight run with calls on all three channels.
 
-Check the complaint over Coles and let the clock run until the store calls. To see the visit immediately, use `?try=dale` and press Space. The preview begins downstairs as Dale approaches Coles. For the heist, open the night board with J and assign Jace to Trip the Breakers and Brandon to The Charm Job. The scenario uses the ordinary simulation. `scripts/check-kingdom.ts` exercises both decisions.
+Check the complaint over Coles and let the clock run until the store calls. To see the visit immediately, use `?try=dale` and press Space. The preview begins downstairs as Dale approaches Coles. For the heist, press P and choose Plan on the Hot Tip or open the night board with J. Assign Jace to Trip the Breakers and Brandon to The Charm Job. The scenario uses the ordinary simulation. `scripts/check-kingdom.ts` exercises both decisions.
 
 ## One tick
 
@@ -26,7 +26,7 @@ Each step, in order:
 6. Move NPCs, then each Bat (`advanceHaul` or `updateCrew`, then heat cools), then Bandit and detection.
 7. Start inspections whose time has come, drop finished ones, then check eviction, an empty crew and the final date. The noon auction runs in the hourly step and can end the run there.
 
-A mall-day turns at 6:00 AM, not midnight. The day key is `dayOf(s.time - 360)`. That is when suspicion decays, a worked night with nobody spotted counts toward the clean streak, food spoils, pools refill, Gary checks for 100 goodwill before affinity slips, store strain fades, rent comes out, the morning report sums yesterday's `tally`, visitors at the ladder give up, and `planDay` draws the day's random event into `agenda`. `lastDay` stores that key. Set it if you jump the clock, or the day fires again.
+A mall-day turns at 6:00 AM, not midnight. The day key is `dayOf(s.time - 360)`. That is when suspicion decays, a worked night with nobody spotted counts toward the clean streak, food spoils, pools refill, Gary checks for 100 goodwill before affinity slips, store strain fades, rent comes out, the morning report sums yesterday's `tally`, and `planDay` draws the day's random event into `agenda`. `lastDay` stores that key. Set it if you jump the clock, or the day fires again.
 
 Phases come from `phaseAt`: night, morning (from 6:00 until open), open, closing (90 minutes after close). Sunday hours differ. A few calendar days are closed or short. Jobs only run during `open` (day job) and `night` (night job). Morning and closing count as rest. On Black Friday the night ends at 4 AM and the day shift begins at 5 AM. Recalls last through the shift even across the 6 AM report. Doorbuster counts income across the calendar date.
 
@@ -36,12 +36,19 @@ Phases come from `phaseAt`: night, morning (from 6:00 until open), open, closing
 
 Each game caches its own derived map. Use `addObject`, `removeObjects`, `relocateObject`, `setDeckTile`, `changeTenant` and `setPopup` in `world.ts` to invalidate it with the mutation. Blackout changes trigger a rebuild automatically. Inspection lighting, deliveries and seasonal changes invalidate with `markDirty(s)`.
 
+## Campaign pacing
+
+New games use `campaignVersion: 2` and open on October 15. Saves without that field load as campaign 1 and keep their October 1 start, level thresholds, visitor schedule and Gary rewards. The save format version is independent.
+
+Keep October 1 as calendar day zero. Save dates, orders, holidays and the December 31 auction use calendar days. Use `campaignDay(s)` for elapsed days since moving in, `afterStart` in the event script for relative dates and `levelInfo(s, level)` for the active earnings curve. The same thresholds drive unlocks and the gradual rise in Heat, inspections and power scrutiny. The job board and Gary's dinner both use `goodwill` in `rules/rewards.ts`.
+
 ## What a save keeps
 
-- `SAVE_VERSION` is `6` (v4 and v5 saves upgrade automatically on load).
-- `score` stores the active nightly opportunity. The morning report goes into the log. `morningBalances` keeps up to eight morning cash totals for the Auction panel's seven-day net average.
+- `SAVE_VERSION` is `7`. Loading a v4, v5 or v6 save moves outstanding job rewards into the stash once, up to installed storage capacity.
+- `score` stores the active nightly opportunity. The morning report goes into the log.
+- `auctionHistory` records cash after rent and the developer’s bid each morning until the auction. Older saves retain up to eight cash readings. Bid history starts with the first recorded price. The HUD shows the bid and up to seven days of net cash change throughout the campaign. In December it also counts down to the auction. The panel warns when buying a wish would forfeit a lead. Ties go to the developer.
 - `dayJob` and `nightJob` store the routine. Optional `dayOrder` and `nightOrder` carry a specific date and job. Hold a Spot in Line is available only while the mall is open on Black Friday. The regular day job resumes afterward. Hot Tips and breaker trips expire at morning turnover. A finished special night order sends its workers home for the shift. Older saves with a special job in a routine slot fall back to Rest after that order.
-- At level 9, The Charm Job joins the Hot Tip rotation while the store is open and its display case is full. A missed tip can return. The heist uses the `zalez` job for its longer work cycle and Stealth payout. It requires a Rope Drop even with Gary and a blackout to disable the sensors.
+- At level 9, The Charm Job joins the Hot Tip rotation while the store is open and its display case is full. A missed tip can return. The heist uses the `zalez` job for its longer work cycle and Stealth payout. It requires a Rope Drop even with Gary and a blackout to disable the sensors. While the tip is live, the board pairs Charm and Electrical. Each role has its own Bat. Trip the Breakers stays on the ordinary night board at other times.
 - `workedNight` on a Bat marks a completed night cycle downstairs. A return to the ceiling records the night in `flags.safeReturn`. At dawn a clean crew earns one credit or, if still out, waits for its first safe return. An assignment alone earns nothing.
 - Crew carry `xp` (`{ stealth, charm, handy }`) for organic stat level-ups and a personal `wish` (`BuildId`) + `wishDone`.
 - Placed objects support `upgraded?: boolean` (Workbench, Power Splice, Coin Siphon part-sink upgrades).
@@ -65,11 +72,13 @@ Browser slot management lives in `src/platform/saves.ts`. The UI, transient feed
 6. Travel states move along `path`: `toWork`, `toHome`, `toBed`, `toLeisure`, `toErrand`, `ducking`. On the way they wait for a guard, a camera, or someone under the next ceiling tile. Arriving switches to the matching activity.
 7. Activity states spend `timer` or `workTimer`: `working`, `errand`, `eating`, `sleeping`, `leisure`, `idle`. `idle` calls `decide`, which picks the next state.
 
-`working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. Cash from work cycles hits `s.cash` immediately via `bankCash`; physical loot (food, parts, goods) rides in `c.carrying` until the Bat climbs home. Each job trains the skill it uses. The job board and work cycles share the effects in `jobSkill`. If the assigned job changed, or the cycle says stop, `decide` runs again.
+`working` runs the job in `activeJob` for `workTimer` minutes, then `doCycle`. Every completed cycle pays cash, food, parts and goods immediately, including Hot Tips and the Charm Job. A chase or arrest can interrupt the next cycle but cannot take back a completed payout. Each job trains the skill it uses. The job board and work cycles share the effects in `jobSkill`. If the assigned job changed, or the cycle says stop, `decide` runs again.
+
+Level 2 adds Read at Coles by day and Vending Jiggle and Leave Gary NY Fries by night. Level 3 pairs Stockroom Pilfer with Sears Returns and introduces Hot Tips. Level 4 adds Token Shake and Dock Pallets at night and Tinker at Workbench on both shifts. The board and the level list use the job definitions in `defs.ts`.
 
 `offered` and `staffing` govern scheduling. A job may be scheduled while blocked. `jobBlocked` checks the conditions to work now. `jobUnavailable` adds exhaustion, lying low and cooldowns. `planJob` picks the active job or rest. A Bat whose `calledOff` matches `shiftKey(s)` rests until the shift changes, including a break from delivery errands.
 
-The stash reserves the food, parts and goods already carried by the crew. Single-output collectors come home once the remaining space is filled. Mixed-output jobs can keep going while they have a useful output. Cash goes straight into the stash. The first after-hours cash payment completes the night objective.
+Each cycle checks available storage at completion. Single-output collectors come home once the remaining space is filled. Mixed-output jobs can keep going while they have a useful output. The first after-hours cash payment completes the night objective.
 
 Jobs with `home` run beside one of those objects in the ceiling. They skip "lying low", and a day job at home cools Heat as fast as Rest. Jobs with a `spot` take at most `MAX_PER_SPOT` Bats.
 
@@ -81,13 +90,13 @@ When a breaker worker heads to Electrical, the Charm runner can wait at the rope
 
 ### Stock and shared Mood
 
-A completed workbench batch grants XP only if the parts and storage space are still available. Parts go into construction, upgrades and workbench production. Retail consumes Goods. A contact retries a delivery when the stash is full. The stock report shows what's in storage and what the crew is bringing back.
+A completed workbench batch grants XP only if the parts and storage space are still available. Parts go into construction, upgrades and workbench production. Retail consumes Goods. A contact retries a delivery when the stash is full. The stock report shows available stock and capacity.
 
-`moodReport` supplies the target and its breakdown. Furnishings contribute per resident. Count the best sleeping places up to the number of residents, splitting bunk quality across two slots. Extra basic beds provide capacity for recruits. In winter a powered heater removes the 14-point cold penalty. Additional heaters give no extra Mood. Each Bat below 20 Energy contributes a proportional share of the fatigue penalty. The penalty reaches 22 points if everyone is completely exhausted. Sets, roommate compatibility and recent events also count. Energy remains personal. Every hour the crew moves 10% toward its Mood target.
+`moodReport` computes the target for current residents. The report shows current Mood and contributing conditions. The target stays internal. Furnishings contribute per resident. Count the best sleeping places up to the number of residents, splitting bunk quality across two slots. Each missing bed lowers the shared Mood target. Floor sleepers recover Energy at the ordinary bed rate. In winter a powered heater removes the 14-point cold penalty. Additional heaters give no extra Mood. Each Bat below 20 Energy contributes a proportional share of the fatigue penalty. The penalty reaches 22 points if everyone is completely exhausted. Sets, roommate compatibility and recent events also count. Energy remains personal. Every hour the crew moves 10% toward its Mood target.
 
 At 08:00 and 20:00, the crew uses its food and buys any missing portions it can afford for $3 each. A completely missed meal immediately costs 30 Mood, then 40 for another empty meal. Partial meals scale the loss by the fraction missing. Mood cannot recover toward its target until everyone eats a full meal.
 
-Choosing “one more week” protects the last Bat from leaving over low Mood for seven game days. Other game-over conditions still apply.
+If the crew stays miserable, the least rested Bat present packs up first. Choosing “one more week” protects the last Bat from leaving over low Mood for seven game days. Other game-over conditions still apply.
 
 ## Storefronts
 
@@ -111,13 +120,13 @@ Portable gear and corrections within ten game minutes of purchase move instantly
 
 ## Recruitment and messages
 
-Visitors show the new meal total, bed availability and compatible or conflicting traits. Each pair contributes once toward shared target mood, capped at ±6. Waiting holds a place at the ladder for three days. Passing ends the offer and leaves a contact who delivers two parts in two days. Undelivered parts stay with the contact until space opens up.
+Visitors show the new meal total, bed availability and compatible or conflicting traits. Each pair contributes once toward shared target mood, capped at ±6. Joining costs three food, with any shortage bought from cash. No bed is required. Visitors wait at the ladder for exactly three days. Passing ends the offer and leaves a contact who delivers two parts in two days. Undelivered parts stay with the contact until space opens up.
 
-History keeps the last 120 events in one timeline. The PA plays a chime and briefly captions each announcement. It skips old announcements during fast-forward. Major events such as the three-day crackdown also get a banner.
+History keeps the last 120 events in one timeline. PA announcements share the activity line above the pager and carry a gold PA tag in History. Routine opening, half-hour and closing calls are silent. Special announcements keep the chime. Major events such as the three-day crackdown also get a banner.
 
-The pager stores 24 private messages. Press P, click the device or select a page in History. Only the displayed page is marked read. Locate jumps to the linked tile. The flashing envelope opens the active hot tip and Assign opens the night job board. A visitor pages before meeting the crew. Reply or click their ladder row to open the recruitment decision. The tip and visitor store their page IDs so expired messages cannot act on later offers.
+The pager stores 24 private messages from the Bats’ contacts. Night shift reads the work orders and the desk log. Confirmed visits arrive with the store, date and time even during a blackout. Press P, click the device or select a page in History. Only the displayed page is marked read. Locate jumps to the linked tile. The flashing envelope opens the active hot tip and Assign opens the night job board. A visitor pages before meeting the crew. The Ladder shortcut opens their page. Reply opens the recruitment decision. Waiting visitors keep their pages even when the pager fills up. The tip and visitor store their page IDs so expired messages cannot act on later offers.
 
-The Suspicion meter shows the main cause since 6 AM and the next security threshold. A powered Police Scanner (level 6, Hide) adds the live tally and dawn forecast, tenant complaints and projected Monday bills. Each channel holds the last call it received for one game day. Losing power cuts reception and the scanner’s existing Suspicion reduction. A battery can keep it running during a blackout. Inspection warnings still go to the pager.
+The Suspicion meter shows the tier and value. Hover for the main cause since 6 AM and the next threshold. A powered Radio Scanner (level 6, Hide) replaces the meter with a clickable receiver showing the same reading. The receiver displays overheard calls from security, tenants and maintenance. The Bats keep their tally, tenant complaints and projected Monday bills on the sheet below the receiver. Each channel holds the last call it received for one game day. Losing power cuts reception and the scanner’s existing Suspicion reduction. A battery can keep it running during a blackout. Inspection warnings still go to the pager.
 
 ## Complaints, Heat and inspections
 
@@ -129,7 +138,15 @@ Visits use the pager and a small status line. An insider Gary can still bury a w
 
 Dale sweeps a 90-degree arc over 50 minutes. The beam and simulation share the sightlines in `forecastInspection`. Crates block the beam. A Bat on the hatch is safe. A sighting takes eight consecutive minutes of exposure. Findings survive a save during the search.
 
-Dale files one report when he leaves. A workbench adds 2 Suspicion, a PC adds 4, a bed adds 6, two distinct domestic items add 8, and a sighting adds 10. Only the strongest finding counts. A clear search cools Suspicion by up to 2. The report shows the actual change after difficulty, mitigation and limits. Pest control and the fire marshal report food and fire hazards. Electricians disconnect a splice. Only police confiscate furniture or tear up decking.
+Dale files one report when he leaves. A workbench adds 2 Suspicion, a PC adds 4, a bed adds 6, two distinct domestic items add 8, and a sighting adds 10. Only the strongest finding counts. A clear search cools Suspicion by up to 2. The report shows the actual change after difficulty, mitigation and limits.
+
+- Dale accepts a visible raccoon until he spots someone or something, unless he finds evidence right at the ladder.
+- The electrician follows the largest draw in a 5×5 area to its actual splice. Batteries are off grid. If there’s no trace, the closest local splice goes. Only one splice can be lost.
+- Pest control checks food and storage in a 7×7 area, then follows the strongest smell up to three steps uphill. The crate that holds unrefrigerated food counts. A raccoon must be at least as close as the nearest exposed evidence.
+- The fire marshal reports heat sources and splices in a 9×9 area and follows local loads to any splice running at capacity. The power allocator prevents loads above capacity.
+- Two police officers approach from different doors and wait for each other before searching one 11×11 area. Only police confiscate furniture or tear up decking. Saved visits with one officer still resolve once.
+
+The board outlines all searched tiles. Dashed lines connect appliances to splices. Only the endpoints are checked along a wire outside the local search. A scent trail adds every step to the search. See `searchTiles` and `forecastInspection` in the [mechanics index](MECHANICS.md).
 
 ## Optional time controls
 

@@ -2,9 +2,9 @@ import { addCrew, makeCandidate } from './crew';
 import { LAYOUT, N } from './layout';
 import { log, pa, pushModal, rand, updateCameras } from './ops';
 import type { Difficulty, GameState } from './state';
-import { dayOf } from './time';
+import { dayOf, startDay, dateOf } from './time';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface PlayerSetup {
   name: string;
@@ -12,11 +12,14 @@ export interface PlayerSetup {
 }
 
 export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math.floor(Math.random() * 1e9)): GameState {
+  const campaignVersion = 2;
+  const firstDay = startDay({ campaignVersion });
   const s: GameState = {
+    campaignVersion,
     version: SAVE_VERSION,
     seed,
     rng: seed,
-    time: 21 * 60 + 35,
+    time: firstDay * 1440 + 21 * 60 + 35,
     difficulty,
     playerName: player.name,
     cash: { easy: 150, normal: 110, hard: 80 }[difficulty],
@@ -70,6 +73,7 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
     ebayTimer: 0,
     lastDay: -1,
     dailyIncome: [],
+    auctionHistory: [],
     todayIncome: 0,
     spottedTonight: false,
     score: null,
@@ -87,13 +91,13 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
   me.bio = 'Got evicted on a Tuesday. Found the ladder on a Friday.';
   addCrew(s, me).energy = 55;
 
-  pa(s, 'Attention shoppers: Northgate Mall is now closed. Please make your way to the nearest exit.');
+  pa(s, 'Attention shoppers: Northgate Mall is now closed. Please make your way to the nearest exit.', 'routine');
   log(s, 'You are in the ceiling above the Service Corridor. Lay some plywood before you put a foot through a tile.', 'info');
   pushModal(s, {
-    title: 'Friday, October 1, 2004',
+    title: `Friday, October ${dateOf(firstDay).getDate()}, 2004`,
     art: 'intro',
     body:
-      `You got evicted on Tuesday. For three nights you've slept in the Northgate Mall food court bathroom, waking up before the janitors.\n\nTonight, hiding from Earl's mop cart in the Service Corridor, you saw it: a ceiling hatch above a ladder nobody uses.\n\nYou climbed up. It's dark. It's dusty. The muzak comes up through the tiles. Above two dozen stores and a fountain full of wishes, there's room for a kingdom.\n\nSleep while the mall is open. Come out after close. Hang above everyone, like a bat.\n\nJust stay quiet. Keep your power use reasonable. And never, ever let Gary see you.`,
+      `You got evicted on Tuesday. For three nights you've slept in the Northgate Mall food court bathroom, waking up before the janitors.\n\nTonight, hiding from Earl's mop cart in the Service Corridor, you saw it: a ceiling hatch above a ladder nobody uses.\n\nYou climbed up. It's dark. It's dusty. The muzak comes up through the tiles. Above two dozen stores and a fountain full of wishes, there's room for a kingdom.\n\nNever, ever let Gary see you.`,
     choices: [{ label: 'Climb up', action: 'ok' }],
   });
   return s;

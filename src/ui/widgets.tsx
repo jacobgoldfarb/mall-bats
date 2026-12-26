@@ -1,12 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { BuildId } from '../game/defs';
+import { statWithMood } from '../game/needs';
 import type { Look } from '../game/state';
 import { drawPerson } from '../render/draw';
 import { isoX, isoY } from '../render/iso';
 import { drawBuildable } from '../render/objects';
-import { characterSprite, drawCharacterFrame, drawPortrait } from '../render/sprites';
-import { shortfall } from './format';
+import { characterSprite, drawCharacterFrame, drawPortrait, propSprite } from '../render/sprites';
+import { canAfford } from '../game/ops';
 
 export function Portrait(
   { look, sprite, size = 44, bg = '#1a2040', full = false }: { look?: Look; sprite?: string; size?: number; bg?: string | null;
@@ -42,7 +43,9 @@ export function Portrait(
   return <canvas ref={ref} class="portrait" style={{ '--portrait-size': `${size}px` }} />;
 }
 
-export function BuildIcon({ type, size = 40 }: { type: BuildId; size?: number }) {
+export function BuildIcon(
+  { type, size = 40, portraitSprite, fit }: { type: BuildId; size?: number; portraitSprite?: string; fit?: boolean },
+) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!;
@@ -53,9 +56,17 @@ export function BuildIcon({ type, size = 40 }: { type: BuildId; size?: number })
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false;
+    const sprite = fit && propSprite(`build.${type}`);
+    if (sprite) {
+      const scale = size / Math.max(sprite.w, sprite.h);
+      const w = Math.round(sprite.w * scale);
+      const h = Math.round(sprite.h * scale);
+      ctx.drawImage(sprite.img, Math.floor((size - w) / 2), Math.floor((size - h) / 2), w, h);
+      return;
+    }
     const scale = size / (type === 'drip_bucket' ? 40 : 52);
     ctx.save();
-    ctx.translate(size / 2, size * (type === 'pc' || type === 'drip_bucket' ? 0.65 : 0.42));
+    ctx.translate(size / 2, size * (type === 'portrait' ? 0.8 : type === 'pc' || type === 'drip_bucket' ? 0.65 : 0.42));
     ctx.scale(scale, scale);
     ctx.translate(-isoX(0.5, 0.5), -isoY(0.5, 0.5));
     ctx.fillStyle = type === 'deck' ? '#c49a68' : 'rgba(255,255,255,0.08)';
@@ -66,9 +77,9 @@ export function BuildIcon({ type, size = 40 }: { type: BuildId; size?: number })
     ctx.lineTo(isoX(0, 1), isoY(0, 1));
     ctx.closePath();
     ctx.fill();
-    drawBuildable(ctx, type, 0, 0, 10, { powered: true, inUse: type === 'tv' || type === 'hot_plate' });
+    drawBuildable(ctx, type, 0, 0, 10, { powered: true, portraitSprite, inUse: type === 'tv' || type === 'hot_plate' });
     ctx.restore();
-  }, [type, size]);
+  }, [type, size, portraitSprite, fit]);
   return <canvas ref={ref} style={{ width: `${size}px`, height: `${size}px` }} />;
 }
 
@@ -84,10 +95,11 @@ export function Bar({ value, color, label, title }: { value: number; color: stri
 }
 
 export function Dots({ n, color = '#2ad4c8', bonus = 0 }: { n: number; color?: string; bonus?: number }) {
-  const shown = Math.max(1, Math.min(5, n + bonus));
+  const shown = statWithMood(n, bonus);
+  const mood = shown > n ? '+1 from great mood' : shown < n ? '−1 from low mood' : undefined;
   return (
-    <span class="dots" title={bonus ? `${bonus > 0 ? '+1 from great mood' : '−1 from low mood'}` : undefined}>
-      {[1, 2, 3, 4, 5].map((i) => (
+    <span class="dots" title={mood ?? (n > 5 ? `${shown}/5` : undefined)}>
+      {Array.from({ length: Math.max(5, n) }, (_, index) => index + 1).map((i) => (
         <i class={bonus > 0 && i === shown && i > n ? 'up' : bonus < 0 && i === n && i > shown ? 'down' : ''}
           style={{ background: i <= shown ? color : 'rgba(255,255,255,0.12)' }}
         />
@@ -113,11 +125,10 @@ export function PurchaseButton({ stock, cost, parts, small, title, children, onC
   children: ComponentChildren;
   onClick: () => void;
 }) {
-  const missing = shortfall(stock, cost, parts);
+  const missing = !canAfford(stock, cost, parts);
   return (
-    <button class={`btn ${small ? 'small' : ''} ${missing ? 'underfunded' : ''}`} disabled={!!missing} title={title} onClick={onClick}>
+    <button class={`btn ${small ? 'small' : ''} ${missing ? 'underfunded' : ''}`} disabled={missing} title={title} onClick={onClick}>
       {children}
-      {missing && <small>{missing}</small>}
     </button>
   );
 }

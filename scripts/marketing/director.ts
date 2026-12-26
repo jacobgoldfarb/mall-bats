@@ -572,7 +572,6 @@ const SCENES: Record<string, () => Scene> = {
       update: (t) => {
         if (t > 2 * BEAT) {
           c.state = 'leisure';
-          c.carrying.parts = 8;
           bubble(c, s, '+8 parts', 'happy');
           walkTo(c, path, (t - 2 * BEAT) * 3.2);
         }
@@ -718,7 +717,6 @@ function chase(offset: number, escape = false): Scene {
     const s = nightWorld();
     const c = crewNamed(s, 'Jace');
     moveToMall(c, 22.5, 14.55, -0.9);
-    c.carrying.cash = 30;
     const g = guard(s, 27.5, 15.4, Math.PI);
     const run = [
       { x: 22.5, y: 14.55 },

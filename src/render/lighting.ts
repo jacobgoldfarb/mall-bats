@@ -118,6 +118,7 @@ export class LightMap {
   private canvas = document.createElement('canvas');
   readonly ctx = this.canvas.getContext('2d')!;
   private stamps = new Map<string, CanvasGradient>();
+  private bounds = { left: 0, top: 0, right: 0, bottom: 0 };
 
   resize(width: number, height: number) {
     this.canvas.width = Math.ceil(width * LIGHT_SCALE);
@@ -131,6 +132,11 @@ export class LightMap {
     l.globalCompositeOperation = 'source-over';
     l.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const z = cam.zoom * LIGHT_SCALE;
+    const bounds = this.bounds;
+    bounds.left = -cam.x / cam.zoom;
+    bounds.top = -cam.y / cam.zoom;
+    bounds.right = bounds.left + this.canvas.width / z;
+    bounds.bottom = bounds.top + this.canvas.height / z;
     const x = cam.x * LIGHT_SCALE + cx * z;
     const y = cam.y * LIGHT_SCALE + cy * z;
     const dx = 700 * sky.direction * z;
@@ -145,8 +151,8 @@ export class LightMap {
     l.globalCompositeOperation = 'destination-out';
     const spread = 48 + Math.max(0, 88 / cam.zoom - 48) * (1 - sky.lamps);
     for (const side of [-1, 1]) {
-      const edgeX = (side === 1 ? this.canvas.width / z : 0) - cam.x / cam.zoom;
-      const top = -cam.y / cam.zoom;
+      const edgeX = side === 1 ? bounds.right : bounds.left;
+      const top = bounds.top;
       const edgeY = -TH * (side === 1 ? vergeExtent.rear : vergeExtent.side);
       const height = side * edgeX / 2 + edgeY - top;
       if (height <= 0) continue;
@@ -156,7 +162,7 @@ export class LightMap {
       fade.addColorStop(0.75, '#00000091');
       fade.addColorStop(1, '#000000aa');
       l.fillStyle = fade;
-      l.fillRect(-cam.x / cam.zoom, top, this.canvas.width / z, height);
+      l.fillRect(bounds.left, top, this.canvas.width / z, height);
     }
   }
 
@@ -178,6 +184,8 @@ export class LightMap {
     const px = isoX(x, y);
     const py = isoY(x, y, height);
     const r = radius * TW / 2;
+    const b = this.bounds;
+    if (px + r < b.left || px - r > b.right || py + r * aspect < b.top || py - r * aspect > b.bottom) return;
     l.globalCompositeOperation = color ? 'source-over' : 'destination-out';
     l.globalAlpha = strength;
     l.save();

@@ -1,33 +1,37 @@
 import { execute } from '../game/commands';
 import { runtime } from '../game/engine/runtime';
-import { app, buildLayer, followBat, refresh, selectObject, startMove, speedLocked, SPEEDS, toast, toggleKnock, toggleXray } from '../app';
+import { app, buildLayer, followBat, refresh, selectObject, startMove, speedLocked, SPEEDS, toast, toggleKnock, toggleOverlay,
+  toggleXray } from '../app';
 import { visibleBandit } from '../game/bandit';
 import { shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
-import { SUSPICION_LEVELS, BUILD, CARPETS, LEVELS, MAX_LEVEL, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
+import { BUILD, CARPETS, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
 import { dailyTenantRent, isOwner, tenantRent, tenants } from '../game/ending';
-import { SEARCH_MINUTES, INSPECTORS, signUsesLeft } from '../game/inspect';
+import { visitQueue, tileWarning } from '../render/visitPreview';
+import { VisitNotice } from './visit';
+import { forecastInspection, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
-import { moodReport, MEALTIME_PRICE, LOW_MOOD, MEAL_HOURS, mealNeed, moodTarget } from '../game/needs';
+import { moodReport, MEALTIME_PRICE, LOW_MOOD, MEAL_HOURS, mealNeed } from '../game/needs';
 import { feedBlocked, KNOCK_RANGE, knockBlocked } from '../game/npc';
 import { GUIDE_LEN, OBJECTIVES, objectiveProgress } from '../game/objectives';
-import { suspicionGain, suspicionLevel, auctionBid, levelOf } from '../game/ops';
+import { canAfford, levelOf, suspicionGain } from '../game/ops';
 import { haulPreview, buildCost, moveCost, MOVE_ENERGY, deckRemovalBlocked, removalCash, noiseCoverFactor, powerCap, powerProjected,
   powerProjectRatio } from '../game/sim';
-import type { Crew, GameState, Inspection, Placed } from '../game/state';
+import type { Crew, GameState, Placed } from '../game/state';
+import { roomLabel } from '../game/storefronts';
 import { weatherAt } from '../game/weather';
-import { AUCTION_DAY, guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, morningOf, phaseAt,
-  phaseLabel } from '../game/time';
+import { guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, phaseAt, phaseLabel } from '../game/time';
 import { getDerived, previewHome, powerLoss, previewPower } from '../game/world';
 import { crewSprite } from '../render/renderer';
 import { Badge, jobArt, Scene, StoryArt } from './art';
 import { Icon } from './icons';
 import { Delta } from './delta';
-import { Bar, BuildIcon, Portrait, PurchaseButton } from './widgets';
+import { LevelMeter } from './panels/Levels';
+import { BuildIcon, Portrait, PurchaseButton } from './widgets';
 import { peakHeat, rampGradient, type HeatKind } from '../render/heat';
-import { locateComplaint, roomLabel, SecurityReport } from './panels/Scanner';
-import { AuctionPlan } from './auction';
-import { money, shortfall } from './format';
+import { locateComplaint, SuspicionMeter } from './panels/Scanner';
+import { AuctionMeter } from './auction';
+import { money } from './format';
 import { previewPlacement } from '../render/placement';
 
 export { BuildPanel } from './panels/BuildPanel';
@@ -39,10 +43,6 @@ export function TopBar({ s }: { s: GameState }) {
   const phase = phaseAt(s.time);
   const d = getDerived(s);
   const level = levelOf(s);
-  const lvl = suspicionLevel(s.suspicion);
-  const bid = auctionBid(s);
-  const daysLeft = AUCTION_DAY - day;
-  const gap = Math.floor(s.cash) - bid;
   const locked = speedLocked(s);
   return (
     <div class="topbar panel">
@@ -73,7 +73,7 @@ export function TopBar({ s }: { s: GameState }) {
       </div>
       <div class="divider" />
       <div class="stats">
-        <div class="stat cash" title={isOwner(s) ? 'Rent comes in every morning.' : "Beat the developer's bid on Dec 31."}>
+        <div class="stat cash">
           <Icon name="cash" />
           <div>
             <b>{money(s.cash)}</b>
@@ -81,33 +81,16 @@ export function TopBar({ s }: { s: GameState }) {
             <small>{s.todayIncome > 0 ? `+${money(s.todayIncome)} TODAY` : 'CASH'}</small>
           </div>
         </div>
-        <FoodStat s={s} cap={d.foodCap} fridge={!!d.fridge} />
-        <Resource scope={s} icon="parts" label="Parts" value={s.parts} cap={d.partsCap}
-          title="Gear is built from these. Spares become goods at a Workbench."
-        />
-        <Resource scope={s} icon="goods" label="Goods" value={s.goods} cap={d.goodsCap}
-          title="Sell at Sears Returns, your kiosk, pop-up, or eBay."
-        />
+        <button class="stock-toggle report-trigger" aria-expanded={app.report === 'stock'} onClick={() => toggleReport('stock')}>
+          <FoodStat s={s} cap={d.foodCap} />
+          <Resource scope={s} icon="parts" label="Parts" value={s.parts} cap={d.partsCap} />
+          <Resource scope={s} icon="goods" label="Goods" value={s.goods} cap={d.goodsCap} />
+        </button>
         <MoodStat s={s} />
       </div>
       <div class="divider" />
-      <LevelMeter s={s} level={level} />
-      <button class={`meter alert report-trigger lvl${lvl}`} aria-expanded={app.report === 'security'}
-        onClick={() => toggleReport('security')} title={d.scanner ? 'Listen to the Police Scanner' : 'What’s drawing attention?'}
-      >
-        <Icon name="alert" />
-        <div style={{ flex: 1 }}>
-          <div class="meter-head">
-            <span class="label">SUSPICION {d.scanner && <i class="radio-signal" />} ▾</span>
-            <b>{Math.floor(s.suspicion)} · {SUSPICION_LEVELS[lvl].name}</b>
-          </div>
-          <div class="alert-track">
-            {SUSPICION_LEVELS.slice(1).map((l) => <i style={{ left: `${l.at}%` }} />)}
-            <div class="alert-fill" style={{ width: `${s.suspicion}%` }} />
-          </div>
-          {s.spottedTonight && <span class="label">SPOTTED TONIGHT</span>}
-        </div>
-      </button>
+      <LevelMeter s={s} level={level} open={app.report === 'levels'} onToggle={() => toggleReport('levels')} />
+      <SuspicionMeter s={s} onToggle={() => toggleReport('security')} />
       {isOwner(s)
         ? (
           <div class="meter auction" title="Every open store pays rent each morning.">
@@ -121,29 +104,8 @@ export function TopBar({ s }: { s: GameState }) {
             </div>
           </div>
         )
-        : s.flags.auctionKnown
-        ? (
-          <>
-            <button class="meter auction auction-toggle" aria-expanded={app.auctionOpen} onClick={() => {
-              app.report = undefined;
-              app.auctionOpen = !app.auctionOpen;
-              app.advancing = false;
-              refresh();
-            }} title="Auction at noon, New Year's Eve. Every store that closes lowers the bid. Click for the plan.">
-              <Icon name="auction" />
-              <div>
-                <span class="label">{`AUCTION · ${daysLeft > 0 ? `${daysLeft} DAYS` : 'TODAY'} ▾`}</span>
-                <div class="meter-head">
-                  <b>{money(bid)}</b>
-                </div>
-                <span class={`verdict ${gap > 0 ? 'ahead' : ''}`}>{gap > 0 ? `AHEAD BY ${money(gap)}` : `SHORT ${money(1 - gap)}`}</span>
-              </div>
-            </button>
-            {app.auctionOpen && <AuctionPlan s={s} />}
-          </>
-        )
-        : null}
-      {app.report && <HouseReport s={s} />}
+        : s.flags.auctionKnown && <AuctionMeter s={s} />}
+      {(app.report === 'stock' || app.report === 'mood') && <HouseReport s={s} />}
       <button class="btn small ghost menu-btn" onClick={() => ((app.menu = 'pause'), refresh())} title="Menu (Esc)">
         Menu<kbd>Esc</kbd>
       </button>
@@ -151,70 +113,28 @@ export function TopBar({ s }: { s: GameState }) {
   );
 }
 
-function LevelMeter({ s, level }: { s: GameState; level: number }) {
-  const here = levelInfo(level);
-  const next = level < MAX_LEVEL ? levelInfo(level + 1) : null;
-  return (
-    <div class="meter rank" onClick={() => ((app.report = undefined, app.levelsOpen = !app.levelsOpen), refresh())}
-      title="See what's coming."
-    >
-      <Icon name="rank" />
-      <div style={{ flex: 1 }}>
-        <div class="meter-head">
-          <span class="label">LV {level} {app.levelsOpen ? '▴' : '▾'}</span>
-          <b>{here.title}</b>
-        </div>
-        {next
-          ? <Bar value={((s.totalEarned - here.earned) / (next.earned - here.earned)) * 100} color="#dc348c" />
-          : <span class="label">MAX LEVEL</span>}
-        {next && (
-          <span class="label">
-            NEXT · {next.theme.toUpperCase()} · {money(next.earned - s.totalEarned)}
-          </span>
-        )}
-      </div>
-      {app.levelsOpen && <LevelList s={s} level={level} />}
-    </div>
-  );
-}
+const portionsLabel = (count: number) => `${count} ${count === 1 ? 'portion' : 'portions'}`;
 
-function LevelList({ s, level }: { s: GameState; level: number }) {
-  return (
-    <div class="level-list panel" onClick={(e) => e.stopPropagation()}>
-      {LEVELS.map((l, i) => {
-        const n = i + 1;
-        return (
-          <div class={`level-row ${n <= level ? 'done' : ''} ${n === level + 1 ? 'next' : ''}`}>
-            <b>
-              LV {n} · {l.title}
-            </b>
-            <span class="level-earned">{n <= level ? '✓' : money(l.earned - s.totalEarned)}</span>
-            <i>{l.theme}</i>
-            <small>{unlocksAt(n).join(' · ')}</small>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function FoodStat({ s, cap, fridge }: { s: GameState; cap: number; fridge: boolean }) {
+function FoodStat({ s, cap }: { s: GameState; cap: number }) {
   const hungry = s.missedMeals > 0;
-  const short = Math.max(0, mealNeed(s) - s.food);
-  const appetite = mealNeed(s) * MEAL_HOURS.length;
+  const need = mealNeed(s);
+  const short = Math.max(0, need - s.food);
+  const meals = need ? Math.floor(s.food / need) : 0;
+  const next = MEAL_HOURS.find((h) => h * 60 > s.time % 1440) ?? MEAL_HOURS[0];
   const title = [
-    `${mealNeed(s)} portions at 8 AM and 8 PM.`,
-    short ? `Emergency burgers · ${money(short * MEALTIME_PRICE)}` : fridge ? '' : 'Spoils without a fridge.',
+    need && `${portionsLabel(need)} at ${formatClock(next * 60)}`,
+    short ? `Emergency burgers · ${money(short * MEALTIME_PRICE)}` : '',
   ].filter(Boolean).join('\n');
+  const supply = !need ? 'Food' : meals === 1 ? '1 meal' : meals + ' meals';
   return (
-    <div class={`stat food ${hungry || short * MEALTIME_PRICE > s.cash ? 'empty' : s.food >= cap ? 'full' : ''}`} title={title}
-      onClick={() => ((app.buildOpen = true), (app.buildCategory = 'food'), refresh())}
+    <div class={`stat food ${hungry || short * MEALTIME_PRICE > s.cash ? 'empty' : short ? 'short' : s.food >= cap ? 'full' : ''}`}
+      title={title}
     >
       <Icon name="food" />
       <div>
         <b>{Math.floor(s.food)}</b>
         <Delta value={s.food} scope={s} />
-        <small>{hungry ? 'HUNGRY' : short ? `${short} SHORT` : `-${appetite} / DAY`} ▾</small>
+        <small>{hungry ? 'Hungry' : supply}</small>
       </div>
     </div>
   );
@@ -222,15 +142,14 @@ function FoodStat({ s, cap, fridge }: { s: GameState; cap: number; fridge: boole
 
 function toggleReport(report: typeof app.report) {
   app.report = app.report === report ? undefined : report;
-  app.auctionOpen = app.levelsOpen = false;
+  app.auctionOpen = false;
   refresh();
 }
 
 function HouseReport({ s }: { s: GameState }) {
   const mode = app.report;
-  if (mode === 'security') return <SecurityReport s={s} />;
   const d = getDerived(s);
-  const mood = moodReport(s);
+  const mood = mode === 'mood' ? moodReport(s) : null;
   const need = mealNeed(s);
   const short = Math.max(0, need - s.food);
   const unfed = Math.max(0, short - Math.floor(s.cash / MEALTIME_PRICE));
@@ -242,27 +161,26 @@ function HouseReport({ s }: { s: GameState }) {
         <button class="btn small ghost icon-btn" onClick={() => toggleReport(undefined)}>×</button>
       </div>
       <div class="report-body">
-        {mode === 'mood'
+        {mood
           ? (
             <>
               <strong>
-                Mood {Math.round(s.mood)} ·{' '}
+                Mood {Math.round(s.mood)}/100 ·{' '}
                 {s.missedMeals ? 'Hungry' : s.mood >= 80 ? 'Thriving' : s.mood < 30 ? 'Miserable' : s.mood >= 60 ? 'Happy' : 'Getting by'}
               </strong>
-              <small>{s.missedMeals ? 'Waiting for a full meal' : 'Trending toward ' + Math.round(mood.target)}</small>
               {mood.lines.map((l) => (
                 <div class="report-row">
-                  <span>{l.label} {l.until && <small>· {Math.ceil((l.until - s.time) / 60)}h</small>}</span>
-                  <b class={l.value < 0 ? 'bad' : 'good'}>{l.value > 0 ? '+' : ''}{l.value}</b>
+                  <span class={l.value < 0 ? 'bad' : 'good'}>
+                    {l.label} {l.until && <small>· {Math.ceil((l.until - s.time) / 60)}h</small>}
+                  </span>
                 </div>
               ))}
-              {mood.tired.length > 0 && <small>Exhausted · {mood.tired.map((c) => c.name).join(', ')}</small>}
               {s.lastMeal?.loss
                 ? <div class="bad">Last meal · {s.lastMeal.eaten}/{s.lastMeal.need} portions · −{s.lastMeal.loss} Mood</div>
                 : null}
-              <h4>Next meal · {need} portions</h4>
+              <h4>Next meal · {portionsLabel(need)}</h4>
               {unfed
-                ? <div class="bad" title="After emergency burgers.">Still short · {unfed} {unfed === 1 ? 'portion' : 'portions'}</div>
+                ? <div class="bad" title="After emergency burgers.">{portionsLabel(unfed)} missing</div>
                 : short
                 ? <div>Emergency burgers · {money(short * MEALTIME_PRICE)}</div>
                 : <div>Enough for everyone</div>}
@@ -281,19 +199,24 @@ function HouseReport({ s }: { s: GameState }) {
           )
           : (
             <>
-              {(['parts', 'goods'] as const).map((k) => {
-                const incoming = s.crew.reduce((n, c) => n + c.carrying[k], 0);
-                return (
-                  <div class="report-row" key={k}>
-                    <b>{k === 'parts' ? 'Parts' : 'Goods'}</b>
-                    <span>{s[k]} / {k === 'parts' ? d.partsCap : d.goodsCap}{incoming > 0 && ' · ' + incoming + ' incoming'}</span>
+              {([
+                ['Food', s.food, d.foodCap],
+                ['Parts', s.parts, d.partsCap],
+                ['Goods', s.goods, d.goodsCap],
+              ] as const).map(([label, count, capacity]) => (
+                <div class="report-row" key={label}>
+                  <b>{label}</b>
+                  <span>{Math.floor(count)} / {capacity}</span>
+                </div>
+              ))}
+              {s.objects.some((o) => o.type === 'workbench') && (
+                <>
+                  <h4>Workbench · 10 Parts → 5 Goods</h4>
+                  <div>
+                    {d.workbenches.length} powered · {s.crew.filter((c) => c.activeJob === 'tinker' && c.state === 'working').length} busy
                   </div>
-                );
-              })}
-              <h4>Workbench · 10 Parts → 5 Goods</h4>
-              <div>
-                {d.workbenches.length} powered · {s.crew.filter((c) => c.activeJob === 'tinker' && c.state === 'working').length} busy
-              </div>
+                </>
+              )}
               {(s.business.kiosk || s.business.popupRoom >= 0 || d.pc) && <h4>Sales</h4>}
               {s.business.kiosk && <div>Kiosk · {s.goods ? 'In stock' : 'Sold out'}</div>}
               {s.business.popupRoom >= 0 && <div>Pop-up · {s.goods ? 'In stock' : 'Sold out'}</div>}
@@ -310,33 +233,33 @@ function HouseReport({ s }: { s: GameState }) {
 }
 
 function MoodStat({ s }: { s: GameState }) {
-  const target = moodTarget(s);
   const low = s.mood < LOW_MOOD;
   return (
-    <div class={`stat report-trigger ${low ? 'empty' : ''}`} onClick={() => toggleReport('mood')} title="What’s affecting the crew?">
+    <button aria-expanded={app.report === 'mood'} class={`stat report-trigger ${low ? 'empty' : ''}`} onClick={() => toggleReport('mood')}
+      title="What’s affecting the crew?"
+    >
       <Icon name="leisure" />
       <div>
-        <b>{Math.round(s.mood)}</b>
+        <b>
+          {Math.round(s.mood)}
+          <span class="mood-max muted">/100</span>
+        </b>
         <Delta value={Math.round(s.mood)} scope={s} min={2} />
-        <small>MOOD ▾ {target > s.mood + 2 ? '▲' : target < s.mood - 2 ? '▼' : ''}</small>
+        <small>MOOD ▾</small>
       </div>
-    </div>
+    </button>
   );
 }
 
-function Resource(
-  { icon, label, value, cap, title, vital, scope }: { icon: string; label: string; value: number; cap: number; title: string;
-    vital?: boolean; scope: object },
-) {
-  const state = value >= cap ? 'full' : vital && value <= 0 ? 'empty' : '';
+function Resource({ icon, label, value, cap, scope }: { icon: string; label: string; value: number; cap: number; scope: object }) {
   return (
-    <div onClick={() => toggleReport('stock')} class={`stat report-trigger ${state}`} title={title}>
+    <div class={value >= cap ? 'stat full' : 'stat'}>
       <Icon name={icon} />
       <div>
         <b>{Math.floor(value)}</b>
         <Delta value={value} scope={scope} />
         <small>
-          {state === 'full' ? 'FULL' : label.toUpperCase()} /{cap}
+          {value >= cap ? 'FULL' : label.toUpperCase()} /{cap}
         </small>
       </div>
     </div>
@@ -350,6 +273,12 @@ export function ObjectiveCard({ s }: { s: GameState }) {
   const prog = objectiveProgress(s);
   const open = app.objectiveOpen;
   const hours = mallHours(dayOf(s.time));
+  const fishing = s.objective === 2 && s.crew[0]?.nightJob === 'fountain';
+  const hint = fishing && hours && phaseAt(s.time) === 'closing'
+    ? `Fountain Fishing starts at ${formatClock(nightStart(hours.close))}.`
+    : fishing
+    ? null
+    : o.hint;
   return (
     <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.objectiveOpen = !open), refresh())} aria-expanded={open}>
       {open && <Scene name={['deck', 'bed', 'fishing', 'lamp'][s.objective]} class="objective-art" />}
@@ -357,56 +286,44 @@ export function ObjectiveCard({ s }: { s: GameState }) {
         <span>
           TO-DO · {s.objective + 1}/{GUIDE_LEN}
         </span>
-        <span>{open ? 'HIDE ▴' : 'HINT ▾'}</span>
+        <span>{open ? 'HIDE ▴' : hint ? 'HINT ▾' : 'SHOW ▾'}</span>
       </div>
       <div class="obj-text">
         <i class="obj-check" /> {o.text} {prog && <b>{prog}</b>}
       </div>
-      {open && (
-        <div class="obj-hint">
-          {s.objective === 2 && s.crew[0]?.nightJob === 'fountain'
-            ? (hours && phaseAt(s.time) === 'closing'
-              ? `Fountain Fishing starts at ${formatClock(nightStart(hours.close))}.`
-              : 'Cash goes straight into the stash. Food and gear travel home with the Bats.')
-            : o.hint}
-        </div>
-      )}
+      {open && hint && <div class="obj-hint">{hint}</div>}
     </div>
   );
 }
 
-const whenText = (s: GameState, ins: Inspection) => (ins.state === 'scheduled'
-  ? `${morningOf(dayOf(s.time), dayOf(ins.at)).replace(' morning', '')} ${formatClock(ins.at)}`
-  : ins.state === 'climbing'
-  ? Math.max(0, Math.ceil(s.npcs.find((n) => n.id === ins.npcId)?.timer ?? SEARCH_MINUTES)) + 'm left'
-  : 'on the way now');
-
 export function MallNotices({ s }: { s: GameState }) {
-  const upcoming = s.inspections.filter((i) => i.state !== 'done').sort((a, b) => a.at - b.at);
+  const { visit, visits } = visitQueue(s, app.view.inspectionId);
   const ri = s.rooms.reduce((best, r, i) => r.complaint >= 40 && (best < 0 || r.complaint > s.rooms[best].complaint) ? i : best, -1);
   const room = s.rooms[ri];
-  const rate = Number((room?.complaintRate ?? 0).toFixed(1));
-  const warning = room && (
+  const result = app.toasts.find((t) => t.moment?.inspectionRoom !== undefined && t.until > performance.now());
+  const warning = room && result?.moment?.inspectionRoom !== ri && visit?.room !== ri && (
     <button class="complaint-bar" onClick={() => locateComplaint(s, ri)}
       title="Locate the source upstairs. At 100 the store calls for help."
     >
       <strong>{roomLabel(s, ri)}</strong>
       <span>{room.culprit ?? 'Staff grumbling'}</span>
-      <b>Complaints {Math.floor(room.complaint)}/100 · {rate > 0 ? '+' : ''}{rate}/hr ↗</b>
+      <b>Complaints {Math.floor(room.complaint)}/100 · {suspicionGain(room.complaintRate ?? 0)}/hr ↗</b>
     </button>
   );
-  if (!upcoming.length) return warning ?? null;
-  const visit = upcoming[0];
-  const live = visit.state === 'climbing';
-  const who = visit.kind === 'complaint' ? 'Dale' : INSPECTORS[visit.kind].label;
+  const outcome = result?.moment && (
+    <div class={`visit-strip outcome ${result.moment.art}`} key={result.id} role="status">
+      <Scene class="visit-art" name={result.moment.art} />
+      <div>
+        <strong>{result.text}</strong>
+        <div>{result.moment.detail}</div>
+      </div>
+    </div>
+  );
   return (
     <>
+      {visit && <VisitNotice s={s} visit={visit} visits={visits} />}
+      {outcome}
       {warning}
-      <div class={`visit-strip ${live ? 'live' : ''} ${visit.kind}`} role="status">
-        <strong>{who} · {roomLabel(s, visit.room)}</strong>
-        <span>{live ? 'In the ceiling' : whenText(s, visit)}</span>
-        {upcoming.length > 1 && <span>+{upcoming.length - 1} more</span>}
-      </div>
     </>
   );
 }
@@ -489,7 +406,7 @@ export function BottomBar({ s }: { s: GameState }) {
   const build = app.view.build;
   const hover = app.view.hover;
   const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? BUILD[build].cost : 0;
-  const preview = build && app.view.moving === null && shortfall(s, cost, BUILD[build].parts);
+  const preview = build && app.view.moving === null && !canAfford(s, cost, BUILD[build].parts);
   const inMall = s.crew.filter((c) => c.layer === 0 && c.state !== 'away').length;
   return (
     <div class="bottombar panel">
@@ -528,11 +445,8 @@ export function BottomBar({ s }: { s: GameState }) {
         {overlays.map((o) => (
           <button
             class={`chip ${app.view.overlay === o.id ? 'on' : ''}`}
-            onClick={() => {
-              app.view.overlay = o.id;
-              if (o.id === 'power') app.view.layer = 1;
-              refresh();
-            }}
+            aria-pressed={app.view.overlay === o.id}
+            onClick={() => toggleOverlay(o.id)}
           >
             {o.label}
           </button>
@@ -558,7 +472,7 @@ export function BottomBar({ s }: { s: GameState }) {
       {app.view.knock
         ? (
           <div class="hint active">
-            {knockErr ?? 'Knock on a deck or the hatch to lure a nearby guard.'}
+            {knockErr ?? 'Pick a deck or the hatch.'}
             <span>
               <kbd>RMB</kbd>/<kbd>Esc</kbd> stop
             </span>
@@ -582,9 +496,7 @@ export function BottomBar({ s }: { s: GameState }) {
                       · {CARPETS[app.view.carpet ?? 0].name} (R)
                     </span>
                   )}
-                  {preview
-                    ? ` · ${preview}`
-                    : app.view.moving === null && (build === 'deck' || build === 'carpet' || build === 'foam')
+                  {app.view.moving === null && (build === 'deck' || build === 'carpet' || build === 'foam')
                     ? ' · Drag to build'
                     : ''}
                 </span>
@@ -702,6 +614,13 @@ export function Tooltip({ s }: { s: GameState }) {
   const bandit = visibleBandit(s);
   const pet = bandit?.layer === app.view.layer && Math.floor(bandit.x) === h.x && Math.floor(bandit.y) === h.y ? bandit : null;
   const lines: string[] = [];
+  if (app.view.layer === 1 && s.inspections.length) {
+    const { visit } = visitQueue(s, app.view.inspectionId);
+    if (visit) {
+      const warning = tileWarning(visit, forecastInspection(s, visit), idx(h.x, h.y));
+      if (warning) lines.push(warning);
+    }
+  }
   const type = app.view.build;
   const placement = type && app.view.layer === buildLayer(type)
     ? previewPlacement(s, type, h.x, h.y, app.view.moving)
@@ -723,9 +642,7 @@ export function Tooltip({ s }: { s: GameState }) {
     }
     if (BUILD[app.view.build].comfort || BUILD[app.view.build].supply || BUILD[app.view.build].power || app.view.build === 'foam') {
       const after = previewHome(s, app.view.build, h.x, h.y, app.view.moving);
-      const change = Math.round(moodReport(s, after).target - moodTarget(s));
-      if (change) lines.push(`Mood trend ${suspicionGain(change)}`);
-      for (const n of after.nooks) if (!d.nookSet.has(n.def.id)) lines.push(n.def.name + ' · ' + n.def.bonus);
+      for (const n of after.nooks) if (!d.nookSet.has(n.def.id)) lines.push(n.def.name);
       for (const n of d.nooks) if (!after.nookSet.has(n.def.id)) lines.push('Breaks ' + n.def.name);
     }
     const plan = previewPower(s, app.view.build, h.x, h.y, app.view.moving);
@@ -749,6 +666,7 @@ export function Tooltip({ s }: { s: GameState }) {
   const powerRatio = r.ceiling ? powerProjectRatio(s, ri) : 0;
   const ov = app.view.overlay;
   const showComplaint = !rs.popup && rs.complaint >= 15;
+  const complaintSource = rs.culprit ?? rs.complaintCause;
   const showPower = ov === 'power' || powerRatio >= 0.85;
   const showManager = r.kind === 'store' && !rs.popup && rs.strain >= 1;
   const showCover = !rs.vacant && (ov === 'noise' || ov === 'smell');
@@ -773,11 +691,9 @@ export function Tooltip({ s }: { s: GameState }) {
       )}
       {placement && type && (
         <div class={`tt-action ${placement.error ? 'invalid' : placement.short ? 'warn' : 'good'}`}>
-          {placement.error || (placement.short
-            ? shortfall(s, placement.cost, placement.parts)
-            : app.view.moving !== null
+          {placement.error || (app.view.moving !== null
             ? moveLabel(placement.cost)
-            : `Place for ${money(placement.cost)}${placement.parts ? ` + ${placement.parts} parts` : ''}`)}
+            : `${placement.short ? 'Cost' : 'Place for'} ${money(placement.cost)}${placement.parts ? ` + ${placement.parts} parts` : ''}`)}
         </div>
       )}
       <div class="tt-head">
@@ -786,7 +702,9 @@ export function Tooltip({ s }: { s: GameState }) {
         {rs.vacant && !rs.popup && <i class="muted"> · vacant</i>}
         {isOwner(s) && r.kind === 'store' && !rs.vacant && !rs.popup && <i class="good"> · ${tenantRent(s, ri)}/day</i>}
       </div>
-      {!rs.popup && !rs.vacant && (tenant?.desc || r.blurb) && <div class="tt-blurb">{tenant?.desc ?? r.blurb}</div>}
+      {!placement && !app.view.demolish && !rs.popup && !rs.vacant && (tenant?.desc || r.blurb) && (
+        <div class="tt-blurb">{tenant?.desc ?? r.blurb}</div>
+      )}
       {showGrid && (
         <div class="tt-grid">
           {showCover && ov === 'noise' && (
@@ -804,15 +722,21 @@ export function Tooltip({ s }: { s: GameState }) {
           {showComplaint && (
             <>
               <span>Complaints</span>
-              <b>{Math.floor(rs.complaint)}/100 · {Number((rs.complaintRate ?? 0).toFixed(1))}/hr</b>
-              <span>{rs.culprit ?? 'Downstairs'}</span>
               <b class={rs.complaint >= 65 ? 'bad' : rs.complaint >= 35 ? 'warn' : ''}>
-                {rs.complaint >= 75
-                  ? (s.suspicion >= 80 ? 'Police at 100' : 'Dale at 100')
-                  : rs.complaint >= 45
-                  ? 'Staff grumbling'
-                  : 'Heard something'}
+                {Math.floor(rs.complaint)}/100 · {suspicionGain(rs.complaintRate ?? 0)}/hr
               </b>
+              {complaintSource && (
+                <>
+                  <span>Cause</span>
+                  <b>{complaintSource}</b>
+                </>
+              )}
+              {rs.complaint >= 75 && (
+                <>
+                  <span>At 100</span>
+                  <b class="bad">{s.suspicion >= 80 ? 'Police sweep' : 'Dale visits'}</b>
+                </>
+              )}
             </>
           )}
           {showPower && (
@@ -889,7 +813,7 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
   if (o.type === 'tamagotchi') return [!o.delivered ? 'Waiting for someone to carry it down.' : o.beeping ? 'Beeping.' : 'Quiet.'];
   if (def.sabotage) {
     const room = s.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
-    if (room.vacant || room.popup) return ['No tenant below. Move it over another store.'];
+    if (room.vacant || room.popup) return ['No tenant below.'];
     const status = room.strain >= 3
       ? `${roomName} is packing up.`
       : room.strain >= 2
@@ -899,13 +823,12 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
   }
   if (def.racket) {
     const room = s.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
-    if (room.vacant || room.popup) return ['No registers to skim. Move it over another store.'];
+    if (room.vacant || room.popup) return ['No registers to skim.'];
     if (o.jammed) return ['Jammed.'];
     if (!o.powered) return [];
     if (phaseAt(s.time) !== 'open') return ['Waiting for the mall to open.'];
     return [`Skimming ${roomName}'s registers.`];
   }
-  if (def.drop) return [`Drops into ${roomName}.`];
   if (def.deterUses) return [signUsesLeft(o) === 1 ? 'Good for one more inspection.' : `Good for ${signUsesLeft(o)} more inspections.`];
   const users = s.crew.filter((c) => c.useObj === o.id);
   return users.length ? [`In use by ${names(users)}.`] : [];
@@ -931,13 +854,13 @@ export function SelectedObject({ s }: { s: GameState }) {
         </button>
       </div>
       <div class="selobj-body">
-        <BuildIcon type={o.type} size={56} />
+        <BuildIcon type={o.type} size={56} portraitSprite={o.portrait?.sprite} />
         <div>
-          <div>{def.desc}</div>
+          {!def.beds && !def.drop && <div>{o.portrait?.name ?? def.desc}</div>}
           <div class="muted">
-            {layer ? 'Above' : 'In'} {roomName}
+            {def.drop ? 'Drops into' : layer ? 'Above' : 'In'} {roomName}
           </div>
-          {def.power && <div class={o.powered ? 'good' : 'bad'}>{o.powered ? 'Powered' : 'No power. Check supply and range.'}</div>}
+          {def.power && <div class={o.powered ? 'good' : 'bad'}>{o.powered ? 'Powered' : 'No power'}</div>}
           {def.supply && (
             <div>
               Load: {o.supplyLoad}/{def.supply}W {!o.powered
@@ -992,7 +915,7 @@ export function SelectedObject({ s }: { s: GameState }) {
           )}
           {o.type === 'scanner' && o.powered && <button class="btn small" onClick={() => toggleReport('security')}>Listen in</button>}
           {o.type === 'tamagotchi' && (
-            <button class="btn small" disabled={!!feedError} title={feedError ?? 'Starts the beeping. The nearest guard comes looking.'}
+            <button class="btn small" disabled={!!feedError} title={feedError ?? 'A guard will hear it.'}
               onClick={() => (execute(s, { type: 'feed', objectId: o.id }), refresh())}
             >
               Feed it{feedError && <small>{feedError}</small>}
@@ -1045,7 +968,7 @@ export function ModalView({ s }: { s: GameState }) {
             <button
               class={`btn big${c.disabled && typeof c.action !== 'string' && c.action.type === 'bail' ? ' underfunded' : ''}`}
               disabled={!!c.disabled}
-              title={c.disabled ?? c.hint}
+              title={c.hint}
               onClick={() => {
                 audio.start();
                 audio.play('click');
@@ -1066,10 +989,10 @@ export function ModalView({ s }: { s: GameState }) {
 const SPARK_COLORS = ['var(--pink-3)', 'var(--teal-3)', 'var(--cream)', 'var(--gold)'];
 const SPARKS = Array.from({ length: 16 }, (_, i) => ({ angle: i * 22.5, color: SPARK_COLORS[i % 4], reach: i % 2 ? 230 : 300 }));
 
-export function LevelUpBanner() {
+export function LevelUpBanner({ s }: { s: GameState }) {
   const shown = app.levelUp;
   if (!shown || shown.until < performance.now()) return null;
-  const { title, theme } = levelInfo(shown.level);
+  const { title } = levelInfo(s, shown.level);
   const unlocks = unlocksAt(shown.level);
   return (
     <div class="levelup" key={shown.level}>
@@ -1084,11 +1007,10 @@ export function LevelUpBanner() {
           <div class="levelup-level">{shown.level}</div>
         </div>
         <div class="levelup-title">{title}</div>
-        <div class="levelup-theme">{theme}</div>
         {unlocks.length > 0 && (
           <div class="levelup-unlocks">
             <b>NEW</b>
-            {unlocks.map((u) => <span key={u}>{u}</span>)}
+            {unlocks.map((u) => <span key={u.name}>{u.name}</span>)}
           </div>
         )}
       </div>
@@ -1101,20 +1023,7 @@ export function Toasts() {
   app.toasts = app.toasts.filter((t) => t.until > now);
   return (
     <div class={app.menu === 'none' ? 'toasts' : 'toasts over-menu'} role="status">
-      {app.announcement && app.announcement.until > now && app.menu === 'none' && !app.state?.modals.length
-        && (
-          <div key={app.announcement.until} class="pa-caption">
-            <svg viewBox="0 0 20 16" width="30" height="24" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-              <path d="M1 5h4V4h2V2h2V1h1v14H9v-1H7v-2H5v-1H1zM12 5h2v6h-2zM15 2h2v2h-2zm2 2h2v8h-2zm-2 8h2v2h-2z" />
-            </svg>
-            <div>
-              <b>Northgate PA</b>
-              {app.announcement.text}
-            </div>
-          </div>
-        )}
-
-      {app.toasts.map((t) => (
+      {app.toasts.filter((t) => t.moment?.inspectionRoom === undefined).map((t) => (
         <div class={`toast ${t.tone}${t.moment ? ' moment ' + t.moment.art : ''}`} key={t.id}>
           {t.badge && <Badge id={t.badge} size={32} />}
           {t.moment

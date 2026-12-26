@@ -4,7 +4,7 @@ import { moodStatBonus } from '../game/needs';
 import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
 import { audio } from '../audio/audio';
-import { coverState, jobBlocked, shiftNow } from '../game/crew';
+import { charmRope, coverState, jobBlocked, LIVE_SENSORS, shiftKey, shiftNow } from '../game/crew';
 import { BUILD, JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/defs';
 import { powerLoss } from '../game/world';
 import { formatClock } from '../game/time';
@@ -75,6 +75,8 @@ export function JobsMenu({ s }: { s: GameState }) {
   const jobs = shiftJobs(s, shift);
   const unlocked = (j: JobDef) => level >= j.level || isTipJob(j.id);
   const open = jobs.filter(unlocked).sort((a, b) => Number(!!eventLabel(b)) - Number(!!eventLabel(a)));
+  const paired = open.includes(JOB.zalez) && open.includes(JOB.breakers);
+  const regular = paired ? open.filter((j) => j.id !== 'zalez' && j.id !== 'breakers') : open;
   const locked = jobs.filter((j) => !unlocked(j));
   const nextLevel = Math.min(...locked.map((j) => j.level));
   const otherEvent = shiftJobs(s, shift === 'day' ? 'night' : 'day').find((j) => unlocked(j) && eventLabel(j));
@@ -106,7 +108,8 @@ export function JobsMenu({ s }: { s: GameState }) {
         </div>
         <CrewTray s={s} crew={crew} selected={selected} shift={shift} />
         <div class="staff-grid" key={shift}>
-          {open.map((def) => <StaffCard key={def.id} s={s} def={def} crew={crew} selected={selected} shift={shift} />)}
+          {paired && <CharmPlan s={s} crew={crew} selected={selected} />}
+          {regular.map((def) => <StaffCard key={def.id} s={s} def={def} crew={crew} selected={selected} shift={shift} />)}
           {locked.filter((j) => j.level === nextLevel).map((j) => (
             <div key={j.id} class="staff-card next-job" title={j.desc}>
               <b>{j.name}</b>
@@ -128,10 +131,42 @@ export function JobsMenu({ s }: { s: GameState }) {
   );
 }
 
+type Team = { s: GameState; crew: Crew[]; selected: Crew | null };
+
+function charmStatus(s: GameState) {
+  const runner = staffing(s, null, 'night', 'zalez').staff[0];
+  const electrician = staffing(s, null, 'night', 'breakers').staff[0];
+  const plan = blackoutPlan(s);
+  const calledOff = shiftNow(s) === 'night' && [runner, electrician].find((c) => c && c.calledOff === shiftKey(s));
+  if (calledOff && (calledOff === runner || !plan?.active)) return calledOff.name + ' called off';
+  if (!runner && !electrician && !plan?.active) return 'Two Bats needed';
+  if (!runner) return 'Charm unstaffed';
+  if (plan?.active) return 'Power out';
+  if (!electrician) return 'Electrical unstaffed';
+  if (!plan) return 'No route to Electrical';
+  if (!plan.overlap) return 'Too late this shift';
+  return 'Both assigned';
+}
+
+function CharmPlan({ s, crew, selected }: Team) {
+  const rope = charmRope(s);
+  return (
+    <section class="charm-plan" aria-label="Charm and Electrical">
+      <div class="event-strip">
+        <span class="event-tag">Hot Tip · Tonight</span>
+        <span>{rope ? 'Rope in place' : 'Needs a Rope Drop into Charm'} · {charmStatus(s)}</span>
+      </div>
+      <StaffCard s={s} crew={crew} selected={selected} shift="night" def={JOB.zalez} paired />
+      <StaffCard s={s} crew={crew} selected={selected} shift="night" def={JOB.breakers} paired />
+    </section>
+  );
+}
+
 function BreakerEffects({ s }: { s: GameState }) {
   const plan = blackoutPlan(s);
   const offline = plan?.active ? s.objects.filter((o) => BUILD[o.type].power && !o.powered) : powerLoss(s);
   const names = [...new Set(offline.map((o) => BUILD[o.type].name))];
+  names.sort((a, b) => Number(b === BUILD.scanner.name) - Number(a === BUILD.scanner.name));
   if (s.objects.some((o) => o.type === 'pc')) names.push('eBay');
   return (
     <>
@@ -219,23 +254,30 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
   );
 }
 
-function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDef; crew: Crew[]; selected: Crew | null; shift: Shift }) {
+function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobDef; shift: Shift; paired?: boolean }) {
   const [over, setOver] = useState(false);
-  const { staff, cap, reserved, once, off, unavailable } = staffing(s, selected, shift, def.id);
-  const preview = selected ?? staff[0] ?? crew[0];
+  const { staff, cap, reserved, once, off, unavailable: reason } = staffing(s, selected, shift, def.id);
+  const otherRole = def.id === 'zalez' ? 'breakers' : 'zalez';
+  const partner = paired && selected && scheduledJob(s, selected, shift) === otherRole;
+  const unavailable = reason ?? (partner ? 'Pick another Bat' : null);
+  const preview = paired && staff.length ? staff[0] : selected ?? staff[0] ?? crew[0];
   const e = preview ? jobEstimate(s, preview, def.id) : null;
   const blocked = preview && !def.only ? (shiftNow(s) === shift ? e?.blocked : jobBlocked(s, preview, def.id)) : null;
+  const waiting = paired && blocked === LIVE_SENSORS && !!blackoutPlan(s)?.overlap;
   const assigned = !!selected && staff.includes(selected);
   const canAdd = !!selected && !assigned && !unavailable;
   const score = isTipJob(def.id) ? s.score : null;
   const event = eventLabel(def);
   const { name: title, desc, stat: statKey } = score ?? def;
   const schedule = blocked || off;
-  const prompt = unavailable ?? (selected ? (schedule ? 'Schedule' : 'Assign') : null);
+  const prompt = paired && staff.length
+    ? null
+    : unavailable ?? (selected ? (schedule ? 'Schedule' : 'Assign') : paired ? 'Pick a Bat' : null);
   const art = (score && jobArt(score.id)) || jobArt(def.id);
+  const risk = shift === 'night' ? def.risk : null;
   return (
     <div
-      class={`staff-card risk-${def.risk} ${event ? 'event-job' : ''} ${art ? 'has-art' : ''} ${
+      class={`staff-card ${risk ? `risk-${risk}` : ''} ${event || paired ? 'event-job' : ''} ${art ? 'has-art' : ''} ${
         over && draggedCrew !== null && canAdd ? 'over' : ''
       } ${canAdd ? 'can-add' : unavailable && !assigned ? 'closed' : ''} ${assigned ? 'has-pick' : ''}`}
       onDragOver={(ev) => {
@@ -253,7 +295,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
       onClick={() => canAdd && setJob(s, selected, shift, def.id)}
       title={desc}
     >
-      {event && (
+      {event && !paired && (
         <div class="event-strip">
           <span class="event-tag">{event}</span>
           {score ? `${score.usesLeft} left tonight` : 'Until closing'}
@@ -267,7 +309,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
         )}
         <div class="jc-head">
           <b>{title}</b>
-          <i class={`risk ${def.risk}`}>{RISK_TEXT[def.risk]}</i>
+          {risk && <i class={`risk ${risk}`}>{RISK_TEXT[risk]}</i>}
         </div>
         {e && <div class="jc-yield">{e.yields}</div>}
         {e?.darkYield && <div class="jc-limit good">In darkness · {e.darkYield}</div>}
@@ -285,7 +327,7 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
             <SkillIcon stat={statKey} /> {statKey}
             {preview && <Dots n={preview[statKey]} color={STAT_COLOR[statKey]} bonus={moodStatBonus(s, preview, statKey)} />}
           </span>
-          {Number.isFinite(cap) && (
+          {!paired && Number.isFinite(cap) && (
             <span>
               {staff.length + reserved}/{cap}
             </span>
@@ -294,7 +336,9 @@ function StaffCard({ s, def, crew, selected, shift }: { s: GameState; def: JobDe
         {e?.limit && <div class="jc-limit">{e.limit}</div>}
         {def.id === 'breakers' && <BreakerEffects s={s} />}
         {def.id === 'zalez' && <div class="jc-blocked">Police sweep after a break-in</div>}
-        {blocked && <div class="jc-blocked">{blocked}</div>}
+        {waiting
+          ? <div class="jc-limit">{staff.length ? 'Waiting for the cut' : 'Cut scheduled'}</div>
+          : blocked && <div class="jc-blocked">{blocked}</div>}
       </div>
       <div class="job-slots">
         {staff.map((c) => (

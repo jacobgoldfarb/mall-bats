@@ -3,10 +3,13 @@ import { decodeChoice, encodeChoice } from './choices';
 import { SAVE_VERSION } from './create';
 import { runtime } from './engine/runtime';
 import { repairRecruitNames } from './recruit';
-import { migrateAssignment } from './orders';
-import { ARCHETYPE_WISH, BUILD } from './defs';
+import { recruitBlocked } from './events';
+import { earn, log } from './ops';
+import { clearFriesAssignments, migrateAssignment } from './orders';
+import { ARCHETYPE_WISH, BUILD, GARY_STEALTH } from './defs';
 import { LAYOUT, N } from './layout';
-import type { GameState } from './state';
+import type { Crew, GameState } from './state';
+import { trimStorage } from './world';
 
 // Noise and danger are sampled once per minute, before movement. Recomputing from
 // the post-movement positions would change the next half-step after a reload.
@@ -54,6 +57,29 @@ function upgradeFromV5(s: GameState) {
   }
   s.score ??= null;
   s.briefing ??= null;
+  s.version = 6;
+}
+
+function upgradeFromV6(s: GameState) {
+  type LegacyCrew = Crew & { carrying?: Pick<GameState, 'cash' | 'food' | 'parts' | 'goods'> };
+  let addedStock = false;
+  for (const c of s.crew as LegacyCrew[]) {
+    const cargo = c.carrying;
+    delete c.carrying;
+    if (!cargo) continue;
+    if (cargo.cash > 0) {
+      earn(s, cargo.cash);
+      c.earned += cargo.cash;
+    }
+    for (const key of ['food', 'parts', 'goods'] as const) {
+      if (cargo[key] > 0) {
+        s[key] += cargo[key];
+        addedStock = true;
+      }
+    }
+  }
+  // Honor space reserved before a blackout, even while the fridge is off.
+  if (addedStock) trimStorage(s);
   s.version = SAVE_VERSION;
 }
 
@@ -80,17 +106,34 @@ export function deserializeGame(raw: string): GameState | null {
   }
 }
 
-function restoreGame(s: GameState): GameState | null {
+function restoreGame(s: GameState & { morningBalances?: number[] }): GameState | null {
+  s.campaignVersion ??= 1;
+  if (s.campaignVersion !== 1 && s.campaignVersion !== 2) return null;
   if (s.version === 4) upgradeFromV4(s);
   if (s.version === 5) upgradeFromV5(s);
+  if (s.version === 6) upgradeFromV6(s);
   if (s.version !== SAVE_VERSION || !Array.isArray(s.ladder) || !Array.isArray(s.agenda)) return null;
+  // Earlier saves only kept cash. Leave the bid absent until its first observation.
+  if (!s.auctionHistory) {
+    const balances = s.morningBalances ?? [];
+    s.auctionHistory = balances.map((cash, i) => ({ day: s.lastDay - balances.length + 1 + i, cash }));
+    delete s.morningBalances;
+  }
   for (const modal of s.modals)
     for (const c of modal.choices) {
       if (typeof c.action !== 'string') return null;
       c.action = decodeChoice(c.action);
+      if (typeof c.action !== 'string' && c.action.type === 'recruit') c.disabled = recruitBlocked(s) ?? undefined;
     }
   repairRecruitNames(s);
+  if (s.gary.recruited) clearFriesAssignments(s);
+  // Older saves could keep a visitor after their page rolled off the pager.
+  for (const v of s.ladder) {
+    if (s.pager?.some((p) => p.id === v.pageId)) continue;
+    v.pageId = log(s, 'still by the ladder. got room?', 'phone', { ...LAYOUT.hatch, layer: 1 }, v.candidate.name);
+  }
   for (const c of s.crew) {
+    if (c.archetype === 'gary') c.stealth = GARY_STEALTH;
     migrateAssignment(s, c);
     if (c.awayUntil === null) c.awayUntil = Infinity;
     for (const key of ['dayJob', 'nightJob', 'activeJob'] as const) {

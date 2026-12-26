@@ -19,7 +19,6 @@ function createRuntime(s: GameState) {
     noticeQueue: [] as string[],
     levelUpQueue: [] as number[],
     achievementQueue: [] as string[],
-    paQueue: [] as { text: string; at: number }[],
   };
 }
 

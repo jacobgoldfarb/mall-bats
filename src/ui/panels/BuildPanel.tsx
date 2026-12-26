@@ -3,17 +3,18 @@ import { useLayoutEffect } from 'preact/hooks';
 import { app, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
-import { BUILD, BUILDS, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory, type NookId } from '../../game/defs';
+import { BUILD, BUILDS, buildName, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
+  type NookId } from '../../game/defs';
 import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
-import { levelOf } from '../../game/ops';
-import { KIOSK_COST, popupName, popupWalkIns, removalCash } from '../../game/sim';
-import { storefront, tenantTerms } from '../../game/storefronts';
+import { canAfford, levelOf } from '../../game/ops';
+import { KIOSK_COST, popupWalkIns } from '../../game/sim';
+import { popupName, storefront, tenantTerms } from '../../game/storefronts';
 import type { GameState } from '../../game/state';
 import { getDerived } from '../../game/world';
 import { Icon } from '../icons';
-import { money, shortfall } from '../format';
+import { money } from '../format';
 import { BuildIcon, LockedLevel, PurchaseButton } from '../widgets';
 
 const CATS: { id: BuildCategory | 'sets'; label: string; short: string }[] = [
@@ -51,7 +52,7 @@ export function BuildPanel({ s }: { s: GameState }) {
             class={`btn small ${app.view.demolish ? 'danger' : 'ghost'}`}
             aria-pressed={app.view.demolish}
             onClick={toggleDemolish}
-            title={`Remove gear for 60%, plywood for $${removalCash('deck')}, carpet for $${removalCash('carpet')} (Delete or Backspace)`}
+            title="Remove (Delete or Backspace)"
           >
             Remove<kbd>Del</kbd>
           </button>
@@ -80,7 +81,7 @@ export function BuildPanel({ s }: { s: GameState }) {
               const on = app.view.build === b.id;
               const moving = on && app.view.moving !== null;
               const owned = b.unique && s.objects.some((o) => o.type === b.id);
-              const missing = locked || moving || owned ? '' : shortfall(s, b.cost, b.parts);
+              const missing = !locked && !moving && !owned && !canAfford(s, b.cost, b.parts);
               return (
                 <button
                   key={b.id}
@@ -92,10 +93,10 @@ export function BuildPanel({ s }: { s: GameState }) {
                     selectBuild(on ? null : b.id);
                   }}
                 >
-                  <BuildIcon type={b.id} />
+                  {!locked && <BuildIcon type={b.id} />}
                   <div class="item-body">
                     <div class="item-name">
-                      {b.name}
+                      {buildName(b, level)}
                       {moving || owned ? <span class="ok-line">{moving ? 'Moving' : '✓ Built'}</span> : (
                         <b>
                           <span class={!locked && s.cash < b.cost ? 'short' : ''}>
@@ -117,7 +118,6 @@ export function BuildPanel({ s }: { s: GameState }) {
                         b.power ? `${b.desc} ${b.power}W` : b.desc
                       )}
                     </div>
-                    {missing && <span class="tag shortage">{missing}</span>}
                   </div>
                 </button>
               );
@@ -139,7 +139,6 @@ function BuildArt({ id }: { id: NookId | 'food' | 'kiosk' | 'popup' | 'storefron
 function FoodCourtRun({ s }: { s: GameState }) {
   const { foodCap, fridge } = getDerived(s);
   const space = freeSpace(s, 'food');
-  const incoming = foodCap - space - s.food;
   const limit = Math.min(space, Math.floor(s.cash / FOOD_PRICE));
   const quantities = [...new Set([5, 10, 25].map((n) => Math.min(n, limit)))].filter((n) => n > 0);
   return (
@@ -152,7 +151,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
       <div class="row">
         {!space
           ? <span class="muted">No room in the stash</span>
-          : !quantities.length && <span class="tag shortage">{shortfall(s, FOOD_PRICE)} for one portion</span>}
+          : !quantities.length && <button class="btn small underfunded" disabled>+1 (${FOOD_PRICE})</button>}
         {quantities.map((n) => (
           <button
             class="btn small"
@@ -168,9 +167,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
         ))}
       </div>
       <div class="muted small">
-        {incoming > 0
-          ? `${s.food}/${foodCap} stashed · ${incoming} on the way`
-          : `${Math.floor(s.food)}/${foodCap} stashed${fridge ? '' : ' · Unrefrigerated'}`}
+        {Math.floor(s.food)}/{foodCap} stashed{fridge ? '' : ' · Unrefrigerated'}
       </div>
     </div>
   );
@@ -178,10 +175,20 @@ function FoodCourtRun({ s }: { s: GameState }) {
 
 function SetsPanel({ s }: { s: GameState }) {
   const d = getDerived(s);
+  const level = levelOf(s);
   return (
     <div class="items business">
-      <p class="muted small">Put these within {NOOK_RADIUS} tiles of each other.</p>
+      <p class="muted small">Within {NOOK_RADIUS} tiles</p>
       {NOOKS.map((n) => {
+        if (n.id === 'spa' && level < BUILD.hot_tub.level) {
+          return (
+            <div key={n.id} class="biz nook locked">
+              <h4>?????????</h4>
+              <p>????? + ????? + ?????</p>
+              <div class="nook-bonus">????????????</div>
+            </div>
+          );
+        }
         const count = d.nooks.filter((x) => x.def.id === n.id).length;
         return (
           <div key={n.id} class={`biz nook ${count ? 'formed' : ''}`}>
@@ -194,7 +201,7 @@ function SetsPanel({ s }: { s: GameState }) {
               {n.items.map((t, i) => (
                 <span class={'nook-piece ' + (s.objects.some((o) => o.type === t && o.powered) ? 'good' : '')} key={t}>
                   {i > 0 && ' + '}
-                  {BUILD[t].name}
+                  {buildName(BUILD[t], level)}
                 </span>
               ))}
             </p>
@@ -218,7 +225,7 @@ function PopupLease({ s, i }: { s: GameState; i: number }) {
       </>
     );
   return (
-    <PurchaseButton stock={s} cost={cost} title="Walk-ins buy one Good per open hour."
+    <PurchaseButton stock={s} cost={cost}
       onClick={() => {
         const err = execute(s, { type: 'openPopup', room: i });
         if (err) toast(err, 'bad');
@@ -241,7 +248,7 @@ function BusinessCards({ s }: { s: GameState }) {
   return (
     <>
       <div class={s.business.kiosk ? 'biz formed' : 'biz unowned'}>
-        <BuildArt id="kiosk" />
+        {level >= KIOSK_LEVEL && <BuildArt id="kiosk" />}
         <h4>Phone Charmz Kiosk</h4>
         <p>Sell Goods on the concourse. $20/day rent.</p>
         {s.business.kiosk ? <div class="ok-line">✓ Leased</div> : level < KIOSK_LEVEL
@@ -263,14 +270,14 @@ function BusinessCards({ s }: { s: GameState }) {
           )}
       </div>
       <div class={s.business.popupRoom >= 0 ? 'biz formed' : 'biz unowned'}>
-        <BuildArt id="popup" />
+        {level >= POPUP_LEVEL && <BuildArt id="popup" />}
         <h4>Seasonal Pop-Up</h4>
         {s.business.popupRoom >= 0
           ? <PopupLease s={s} i={s.business.popupRoom} />
           : level < POPUP_LEVEL
           ? <LockedLevel level={POPUP_LEVEL} />
           : vacant.length === 0
-          ? <div class="muted">No vacant stores yet. Give it time. This mall is dying.</div>
+          ? <div class="muted">No vacant stores.</div>
           : (
             <div class="popup-leases">
               {vacant.map(({ i }) => <PopupLease key={i} s={s} i={i} />)}

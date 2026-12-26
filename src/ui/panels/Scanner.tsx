@@ -1,24 +1,20 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { app, focusTile, refresh, selectBuild, selectObject } from '../../app';
-import { BUILD, SUSPICION_LEVELS, TENANT_BY_ID } from '../../game/defs';
+import { BUILD, SUSPICION_LEVELS } from '../../game/defs';
 import { isOwner } from '../../game/ending';
 import { LAYOUT, idx } from '../../game/layout';
-import { levelOf, suspicionDecay, suspicionGain, suspicionLevel } from '../../game/ops';
-import { biggestTap, popupName, powerProjectRatio, PREMIUM_PER_DAY } from '../../game/sim';
+import { suspicionGain, suspicionLevel } from '../../game/ops';
+import { biggestTap, powerProjectRatio, PREMIUM_PER_DAY } from '../../game/sim';
 import type { GameState, RadioChannel } from '../../game/state';
+import { roomLabel } from '../../game/storefronts';
 import { dayOf, formatClock, formatDate } from '../../game/time';
 import { getDerived } from '../../game/world';
+import { Icon } from '../icons';
 import { money } from '../format';
 
 function closeReport() {
   app.report = undefined;
   refresh();
-}
-
-export function roomLabel(s: GameState, ri: number) {
-  const { popup, tenant } = s.rooms[ri];
-  if (popup) return popupName(s);
-  return (tenant && TENANT_BY_ID[tenant]?.name) || LAYOUT.rooms[ri].name;
 }
 
 export function locateComplaint(s: GameState, ri: number) {
@@ -52,23 +48,66 @@ function Threat({ s }: Feed) {
   );
 }
 
-function BasicReport({ s }: Feed) {
-  const main = Object.entries(s.tally.suspicion).filter(([, t]) => t.amount > 0).sort((a, b) => b[1].amount - a[1].amount)[0];
-  const built = s.objects.some((o) => o.type === 'scanner');
-  const unlocked = levelOf(s) >= BUILD.scanner.level;
+export function SuspicionMeter({ s, onToggle }: Feed & { onToggle: () => void }) {
+  const [channel, tune] = useState<RadioChannel>('security');
+  const powered = getDerived(s).scanner;
+  const built = powered || s.objects.some((o) => o.type === 'scanner');
+  const open = app.report === 'security';
+  useEffect(() => {
+    if (open && !powered && app.report === 'security') closeReport();
+  }, [open, powered]);
+
+  const lvl = suspicionLevel(s.suspicion);
+  const tier = SUSPICION_LEVELS[lvl];
+  const next = SUSPICION_LEVELS[lvl + 1];
+  const value = Math.floor(s.suspicion);
+  const danger = isOwner(s) ? 'Condemnation at 100' : 'Eviction at 100';
+  const top = Object.entries(s.tally.suspicion).filter(([, t]) => t.amount > 0).sort((a, b) => b[1].amount - a[1].amount)[0];
+  const hint = [
+    built && !powered && BUILD.scanner.name + ' · No power',
+    top?.[0],
+    next ? next.name + ' at ' + next.at + ' · ' + next.desc : danger,
+  ].filter(Boolean).join('\n');
+  const status = (
+    <div class="suspicion-display">
+      <div class="meter-head">
+        <span class="label">SUSPICION</span>
+        <b>{value} · {tier.name}</b>
+      </div>
+      <div class="alert-track">
+        {SUSPICION_LEVELS.slice(1).map((l) => <i key={l.at} style={{ left: l.at + '%' }} />)}
+        <div class="alert-fill" style={{ width: s.suspicion + '%' }} />
+      </div>
+      {(s.spottedTonight || !next) && (
+        <span class="alert-note">
+          {s.spottedTonight && (next ? 'Spotted tonight' : 'Spotted')}
+          {s.spottedTonight && !next && ' · '}
+          {!next && danger}
+        </span>
+      )}
+    </div>
+  );
+  const style = `meter alert lvl${lvl}`;
+  if (!powered)
+    return (
+      <div class={style} role="meter" tabIndex={0} title={hint} aria-label={built ? 'Suspicion · Scanner offline' : 'Suspicion'}
+        aria-valuenow={value} aria-valuetext={value + ' · ' + tier.name}
+      >
+        <Icon name="alert" />
+        {status}
+      </div>
+    );
   return (
-    <section class="house-report panel security">
-      <div class="panel-head">
-        Suspicion<button class="btn small ghost icon-btn" onClick={closeReport} aria-label="Close Suspicion">×</button>
-      </div>
-      <div class="report-body">
-        <Threat s={s} />
-        <h4>Main concern since 6 AM</h4>
-        <div>{main?.[0] ?? 'All quiet.'}</div>
-        {s.spottedTonight && <small>Spotted tonight</small>}
-        <h4>Police Scanner · {built ? 'No power' : unlocked ? 'Build → Hide' : 'Level ' + BUILD.scanner.level}</h4>
-      </div>
-    </section>
+    <>
+      <button class={style + ' radio-preview'} aria-expanded={open} title={BUILD.scanner.name} onClick={onToggle}>
+        <i class="radio-side" aria-hidden="true">
+          <i class="pager-led lit" />
+          <i class="radio-grille" />
+        </i>
+        {status}
+      </button>
+      {open && <RadioScanner s={s} channel={channel} tune={tune} />}
+    </>
   );
 }
 
@@ -76,7 +115,6 @@ function Security({ s }: Feed) {
   const changes = Object.entries(s.tally.suspicion).filter(([, t]) => t.amount)
     .sort((a, b) => Math.abs(b[1].amount) - Math.abs(a[1].amount));
   const net = changes.reduce((sum, [, t]) => sum + t.amount, 0);
-  const drop = Math.min(s.suspicion, suspicionDecay(s, !s.spottedTonight));
   return (
     <>
       <Threat s={s} />
@@ -90,11 +128,6 @@ function Security({ s }: Feed) {
           <b>{suspicionGain(t.amount)}</b>
         </div>
       ))}
-      {drop > 0 && (
-        <div class="radio-section" title={s.spottedTonight ? 'Spotted tonight.' : 'Assumes no sightings tonight.'}>
-          Dawn forecast <b>{suspicionGain(-drop)}</b>
-        </div>
-      )}
     </>
   );
 }
@@ -153,27 +186,25 @@ function Maintenance({ s }: Feed) {
 
 const channels: RadioChannel[] = ['security', 'tenants', 'maintenance'];
 
-export function SecurityReport({ s }: Feed) {
-  const [channel, tune] = useState<RadioChannel>('security');
-  if (!getDerived(s).scanner) return <BasicReport s={s} />;
-  const call = s.radio?.[channel];
-  const recent = call && s.time - call.t < 1440;
+function RadioScanner({ s, channel, tune }: Feed & { channel: RadioChannel; tune: (c: RadioChannel) => void }) {
+  const recentCall = (c: RadioChannel) => {
+    const call = s.radio?.[c];
+    return call && s.time - call.t < 1440 ? call : null;
+  };
+  const call = recentCall(channel);
   return (
-    <section class="scanner" aria-label="Police Scanner">
+    <section class="scanner" aria-label={BUILD.scanner.name}>
       <div class="radio-brand">
         <i class="pager-led lit" />
-        <b>NORTHGATE</b> SC–800 <i class="radio-grille" />
+        <b>{BUILD.scanner.name}</b> SC–800 <i class="radio-grille" />
       </div>
       <div class="radio-lcd">
         <div class="radio-header">
           <b>CH 0{channels.indexOf(channel) + 1}</b> {channel} <i class="radio-signal" />
           {formatClock(s.time)}
         </div>
-        <div key={channel} class="radio-data">
-          {channel === 'security' ? <Security s={s} /> : channel === 'tenants' ? <Tenants s={s} /> : <Maintenance s={s} />}
-        </div>
         <div class="radio-call" aria-live="polite">
-          {recent
+          {call
             ? (
               <>
                 <b>RX {dayOf(call.t) !== dayOf(s.time) && formatDate(dayOf(call.t)).slice(5, -6) + ' '}{formatClock(call.t)}</b>{' '}
@@ -184,9 +215,20 @@ export function SecurityReport({ s }: Feed) {
         </div>
       </div>
       <div class="radio-keys">
-        {channels.map((c) => <button key={c} aria-pressed={c === channel} onClick={() => tune(c)}>{c}</button>)}
+        {channels.map((c) => (
+          <button key={c} aria-pressed={c === channel} onClick={() => tune(c)}>
+            {recentCall(c) && <i class="call-light" title="Recent call" />}
+            {c}
+          </button>
+        ))}
         <button class="radio-off" title="Put away (Esc)" onClick={closeReport}>Exit</button>
       </div>
+      <section class="radio-notes" aria-label="Bats’ notes">
+        <div class="radio-notes-label">Bats’ notes</div>
+        <div key={channel} class="radio-data">
+          {channel === 'security' ? <Security s={s} /> : channel === 'tenants' ? <Tenants s={s} /> : <Maintenance s={s} />}
+        </div>
+      </section>
     </section>
   );
 }

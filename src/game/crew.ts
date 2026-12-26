@@ -1,3 +1,4 @@
+import { countingStock, fountainDrained, fountainReopening, inventoryStores } from './rules/nightClosures';
 import { moveAgent } from './engine/movement';
 export { moveAgent };
 export { agentNode, goTo } from './world';
@@ -12,7 +13,7 @@ import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SP
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { remember, addMood, moodRestMult, stat, workMult } from './needs';
 import { earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
-import type { Carry, Crew, GameState, Npc, Placed } from './state';
+import type { Crew, GameState, Npc, Placed } from './state';
 import { dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
 import { agentNode, goTo, ACCESS_HOME, originalStoreOpen, besideTiles, blocksWalking, cameraWatching, getDerived, lineOfSight, mallWalkable,
   markDirty, nodeOf, roomTiles } from './world';
@@ -50,13 +51,19 @@ export function jobUnavailable(s: GameState, c: Crew, job: JobId): string | null
   return jobBlocked(s, c, job);
 }
 
+export const LIVE_SENSORS = 'Motion sensors live';
+
+export function charmRope(s: GameState) {
+  return s.objects.find((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex.zalez);
+}
+
 // Stage the runner at the rope while the other Bat gets to Electrical.
 // Keep jobBlocked strict so a live sensor can never pay out.
 function waitingForCut(s: GameState, c: Crew) {
   return c.layer === 1 && s.score?.id === 'zalez' && s.pools.zalez > 0 && originalStoreOpen(s, LAYOUT.roomIndex.zalez)
     && !((s.flags.blackoutUntil ?? 0) > s.time)
     && s.crew.some((other) => other.state !== 'away' && other.calledOff !== shiftKey(s) && scheduledJob(s, other, 'night') === 'breakers')
-    && s.objects.find((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex.zalez);
+    && charmRope(s);
 }
 
 function planBlocker(s: GameState, c: Crew, job: JobId): string | null {
@@ -117,8 +124,7 @@ export type Stock = 'parts' | 'goods' | 'food';
 
 export function freeSpace(s: GameState, key: Stock): number {
   const cap = getDerived(s)[`${key}Cap`];
-  const incoming = s.crew.reduce((sum, c) => sum + c.carrying[key], 0);
-  return Math.max(0, cap - s[key] - incoming);
+  return Math.max(0, cap - s[key]);
 }
 
 export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
@@ -133,6 +139,8 @@ export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
     const why = homeBlocked(s, c, job);
     if (why) return why;
   }
+  if (job === 'fountain' && fountainDrained(s)) return 'Drained until ' + fountainReopening(s);
+  if (inventoryStores.some((store) => job === store.job && countingStock(s, store.room))) return 'Inventory until morning';
   const closed = (id: string) => !originalStoreOpen(s, LAYOUT.roomIndex[id]);
   switch (job) {
     case 'samples':
@@ -148,12 +156,12 @@ export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
       if (!freeSpace(s, 'goods')) return 'Goods storage full';
       break;
     case 'kiosk':
-      if (!s.business.kiosk) return 'Lease the kiosk first (Work tab)';
+      if (!s.business.kiosk) return 'Kiosk not leased';
       if (s.goods < 1) return 'No goods to sell';
       break;
     case 'popup': {
-      if (s.business.popupRoom < 0) return 'Open a pop-up first (Work tab)';
-      if (s.goods < 1) return 'Out of Goods · Tinker or raid the stockroom';
+      if (s.business.popupRoom < 0) return 'No pop-up';
+      if (s.goods < 1) return 'No goods to sell';
       break;
     }
     case 'returns':
@@ -186,9 +194,9 @@ export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
     case 'zalez':
       if (closed('zalez')) return 'Charm has closed';
       if ((s.pools.zalez ?? 0) <= 0) return 'Already cleaned out';
-      if (!s.objects.some((o) => o.type === 'rope' && LAYOUT.roomAt[idx(o.x, o.y)] === LAYOUT.roomIndex['zalez']))
+      if (!charmRope(s))
         return 'Needs a Rope Drop into Charm';
-      if ((s.flags.blackoutUntil ?? 0) <= s.time) return 'Motion sensors live';
+      if ((s.flags.blackoutUntil ?? 0) <= s.time) return LIVE_SENSORS;
       break;
     case 'breakers':
       if ((s.flags.blackoutUntil ?? 0) > s.time) return 'Power is already out';
@@ -297,8 +305,6 @@ function resumeThought(c: Crew) {
   delete c.resumeThought;
 }
 
-const HAUL_KINDS = ['cash', 'food', 'parts', 'goods'] as const;
-
 function bankCash(s: GameState, c: Crew, amount: number, job: JobId): number {
   const got = Math.max(0, Math.round(amount));
   if (!got) return 0;
@@ -321,7 +327,7 @@ const LEVEL_UP_LINE: Record<'stealth' | 'charm' | 'handy', (name: string, n: num
   handy: (name, n) => `${name} can fix half this mall with a butter knife now. Handy ${n}.`,
 };
 
-function gainXp(s: GameState, c: Crew, st: 'stealth' | 'charm' | 'handy', minutes: number) {
+export function gainXp(s: GameState, c: Crew, st: 'stealth' | 'charm' | 'handy', minutes: number) {
   c.xp ??= { stealth: 0, charm: 0, handy: 0 };
   if (c[st] >= 5) return;
   c.xp[st] += minutes;
@@ -335,13 +341,13 @@ function gainXp(s: GameState, c: Crew, st: 'stealth' | 'charm' | 'handy', minute
   }
 }
 
-function haulBubble(s: GameState, c: Crew, before: Carry, cashGained = 0) {
+function rewardBubble(s: GameState, c: Crew, before: Pick<GameState, Stock>, cashGained: number) {
   if ((c.bubble?.until ?? 0) > s.time + 7) return;
   const parts: string[] = [];
   if (cashGained > 0) parts.push(`+$${cashGained}`);
-  for (const k of HAUL_KINDS) {
-    const diff = c.carrying[k] - before[k];
-    if (diff > 0) parts.push(k === 'cash' ? `+$${diff}` : `+${diff} ${k}`);
+  for (const k of ['food', 'parts', 'goods'] as const) {
+    const diff = s[k] - before[k];
+    if (diff > 0) parts.push(`+${diff} ${k}`);
   }
   if (parts.length) c.bubble = { text: parts.join(' '), until: s.time + 8, tone: 'happy' };
 }
@@ -374,42 +380,19 @@ function faceNearbyFixture(c: Crew) {
   if (best) c.facing = Math.atan2(best.y - c.y, best.x - c.x);
 }
 
-function deposit(s: GameState, c: Crew) {
-  const d = getDerived(s);
-  const k = c.carrying;
-  if (!k.cash && !k.food && !k.parts && !k.goods) return;
-  const parts: string[] = [];
-  if (k.cash) {
-    earn(s, k.cash);
-    c.earned += k.cash;
-    parts.push(`$${k.cash.toFixed(0)}`);
-  }
-  const room = (cur: number, cap: number, add: number) => Math.max(0, Math.min(add, cap - cur));
-  const food = room(s.food, d.foodCap, k.food);
-  const partsIn = room(s.parts, d.partsCap, k.parts);
-  const goods = room(s.goods, d.goodsCap, k.goods);
-  s.food += food;
-  s.parts += partsIn;
-  s.goods += goods;
-  if (k.food) parts.push(`${k.food} food`);
-  if (k.parts) parts.push(`${k.parts} parts`);
-  if (k.goods) parts.push(`${k.goods} goods`);
-  const lost = k.food - food + (k.parts - partsIn) + (k.goods - goods);
-  log(s, `${c.name} brought home ${parts.join(', ')}${lost ? ` (${lost} wasted: stash full)` : ''}.`, 'good', { x: Math.floor(c.x),
-    y: Math.floor(c.y), layer: 1 });
-  sfx(s, k.cash ? 'cash' : 'coin');
-  c.carrying = { cash: 0, food: 0, parts: 0, goods: 0 };
-}
-
 function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: number } {
-  const k = c.carrying;
   const take = (pool: string, want: number) => {
     const got = Math.min(s.pools[pool] ?? 0, want);
     s.pools[pool] = (s.pools[pool] ?? 0) - got;
     return got;
   };
-  const pack = (key: Stock, amount: number) => {
-    k[key] += Math.min(freeSpace(s, key), amount);
+  const store = (key: Stock, amount: number) => {
+    s[key] += Math.min(freeSpace(s, key), amount);
+  };
+  const collectFromPool = (key: Stock, amount: number) => {
+    const got = take(job, Math.min(freeSpace(s, key), amount));
+    s[key] += got;
+    return got;
   };
   const stealthy = 1.3 - stat(s, c, 'stealth') * 0.15;
   const shrinkage = (roomId: string, amt: number) =>
@@ -433,6 +416,11 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       const raw = take('fountain', rollCash('fountain'));
       const got = bank(raw);
       s.stats.fountainCash += got;
+      const night = nightKey(s);
+      if (s.flags.lastFishingNight !== night) {
+        s.flags.fishingStreak = s.flags.lastFishingNight === night - 1 ? (s.flags.fishingStreak ?? 0) + 1 : 1;
+        s.flags.lastFishingNight = night;
+      }
       if (s.time >= (s.flags.pretzelWheel ?? Infinity) + 2 * 1440) {
         delete s.flags.pretzelWheel;
         log(s, `${c.name} fished a wheel out of the fountain. It still had pretzel salt in the spokes.`, 'info', { ...LAYOUT.spots.fountain,
@@ -445,12 +433,12 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
     }
     case 'dumpster': {
       const got = take('dumpster', rand(s).int(DUMPSTER.food.min, DUMPSTER.food.max));
-      pack('food', got);
-      if (rand(s).chance(skill.salvage)) pack('parts', DUMPSTER.parts);
+      store('food', got);
+      if (rand(s).chance(skill.salvage)) store('parts', DUMPSTER.parts);
       return { more: got > 0, cash: 0 };
     }
     case 'vending': {
-      pack('food', take('vending', VENDING.food));
+      store('food', take('vending', VENDING.food));
       bank(rand(s).int(VENDING.cash.min, VENDING.cash.max) + skill.jiggle);
       return { more: (s.pools.vending ?? 0) > 0, cash: banked };
     }
@@ -463,19 +451,17 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       return { more: raw > 0, cash: banked };
     }
     case 'radiohut': {
-      const got = take('radiohut', Math.min(freeSpace(s, 'parts'), radioParts(s, c)));
-      pack('parts', got);
-      if (got && freeSpace(s, 'goods') >= RADIO_BONUS.goods && rand(s).chance(RADIO_BONUS.chance)) pack('goods', RADIO_BONUS.goods);
+      const got = collectFromPool('parts', radioParts(s, c));
+      if (got && freeSpace(s, 'goods') >= RADIO_BONUS.goods && rand(s).chance(RADIO_BONUS.chance)) store('goods', RADIO_BONUS.goods);
       shrinkage('radiohut', 0.036 * got);
       return { more: got > 0, cash: 0 };
     }
     case 'pallets': {
-      k.parts += take('pallets', Math.min(freeSpace(s, 'parts'), rand(s).int(PALLET_PARTS.min, PALLET_PARTS.max) + skill.pallets));
+      collectFromPool('parts', rand(s).int(PALLET_PARTS.min, PALLET_PARTS.max) + skill.pallets);
       return { more: (s.pools.pallets ?? 0) > 0, cash: 0 };
     }
     case 'stockroom': {
-      const got = take('stockroom', Math.min(STOCKROOM_GOODS, freeSpace(s, 'goods')));
-      pack('goods', got);
+      const got = collectFromPool('goods', STOCKROOM_GOODS);
       if (got) {
         const reason = 'Stockroom counts are off';
         if (!s.tally.suspicion[reason]) transmit(s, 'security', 'Stockroom count came up short. Give the loading dock another pass.');
@@ -486,11 +472,11 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
     case 'lostfound': {
       take('lostfound', 1);
       const r = rand(s).next();
-      if (r < 0.4) pack('goods', LOST_FOUND.goods);
+      if (r < 0.4) store('goods', LOST_FOUND.goods);
       else if (r < 0.7) {
         bank(rand(s).int(LOST_FOUND.minCash, LOST_FOUND.maxCash));
         sfx(s, 'cash');
-      } else if (r < 0.85) pack('parts', LOST_FOUND.parts);
+      } else if (r < 0.85) store('parts', LOST_FOUND.parts);
       raiseSuspicion(s, 0.55 * stealthy, 'Lost & Found items missing');
       return { more: (s.pools.lostfound ?? 0) > 0, cash: banked };
     }
@@ -509,8 +495,7 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       return { more: true, cash: banked };
     }
     case 'samples': {
-      const got = take('samples', Math.min(freeSpace(s, 'food'), skill.samples));
-      pack('food', got);
+      const got = collectFromPool('food', skill.samples);
       return { more: got > 0, cash: 0 };
     }
     case 'boundaries': {
@@ -584,13 +569,12 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
     case 'zalez': {
       if (!s.score || !take('zalez', 1)) return { more: false, cash: 0 };
       const got = bank(rollCash('zalez'));
-      pack('goods', s.score.goods);
+      store('goods', s.score.goods);
       s.score = null;
       s.flags.zalezHit = 1;
       remember(s, 'score', 'The Charm job', 12, 3);
-      moment(s, 'heist', `${c.name} lifted $${got.toLocaleString()} in diamonds`, 'The case is empty. Time to go.');
-      c.bubble = { text: `+$${got}`, until: s.time + 10, tone: 'happy' };
-      log(s, `${c.name} emptied a display case at Charm Diamond Centres for $${got.toLocaleString()}. Now get out.`, 'good', {
+      moment(s, 'heist', `${c.name} lifted $${got.toLocaleString()} in diamonds`, 'The case is empty.');
+      log(s, `${c.name} emptied a display case at Charm Diamond Centres for $${got.toLocaleString()}.`, 'good', {
         x: Math.floor(c.x),
         y: Math.floor(c.y),
         layer: 0,
@@ -605,9 +589,8 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       s.flags.blackoutUntil = s.time + skill.blackout;
       markDirty(s);
       moment(s, 'blackout', `${c.name} threw the breaker`, 'Cameras and sensors are off for ' + skill.blackout + ' minutes.');
-      pa(s, 'Attention: power fault in the north wing. Security cameras and sensors are offline.');
-      log(s, `${c.name} threw the main breaker in Electrical. Cameras and Charm's sensors are dark for ${skill.blackout} minutes.`, 'good',
-        { x: 38, y: 1, layer: 0 });
+      pa(s, 'Attention staff. Power fault in the north wing.');
+      log(s, `${c.name} threw the main breaker in Electrical.`, 'good', { x: 38, y: 1, layer: 0 });
       c.bubble = { text: 'LIGHTS OUT', until: s.time + 10, tone: 'happy' };
       sfx(s, 'alert');
       return { more: false, cash: 0 };
@@ -616,8 +599,8 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       if (!s.score || s.score.usesLeft <= 0) return { more: false, cash: 0 };
       const sc = s.score;
       const got = bank(scoreCash(s, c, sc));
-      if (sc.goods) pack('goods', sc.goods);
-      if (sc.parts) pack('parts', sc.parts);
+      if (sc.goods) store('goods', sc.goods);
+      if (sc.parts) store('parts', sc.parts);
       sc.usesLeft--;
       remember(s, 'score', sc.name, 7);
       raiseSuspicion(s, 1.5, sc.name);
@@ -957,10 +940,11 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
   const working = c.state === 'working' || c.state === 'toWork';
   const derived = getDerived(s);
   if (c.state === 'sleeping') {
-    let bedBonus = c.bedId < 0 ? 7 : derived.nookOf.get(c.bedId) === 'bunkroom' ? 14 * NOOK_SLEEP_SPEED : 14;
-    bedBonus *= moodRestMult(s);
-    if (derived.nookSet.has('spa')) bedBonus *= 1.4;
-    c.energy = Math.min(100, c.energy + (bedBonus * (has(c, 'lightsleeper') ? 1.3 : 1) * dt) / 60);
+    let energyPerHour = 14 * moodRestMult(s);
+    if (derived.nookOf.get(c.bedId) === 'bunkroom') energyPerHour *= NOOK_SLEEP_SPEED;
+    if (derived.nookSet.has('spa')) energyPerHour *= 1.4;
+    if (has(c, 'lightsleeper')) energyPerHour *= 1.3;
+    c.energy = Math.min(100, c.energy + energyPerHour * dt / 60);
   } else {
     let drain = working ? 6 : 4.2;
     if (night && has(c, 'nightowl')) drain *= 0.6;
@@ -982,7 +966,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
   }
 
   // Never take a detour through the mall to hide. Even a one-tile home
-  // has somewhere to duck, and hiding costs no job assignment or loot.
+  // has somewhere to duck without giving up a job assignment.
   if (c.layer === 1 && s.inspections.some((i) => i.state === 'climbing')) {
     if (c.state !== 'evacuating') {
       const dale = activeDale(s);
@@ -1027,10 +1011,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
           sendCrewHome(s, c, source ? `${source.name} is coming. Backing off` : 'Too exposed. Backing off');
         }
         moveAgent(c, crewSpeed(c) * 1.3, dt);
-        if ((c.layer as number) === 1) {
-          deposit(s, c);
-          c.state = 'idle';
-        }
+        if ((c.layer as number) === 1) c.state = 'idle';
         return;
       }
       if (!c.hiding) {
@@ -1102,10 +1083,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
       c.camWait = Math.max(0, c.camWait - dt);
       resumeThought(c);
     }
-    if (prevLayer === 0 && c.layer === 1) {
-      lastHome(s, c);
-      deposit(s, c);
-    }
+    if (prevLayer === 0 && c.layer === 1) lastHome(s, c);
     if (!arrived) {
       c.timer += dt;
       if (c.timer > 30) {
@@ -1205,9 +1183,13 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
           c.useObj = -1;
           return decide(s, c);
         }
-        const before = { ...c.carrying };
+        const before = { food: s.food, parts: s.parts, goods: s.goods };
         const { more, cash } = doCycle(s, c, job);
         if (c.state !== 'working') return; // A return can trigger an immediate arrest.
+        if (c.layer === 0 && JOB[job].shift === 'day') {
+          c.firstFloorShift ??= dayOf(s.time);
+          if (dayOf(s.time) > c.firstFloorShift) c.regularOnFloor = true;
+        }
         if (c.layer === 0 && JOB[job].shift === 'night') c.workedNight = nightKey(s);
         if (job === 'breakers' || (isTipJob(job) && !more)) {
           for (const bat of s.crew) {
@@ -1216,7 +1198,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
             delete bat.nightOrder;
           }
         }
-        haulBubble(s, c, before, cash);
+        rewardBubble(s, c, before, cash);
         if (!more || planJob(s, c) !== job) {
           c.useObj = -1;
           return decide(s, c);
@@ -1322,7 +1304,6 @@ function escaped(s: GameState, c: Crew) {
   c.detect = 0;
   c.climb = 0;
   c.timer = 0;
-  deposit(s, c);
   log(s, `${c.name} made it back up. That was close.`, 'warn', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
   sfx(s, 'escape');
   for (const n of s.npcs)
@@ -1350,7 +1331,6 @@ export function crewCaught(s: GameState, c: Crew, byName: string,
   c.path = [];
   c.moving = false;
   c.climb = 0;
-  c.carrying = { cash: 0, food: 0, parts: 0, goods: 0 };
   c.detect = 0;
   c.bedId = -1;
   c.heat = HEAT_AFTER_ARREST;
@@ -1365,20 +1345,19 @@ export function crewCaught(s: GameState, c: Crew, byName: string,
   const bail = Math.round((80 + s.crew.length * 20 + levelOf(s) * 25) * (1 + prior * 0.75));
   const holdHours = BAIL_HOURS + Math.min(24, prior * 8);
   const repeatNote = prior > 0
-    ? `\n\nThe desk sergeant knows ${c.name} by name now—bail is steeper and holding takes ${holdHours} hours.`
+    ? `\n\nThe desk sergeant knows ${c.name} by name now.`
     : '';
   s.modals.push({
     id: s.nextId++,
     title: `${c.name} got caught`,
     art: 'caught',
     data: { crewId: c.id },
-    body:
-      `${story} ${c.name} didn't say a word about the ceiling.${repeatNote}\n\nPost bail and they're out in ${holdHours} hours. Or let them sit it out in county for five days.`,
+    body: `${story} ${c.name} didn't say a word about the ceiling.${repeatNote}`,
     choices: [
-      { label: `Post bail ($${bail})`, action: { type: 'bail' as const, crewId: c.id, cash: bail, hours: holdHours },
-        disabled: s.cash < bail ? `$${Math.ceil(bail - s.cash)} short` : undefined },
-      { label: 'Let them sit it out (5 days)', action: { type: 'wait' as const, crewId: c.id } },
-      ...(s.crew.length > 1 ? [{ label: 'Cut them loose', action: { type: 'cut' as const, crewId: c.id } }] : []),
+      { label: `Post bail · $${bail} · ${holdHours} hours`, action: { type: 'bail' as const, crewId: c.id, cash: bail, hours: holdHours },
+        disabled: s.cash < bail ? 'Not enough cash' : undefined },
+      { label: 'Wait five days', action: { type: 'wait' as const, crewId: c.id } },
+      ...(s.crew.length > 1 ? [{ label: `Drop ${c.name} from the crew for good`, action: { type: 'cut' as const, crewId: c.id } }] : []),
     ],
   });
 }
@@ -1414,7 +1393,7 @@ export function heatTick(s: GameState, c: Crew, rate: number, dt: number) {
   const before = c.heat;
   addHeat(c, rate * (rate > 0 ? heatGainMult(s, c) : 1) * dt);
   if (before < HEAT_WARNING && c.heat >= HEAT_WARNING)
-    log(s, `Security pinned ${c.name}'s photo behind the desk. Lay low or work the kiosk before Officer Dana makes an arrest.`, 'bad', {
+    log(s, `Security pinned ${c.name}'s photo behind the desk. Arrest at 100 Heat.`, 'bad', {
       x: Math.floor(c.x),
       y: Math.floor(c.y),
       layer: 0,

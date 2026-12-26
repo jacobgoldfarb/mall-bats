@@ -35,11 +35,9 @@ export interface AppState {
   renderer: Renderer | null;
   logOpen: boolean;
   pagerBuzzUntil: number;
-  announcement: { text: string; until: number } | null;
   pagerView: { id?: number } | null;
   objectiveOpen: boolean;
-  report?: 'mood' | 'security' | 'stock';
-  levelsOpen: boolean;
+  report?: 'mood' | 'security' | 'stock' | 'levels';
   crewExpanded: number | null;
   follow: number | null;
   closeCall: number | null;
@@ -93,10 +91,8 @@ export const app: AppState = {
   renderer: null,
   logOpen: false,
   pagerBuzzUntil: 0,
-  announcement: null,
   pagerView: null,
   objectiveOpen: true,
-  levelsOpen: false,
   crewExpanded: null,
   follow: null,
   closeCall: null,
@@ -133,6 +129,13 @@ export function toast(text: string, tone: Toast['tone'] = 'info', ms = 2600, art
 }
 
 let overlayBeforePowerFocus: Overlay | null = null;
+
+export function toggleOverlay(overlay: Overlay) {
+  overlayBeforePowerFocus = null;
+  app.view.overlay = app.view.overlay === overlay ? 'none' : overlay;
+  if (app.view.overlay === 'power') app.view.layer = 1;
+  refresh();
+}
 
 function focusPowerFor(type: BuildId | null) {
   const def = type && BUILD[type];
@@ -210,7 +213,7 @@ export function resetView() {
     app.follow =
       null;
   app.jobsShift = null;
-  app.levelsOpen = app.logOpen = app.auctionOpen = false;
+  app.logOpen = app.auctionOpen = false;
   app.buildCategory = 'structure';
   app.buildOpen = app.objectiveOpen = true;
 }

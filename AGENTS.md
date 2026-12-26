@@ -2,6 +2,20 @@
 
 Read README.md first. Follow CLAUDE.md for project checks and docs/VOICE.md for any player-facing writing.
 
+## Design for the next agent
+
+Start with [the mechanics index](docs/MECHANICS.md). An agent should be able to find a mechanic’s entry point, follow the rule to its outcome and reproduce it with a focused check. When you add or move a mechanic, name the relevant function or definition and its check in the index.
+
+Apply these ideas from Robert Nystrom’s *Game Programming Patterns* where they make a change easier to follow.
+
+- **Keep engine and rules separate.** Put reusable timing, movement and search algorithms in `src/game/engine/`. Keep game rules with the mechanic. For example, `world.ts` decides which routes a Bat can take.
+- **Type Object.** When variants differ by values, group those values in a typed definition like `JOB`. If adding one inspector requires editing several parallel switches, bring the differences together. Use a named function for genuinely different behavior.
+- **State.** Represent mutually exclusive phases with one state field. Keep the transition and its one-time effects together. Check what happens when a save resumes mid-phase.
+- **Command.** Route player actions from the UI, bots and replays through `execute`. Keep the whole action together, including costs and rewards. A drag is one action.
+- **Share the rule.** Have previews and outcomes call the same simulation code. For inspections, draw the tiles from `forecastInspection`. Test that the predicted loss matches what `revealInspection` removes when nothing intervenes.
+
+Prefer a local function or table while it stays easy to follow. Introduce an abstraction when you can name the duplication or coupling it removes.
+
 ## Keep changes easy to review
 
 - Keep tuning values near the rule they affect. Use names that show units when timing, rates or distances could be ambiguous.

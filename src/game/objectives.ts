@@ -14,7 +14,7 @@ const deckCount = (s: GameState) => s.deck.reduce((a, b) => a + Number(!!b), 0);
 export const GUIDE_LEN = 4;
 
 export const OBJECTIVES: Objective[] = [
-  { text: 'Lay 6 deck tiles', hint: 'Build menu (B), Plywood Deck. Drag out from the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
+  { text: 'Lay 6 deck tiles', hint: 'Build (B) · Plywood Deck. Start at the hatch.', reward: 10, done: (s) => deckCount(s) >= 6 },
   { text: 'Set up a bed', hint: 'Place a Sleeping Bag on a deck. Any bed counts.', reward: 5,
     done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
   {
@@ -25,31 +25,31 @@ export const OBJECTIVES: Objective[] = [
   },
   {
     text: 'Power a Clip Lamp',
-    hint: 'Build a Power Splice nearby. The room below gets the bill.',
+    hint: 'Power Splice · Build (B) → Base.',
     reward: 10,
     done: (s) => s.objects.some((o) => o.type === 'lamp' && o.powered),
   },
   {
     text: 'Recruit a second Bat',
-    hint: 'Build a second bed, then welcome a visitor at the ladder.',
+    hint: 'When someone asks to move in, press P and choose Reply.',
     reward: 15,
     done: (s) => s.crew.length >= 2,
   },
   {
     text: 'Craft goods at a Workbench',
-    hint: 'At Level 4, build a Workbench over a loud store and assign a Bat to Tinker.',
+    hint: 'Tinker at a powered Workbench.',
     reward: 25,
     done: (s) => s.stats.goodsCrafted > 0,
   },
   {
     text: 'Get through a ceiling inspection',
-    hint: 'The Bats hide on their own. Crates keep Dale from seeing past them.',
+    hint: 'The Bats hide on their own.',
     reward: 25,
     done: (s) => s.stats.inspections > 0,
   },
   {
     text: 'Lease the Phone Charmz Kiosk',
-    hint: 'At Level 6, open the Work tab in Build to lease a cart and sell goods by day.',
+    hint: 'Build (B) → Work.',
     reward: 50,
     done: (s) => s.business.kiosk,
   },

@@ -19,7 +19,7 @@ export function upgradeObject(s: GameState, o: Placed): string | null {
   s.cash -= up.cash;
   s.parts -= up.parts;
   o.upgraded = true;
-  log(s, `Upgraded ${BUILD[o.type].name} (${up.name}). ${up.desc}`, 'good', { x: o.x, y: o.y, layer: 1 });
+  log(s, `${BUILD[o.type].name} · ${up.name} installed.`, 'good', { x: o.x, y: o.y, layer: 1 });
   sfx(s, 'build');
   return null;
 }
@@ -68,12 +68,18 @@ export function placeObject(s: GameState, type: BuildId, x: number, y: number, f
     if (LAYOUT.ceilingKind.every((k, i) => k !== C_OPEN || i === hatch || !!s.deck[i])) unlock(s, 'WALL_TO_WALL');
     return null;
   }
-  const nooksBefore = getDerived(s).nooks.length;
-  const obj = addObject(s, type, x, y, flipped && canRotate(type));
-  afterPlacement(s, obj, nooksBefore);
+  installObject(s, type, x, y, flipped);
   if (type === 'out_of_order' && onPatrolRoute(x + 0.5, y + 0.5))
     log(s, "Security walks right past this camera. The bag won't last long.", 'warn', { x, y, layer: 0 });
   return null;
+}
+
+// Purchases and gifts can both complete a room or a Bat's wish.
+export function installObject(s: GameState, type: BuildId, x: number, y: number, flipped = false) {
+  const nooksBefore = getDerived(s).nooks.length;
+  const obj = addObject(s, type, x, y, flipped && canRotate(type));
+  afterPlacement(s, obj, nooksBefore);
+  return obj;
 }
 
 export function rotateObject(o: Placed) {
@@ -214,7 +220,7 @@ function afterPlacement(s: GameState, { id, type, x, y }: Placed, nooksBefore: n
   const { nooks } = getDerived(s);
   const formed = nooks.find((n) => n.members.some((m) => m.id === id));
   if (formed && nooks.length > nooksBefore) {
-    log(s, `${formed.def.name} is set up. ${formed.def.bonus}.`, 'good', { x, y, layer: 1 });
+    log(s, `${formed.def.name} is set up.`, 'good', { x, y, layer: 1 });
     sfx(s, 'good');
   }
   if (type === 'pc' && LAYOUT.roomAt[idx(x, y)] === LAYOUT.roomIndex['ebgamez'] && originalStoreOpen(s, LAYOUT.roomIndex.ebgamez)

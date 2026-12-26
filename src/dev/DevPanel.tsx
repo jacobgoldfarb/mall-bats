@@ -5,11 +5,12 @@ import { SPEEDS, app, focusTile, refresh, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import type { Cue } from '../audio/score';
 import type { Tape } from '../audio/tapes';
-import { LEVELS, SUSPICION_LEVELS } from '../game/defs';
+import { coverState, HEAT_NOTICED, HEAT_WANTED } from '../game/crew';
+import { levelsFor, SUSPICION_LEVELS } from '../game/defs';
 import { closeStore, devEvents } from '../game/events';
 import { HIJINX_KEYS } from '../game/hijinx';
 import { auctionBid, suspicionLevel } from '../game/ops';
-import type { Difficulty, GameState, InspectionKind } from '../game/state';
+import type { Crew, Difficulty, GameState, InspectionKind } from '../game/state';
 import { dayOf, formatClock, formatDate, phaseAt, seasonName, type Phase } from '../game/time';
 import { markDirty } from '../game/world';
 import { startGame } from '../ui/App';
@@ -441,9 +442,9 @@ function StateTab({ s }: { s: GameState }) {
         <NumField label="Misery" value={s.miserable} step={1} onSet={res('miserable')} hint="18 = someone quits" />
         <NumField label="Mall hp" value={s.mallHealth} step={0.05} onSet={res('mallHealth')} hint="lowers the bid" />
       </Section>
-      <Section title={`Level ${s.level}: ${LEVELS[s.level - 1].title}`}>
+      <Section title={`Level ${s.level}: ${levelsFor(s)[s.level - 1].title}`}>
         <div class="dev-seg">
-          {LEVELS.map((l, i) => (
+          {levelsFor(s).map((l, i) => (
             <button class={`btn small ${s.level === i + 1 ? 'on' : 'ghost'}`} title={`${l.title} ($${l.earned})`}
               onClick={act((x) => A.setLevel(x, i + 1))}
             >
@@ -577,32 +578,87 @@ function TimeTab({ s, run }: { s: GameState; run: (label: string, fn: (p: (n: nu
 
 let addArchetype = '';
 
+function BatEditor({ c }: { c: Crew }) {
+  const state = (action: A.BatAction) => act((s) => A.setBatState(s, c, action));
+  const setHeat = (value: number) => A.setBatStat(c, 'heat', value);
+  const unlock = (key: 'noHeat' | 'fullEnergy') => act(() => setCheat(key, false));
+  return (
+    <div class="dev-bat-editor">
+      {dev.cheats.noHeat
+        ? <Btn label="Disable crew Heat lock" onClick={unlock('noHeat')} />
+        : (
+          <>
+            <NumField label="Heat" value={c.heat} step={5} hint={coverState(c)} onSet={setHeat} />
+            <div class="dev-seg">
+              <Btn label="0" onClick={act(() => setHeat(0))} />
+              <Btn label="5 · Bar" onClick={act(() => setHeat(5))} />
+              <Btn label={`${HEAT_NOTICED} · Noticed`} onClick={act(() => setHeat(HEAT_NOTICED))} />
+              <Btn label={`${HEAT_WANTED} · Wanted`} onClick={act(() => setHeat(HEAT_WANTED))} />
+              <Btn label="100" onClick={act(() => setHeat(100))} />
+            </div>
+          </>
+        )}
+      {dev.cheats.fullEnergy
+        ? <Btn label="Disable crew Energy lock" onClick={unlock('fullEnergy')} />
+        : <NumField label="Energy" value={c.energy} step={10} onSet={(v) => A.setBatStat(c, 'energy', v)} />}
+      <NumField label="Detect %" value={c.detect * 100} step={10} onSet={(v) => A.setBatStat(c, 'detect', v / 100)} />
+      <NumField label="Stealth" value={c.stealth} onSet={(v) => A.setBatStat(c, 'stealth', v)} />
+      <NumField label="Charm" value={c.charm} onSet={(v) => A.setBatStat(c, 'charm', v)} />
+      <NumField label="Handy" value={c.handy} onSet={(v) => A.setBatStat(c, 'handy', v)} />
+      <div class="dev-row">
+        {c.state === 'away'
+          ? <Btn label="Release" onClick={state('release')} />
+          : (
+            <>
+              <Btn label="Idle at hatch" title="Teleport home" onClick={state('home')} />
+              <Btn label="Call off" title="Rest for this shift" onClick={state('recall')} />
+              {c.layer === 0 && <Btn label="Flee" onClick={state('flee')} />}
+              <Btn label="Caught" title="Trigger arrest and bail" onClick={state('caught')} />
+            </>
+          )}
+      </div>
+    </div>
+  );
+}
+
 function CrewTab({ s }: { s: GameState }) {
+  const [editing, setEditing] = useState<number | null>(null);
+  const toggleEditor = (id: number) => {
+    if (editing === id) return setEditing(null);
+    setEditing(id);
+    app.view.selectedCrew = app.crewExpanded = id;
+    refresh();
+  };
   return (
     <>
       <Section title={`Crew (${s.crew.length})`}>
+        <Btn label={app.paused ? 'Resume' : 'Pause'} onClick={() => ((app.paused = !app.paused), refresh())} />
         <div class="dev-crew">
           {s.crew.map((c) => (
-            <div class="dev-bat">
-              <button
-                class="dev-bat-name"
-                title="Select and center on this Bat"
-                onClick={() => {
-                  app.view.selectedCrew = c.id;
-                  app.crewExpanded = c.id;
-                  focusTile(Math.floor(c.x), Math.floor(c.y), c.layer);
-                  refresh();
-                }}
-              >
-                <b>{c.name}</b> <small>{c.archetype}</small>
-                <br />
-                <small>
-                  {c.state} · {c.layer ? 'ceiling' : 'mall'} · E{Math.round(c.energy)} · H{Math.round(c.heat)}
-                </small>
-              </button>
-              <Btn label="E↑" title="Full energy" onClick={act(() => void (c.energy = 100))} />
-              <Btn label="H↓" title="Zero heat" onClick={act(() => void (c.heat = 0))} />
-              <Btn label="×" tone="danger" title="Remove from crew" onClick={act((x) => A.removeBat(x, c.id))} />
+            <div key={c.id}>
+              <div class="dev-bat">
+                <button
+                  class="dev-bat-name"
+                  title="Select and center on this Bat"
+                  onClick={() => {
+                    app.view.selectedCrew = c.id;
+                    app.crewExpanded = c.id;
+                    focusTile(Math.floor(c.x), Math.floor(c.y), c.layer);
+                    refresh();
+                  }}
+                >
+                  <b>{c.name}</b> <small>{c.archetype}</small>
+                  <br />
+                  <small>
+                    {c.state} · {c.layer ? 'ceiling' : 'mall'} · E{Math.round(c.energy)} · H{Math.floor(c.heat)}
+                  </small>
+                </button>
+                <Btn label={editing === c.id ? 'Done' : 'Edit'} onClick={() => toggleEditor(c.id)} />
+                <Btn label="E↑" title="Full energy" onClick={act(() => void (c.energy = 100))} />
+                <Btn label="H↓" title="Zero heat" onClick={act(() => void (c.heat = 0))} />
+                <Btn label="×" tone="danger" title="Remove from crew" onClick={act((x) => A.removeBat(x, c.id))} />
+              </div>
+              {editing === c.id && <BatEditor c={c} />}
             </div>
           ))}
         </div>
@@ -686,7 +742,7 @@ function EventsTab({ s }: { s: GameState }) {
       </Section>
       <Section title="Scripted (fire now, or warp to 1h before)">
         <div class="dev-script">
-          {devEvents.scripted().map((e) => (
+          {devEvents.scripted(s).map((e) => (
             <div class={`dev-script-row ${s.flags[`ev_${e.key}`] ? 'seen' : ''}`}>
               <span>
                 d{e.day} {String(e.hour).padStart(2, '0')}:00 <b>{e.key}</b>

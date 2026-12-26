@@ -1,22 +1,23 @@
 import { encodeChoice, type ChoiceAction } from './choices';
-import { closeDays } from './lastShift';
+import { closeDays, samClosureDay } from './lastShift';
 import { ARCHETYPES, JOB, TENANT_BY_ID, TRAITS, type JobId } from './defs';
-import { BAIL_HOURS, addCrew, bedCapacity, freeSpace, goTo, makeCandidate } from './crew';
+import { inventoryStores, fountainDrained, fountainReopening } from './rules/nightClosures';
+import { BAIL_HOURS, jobBlocked, addCrew, bedCapacity, freeSpace, goTo, makeCandidate } from './crew';
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
-import { FOOD_PRICE, addMood, moodReport, mealNeed, roommateEffect, roommateMood } from './needs';
+import { FOOD_PRICE, addMood, mealNeed, roommateEffect } from './needs';
+import { clearFriesAssignments } from './orders';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, GameState, NightScore, Visitor } from './state';
-import { AUCTION_DAY, dayOf, formatClock, formatDate, md } from './time';
-import { ACCESS_STAFF, getDerived, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
+import { AUCTION_DAY, campaignDay, startDay, dayOf, formatClock, formatDate, mallHours, md } from './time';
+import { ACCESS_STAFF, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
 
 const LADDER_DAYS = 3;
 
 export function recruitBlocked(s: GameState): string | null {
-  if (s.crew.length >= bedCapacity(s) + 1) return 'Build another bed first';
-  if (s.cash < Math.max(0, 3 - s.food) * FOOD_PRICE) return 'Needs 3 food';
+  if (s.cash < Math.max(0, 3 - s.food) * FOOD_PRICE) return 'Not enough cash for food';
   return null;
 }
 
@@ -25,27 +26,25 @@ export function showVisitor(s: GameState, v: Visitor) {
   const arch = ARCHETYPES.find((a) => a.id === c.archetype)!;
   const traits = c.traits.map((t) => `${TRAITS[t].name}: ${TRAITS[t].desc}`).join('\n');
   const short = Math.max(0, 3 - s.food);
-  const foodLabel = short ? `3 food: buy ${short} for $${short * FOOD_PRICE}` : '3 food';
+  const foodLabel = short ? `3 food · buy ${short} for $${short * FOOD_PRICE}` : '3 food';
   const crew = s.crew.filter((b) => b.state !== 'away');
   const ties = crew.flatMap((b) => {
     const link = roommateEffect(b, c);
     return link ? [b.name + ' · ' + link.text] : [];
   });
-  const mood = roommateMood([...crew, c]) - roommateMood(crew);
-  const bed = bedCapacity(s) > s.crew.length ? 'Bed available' : 'Sleeping on the floor';
+  const bed = bedCapacity(s) > crew.length ? 'Bed available' : 'Sleeping on the floor';
   const impact = [
     bed + ' · ' + mealNeed(s) + ' → ' + mealNeed(s, c) + ' food per meal',
-    'Mood forecast · ' + Math.round(moodReport(s, getDerived(s), c).target),
     ...ties,
-    ...(mood ? ['Roommates ' + (mood > 0 ? '+' : '') + mood + ' mood'] : []),
   ].join('\n');
-  const waits = `${c.name} will wait at the ladder until ${formatClock(v.until)} on ${formatDate(dayOf(v.until))}.`;
+  const waits = `At the ladder until ${formatClock(v.until)} on ${formatDate(dayOf(v.until))}.`;
+  const dots = (n: number) => '●'.repeat(n).padEnd(5, '○');
   pushModal(s, {
     title: `${c.name}, ${arch.title}`,
     art: 'recruit',
-    body: `${v.intro}\n\n"${c.bio}"\n\nStealth ${'●'.repeat(c.stealth)}${'○'.repeat(5 - c.stealth)}   Charm ${'●'.repeat(c.charm)}${
-      '○'.repeat(5 - c.charm)
-    }   Handy ${'●'.repeat(c.handy)}${'○'.repeat(5 - c.handy)}${traits ? `\n\n${traits}` : ''}\n\n${impact}\n${waits}`,
+    body: `${v.intro}\n\n"${c.bio}"\n\nStealth ${dots(c.stealth)}   Charm ${dots(c.charm)}   Handy ${dots(c.handy)}${
+      traits ? `\n\n${traits}` : ''
+    }\n\n${impact}\n${waits}`,
     data: { visitor: v.id },
     choices: [
       { label: `Welcome to the ceiling (${foodLabel})`, action: { type: 'recruit' as const, visitorId: v.id },
@@ -62,7 +61,7 @@ export function offerCandidate(s: GameState, c: Candidate, intro: string, referr
   const requests = [
     'hey. got room for one more up there? i’m by the ladder.',
     'earl said to try this number. can i crash with you guys?',
-    'i’ve got a sleeping bag. just need somewhere to put it. got space?',
+    'i can sleep on the floor. got space?',
     'it’s me by the ladder. can we talk about moving in?',
   ];
   v.pageId = phone(s, referral ? '555-0142' : c.name, referral ?? requests[dayOf(s.time) % requests.length], { ...LAYOUT.hatch, layer: 1 });
@@ -157,8 +156,8 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
       : (r.closingLine ?? `${name} has closed its doors.`));
   const why = brokeLease ? `${name} broke its lease. The manager blamed "the building."` : `${name} closed for good.`;
   const after = isOwner(s) ? `That's $${lostRent} a day in rent gone.` : `The developer's bid drops to $${auctionBid(s).toLocaleString()}.`;
-  moment(s, 'closed', `${name} closed`, s.flags.auctionKnown ? after : 'No more noise complaints. No more power, either.');
-  log(s, `${why} Nobody below to hear you, and no power to steal. ${after}`, 'warn', {
+  moment(s, 'closed', `${name} closed`, s.flags.auctionKnown ? after : 'Power disconnected.');
+  log(s, `${why} Power disconnected.`, 'warn', {
     x: Math.floor((r.x0 + r.x1) / 2),
     y: Math.floor((r.y0 + r.y1) / 2),
     layer: 1,
@@ -177,15 +176,18 @@ const FLICKER_MINUTES = 60;
 export const flickering = (s: GameState) => (s.flags.flickerUntil ?? 0) > s.time;
 
 interface Scripted {
-  day: number;
+  day: number | ((s: GameState) => number);
   hour: number;
   key: string;
   run: (s: GameState) => void;
 }
 
+const eventDay = (s: GameState, e: Scripted) => typeof e.day === 'number' ? e.day : e.day(s);
+const afterStart = (days: number, originalDays = days) => (s: GameState) => startDay(s) + (s.campaignVersion === 2 ? days : originalDays);
+
 const SCRIPT: Scripted[] = [
   {
-    day: 2,
+    day: afterStart(2),
     hour: 11,
     key: 'firstRecruit',
     run: (s) => {
@@ -194,25 +196,22 @@ const SCRIPT: Scripted[] = [
     },
   },
   {
-    day: 4,
+    day: afterStart(4),
     hour: 9,
     key: 'auction',
     run: (s) => revealAuction(s),
   },
   {
-    day: 6,
+    day: afterStart(6),
     hour: 23,
     key: 'garyIntro',
-    run: (s) =>
-      log(s,
-        'Tip: the night guard eats dinner alone in the Security Office. His name tag says GARY. He looks like a man who could use some fries.',
-        'info'),
+    run: (s) => log(s, 'The night guard ate dinner alone in the Security Office. His name tag said GARY.', 'info'),
   },
-  { day: 9, hour: 15, key: 'recruit2', run: offerRecruit },
-  { day: closeDays.samgroovy, hour: 9, key: 'closeSam', run: (s) => closeStore(s, 'samgroovy') },
-  { day: 16, hour: 20, key: 'recruit3', run: offerRecruit },
+  { day: afterStart(11, 9), hour: 15, key: 'recruit2', run: offerRecruit },
+  { day: samClosureDay, hour: 9, key: 'closeSam', run: (s) => closeStore(s, 'samgroovy') },
+  { day: afterStart(19, 16), hour: 20, key: 'recruit3', run: offerRecruit },
   {
-    day: 21,
+    day: afterStart(26, 21),
     hour: 7,
     key: 'grandma',
     run: (s) =>
@@ -242,7 +241,7 @@ const SCRIPT: Scripted[] = [
         'good');
     },
   },
-  { day: 34, hour: 13, key: 'recruit4', run: offerRecruit },
+  { day: afterStart(39, 34), hour: 13, key: 'recruit4', run: offerRecruit },
   { day: closeDays.blockbusted, hour: 9, key: 'closeBlock', run: (s) => closeStore(s, 'blockbusted') },
   {
     day: 40,
@@ -253,10 +252,10 @@ const SCRIPT: Scripted[] = [
       pa(s, 'Security note: Trainee Kyle shadows the night shift tonight. Welcome aboard, Kyle!');
     },
   },
-  { day: 47, hour: 15, key: 'fire', run: (s) => {
-    if (levelOf(s) >= 7) scheduleNear(s, 'fire', 'Annual fire code inspection.', 2);
+  { day: afterStart(44, 47), hour: 15, key: 'fire', run: (s) => {
+    if (levelOf(s) >= 7) scheduleNear(s, 'fire', 'Saw the annual inspection list.', 2);
   } },
-  { day: 50, hour: 8, key: 'cold', run: (s) => log(s, 'The ducts freeze at night now. The crew wants a Space Heater.', 'warn') },
+  { day: 50, hour: 8, key: 'cold', run: (s) => log(s, 'There was frost on the ducts this morning.', 'warn') },
   {
     day: 48,
     hour: 12,
@@ -268,7 +267,7 @@ const SCRIPT: Scripted[] = [
         'The new Mall Santa started today. The OLD Mall Santa is sitting in the food court, still in the suit, eating a pretzel and staring into the middle distance.',
       ),
   },
-  { day: 52, hour: 18, key: 'recruit5', run: offerRecruit },
+  { day: afterStart(49, 52), hour: 18, key: 'recruit5', run: offerRecruit },
   {
     day: 55,
     hour: 12,
@@ -280,7 +279,7 @@ const SCRIPT: Scripted[] = [
         body:
           "The mall is closed for Thanksgiving. The building is silent, except for Gary's radio playing the Lions game.\n\nThe crew is talking about family. Some have one. Some don't.",
         choices: [
-          { label: 'Throw a feast (10 food)', action: 'feast', disabled: s.food < 10 ? 'Needs 10 food' : undefined },
+          { label: 'Throw a feast (10 food)', action: 'feast', disabled: s.food < 10 ? 'Not enough food' : undefined },
           { label: 'Ramen as usual', action: 'ok' },
         ],
       }),
@@ -291,20 +290,19 @@ const SCRIPT: Scripted[] = [
     key: 'blackfriday',
     run: (s) => {
       pa(s, 'BLACK FRIDAY! Doors are OPEN! Doorbusters at Sears and Zellers! Please do not trample your fellow shoppers!');
-      moment(s, 'blackfriday', 'Black Friday', 'Nobody can hear you upstairs. Zellers shoppers will pay to skip the line.');
-      log(s, 'Black Friday. The mall is deafening. Nobody will hear a thing upstairs, and Zellers shoppers will pay cash to skip the line.',
-        'good');
+      moment(s, 'blackfriday', 'Black Friday', 'Zellers shoppers are paying to skip the line.');
+      log(s, 'The line at Zellers went twice around the fountain.', 'good');
     },
   },
   { day: closeDays.claire, hour: 9, key: 'closeClaire', run: (s) => closeStore(s, 'claire') },
-  { day: 64, hour: 14, key: 'recruit6', run: offerRecruit },
+  { day: afterStart(59, 64), hour: 14, key: 'recruit6', run: offerRecruit },
   {
     day: closeDays.kbtoyz,
     hour: 9,
     key: 'closeKB',
     run: (s) => {
       closeStore(s, 'kbtoyz');
-      if (levelOf(s) >= 6) scheduleNear(s, 'pest', 'Holiday pest control sweep.', 3);
+      if (levelOf(s) >= 6) scheduleNear(s, 'pest', 'Saw the holiday schedule.', 3);
     },
   },
   {
@@ -322,11 +320,9 @@ const SCRIPT: Scripted[] = [
     key: 'blackout',
     run: (s) => {
       s.flags.blackoutUntil = s.time + 8 * 60;
-      pa(s, 'Attention: rolling blackout. Emergency lighting only. Cameras are offline until morning.');
+      pa(s, 'Attention shoppers. Please follow the emergency lights.');
       moment(s, 'blackout', 'Blackout', 'Cameras and diamond sensors are down until morning.');
-      log(s,
-        "Blackout. The cameras are down tonight, nobody's meter is running, and Charm Diamond Centres' motion sensors are on the same grid.",
-        'good');
+      log(s, 'The mall went dark. The meters stopped spinning.', 'good');
     },
   },
   { day: closeDays.radiohut, hour: 9, key: 'closeRadio', run: (s) => closeStore(s, 'radiohut') },
@@ -344,7 +340,7 @@ const SCRIPT: Scripted[] = [
         body:
           'The mall is closed for Christmas. Through a loose ceiling tile you can see Gary in the Security Office, eating a microwave turkey dinner and watching A Christmas Story on a 9-inch TV.\n\nHe raises his fork to nobody. "Merry Christmas."',
         choices: [
-          { label: 'Leave him a real Christmas dinner (5 food)', action: 'xmasgary', disabled: s.food < 5 ? 'Needs 5 food' : undefined },
+          { label: 'Leave him a real Christmas dinner (5 food)', action: 'xmasgary', disabled: s.food < 5 ? 'Not enough food' : undefined },
           { label: 'Leave him be', action: 'ok' },
         ],
       });
@@ -374,14 +370,14 @@ export function revealAuction(s: GameState) {
     body:
       `The Daily Ledger, page B4:\n\n"The owners of Northgate Mall have defaulted on the mortgage. The property goes to public auction on Friday, December 31. Prestige Lifestyle Developers is expected to bid around $${
         auctionBid(s).toLocaleString()
-      }. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer on New Year's Eve, the mall is yours. Every store that closes before then drops their bid.`,
+      }. They plan to bulldoze it for luxury condos."\n\nYou read it twice. You look up at the ceiling.\n\nIf you have more cash than the developer at noon on New Year's Eve, the mall is yours.`,
     choices: [{ label: "Then I'm buying a mall.", action: 'ok' }],
   });
 }
 
 export function runScript(s: GameState, day: number, hour: number) {
   for (const e of SCRIPT) {
-    if (e.day !== day || e.hour !== hour) continue;
+    if (e.hour !== hour || eventDay(s, e) !== day) continue;
     const key = `ev_${e.key}` as const;
     if (s.flags[key]) continue;
     s.flags[key] = 1;
@@ -390,6 +386,7 @@ export function runScript(s: GameState, day: number, hour: number) {
 }
 
 interface RandomEvent {
+  setback?: boolean;
   key: string;
   weight: number | ((s: GameState) => number);
   hours?: [from: number, to: number];
@@ -408,7 +405,57 @@ const beforeHalloween = (s: GameState) => {
   return m === 10 && d >= 23 && d <= 29;
 };
 
+const SETBACK_GAP_MINUTES = 5 * 1440;
+const MAINTENANCE_NIGHTS = 2;
+const availableJob = (s: GameState, job: JobId) => s.crew.some((c) => c.state !== 'away' && !jobBlocked(s, c, job));
+
+function inventoryOptions(s: GameState) {
+  const day = dayOf(s.time);
+  return inventoryStores.filter(({ job, room }) =>
+    s.score?.room !== room && closeDays[LAYOUT.rooms[room].id] !== day + 1 && availableJob(s, job)
+  );
+}
+
+function eligibleEvent(s: GameState, e: RandomEvent) {
+  if (e.setback && ((s.flags.crackdownUntil ?? 0) > s.time || s.time - (s.flags.lastSetbackAt ?? -Infinity) < SETBACK_GAP_MINUTES))
+    return false;
+  return e.when(s);
+}
+
+function runEvent(s: GameState, e: RandomEvent, hour: number) {
+  if (e.setback) s.flags.lastSetbackAt = s.time;
+  e.run(s, hour);
+}
+
 const RANDOM_EVENTS: RandomEvent[] = [
+  {
+    key: 'inventory',
+    setback: true,
+    weight: 0.45,
+    hours: [13, 17],
+    when: (s) => !!mallHours(dayOf(s.time)) && inventoryOptions(s).length > 0,
+    run: (s) => {
+      const options = inventoryOptions(s);
+      if (!options.length) return;
+      const { room, job } = rand(s).pick(options);
+      s.pools[job] = 0;
+      s.flags.inventoryRoom = room;
+      s.flags.inventoryUntil = (dayOf(s.time) + 1) * 1440 + 360;
+      pa(s, `Attention staff. ${LAYOUT.rooms[room].name} will be taking inventory all night. Please leave the lights on.`);
+    },
+  },
+  {
+    key: 'maintenance',
+    setback: true,
+    weight: (s) => s.flags.lastFishingNight === dayOf(s.time) - 1 && (s.flags.fishingStreak ?? 0) >= 2 ? 0.65 : 0.2,
+    hours: [12, 16],
+    when: (s) => !!mallHours(dayOf(s.time)) && levelOf(s) >= 3 && s.score?.id !== 'charity' && availableJob(s, 'fountain'),
+    run: (s) => {
+      s.flags.fountainUntil = (dayOf(s.time) + MAINTENANCE_NIGHTS) * 1440 + 360;
+      s.pools.fountain = 0;
+      pa(s, `The Center Court fountain has been drained for cleaning. It reopens ${fountainReopening(s)}.`);
+    },
+  },
   {
     key: 'hijinx',
     weight: 2.5,
@@ -430,7 +477,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     key: 'garynap',
     weight: garyNapWeight,
     hours: [22, 23],
-    when: (s) => !s.gary.replaced,
+    when: (s) => !s.gary.replaced && (s.flags.patrolMapUntil ?? 0) <= s.time,
     run: (s) => {
       s.flags.garyAsleepUntil = s.time + GARY_NAP_HOURS * 60;
       phone(s, 'Night shift',
@@ -445,6 +492,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
   },
   {
     key: 'crackdown',
+    setback: true,
     weight: (s) => (beforeHalloween(s) ? 1.5 : 0.5),
     hours: [10, 11],
     when: (s) => s.crew.length > 1,
@@ -485,14 +533,15 @@ const RANDOM_EVENTS: RandomEvent[] = [
   },
   {
     key: 'pestRandom',
+    setback: true,
     weight: 0.3,
     when: (s) => levelOf(s) >= 6,
-    run: (s) => scheduleNear(s, 'pest', 'Routine pest inspection.', 1),
+    run: (s) => scheduleNear(s, 'pest', 'Routine check. Saw the work order.', 1),
   },
   {
     key: 'tip',
     weight: 1,
-    when: (s) => s.crew.length > 0,
+    when: (s) => s.crew.length > 0 && !fountainDrained(s),
     run: (s) => {
       const amt = rand(s).int(15, 45);
       earn(s, amt);
@@ -559,6 +608,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   },
   {
     id: 'charity',
+    when: (s) => !fountainDrained(s),
     name: 'Charity Wishing Well',
     desc: 'A Lions Club fundraiser filled the Center Court fountain with loonies.',
     stat: 'handy',
@@ -639,7 +689,7 @@ const SCORE_SPECS: ScoreSpec[] = [
 export function rollNightScore(s: GameState) {
   const day = dayOf(s.time);
   if (s.score && day >= s.score.expiresDay) s.score = null;
-  if (day < 4 || levelOf(s) < 3 || s.score) return;
+  if (campaignDay(s) < 4 || levelOf(s) < 3 || s.score) return;
   const last = s.flags.lastScoreDay ?? -10;
   if (day - last < 2) return;
   if (day - last < 4 && !rand(s).chance(0.45)) return;
@@ -674,8 +724,8 @@ export function rollNightScore(s: GameState) {
 
 export function planDay(s: GameState) {
   s.agenda = [];
-  if (dayOf(s.time) < FIRST_EVENT_DAY) return;
-  const options = RANDOM_EVENTS.filter((e) => e.when(s));
+  if (campaignDay(s) < FIRST_EVENT_DAY) return;
+  const options = RANDOM_EVENTS.filter((e) => eligibleEvent(s, e));
   let roll = rand(s).next() * options.reduce((a, e) => a + weightOf(s, e), 0);
   const e = options.find((o) => (roll -= weightOf(s, o)) <= 0);
   if (!e) return;
@@ -688,7 +738,7 @@ export function randomHourly(s: GameState, hour: number) {
   s.agenda = s.agenda.filter((a) => a.hour !== hour);
   for (const a of due) {
     const e = RANDOM_EVENTS.find((x) => x.key === a.key)!;
-    if (e.when(s)) e.run(s, hour);
+    if (eligibleEvent(s, e)) runEvent(s, e, hour);
   }
 }
 
@@ -714,10 +764,10 @@ export function dailyCandidates(s: GameState) {
       title: 'Gary Knows',
       art: 'gary',
       body:
-        `This morning there was a note taped to your ladder, in careful block capitals:\n\n"I KNOW YOU'RE UP THERE. I'VE KNOWN FOR A WHILE. THANKS FOR THE FRIES. I HATE THIS JOB. CAN I COME UP? — GARY"\n\nIf Gary quits, he brings his master keyring (stores unlock at night) and speeds up every night job. His replacement has never had NY Fries.\n\nIf he stays, he goes easy on you, marks his route, and makes one routine inspection a week go away.`,
+        `This morning there was a note taped to your ladder, in careful block capitals:\n\n"I KNOW YOU'RE UP THERE. I'VE KNOWN FOR A WHILE. THANKS FOR THE FRIES. I HATE THIS JOB. CAN I COME UP? — GARY"\n\nIf Gary quits, Officer Kowalski takes his shift.`,
       choices: [
-        { label: 'Gary joins the crew', action: 'gary_join' },
-        { label: 'Gary stays on the inside', action: 'gary_insider' },
+        { label: 'Gary joins · Master keys and faster night jobs', action: 'gary_join' },
+        { label: 'Gary stays · Patrol map and one routine inspection covered per week', action: 'gary_insider' },
       ],
     });
   }
@@ -737,7 +787,7 @@ export function resolveModal(s: GameState, modalId: number, action: ChoiceAction
     for (const choice of next.choices) {
       const a = choice.action;
       if (typeof a === 'string') continue;
-      if (a.type === 'bail') choice.disabled = s.cash < a.cash ? `$${Math.ceil(a.cash - s.cash)} short` : undefined;
+      if (a.type === 'bail') choice.disabled = s.cash < a.cash ? 'Not enough cash' : undefined;
       if (a.type === 'cut' && s.crew.length <= 1) choice.disabled = 'Last Bat';
     }
   }
@@ -821,6 +871,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
     case 'gary_join': {
       s.gary.recruited = true;
       s.gary.replaced = true;
+      clearFriesAssignments(s);
       const g = addCrew(s, makeCandidate(s, 'gary'));
       for (const n of s.npcs) if (n.isGary) n.state = 'offduty';
       log(s, `${g.name} turned in his badge and climbed the ladder. "So THIS is where the extension cords went."`, 'good');
@@ -836,7 +887,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
 
 // Dev tools only: lets the in-game dev panel list and fire events on demand.
 export const devEvents = {
-  scripted: () => SCRIPT.map((e) => ({ key: e.key, day: e.day, hour: e.hour })),
+  scripted: (s: GameState) => SCRIPT.map((e) => ({ key: e.key, day: eventDay(s, e), hour: e.hour })),
   random: () => RANDOM_EVENTS.map((e) => e.key),
   fireScripted(s: GameState, key: string) {
     const e = SCRIPT.find((x) => x.key === key);
@@ -847,8 +898,8 @@ export const devEvents = {
   fireRandom(s: GameState, key: string, hour: number): boolean {
     const e = RANDOM_EVENTS.find((x) => x.key === key);
     if (!e) return false;
-    const ok = e.when(s);
-    e.run(s, hour);
+    const ok = eligibleEvent(s, e);
+    runEvent(s, e, hour);
     return ok;
   },
 };

@@ -2,7 +2,7 @@ import { log } from './ops';
 import type { Candidate, Crew, GameState } from './state';
 import { dayOf, isCold } from './time';
 import { NOOKS } from './defs';
-import { getDerived, type Derived } from './world';
+import { getDerived } from './world';
 
 export const FOOD_PRICE = 2;
 export const MEALTIME_PRICE = 3;
@@ -28,7 +28,12 @@ export function moodStatBonus(s: GameState, c: Crew, k: StatId): number {
   return getDerived(s).hasThrone || k === bestStat(c) ? 1 : 0;
 }
 
-export const stat = (s: GameState, c: Crew, k: StatId) => Math.max(1, Math.min(5, c[k] + moodStatBonus(s, c, k)));
+export function statWithMood(base: number, bonus: number) {
+  const ceiling = Math.max(5, base);
+  return Math.max(1, Math.min(ceiling, base + bonus));
+}
+
+export const stat = (s: GameState, c: Crew, k: StatId) => statWithMood(c[k], moodStatBonus(s, c, k));
 
 export const TIRED_MOOD_ENERGY = 20;
 
@@ -82,7 +87,6 @@ export function serveMeal(s: GameState) {
         'warn');
   }
   s.lastMeal = { time: s.time, need, eaten, loss: Math.round(before - s.mood) };
-  if (fromStash < need) freeFoodTip(s);
   for (const c of present(s)) {
     if (c.layer !== 1 || (c.state !== 'idle' && c.state !== 'leisure')) continue;
     c.state = 'eating';
@@ -90,16 +94,6 @@ export function serveMeal(s: GameState) {
     c.useObj = -1;
     c.thought = eaten < need ? 'Still hungry' : plate ? 'Ramen night' : 'Eating cold leftovers';
   }
-}
-
-// The first time the stash runs dry, whoever is best at talking to people remembers where food is free.
-function freeFoodTip(s: GameState) {
-  if (s.flags.foodTip || s.crew.some((c) => c.dayJob === 'samples' || c.nightJob === 'dumpster')) return;
-  s.flags.foodTip = 1;
-  const others = present(s).filter((c) => c !== s.crew[0]);
-  const who = others.sort((a, b) => b.charm - a.charm)[0];
-  const tip = 'Tan Tan Wok gives away chicken on toothpicks, and the food court dumps its leftovers on the dock every night.';
-  log(s, who ? `${who.name} pointed out that ${tip}` : `You remembered that ${tip}`, 'info');
 }
 
 // Count each pair once. The shared mood bonus stays small even with a full crew.
@@ -121,9 +115,9 @@ export function roommateMood(crew: Roommate[]) {
   return Math.max(-6, Math.min(6, total));
 }
 
-export function moodReport(s: GameState, d: Derived = getDerived(s), guest?: Candidate) {
-  const crew = present(s);
-  const residents = guest ? [...crew, guest] : crew;
+export function moodReport(s: GameState) {
+  const d = getDerived(s);
+  const residents = present(s);
   const count = Math.max(1, residents.length);
   const beds = d.beds.reduce((a, b) => a + b.slots, 0);
   const cold = isCold(dayOf(s.time)) && ![...d.objAt.values()].some((o) => o.type === 'heater' && o.powered);
@@ -139,9 +133,9 @@ export function moodReport(s: GameState, d: Derived = getDerived(s), guest?: Can
   add('Roommates', roommateMood(residents));
   if (residents.some((c) => c.traits.includes('jolly'))) add('Good company', 6);
   if (cold) add('Freezing ducts', -14);
-  const tired = crew.filter((c) => c.energy < TIRED_MOOD_ENERGY);
+  const tired = residents.filter((c) => c.energy < TIRED_MOOD_ENERGY);
   const fatigue = tired.reduce((v, c) => v + (1 - c.energy / TIRED_MOOD_ENERGY), 0);
-  add('Tired crew', -22 * fatigue / count);
+  add(`Tired · ${tired.map((c) => c.name).join(', ')}`, -22 * fatigue / count);
   const memories = Object.values(s.memories ?? {}).filter((m) => m.until > s.time);
   const total = memories.reduce((v, m) => v + m.value, 0);
   for (const m of memories) add(m.label, m.value, m.until);
@@ -151,11 +145,9 @@ export function moodReport(s: GameState, d: Derived = getDerived(s), guest?: Can
   return { lines, target, tired };
 }
 
-export const moodTarget = (s: GameState) => moodReport(s).target;
-
 export function hourlyMood(s: GameState) {
   for (const [key, m] of Object.entries(s.memories ?? {})) if (m.until <= s.time) delete s.memories![key];
-  s.mood += (moodTarget(s) - s.mood) * 0.1;
+  s.mood += (moodReport(s).target - s.mood) * 0.1;
   if (s.mood < 12) s.miserable += 1;
   else s.miserable = Math.max(0, s.miserable - 0.5);
 }

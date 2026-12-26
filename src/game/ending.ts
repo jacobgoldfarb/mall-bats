@@ -93,9 +93,7 @@ export function resolveAuction(s: GameState) {
       title: 'KING OF NORTHGATE',
       text: `You bought Northgate Mall for ${money(price)} and kept ${
         money(cash - price)
-      } in change.\n\nKeep playing and every open store pays you rent. Nobody told Mall Management who the new owners are, so ${
-        guardName(s)
-      } still works nights.`,
+      } in change.\n\nNobody told Mall Management who the new owners are, so ${guardName(s)} still works nights.`,
       scenes: [
         AUCTION_OPEN,
         { art: 'auction', text: `"I have ${money(bid)} from Prestige Lifestyle. Going once. Going twice."` },
@@ -119,19 +117,18 @@ export function resolveAuction(s: GameState) {
     };
     s.cash -= price;
   } else {
-    const short = bid - cash + 1;
-    const shortLine = cash === bid ? 'You matched their bid, $1 short of beating them.' : `You were ${money(short)} short.`;
     s.over = {
       won: false,
       title: 'SOLD TO THE DEVELOPER',
-      text: shortLine,
+      text: cash === bid
+        ? `You matched their bid of ${money(bid)}. Ties go to Prestige.`
+        : `Your cash ${money(cash)} · Winning bid ${money(bid)}`,
       scenes: [
         AUCTION_OPEN,
         { art: 'auction', text: `"I have ${money(bid)} from Prestige Lifestyle. Going once. Going twice."` },
         { art: 'cake', text: `"Sold, for ${money(bid)}, to Prestige Lifestyle Developers." Nobody looks up.` },
         { art: 'cake', text: 'They cut the cake.' },
-        { art: 'lastnight', label: "NEW YEAR'S EVE",
-          text: `Up in the ceiling, the shoebox holds ${money(cash)}. It needed ${money(short)} more.` },
+        { art: 'lastnight', label: "NEW YEAR'S EVE", text: `Up in the ceiling, the shoebox holds ${money(cash)}.` },
         { art: 'lastnight',
           text:
             'The bulldozers come in March. Tonight the Bats sit on the plywood and listen to the muzak one more time. It sounds slower than it used to.' },
@@ -168,7 +165,6 @@ export function keepPlaying(s: GameState) {
   s.over = null;
   pa(s, 'Attention shoppers: Northgate Mall is under new ownership. The new owners are very private people.');
   log(s, 'Someone scraped “CONGRATULATIONS” off the cake. There were paper plates in the box.', 'info', { ...LAYOUT.hatch, layer: 1 });
-  log(s, 'Northgate is yours. Open stores pay daily rent, and you can lease out vacant storefronts in the Work tab.', 'good');
   sfx(s, 'good');
 }
 

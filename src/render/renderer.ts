@@ -1,3 +1,6 @@
+import { drawSearchArea, drawEvidence } from './inspection';
+import { visitQueue, visitColor } from './visitPreview';
+import { inspectorSprite } from './uniforms';
 import { Motion } from './motion';
 import { runtime } from '../game/engine/runtime';
 import { hotDogAd, lampAsleep, shopperRole, tiptoeing } from '../game/encounters';
@@ -9,6 +12,7 @@ import { BUILD, CARPETS, COSTUMES, TENANT_BY_ID, canRotate, type BuildId, type J
 import { C_AC, C_DUCT, C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds,
   type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
+import { fountainDrained } from '../game/rules/nightClosures';
 import { flickering } from '../game/events';
 import { RAID_DURATION, visibleBandit } from '../game/bandit';
 import { isCooking } from '../game/retail';
@@ -16,27 +20,34 @@ import { guardCone, knockBlocked, knockTargetError } from '../game/npc';
 import { weatherAt } from '../game/weather';
 import { OUTER_H, WALL_H, cloudCover, pavement, precipitation, roadsideTrees, verge } from './exterior';
 import { daylight, type Daylight } from './daylight';
+import { hatchGlow, ladderLamp, serviceFloor, serviceLights, serviceWall } from './serviceWing';
 import { drawSky, LightMap, Skylight } from './lighting';
-import { zellersStock } from './departments';
+import { entryMat, landmarkLights, restaurantGarland, southDoors, wallDetails } from './landmarks';
+import { paintAccent, shopAccents } from './shopLights';
+import { FRONT_H, closedGate, drawPanel, glazing, openGate, staffDoor, wallFinish } from './shopWalls';
+import { zellersStock, type Stock } from './departments';
 import { popupDisplay, popupGarland, popupPalette, popupRug, popupSign, type PopupPalette } from './popup';
-import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails, tableMeals, treeLights, tvScreens } from './ambience';
+import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails, palmLights, tableMeals, treeLights,
+  tvScreens } from './ambience';
 import { previewDrag, previewPlacement } from './placement';
 import { drawDolly, haulPose } from './haul';
 import { drawHeatMap } from './heat';
-import type { Crew, GameState, Npc, Placed } from '../game/state';
+import type { Crew, GameState, Inspection, Npc, Placed } from '../game/state';
 import { dayOf, minuteOfDay, phaseAt } from '../game/time';
-import { SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
+import { type InspectionForecast, SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, cameraLive, getDerived, previewPower, sightPolygon } from '../game/world';
-import { noiseCoverFactor, popupName, powerProjectRatio, presence } from '../game/sim';
+import { popupName } from '../game/storefronts';
+import { noiseCoverFactor, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx,
   type WorkMotion } from './draw';
 import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
-import { drawBuildable, drawFixture, drawFloorSleeper, sleeperSprite } from './objects';
+import { drawBuildable, drawFixture, dryFountain, drawFloorSleeper, sleeperSprite } from './objects';
 import { drawPropSprite, texture, type Texture } from './sprites';
 
 export type Overlay = 'none' | 'noise' | 'smell' | 'power';
 
 export interface ViewState {
+  inspectionId?: number;
   layer: 0 | 1;
   overlay: Overlay;
   hover: { x: number; y: number } | null;
@@ -91,7 +102,6 @@ const NPC_MOTION: Record<string, WorkMotion> = {
   listening: 'pitch',
   wishing: 'pitch',
 };
-const FRONT_H = 7;
 const MAP_X = isoX(0, H);
 const MAP_W = isoX(W, 0) - MAP_X;
 const MAP_H = isoY(W, H);
@@ -584,12 +594,15 @@ export class Renderer {
 
     const items: Drawable[] = [];
     if (v.layer === 0) {
+      if (!blackout) serviceFloor(ctx, sky.lamps);
+      entryMat(ctx);
       mallDetails(ctx, s, items, t, weather);
       garyCommute(ctx, s, items, t);
       items.push({ depth: hotDogAd.x + hotDogAd.y, order: 2, fn: () => hotDogPoster(ctx) });
     }
-    this.collectWalls(s, items, v.layer === 1, sale);
-    this.collectFixtures(s, items, t, night || v.layer === 1, !blackout, sale);
+    const stock = zellersStock(dayOf(s.time));
+    this.collectWalls(s, items, v.layer === 1, sale, !blackout, stock.seasonal === 'tree');
+    this.collectFixtures(s, items, t, night || v.layer === 1, !blackout, sale, v.layer === 0 ? sky.lamps : 0, stock);
     if (v.layer === 0) {
       this.collectAgents(s, items, t, 0);
       for (const o of s.objects)
@@ -619,14 +632,14 @@ export class Renderer {
     roadsideTrees(ctx, weather, s.time);
 
     if (v.layer === 0) {
-      this.drawLighting(s, sky, blackout, t);
+      this.drawLighting(s, sky, blackout, t, stock);
       this.drawCones(s, t);
       if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay);
       this.drawSigns(s, night, t, blackout);
       this.drawMallOverlays(s, t);
       this.drawAgentHud(s, v, 0);
     } else {
-      this.drawCeiling(s, v, t, sky);
+      this.drawCeiling(s, v, t, sky, !blackout && !activeDale(s)?.lightsOut);
     }
     precipitation(ctx, weather, t);
     this.drawKnockRipple(s, t);
@@ -640,9 +653,13 @@ export class Renderer {
     return px >= -pad && py >= -pad && px <= this.width + pad && py <= this.height + pad;
   }
 
-  private collectWalls(s: GameState, items: Drawable[], dim: boolean, sale: PopupPalette | null) {
+  private collectWalls(s: GameState, items: Drawable[], dim: boolean, sale: PopupPalette | null, powered: boolean, festive: boolean) {
     const ctx = this.ctx;
     const open = phaseAt(s.time) === 'open';
+    const entry = LAYOUT.rooms[LAYOUT.roomIndex.entrance];
+    if (!dim && this.visible(entry.x1, entry.y1 + 1, 170)) {
+      items.push({ depth: entry.x1 + entry.y1 + 1.5, order: 0, fn: () => southDoors(ctx, s, powered, festive) });
+    }
     for (let y = 0; y <= H; y++) {
       for (let x = 0; x <= W; x++) {
         for (const dir of ['N', 'W'] as const) {
@@ -655,7 +672,7 @@ export class Renderer {
             const oy = dir === 'N' ? y - 1 : y;
             if (!inBounds(ox, oy) || LAYOUT.roomAt[idx(ox, oy)] < 0) continue;
           }
-          if (e === E_OPEN) continue;
+          if (e === E_OPEN || (!dim && e === E_PUBLIC)) continue;
           const here = inb ? LAYOUT.roomAt[idx(x, y)] : -1;
           const other = dir === 'N'
             ? (y > 0 && x < W ? LAYOUT.roomAt[idx(x, y - 1)] : -1)
@@ -683,22 +700,21 @@ export class Renderer {
             depth: x + y + 0.5,
             order: behind && behind.w + behind.d === 3 ? 2 : 0,
             fn: () => {
-              const base = front ? '#b8ab98' : hereRoom ? wallColor(hereRoom) : '#8a8070';
-              const c = dim ? shade(base, -0.4) : base;
               if (e === E_GATE) {
                 const vacant = gateRoom >= 0 && s.rooms[gateRoom].vacant && !s.rooms[gateRoom].popup;
                 const gr = gateRoom >= 0 ? LAYOUT.rooms[gateRoom] : null;
                 const accent = gr && !vacant ? mix(gr.accent, '#837b72', 0.42) : '#666666';
                 faceQuad(ctx, x0, y0, x1, y1, 28, 34, shade(accent, dim ? -0.4 : 0));
-                const postW = 0.06;
-                if (dir === 'N') {
-                  faceQuad(ctx, x0, y0, x0 + postW, y0, 0, 28, '#777');
-                  faceQuad(ctx, x1 - postW, y1, x1, y1, 0, 28, '#777');
+                const closed = !open || vacant;
+                if (dim) {
+                  const dx = dir === 'N' ? 0.06 : 0;
+                  const dy = dir === 'W' ? 0.06 : 0;
+                  faceQuad(ctx, x0, y0, x0 + dx, y0 + dy, 0, 28, '#777');
+                  faceQuad(ctx, x1 - dx, y1 - dy, x1, y1, 0, 28, '#777');
                 } else {
-                  faceQuad(ctx, x0, y0, x0, y0 + postW, 0, 28, '#777');
-                  faceQuad(ctx, x1, y1 - postW, x1, y1, 0, 28, '#777');
+                  drawPanel(ctx, x, y, dir, closed ? closedGate : openGate);
                 }
-                if (!open || vacant) {
+                if (closed) {
                   ctx.strokeStyle = dim ? 'rgba(120,120,130,0.5)' : 'rgba(150,150,160,0.85)';
                   ctx.lineWidth = 0.8;
                   ctx.beginPath();
@@ -717,7 +733,10 @@ export class Renderer {
                 }
                 return;
               }
+              const base = front ? '#b8ab98' : hereRoom ? wallColor(hereRoom) : '#8a8070';
+              const c = dim ? shade(base, -0.4) : base;
               if (e === E_GLASS || e === E_PUBLIC) {
+                if (!dim) return drawPanel(ctx, x, y, dir, glazing[(dir === 'N' ? x : y) % 2]);
                 faceQuad(ctx, x0, y0, x1, y1, 0, 4, shade(c, -0.1));
                 ctx.save();
                 ctx.globalAlpha = 0.35;
@@ -726,9 +745,19 @@ export class Renderer {
                 faceQuad(ctx, x0, y0, x1, y1, e === E_PUBLIC ? 30 : 26, e === E_PUBLIC ? 34 : 28, '#888');
                 return;
               }
-              faceQuad(ctx, x0, y0, x1, y1, 0, height, c);
-              faceQuad(ctx, x0, y0, x1, y1, 0, 2, shade(c, -0.28));
-              faceQuad(ctx, x0, y0, x1, y1, height - 1.4, height, shade(c, 0.18));
+              const finish = dim ? undefined : wallFinish(s, x, y, dir, here, other, height);
+              if (finish) {
+                drawPanel(ctx, x, y, dir, finish);
+              } else {
+                faceQuad(ctx, x0, y0, x1, y1, 0, height, c);
+                faceQuad(ctx, x0, y0, x1, y1, 0, 2, shade(c, -0.28));
+                faceQuad(ctx, x0, y0, x1, y1, height - 1.4, height, shade(c, 0.18));
+              }
+              const serviceBack = y === 0 && hereRoom && hereRoom.kind !== 'dock';
+              if (dir === 'N' && (here === LAYOUT.roomIndex.corridor || serviceBack)) {
+                return serviceWall(ctx, x, y, e === E_STAFF, powered && !dim, dim);
+              }
+              if (!dim && dir === 'W') wallDetails(ctx, s, x, y, powered);
               if (sale && here === s.business.popupRoom && e !== E_STAFF) {
                 popupGarland(ctx, x, y, dir, sale);
               }
@@ -742,9 +771,11 @@ export class Renderer {
                 if (dir === 'N' && x === 46 && y === 4) {
                   for (const post of [44.2, 46.8]) faceQuad(ctx, post, y, post + 0.08, y, height, 24, '#5a6574');
                   departmentSign(ctx, 'FAMILY RESTAURANT', x - 0.5, y, 30, 'x', 3, hereRoom.accent);
+                  if (festive) restaurantGarland(ctx, powered);
                 }
               }
               if (e === E_STAFF) {
+                if (!dim && dir === 'N' && other === LAYOUT.roomIndex.corridor) return drawPanel(ctx, x, y, dir, staffDoor);
                 const m = 0.2;
                 const ax = x0 + (x1 - x0) * m;
                 const ay = y0 + (y1 - y0) * m;
@@ -761,9 +792,10 @@ export class Renderer {
     }
   }
 
-  private collectFixtures(s: GameState, items: Drawable[], t: number, dark: boolean, powered: boolean, sale: PopupPalette | null) {
+  private collectFixtures(s: GameState, items: Drawable[], t: number, dark: boolean, powered: boolean, sale: PopupPalette | null,
+    lamps: number, stock: Stock)
+  {
     const ctx = this.ctx;
-    const stock = zellersStock(dayOf(s.time));
     const minute = minuteOfDay(s.time);
     const lunch = !dark && minute >= 11 * 60 && minute < 14 * 60 && phaseAt(s.time) === 'open';
     const kitchens = new Map<number, Npc>();
@@ -785,14 +817,21 @@ export class Renderer {
         fn: () => {
           if (sale && rs?.popup) return popupDisplay(ctx, f, sale, t, powered && !dark);
           if (borrowedCabinet(s, f)) return;
+          if (f.kind === 'fountain' && fountainDrained(s)) return dryFountain(ctx, f.x, f.y);
           drawFixture(ctx, f, t, dark, vacant, stock);
           mallFixtureDetails(ctx, s, f, t);
           if (f.kind === 'lostfound' && s.flags.dogCard) thankYouCard(ctx, f.x + 0.5, f.y + 0.5);
           if (f.kind === 'table' && f.room === LAYOUT.roomIndex.foodcourt && diners.size) tableMeals(ctx, f, diners, t);
           if (vacant) return;
+          const accent = shopAccents[f.id];
+          if (accent && !rs?.tenant) {
+            paintAccent(ctx, f, accent, powered && !lightsOutForGood(s, f.room) && !(dark && accent.closesWithMall));
+          }
           if (lunch && f.kind === 'booth' && f.x === 45) lunchRegular(ctx, f, t);
+          if (f.kind === 'ladder') ladderLamp(ctx, powered);
           if (f.kind === 'tvstack') tvScreens(ctx, f, t, powered);
           if (!powered) return;
+          if (f.kind === 'palm' && lamps && !lightsOutForGood(s, f.room)) palmLights(ctx, f, lamps, t);
           if (f.kind === 'seasonal' && stock.seasonal === 'tree') treeLights(ctx, f, t);
           if (!dark || f.kind === 'fountain' || f.kind === 'panel' || f.kind === 'ventfan') fixtureEffects(ctx, f, t, kitchens.get(f.room));
         },
@@ -937,7 +976,6 @@ export class Renderer {
       crouch: c.hiding || tiptoeing(s, c) || posing || (c.layer === 1 && !c.moving && !sleeping && !haul),
       sleeping,
       alpha: c.hiding ? 0.65 : 1,
-      carry: c.carrying.cash + c.carrying.food + c.carrying.parts + c.carrying.goods > 0 && c.layer === 0,
       work: c.state === 'working' ? WORK_MOTION[c.activeJob] : undefined,
     });
     if (haul) ctx.restore();
@@ -1045,7 +1083,9 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.lineWidth = 1;
-    if (night && s.gary.insider && !s.gary.replaced) this.drawGaryRoute();
+    const map = (s.flags.patrolMapUntil ?? 0) > s.time;
+    if (map || (night && s.gary.insider && !s.gary.replaced)) this.drawPatrolRoute(0);
+    if (map && s.npcs.some((n) => n.kind === 'guard' && n.route === 1 && n.state !== 'offduty')) this.drawPatrolRoute(1);
     if (night && (s.flags.blackoutUntil ?? 0) <= s.time) {
       for (const c of s.cameras) {
         if (!cameraLive(s, c)) continue;
@@ -1059,9 +1099,9 @@ export class Renderer {
     }
   }
 
-  private drawGaryRoute() {
+  private drawPatrolRoute(index: number) {
     const ctx = this.ctx;
-    const route = LAYOUT.nightRoutes[0];
+    const route = LAYOUT.nightRoutes[index];
     ctx.save();
     ctx.strokeStyle = 'rgba(255,201,62,0.55)';
     ctx.lineWidth = 2;
@@ -1073,7 +1113,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawLighting(s: GameState, sky: Daylight, blackout: boolean, t: number) {
+  private drawLighting(s: GameState, sky: Daylight, blackout: boolean, t: number, stock: Stock) {
     const light = this.light;
     const power = blackout ? 0 : sky.power;
     const depth = blackout ? Math.min(0.91, sky.depth + 0.25) : sky.depth * (1 - 0.24 * power * sky.lamps);
@@ -1089,7 +1129,9 @@ export class Renderer {
     // Keep the pool of natural light even when the mall loses power.
     light.pool(24, 14.5, 9, 0.18 * sky.beam + 0.13);
     if (!blackout && sky.lamps) {
-      for (const [x, y] of [[22, 22], [25, 22], [18.5, 10.5], [7, 12], [40, 12], [24, 11], [43, 2.5]]) {
+      serviceLights(light, sky.lamps);
+      landmarkLights(light, s, sky.lamps, stock.seasonal === 'tree');
+      for (const [x, y] of [[7, 12], [40, 12]]) {
         light.pool(x, y, 3.4, 0.48 * sky.lamps);
         light.pool(x, y, 3, 0.17 * sky.lamps, '#ffcb80');
       }
@@ -1101,7 +1143,7 @@ export class Renderer {
         light.pool(sg.x, sg.y, 2.4, 0.07 * sky.lamps, '#ffe6b9', 24);
       }
     }
-    if (sky.lamps) this.drawFixtureLights(s, sky.lamps, blackout);
+    if (sky.lamps) this.drawFixtureLights(s, sky.lamps, blackout, stock);
     const l = light.ctx;
     for (const n of s.npcs) {
       if (n.kind !== 'guard' || n.state === 'asleep' || n.state === 'offduty' || n.layer !== 0) continue;
@@ -1124,9 +1166,9 @@ export class Renderer {
     this.skylight.shafts(this.ctx, sky, t);
   }
 
-  private drawFixtureLights(s: GameState, strength: number, blackout: boolean) {
+  private drawFixtureLights(s: GameState, strength: number, blackout: boolean, stock: Stock) {
     const light = this.light;
-    const stock = zellersStock(dayOf(s.time));
+    const night = phaseAt(s.time) === 'night';
     for (const f of LAYOUT.fixtures) {
       const x = f.x + f.w / 2;
       const y = f.y + f.d / 2;
@@ -1137,9 +1179,23 @@ export class Renderer {
         light.pool(x, y, 1.6, 0.74 * strength, '#ffd580', 80, 1);
         light.pool(x, y, 0.42, strength, '#fff6c6', 80, 1);
       } else if (!blackout && !s.rooms[f.room]?.vacant) {
-        if (f.kind === 'fountain') {
+        const accent = shopAccents[f.id];
+        if (accent && !s.rooms[f.room]?.tenant && !s.rooms[f.room]?.popup && !(night && accent.closesWithMall)) {
+          accent.glow(light, strength);
+        }
+        if (f.kind === 'fountain' && !fountainDrained(s)) {
           light.pool(x, y, 4.8, 0.86 * strength, undefined, 16);
-          light.pool(x, y, 5.3, 0.32 * strength, '#2bfff0', 12);
+          light.pool(x, y, 4.6, 0.24 * strength, '#68e0d6', 12);
+        } else if (f.kind === 'ladder') {
+          light.pool(x + 0.16, y - 0.16, 1.4, 0.9 * strength, undefined, 49, 1);
+          light.pool(x + 0.16, y - 0.16, 1.1, 0.46 * strength, '#ffac49', 49, 1);
+        } else if (f.kind === 'directory') {
+          light.pool(x, y, 1.8, 0.78 * strength, undefined, 24, 0.9);
+          light.pool(x, y, 1.6, 0.18 * strength, '#fff2c9', 24, 0.9);
+        } else if (f.kind === 'palm') {
+          light.pool(x, y, 2.9, 0.82 * strength, undefined, 23, 0.75);
+          light.pool(x, y, 2.6, 0.28 * strength, '#ffab50', 18, 0.8);
+          light.pool(x, y, 0.96, 0.42 * strength, '#ffca65', 36, 1.3);
         } else if (f.kind === 'seasonal' && stock.seasonal === 'tree') {
           light.pool(x, y, 2.3, 0.74 * strength, undefined, 30, 0.9);
           light.pool(x, y, 2.1, 0.35 * strength, '#ffc93e', 28);
@@ -1195,7 +1251,7 @@ export class Renderer {
   private drawMallOverlays(s: GameState, t: number) {
     const ctx = this.ctx;
     for (const ins of s.inspections) {
-      if (ins.kind !== 'sweep') continue;
+      if (ins.state === 'done' || ins.kind !== 'sweep') continue;
       const px = isoX(ins.x + 0.5, ins.y + 0.5);
       const py = isoY(ins.x + 0.5, ins.y + 0.5, 60 + Math.sin(t * 0.1) * 3);
       ctx.fillStyle = '#ff2d55';
@@ -1218,7 +1274,7 @@ export class Renderer {
     }
   }
 
-  private drawCeiling(s: GameState, v: ViewState, t: number, sky: Daylight) {
+  private drawCeiling(s: GameState, v: ViewState, t: number, sky: Daylight, hatchLit: boolean) {
     const ctx = this.ctx;
     const phase = phaseAt(s.time);
     ctx.save();
@@ -1280,6 +1336,7 @@ export class Renderer {
     ctx.beginPath();
     diamondPath(ctx, hx, hy, 1, 1, 1, 0.16);
     ctx.fill();
+    if (hatchLit) hatchGlow(ctx, sky.lamps, t);
     ctx.strokeStyle = '#a5afb8';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1348,9 +1405,10 @@ export class Renderer {
         });
       }
     }
-    const dale = activeDale(s);
-    const searching = dale?.state === 'climbing';
-    const stashed = searching ? forecastInspection(s, dale).stashed : [];
+    const visit = s.inspections.length ? visitQueue(s, v.inspectionId).visit : undefined;
+    const forecast = visit && forecastInspection(s, visit);
+    const searching = visit?.state === 'climbing';
+    const stashed = searching && forecast ? forecast.stashed : [];
     for (const o of s.objects) {
       if (BUILD[o.type].floor || stashed.includes(o)) continue;
       const target = o.haul;
@@ -1377,12 +1435,12 @@ export class Renderer {
     for (const it of items) it.fn();
 
     flyingPillow(ctx, s);
-    this.drawCeilingLighting(s, sky, stashed);
+    this.drawCeilingLighting(s, sky, stashed, hatchLit);
     this.drawCeilingSignals(s, t, phase);
     if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
     this.drawCrewAndTipBelow(s);
     if (!searching || v.build || v.overlay !== 'none') this.drawRoomLabels(s, v);
-    this.drawInspection(s, t);
+    if (visit && forecast) this.drawInspection(s, visit, forecast, t);
     this.drawAgentHud(s, v, 1);
 
     if (v.overlay === 'power') this.drawPowerOverlay(s);
@@ -1448,7 +1506,7 @@ export class Renderer {
     }
   }
 
-  private drawCeilingLighting(s: GameState, sky: Daylight, stashed: Placed[]) {
+  private drawCeilingLighting(s: GameState, sky: Daylight, stashed: Placed[], hatchLit: boolean) {
     const light = this.light;
     const dale = activeDale(s);
     const daylight = 0.21 + sky.depth * 0.46 - 0.08 * sky.power;
@@ -1458,8 +1516,10 @@ export class Renderer {
     light.pool(24, 14.5, 12, 0.14 * sky.lamps, '#5788ff');
     light.pool(24, 14.5, 12, 0.17 * sky.beam, '#ffc067');
     const { x, y } = LAYOUT.hatch;
-    light.pool(x + 0.5, y + 0.5, 3, 0.72);
-    light.pool(x + 0.5, y + 0.5, 2.8, 0.24, '#ffb359');
+    if (hatchLit) {
+      light.pool(x + 0.5, y + 0.5, 3, 0.72);
+      light.pool(x + 0.5, y + 0.5, 2.8, 0.24 + 0.1 * sky.lamps, '#ffb359');
+    }
     for (const c of s.crew) if (c.layer === 1 && c.state !== 'away' && !c.hiding) light.pool(c.x, c.y, 1.7, 0.58);
     for (const o of s.objects) {
       const def = BUILD[o.type];
@@ -1628,87 +1688,92 @@ export class Renderer {
     });
   }
 
-  private drawInspection(s: GameState, t: number) {
+  private drawInspection(s: GameState, ins: Inspection, f: InspectionForecast, t: number) {
     const ctx = this.ctx;
-    for (const ins of s.inspections) {
-      const dale = ins.kind === 'complaint';
-      const checking = ins.state === 'climbing';
-      if (!checking && ins.kind !== 'sweep') continue;
-      const f = forecastInspection(s, ins);
-      const npc = s.npcs.find((n) => n.id === ins.npcId);
-      const progress = checking && npc ? 1 - npc.timer / SEARCH_MINUTES : 0;
-      const angle = beamAngle(ins, (1 - progress) * SEARCH_MINUTES);
-      const px = isoX(ins.x + 0.5, ins.y + 0.5);
-      const py = isoY(ins.x + 0.5, ins.y + 0.5, 3);
+    drawSearchArea(ctx, ins, f);
+    drawEvidence(ctx, ins, f);
+    if (ins.state !== 'climbing') return;
+    const npc = s.npcs.find((n) => n.id === ins.npcId);
+    if (!npc) return;
+    const dale = ins.kind === 'complaint';
+    const progress = 1 - npc.timer / SEARCH_MINUTES;
+    const angle = beamAngle(ins, npc.timer);
+    const px = isoX(ins.x + .5, ins.y + .5);
+    const py = isoY(ins.x + .5, ins.y + .5, 3);
+    ctx.save();
+    if (dale && f.verdict === 'search') {
+      // Clip to the same line of sight as the simulated beam.
       ctx.save();
-      // Only police mark tiles for removal. Dale's flashlight is the search.
-      if (ins.kind === 'sweep') {
-        ctx.fillStyle = 'rgba(255,62,89,0.24)';
-        ctx.strokeStyle = '#ff677e';
-        for (const i of f.deckTiles) {
-          ctx.beginPath();
-          diamondPath(ctx, i % W, Math.floor(i / W), 1, 1, 3, 0.035);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-      if (dale && npc && f.verdict === 'search') {
-        // Clip to the same line of sight as the simulated beam.
-        ctx.save();
-        ctx.beginPath();
-        for (const i of f.visible) diamondPath(ctx, i % W, Math.floor(i / W), 1, 1, 3);
-        ctx.clip();
-        ctx.translate(px, py);
-        ctx.scale(1, 0.5);
-        ctx.rotate(angle + Math.PI / 4);
-        const reach = (ins.lightsOut ? 1.8 : ins.radius + 1.5) * TW / Math.SQRT2;
-        const beam = ctx.createLinearGradient(0, 0, reach, 0);
-        beam.addColorStop(0, 'rgba(255,255,228,0.86)');
-        beam.addColorStop(0.68, 'rgba(255,236,150,0.44)');
-        beam.addColorStop(1, 'rgba(255,207,91,0)');
-        ctx.fillStyle = beam;
-        ctx.beginPath();
-        ctx.moveTo(0, -4);
-        ctx.lineTo(reach, -reach * 0.25);
-        ctx.lineTo(reach, reach * 0.25);
-        ctx.lineTo(0, 4);
-        ctx.fill();
-        ctx.restore();
-      }
-      if (checking && npc) {
-        // Clip the inspector at the lip of the open ceiling tile.
-        ctx.fillStyle = '#19151f';
-        ctx.strokeStyle = '#ffe194';
-        ctx.beginPath();
-        ctx.ellipse(px, py, 15, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(px - 16, py - 35, 32, 39);
-        ctx.clip();
-        drawPerson(ctx, px, py + 15 + Math.max(0, 1 - progress * 7) * 18, npc.look, { sprite: npcSprite(npc), t, walking: false,
-          facing: angle, facingScreen: Math.cos(angle) - Math.sin(angle) });
-        ctx.restore();
-      }
-      if (dale && npc) {
-        const target = f.exposed.find((o) => inBeam(ins, o, npc.timer));
-        const name = target?.type === 'pc' ? 'A computer' : target && BUILD[target.type].name;
-        const reaction = ins.seen?.length ? 'Hey!' : f.verdict === 'raccoon'
-          ? 'Raccoon!'
-          : f.verdict === 'sign'
-          ? 'Nope.'
-          : name
-          ? name + '?'
-          : progress < 0.3
-          ? 'Hmm…'
-          : progress > 0.85
-          ? 'Right.'
-          : '';
-        if (reaction) bubble(ctx, px, py - 40, reaction, ins.seen?.length ? 'alert' : 'info');
-      }
+      ctx.beginPath();
+      for (const i of f.visible) diamondPath(ctx, i % W, Math.floor(i / W), 1, 1, 3);
+      ctx.clip();
+      ctx.translate(px, py);
+      ctx.scale(1, 0.5);
+      ctx.rotate(angle + Math.PI / 4);
+      const reach = (ins.lightsOut ? 1.8 : ins.radius + 1.5) * TW / Math.SQRT2;
+      const beam = ctx.createLinearGradient(0, 0, reach, 0);
+      beam.addColorStop(0, 'rgba(255,255,228,0.86)');
+      beam.addColorStop(0.68, 'rgba(255,236,150,0.44)');
+      beam.addColorStop(1, 'rgba(255,207,91,0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.lineTo(reach, -reach * 0.25);
+      ctx.lineTo(reach, reach * 0.25);
+      ctx.lineTo(0, 4);
+      ctx.fill();
       ctx.restore();
     }
+    const head = (actor: Npc, px: number, py: number, facing: number) => {
+      // Clip the inspector at the lip of the open ceiling tile.
+      ctx.fillStyle = '#19151f';
+      ctx.strokeStyle = visitColor[ins.kind];
+      ctx.beginPath();
+      ctx.ellipse(px, py, 15, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px - 16, py - 35, 32, 39);
+      ctx.clip();
+      drawPerson(ctx, px, py + 15 + Math.max(0, 1 - progress * 7) * 18, actor.look, { sprite: npcSprite(actor), t, walking: false, facing,
+        facingScreen: Math.cos(facing) - Math.sin(facing) });
+      ctx.restore();
+    };
+    head(npc, px, py, angle);
+    if (ins.partner) {
+      const partner = s.npcs.find((n) => n.id === ins.partner!.npcId);
+      const { x, y } = ins.partner;
+      if (partner) head(partner, isoX(x + .5, y + .5), isoY(x + .5, y + .5, 3), Math.atan2(ins.y - y, ins.x - x));
+    }
+    if (ins.kind !== 'complaint' && progress > 0.12 && progress < 0.42) {
+      const line = f.verdict === 'sign' ? 'Nope.' : f.verdict === 'raccoon'
+        ? 'There he is!'
+        : {
+          power: f.trails.length ? 'Where’s this wire go?' : 'Which breaker?',
+          pest: f.trails.length ? 'Stronger over here.' : 'Any droppings?',
+          fire: f.trails.length ? 'That line’s maxed out.' : 'Any heaters?',
+          sweep: ins.partner ? 'You take that side.' : 'Police!',
+        }[ins.kind];
+      bubble(ctx, px, py - 40, line, ins.kind === 'sweep' ? 'alert' : 'info');
+    }
+    if (dale) {
+      const target = f.exposed.find((o) => inBeam(ins, o, npc.timer));
+      const name = target?.type === 'pc' ? 'A computer' : target && BUILD[target.type].name;
+      const reaction = ins.seen?.length ? 'Hey!' : f.verdict === 'raccoon'
+        ? 'Raccoon. Good enough.'
+        : f.verdict === 'sign'
+        ? 'Nope.'
+        : name
+        ? name + '?'
+        : progress < 0.3
+        ? 'Hmm…'
+        : progress > 0.85
+        ? 'Coffee time.'
+        : '';
+      if (reaction) bubble(ctx, px, py - 40, reaction, ins.seen?.length ? 'alert' : 'info');
+    }
+    ctx.restore();
   }
 
   private drawKnockRipple(s: GameState, t: number) {
@@ -1819,6 +1884,7 @@ export class Renderer {
         ctx.globalAlpha = 0.7;
         const plan = previewPower(s, v.build, x, y, v.moving);
         drawBuildable(ctx, v.build, x, y, t, { powered: plan?.candidate.powered ?? true, inUse: false, alpha: 0.7,
+          portraitSprite: v.build === 'portrait' ? s.objects.find((o) => o.id === v.moving)?.portrait?.sprite : undefined,
           flip: v.flip && canRotate(v.build) });
         ctx.restore();
         const def = BUILD[v.build];
@@ -1836,7 +1902,7 @@ export class Renderer {
       }
       if (drag) {
         const total = Math.max(0, ...drag.values());
-        const label = !total ? 'No valid tiles' : total > s.cash ? `$${total} · $${Math.ceil(total - s.cash)} short` : `$${total}`;
+        const label = !total ? 'No valid tiles' : `$${total}`;
         const px = isoX(x + 0.5, y + 0.5);
         const py = isoY(x + 0.5, y + 0.5, 24);
         ctx.font = `600 12px ${BODY_FONT}`;
@@ -1876,7 +1942,9 @@ const sleepersIn = (s: GameState, bed: Placed) =>
 export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) =>
   (c.costume && COSTUMES[c.costume.id].sprite) || c.sprite || `char.crew.${c.archetype}`;
 
-function npcSprite(n: Npc): string {
+function npcSprite(n: Npc) {
+  if (n.kind === 'inspector') return inspectorSprite(n.name);
+  if (n.kind === 'guard' && !n.isGary) return 'char.npc.officer';
   if (n.kind === 'clerk') {
     const uniforms = ['searz', 'theater', 'kiosk', 'techie', 'goth', 'drifter.f'];
     return `char.crew.${uniforms[n.route % uniforms.length]}`;

@@ -1,9 +1,10 @@
+import { locateVisit } from '../visit';
 import { execute } from '../../game/commands';
 import { useEffect } from 'preact/hooks';
 import { app, focusTile, refresh } from '../../app';
 import { audio } from '../../audio/audio';
 import { garyCanCover } from '../../game/inspect';
-import { dayOf, formatClock, formatDate } from '../../game/time';
+import { campaignDay, dayOf, formatClock, formatDate } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs';
 import { DogPhoto } from '../art';
@@ -49,6 +50,26 @@ interface Mail {
   tip?: LogEntry;
 }
 
+function PagerLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: LogEntry }) {
+  const visitor = s.ladder.find((v) => v.pageId !== current?.id);
+  const hotTip = tip !== current ? tip : undefined;
+  if (!visitor && !hotTip) return null;
+  return (
+    <div class="pager-links">
+      {visitor && (
+        <button onClick={() => openPager(visitor.pageId)} title={`${visitor.candidate.name} is at the ladder`}>
+          <Envelope /> Ladder
+        </button>
+      )}
+      {hotTip && (
+        <button onClick={() => openPager(hotTip.id)} title={hotTip.text}>
+          <Envelope /> Hot tip
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Pager({ s, pages, fresh, tip }: Mail) {
   const id = app.pagerView?.id ?? fresh[fresh.length - 1]?.id;
   const index = pages.findIndex((p) => p.id === id);
@@ -72,11 +93,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
       <div class="pager-case">
         <div class="pager-brand">
           <PagerFace lit={!!next} />
-          {tip && tip !== page && (
-            <button class="tip-link" onClick={() => openPager(tip.id)}>
-              <Envelope /> Hot tip
-            </button>
-          )}
+          <PagerLinks s={s} tip={tip} current={page} />
           <button class="pager-close" onClick={closePager} title="Put away (P)" aria-label="Close pager">×</button>
         </div>
         <div class="pager-screen" aria-live="polite">
@@ -89,7 +106,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
           </div>
           <div class="pager-copy" key={page?.id}>
             <b>{page?.from ?? 'No messages'}</b>
-            {visitor && <small>Waiting until {formatDate(dayOf(visitor.until)).slice(0, -6)}</small>}
+            {visitor && <small>Until {formatClock(visitor.until)} · {formatDate(dayOf(visitor.until)).slice(0, -6)}</small>}
             {page && page === tip && <small>Ends at 6 AM</small>}
             {page?.from === 'Hot Tip' && page !== tip && <small>Ended</small>}
             <div>{page?.text ?? 'Standing by.'}</div>
@@ -101,7 +118,8 @@ function Pager({ s, pages, fresh, tip }: Mail) {
           <button class="pager-next" disabled={!next} onClick={() => next && openPager(next.id)}>Unread {others.length || ''}</button>
           <button class="pager-locate" disabled={!page?.focus} onClick={() => {
             if (!page?.focus) return;
-            focusTile(page.focus.x, page.focus.y, page.focus.layer);
+            if (order) locateVisit(order);
+            else focusTile(page.focus.x, page.focus.y, page.focus.layer);
             closePager();
           }}>
             Locate
@@ -111,7 +129,7 @@ function Pager({ s, pages, fresh, tip }: Mail) {
               closePager();
               openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night');
             }}>
-              Assign
+              {s.score?.id === 'zalez' ? 'Plan' : 'Assign'}
             </button>
           )}
           {order && garyCanCover(s, order) && (
@@ -164,11 +182,7 @@ function Pocket({ s, pages, fresh, tip }: Mail) {
             <span class="pager-snippet">{preview?.text ?? 'No messages'}</span>
           </span>
         </button>
-        {tip && (
-          <button class="tip-link" onClick={() => openPager(tip.id)} title={tip.text}>
-            <Envelope /> Hot tip
-          </button>
-        )}
+        <PagerLinks s={s} tip={tip} />
       </div>
     </div>
   );
@@ -185,7 +199,7 @@ function Entry({ s, entry: l }: { s: GameState; entry: LogEntry }) {
   };
   const content = (
     <>
-      <time>{dayOf(l.t) !== dayOf(s.time) ? 'D' + (dayOf(l.t) + 1) + ' ' : ''}{formatClock(l.t)}</time>
+      <time>{dayOf(l.t) !== dayOf(s.time) ? 'D' + (campaignDay(s, l.t) + 1) + ' ' : ''}{formatClock(l.t)}</time>
       {l.kind === 'pa' && <b class="pa">PA</b>}
       {message && <b class="phone">{l.from}</b>}
       {l.id === s.flags.dogCard && <DogPhoto size={32} />}
@@ -221,7 +235,7 @@ export function LogPanel({ s }: { s: GameState }) {
             {s.log.slice().reverse().map((l) => <Entry s={s} entry={l} key={l.id} />)}
           </div>
         )
-        : last && last.kind !== 'phone' && last.kind !== 'pa' && !app.toasts.some((t) => t.moment)
+        : last && last.kind !== 'phone' && !app.toasts.some((t) => t.moment)
           && (
             <div class="activity-line" key={last.id}>
               <Entry s={s} entry={last} />

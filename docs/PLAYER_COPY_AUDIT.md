@@ -1,54 +1,32 @@
 # Player copy audit
 
-Reviewed against [AGENTS.md](../AGENTS.md) and [the voice guide](VOICE.md). The Job Board changes below are in the game. The findings that follow are recommendations.
+December 25, 2026 · Reviewed against [AGENTS.md](../AGENTS.md) and the [voice guide](VOICE.md).
 
-## Changed on the Job Board
+The bed preview compared the crew’s internal Mood target with and without the proposed bed. “Mood trend” could read as an immediate gain. The same calculation surfaced during recruitment. The price displays had a simpler problem. The player could already see both numbers.
 
-Removed the night planning panel, its shorter grid, the drag instruction and the special sorting that paired Charm with the breakers. Charm's Hot Tip describes the scene. The card reports a missing Rope Drop or live sensors and warns about the police sweep. It no longer says a Bat is waiting when nobody is assigned.
+## Changes in play
 
-The breaker card shows the duration, Suspicion cost, affected equipment and the estimated time once staffed. The other jobs show their adjusted yields when the outage matters. The grid regained 69 pixels at 1366 × 768.
-
-## Put the stakes on the choice first
-
-| Where | What a player can miss | Recommended change |
+| Surface | What changed | What stays visible |
 | --- | --- | --- |
-| [Arrest](../src/game/crew.ts#L1412) and [dismissal](../src/game/events.ts#L749) | “Cut them loose” permanently removes the Bat. It sits beside two temporary options and can sound like releasing them from custody. The five-day wait appears twice. | Name the Bat and make the loss explicit, e.g. “Drop Jace from the crew for good.” Put the price and release time on the bail button and the five days on the wait button. |
-| [Window Dressing](../src/game/hijinx.ts#L163) and [pretzel cart](../src/game/hijinx.ts#L187) | Offering photos can cause an arrest even on success. Diving for the cart can cause one before the rescue is resolved. Neither choice mentions Heat. | If the action can take that Bat to 100 Heat, show “Risk of arrest” on the choice. Keep the outcome a surprise. |
-| [Bandit](../src/game/hijinx.ts#L222) and [Mallwalkers](../src/game/hijinx.ts#L289) | Keeping Bandit takes up to five Parts. Returning him pays $25. Losing to Doris can cost $8. Only the club dues are priced. | Show the actual Parts deduction and reward on the ferret choices. Make the wager “Loser buys Dairy Queen · $8.” |
-| [Charm aftermath](../src/game/sim.ts#L529) and [event choices](../src/game/hijinx.ts#L470) | The sweep is visible now, but the break-in also raises Suspicion the next morning. Several events can push the mall to [eviction or condemnation](../src/game/sim.ts#L709), including returning Bandit and teaching the Furby to talk. | Flag the danger on choices that can end the run at current Suspicion. For Charm, account for morning cooling and the variable increase. Avoid promising a fixed number. |
-| [Auction fast-forward](../src/ui/auction.tsx#L27) | “Handle the trouble first” leaves the disabled button unexplained. An inspection, a sweep, a fleeing Bat or a temporary slowdown can block it. | Show the current reason beside the disabled button, e.g. “Dale is on the ladder.” |
+| [Placement and selected gear](../src/ui/hud.tsx) | Removed Mood projections, repeated room descriptions while placing, duplicate bed capacity and instructions to move or fix gear. | Price, location, occupancy, placement errors, outages, disconnections and refunds. |
+| [Build](../src/ui/panels/BuildPanel.tsx), [purchases](../src/ui/widgets.tsx) and [dragging](../src/render/renderer.ts) | Removed the extra dollar and Parts differences. A gold price marks resources the player lacks. | Full prices, lock levels, storage limits, drag totals and tile colours. |
+| [Life upstairs](../src/ui/hud.tsx) and [visitors](../src/game/events.ts) | Removed target values, projected changes and the second fatigue reading. | Current Mood, tired Bats, missed meals, sleeping arrangements, food commitments and roommate reactions. |
+| [Levels](../src/ui/hud.tsx) and [jobs](../src/game/defs.ts) | Cut earnings arithmetic, repeated costs, Heat advice and recipes already on cards. | Unlocks, rates, batch costs, current blockers, the Charm sensors and the police sweep. |
+| [Help](../src/ui/App.tsx), [objectives](../src/game/objectives.ts) and [map](../src/game/layout.ts) | Removed repeated gestures, the TV placement solution and advice on where to build. | Controls, the first task, room conditions and inspection risks. |
+| [Crew](../src/ui/panels/CrewPanel.tsx), [scanner](../src/ui/panels/Scanner.tsx) and [logs](../src/game/crew.ts) | Cut kiosk advice, the dawn forecast, scanner advertising and tips about solving hunger, cold and spoilage. | Actual incidents, Heat, arrest risk, upcoming inspections and power bills. |
+| [Gary](../src/game/events.ts), [bail](../src/game/crew.ts) and [events](../src/game/hijinx.ts) | Shortened the note, moved the tradeoffs to Gary’s choices and removed repeated costs from disabled buttons. | Patrol changes, bail cost and time, five days in custody and permanent dismissal. |
+| [Auction](../src/ui/auction.tsx) and [results](../src/ui/ending.tsx) | Cut shortfall and daily targets, duplicate wish messages and the rounded victory percentage that could show a win by 0%. | Both totals, a cash history, December countdown, a warning when a wish would lose the lead, the tie outcome and the final transaction. |
 
-## Remove the walkthroughs
+## Remaining risks
 
-| Where | What to change |
-| --- | --- |
-| [Charm room](../src/game/layout.ts#L249) | Cut “Do not build here.” It contradicts the required Rope Drop. Keep the motion sensors in the room description. |
-| [Heat warning](../src/game/crew.ts#L1458), [crew tooltips](../src/ui/panels/CrewPanel.tsx#L96) and [Help](../src/ui/App.tsx#L478) | All three prescribe hiding upstairs or working the kiosk. Keep the photo behind the desk, the arrest threshold and the Heat arrows on jobs. Drop the prescription. |
-| [Pop-up blocker](../src/game/crew.ts#L199) and [Goods tooltip](../src/ui/hud.tsx#L80) | “Out of Goods” is buried between a zero stock reading and “Tinker or raid the stockroom.” The Goods tooltip lists four places to sell. Keep one empty-stock warning and the missing lease. Drop the shopping list and directions to the Work tab. |
-| [Empty pantry](../src/game/needs.ts#L93), [Gary introduction](../src/game/events.ts#L190) and [cold weather](../src/game/events.ts#L235) | A Bat recites both free food sources, the log tells us to give Gary fries, and the cold snap names the Space Heater. Keep the meal shortfall, Gary eating alone and the freezing ducts. The job yields and item descriptions already offer ways to respond. |
-| [Auction news](../src/game/events.ts#L340), [meter](../src/ui/hud.tsx#L119) and [Help](../src/ui/App.tsx#L494) | All three explain that closures lower the bid. The [closure notice](../src/game/events.ts#L145) already shows the new bid. Keep the deadline, rival bid and requirement to beat it. |
-| [Help](../src/ui/App.tsx#L422) | “Put the TV over Galaxy” solves the noise puzzle. The Levels section spells out the progression rule. Point to the overlay and the level meter once. Keep the controls and inspection risks. |
-| [Gary's offer](../src/game/events.ts#L674) | Two paragraphs after the note explain the whole deal. “Stores unlock at night” also overpromises at Charm. Move the permanent tradeoff onto the two choices. Keep the keyring, faster night jobs and new guard on one side, route and weekly inspection cover on the other. |
-| [Suspicion report](../src/ui/panels/Scanner.tsx#L61) | “Police Scanner · Build → Hide” advertises an item in a report about current threats. Show “No power” when a built scanner is down. Leave the unlock level in Build. Keep the police and eviction warnings. |
-| [Selected equipment](../src/ui/hud.tsx#L731) | Cut “Move it over another store” and “Check supply and range.” Show the actual fault, such as no tenant, no registers, no power or a blackout. Keep the splice's list of equipment that would lose power. |
+These choices still need clearer stakes. Keep warnings specific to the decision and avoid giving away the outcome.
 
-## Show each reading once
+- In [Window Dressing and Runaway Pretzel Cart](../src/game/hijinx.ts), offering photos or diving for the cart can lead to an arrest at high Heat. Flag the risk only when the selected Bat could reach 100.
+- [Bandit and the Mallwalkers](../src/game/hijinx.ts) omit some prices. Keeping the ferret can cost five Parts, the reward is $25 and losing to Doris can cost $8.
+- Several [event choices](../src/game/hijinx.ts) can put Suspicion over the eviction threshold. The [Charm aftermath](../src/game/sim.ts) can also do so the next morning. The increase varies and morning cooling matters.
 
-| Where | What to change |
-| --- | --- |
-| [Job descriptions](../src/game/defs.ts#L198) and [estimates](../src/game/jobs.ts#L80) | Gary's tooltip repeats the two food cost. Tinker's repeats the batch recipe. Coles and the kiosk describe the Heat arrows. Retain the actionable figures on the cards, including batch size versus hourly rate, and the distinct noise and skill effects. |
-| [Beds and Rope Drops](../src/ui/hud.tsx#L716) | A selected bunk reads “Sleeps two in the space of one” and “Sleeps 2. Unclaimed.” Show capacity once with occupancy. Use the destination once for the rope. |
-| [First objectives](../src/game/objectives.ts#L17), [plywood](../src/game/defs.ts#L93) and [HUD](../src/ui/hud.tsx#L303) | The hatch gesture appears in the hint and item description, then “Drag to build” appears during placement. Teach it once. After scheduling Fountain Fishing, keep its start time and cut the aside about transporting food and gear. |
-| [Knock and removal](../src/ui/hud.tsx#L455) and [Build](../src/ui/panels/BuildPanel.tsx#L53) | Knock repeats its tooltip in targeting mode. Keep the target requirement, range and cooldown where each matters. Removal repeats the refund table. Keep the actual refund visible before clicking or dragging. |
-| [Blackout](../src/game/events.ts#L299), [breaker trip](../src/game/crew.ts#L674) and [Black Friday](../src/game/events.ts#L269) | The announcement, banner and log repeat the same effects. Give the PA the scene, show duration once and keep a short historical record. Cut the explanation that Charm shares the grid. |
-| [Auction](../src/ui/auction.tsx#L42), [wish alert](../src/main.tsx#L163) and [ownership](../src/game/ending.ts#L153) | “Everybody got their wish” appears under 6/6. The toast repeats the lead and tells players where to click. The owner log repeats the victory screen and daily rent meter. Keep the wish count, post-purchase balance, rent and the cake story. |
+## Verification
 
-Two checks currently require the very advice this audit recommends cutting. Update the [pop-up](../scripts/check.ts#L410) and [pantry](../scripts/check.ts#L1474) checks with those changes so they verify the shortage and its consequences.
+Walked through the UI in Chrome at 1366 × 768 using a temporary profile and staged game states. Checked title, setup, load, pause, settings, save, Help, both job shifts at levels 2–4, the unlock list, all six Build tabs, bed placement with and without enough cash, selected gear, crew and household reports, scanner, inspection, pager, history, recruitment, Gary, bail, all 14 random event prompts and auction loss, tie and win. Reviewed conditional copy in the input, rendering and simulation code. Some outcomes were reviewed only in source. Earlier saves may retain text already recorded in their logs or open prompts.
 
-## Coverage
-
-Read the game in Chrome at 1366 × 768 and 1280 × 720 using new and late-game states. Checked title, setup, pause, settings, save/load, Help, objectives, both shifts, crew, all Build tabs, selected gear, reports, scanner, inspection, pager, history, levels, auction, Gary's offer, arrest, all ten random event prompts and all four ending result screens. Checked Charm with a missing rope, live sensors, a scheduled cut and an active blackout.
-
-Reviewed the remaining conditional text in the UI, simulation, input and rendering code, including map labels, placement previews, story branches, character reactions, alerts and logs. The review sampled game states and inspected the source for other outcomes. It did not play every possible branch. Development tools and marketing copy were out of scope.
-
-Keep save overwrite warnings, money and stock shortfalls, lease terms, refunds, inspection times, arrest and eviction warnings, the auction deadline and the Hot Tip expiry. Those facts change the decision.
+For a quick regression pass, hover a Sleeping Bag with $15 and again with $3. Both previews should show $15 and the room. Compare the two prices on a Power Splice with $12 and three Parts, then $25 and three Parts. Only the Parts price should stay gold. Check a visitor with no spare bed, then a December purchase that would turn a lead into a tie. Keep the floor sleeping arrangement and the lost-lead warning.

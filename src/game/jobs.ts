@@ -131,7 +131,8 @@ function limitText(s: GameState, job: JobId): string | null {
     }
     return job === 'fountain' || job === 'arcade' ? `$${left} left today` : `${left} left today`;
   }
-  if (job === 'returns' || job === 'kiosk' || job === 'popup' || job === 'listings') return `${Math.floor(s.goods)} goods in stash`;
+  if (job === 'returns' || job === 'kiosk' || job === 'popup' || job === 'listings')
+    return s.goods >= 1 ? `${Math.floor(s.goods)} goods in stash` : null;
   if (job === 'tinker') return `${TINKER_PARTS} Parts → ${LOT} Goods · ${Math.floor(s.parts)} Parts left`;
   return null;
 }

@@ -2,16 +2,15 @@ import { execute } from '../../game/commands';
 import { Icon, SkillIcon } from '../icons';
 import { app, refresh, toast } from '../../app';
 import { audio } from '../../audio/audio';
-import { assignedJob, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
+import { assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
-import { BUILD, COSTUMES, JOB, TRAITS } from '../../game/defs';
+import { BUILD, buildName, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { garyCanCover } from '../../game/inspect';
 import { moodStatBonus, roommateEffect } from '../../game/needs';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState } from '../../game/state';
 import { dayOf, formatClock, formatDate } from '../../game/time';
-import { getDerived } from '../../game/world';
 import { crewSprite } from '../../render/renderer';
 import { openJobs } from '../jobs';
 import { Bar, Dots, Portrait } from '../widgets';
@@ -25,7 +24,7 @@ export function allHome(s: GameState) {
 }
 
 export function CrewPanel({ s }: { s: GameState }) {
-  const beds = getDerived(s).beds.reduce((a, b) => a + b.slots, 0);
+  const beds = bedCapacity(s);
   const shortBeds = s.crew.length > beds;
   const out = s.crew.filter(outInTheMall).length;
   return (
@@ -47,14 +46,6 @@ export function CrewPanel({ s }: { s: GameState }) {
       <div class="crew-list">
         {s.crew.map((c) => <CrewCard s={s} c={c} expanded={app.crewExpanded === c.id} />)}
       </div>
-      {s.ladder.map((v) => (
-        <button class="ladder-row" onClick={() => (execute(s, { type: 'visit', visitorId: v.id }), refresh())}>
-          <Portrait look={v.candidate.look} sprite={crewSprite(v.candidate)} size={22} />
-          <span>
-            {v.candidate.name} is waiting at the ladder · until {formatClock(v.until)} on {formatDate(dayOf(v.until))}
-          </span>
-        </button>
-      ))}
       {levelOf(s) >= JOB.gary.level && !s.gary.recruited && <GaryRow s={s} />}
     </div>
   );
@@ -97,10 +88,10 @@ function JobSummary({ s, c }: { s: GameState; c: Crew }) {
 
 function coverTitle(c: Crew): string {
   const cover = coverState(c);
-  if (cover === 'clean') return 'Rest upstairs or work the kiosk to lower Heat.';
+  if (cover === 'clean') return 'Arrest at 100 Heat.';
   return cover === 'wanted'
-    ? `Security has ${c.name}'s photo behind the desk. Lay low or wear a kiosk name tag before Officer Dana makes an arrest.`
-    : `Officer Dana is starting to recognize ${c.name}'s face. A day upstairs or at the kiosk cools it off.`;
+    ? `Security has ${c.name}'s photo behind the desk. Arrest at 100 Heat.`
+    : `Officer Dana is starting to recognize ${c.name}'s face.`;
 }
 
 function awayText(s: GameState, c: Crew): string {
@@ -123,6 +114,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
   const away = c.state === 'away';
   const where = away ? awayText(s, c) : c.layer === 0 ? 'In the mall' : 'In the ceiling';
   const selected = app.view.selectedCrew === c.id;
+  const level = levelOf(s);
   const cover = coverState(c);
   return (
     <div
@@ -138,7 +130,7 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
       <div class="crew-top">
         <Portrait look={c.look} sprite={crewSprite(c)} size={40} bg={c.layer === 0 ? '#3a1a2a' : '#1a2040'} />
         <div class="crew-id">
-          <div class="crew-name">
+          <div class="crew-name" title={`${c.title} · “${c.bio}”`}>
             {c.name} <small>{c.title}</small>
             {cover !== 'clean' && !away && (
               <i class={`cover-badge ${cover}`} title={coverTitle(c)}>
@@ -193,14 +185,13 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             const link = other !== c && c.state !== 'away' && other.state !== 'away' && roommateEffect(c, other);
             return link && (
               <div class={link.mood > 0 ? 'good' : 'warn'} title="Crew mood">
-                {other.name} · {link.text} ({link.mood > 0 ? '+' : ''}
-                {link.mood})
+                {other.name} · {link.text}
               </div>
             );
           })}
-          {c.wish && (c.wishDone || levelOf(s) >= BUILD[c.wish].level - 1) && (
+          {c.wish && (c.wishDone || level >= BUILD[c.wish].level - 1) && (
             <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
-              {c.wishDone ? `Got a ${BUILD[c.wish].name} · faster work` : `Wants a ${BUILD[c.wish].name}.`}
+              {c.wishDone ? `Got a ${BUILD[c.wish].name}` : `Wants a ${buildName(BUILD[c.wish], level)}.`}
             </div>
           )}
           <div class="row">

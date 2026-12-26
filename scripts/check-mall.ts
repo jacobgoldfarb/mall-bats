@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { newGame } from '../src/game/create';
+import { runtime } from '../src/game/engine/runtime';
 import { runScript } from '../src/game/events';
 import { resolveHijinx } from '../src/game/hijinx';
-import { cleanupMinutes, closeDays, lightsOutForGood } from '../src/game/lastShift';
+import { cleanupMinutes, samClosureDay, lightsOutForGood } from '../src/game/lastShift';
 import { LAYOUT } from '../src/game/layout';
 import { spawnNpc } from '../src/game/npc';
 import { clockIn, updateClerk } from '../src/game/retail';
@@ -11,6 +12,18 @@ import { bootprints, mopAt, trackSlush } from '../src/game/slush';
 import { mallHours } from '../src/game/time';
 
 export function checkMallDetails() {
+  const routine = newGame({ name: 'Ada' }, 'normal', 36);
+  routine.modals = [];
+  routine.lastDay = 19;
+  const hours = mallHours(routine.lastDay)!;
+  for (const minute of [hours.open, hours.close - 30, hours.close]) {
+    routine.time = routine.lastDay * 1440 + minute - 0.5;
+    const before = routine.log.length;
+    tick(routine, 0.5);
+    assert.equal(routine.log.slice(before).filter((entry) => entry.kind === 'pa').length, 1);
+    assert(!runtime(routine).sfxQueue.includes('chime'));
+  }
+
   const s = newGame({ name: 'Ada' }, 'normal', 36);
   s.modals = [];
   s.lastDay = 2;
@@ -18,6 +31,7 @@ export function checkMallDetails() {
   tick(s, 0.5);
   assert.equal(s.flags.sunfireAt, s.time);
   assert(s.log.some((line) => line.kind === 'pa' && line.text.includes('Sunfire')));
+  assert.equal(runtime(s).sfxQueue.filter((sound) => sound === 'chime').length, 1);
   resolveHijinx(s, 'pretzel', 1, s.crew[0].id);
   resolveHijinx(s, 'vent', 1, s.crew[0].id);
   assert.equal(s.flags.pretzelWheel, s.time);
@@ -25,7 +39,7 @@ export function checkMallDetails() {
 
   const room = LAYOUT.roomIndex.samgroovy;
   const clerk = spawnNpc(s, 'clerk', 9, 8, { route: room, state: 'closingUp' });
-  const day = closeDays.samgroovy - 1;
+  const day = samClosureDay(s) - 1;
   s.time = day * 1440 + mallHours(day)!.close + cleanupMinutes(room) - 10;
   updateClerk(s, clerk, 0.5, 'closing');
   const before = clerk.facing;

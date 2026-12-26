@@ -2,7 +2,7 @@ import type { GameState, Modal } from '../game/state';
 import { dayOf, formatDate } from '../game/time';
 import { crewSprite } from '../render/renderer';
 import { Icon } from './icons';
-import { Portrait } from './widgets';
+import { BuildIcon, Portrait } from './widgets';
 
 const images = import.meta.glob<string>('../assets/{stories,scenes,jobs,badges}/*.png', {
   eager: true,
@@ -48,6 +48,20 @@ export function StoryArt({ s, modal }: { s: GameState; modal: Modal }) {
   const action = choices[0]?.action;
   const art = action === 'laststand' ? 'laststand' : action === 'xmasgary' ? 'christmas' : modal.art;
   const src = images[`../assets/stories/${art}.png`];
+  if (art === 'floorModel' || art === 'employee') {
+    const bat = typeof action === 'object' && action.type === 'hijinx' && s.crew.find((c) => c.id === action.crewId);
+    return (
+      <div class="modal-art">
+        <BuildIcon type={art === 'employee' ? 'portrait' : 'futon'} size={128} portraitSprite={bat ? crewSprite(bat) : undefined} />
+      </div>
+    );
+  }
+  if (art === 'workshop' || art === 'openMic')
+    return (
+      <div class="modal-art">
+        <img class="scene" height={116} src={jobArt(art === 'workshop' ? 'tinker' : 'busk')} alt="" />
+      </div>
+    );
   if (art === 'wallet')
     return (
       <div class="modal-art">

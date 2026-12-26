@@ -13,7 +13,7 @@ export function checkHomeDetails() {
   assert.equal(placeObject(s, 'deck', 10, 3), null);
   for (let x = 11; x <= 13; x++) assert.equal(placeObject(s, 'carpet', x, 3), null);
   assert.equal(s.flags.firstBoard, idx(10, 3));
-  assert.equal(s.flags.boardDay, 0);
+  assert.equal(s.flags.boardDay, 14);
   assert.equal(placeObject(s, 'crate', 11, 3), null);
   const crate = s.objects[0];
   s.flags.ferret = 1;

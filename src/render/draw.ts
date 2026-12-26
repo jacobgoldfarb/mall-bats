@@ -107,14 +107,13 @@ export interface PersonOpts {
   t: number;
   facingScreen: number;
   facing?: number;
-  sprite?: string;
+  sprite?: string | CharacterSprite;
   crouch?: boolean;
   sleeping?: boolean;
   alpha?: number;
   segway?: boolean;
   flash?: boolean;
   dog?: boolean;
-  carry?: boolean;
   mop?: boolean;
   ladder?: boolean;
   work?: WorkMotion;
@@ -194,12 +193,6 @@ function drawSpritePerson(ctx: Ctx, sprite: CharacterSprite, px: number, py: num
   } else drawCharacterFrame(ctx, sprite, px, py, dir, col);
   ctx.restore();
   if (motion === 'sway') drawNote(ctx, px, py, o.t);
-  if (o.carry) {
-    ctx.fillStyle = '#c9a46a';
-    ctx.fillRect(px - 5, py - 24, 10, 7);
-    ctx.fillStyle = '#8a6a40';
-    ctx.fillRect(px - 5, py - 21, 10, 1);
-  }
   if (o.ladder) drawLadder(ctx, px, py);
   if (o.dog) {
     const flip = o.facingScreen < 0 ? -1 : 1;
@@ -244,7 +237,7 @@ export function drawPet(ctx: Ctx, pet: Pet, px: number, py: number, t: number) {
 }
 
 export function drawPerson(ctx: Ctx, px: number, py: number, look: Look, o: PersonOpts) {
-  const sprite = o.sprite ? characterSprite(o.sprite) : null;
+  const sprite = typeof o.sprite === 'string' ? characterSprite(o.sprite) : o.sprite;
   if (sprite) return drawSpritePerson(ctx, sprite, px, py, o);
   const s = look.build;
   ctx.save();
@@ -310,10 +303,6 @@ export function drawPerson(ctx: Ctx, px: number, py: number, look: Look, o: Pers
     ctx.fillStyle = '#333';
     ctx.fillRect(px + 5 * flip * s, bodyTop + 7, 5 * flip, 2.4);
     ellipse(ctx, px + 10 * flip * s, bodyTop + 8.2, 1.6, 1.6, '#fff8c0');
-  }
-  if (o.carry) {
-    ctx.fillStyle = '#c9a46a';
-    ctx.fillRect(px - 4, bodyTop + 4, 8, 6);
   }
   if (o.mop) {
     ctx.strokeStyle = '#8a6a3a';

@@ -1512,7 +1512,7 @@
   },
   "char.crew.gary": {
    "file": "char.crew.gary.png",
-   "frame": 48,
+   "frame": 52,
    "dirs": [
     "south",
     "south-east",
@@ -1525,10 +1525,27 @@
    ],
    "walk": 6,
    "sneak": 0,
-   "footY": 46
+   "footY": 49
   },
   "char.npc.guard": {
    "file": "char.npc.guard.png",
+   "frame": 52,
+   "dirs": [
+    "south",
+    "south-east",
+    "east",
+    "north-east",
+    "north",
+    "north-west",
+    "west",
+    "south-west"
+   ],
+   "walk": 6,
+   "sneak": 0,
+   "footY": 48
+  },
+  "char.npc.officer": {
+   "file": "char.npc.officer.png",
    "frame": 48,
    "dirs": [
     "south",
@@ -1542,7 +1559,7 @@
    ],
    "walk": 6,
    "sneak": 0,
-   "footY": 46
+   "footY": 45
   },
   "char.npc.dayguard": {
    "file": "char.npc.dayguard.png",

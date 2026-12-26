@@ -1,9 +1,12 @@
+import { useState } from 'preact/hooks';
+import { Icon } from './icons';
+import { auctionProgress } from './auctionProgress';
 import { app, speedLocked, refresh, selectBuild, selectObject } from '../app';
-import { BUILD, type BuildId } from '../game/defs';
-import { auctionBid, levelOf } from '../game/ops';
+import { BUILD, buildName, type BuildId } from '../game/defs';
+import { canAfford, levelOf } from '../game/ops';
 import type { GameState } from '../game/state';
-import { AUCTION_DAY, dayOf } from '../game/time';
-import { money, shortfall } from './format';
+import { formatDate } from '../game/time';
+import { money } from './format';
 import { Scene } from './art';
 import { BuildIcon, LockedLevel } from './widgets';
 
@@ -15,45 +18,143 @@ function pickWish(type: BuildId) {
   selectBuild(type);
 }
 
-export function AuctionPlan({ s }: { s: GameState }) {
-  const cushion = Math.floor(s.cash) - auctionBid(s) - 1;
-  const days = (AUCTION_DAY * 1440 + 720 - s.time) / 1440;
-  const balances = s.morningBalances ?? [];
-  const net = balances.length < 2 ? null : Math.round((balances.at(-1)! - balances[0]) / (balances.length - 1));
+type Progress = ReturnType<typeof auctionProgress>;
+
+export function AuctionMeter({ s }: { s: GameState }) {
+  const progress = auctionProgress(s);
+  const { december, daysLeft, bid, recent } = progress;
+  const countdown = daysLeft === 0 ? 'Today' : daysLeft === 1 ? 'Tomorrow' : `${daysLeft} days`;
+  const trend = recent ? `${recent.days}d cash ${recent.change}` : 'Dec 31 · Noon';
+  return (
+    <>
+      <button class="meter auction auction-toggle" aria-expanded={app.auctionOpen} onClick={() => {
+        app.report = undefined;
+        app.auctionOpen = !app.auctionOpen;
+        app.advancing = false;
+        refresh();
+      }} title="Beat the developer’s bid at noon on Dec 31.">
+        <Icon name="auction" />
+        <div>
+          <span class="label">Auction{december ? ` · ${countdown}` : recent ? ' · Dec 31' : ''} ▾</span>
+          <div class="meter-head">
+            <b>Bid {money(bid)}</b>
+          </div>
+          <span class={recent && recent.net > 0 ? 'verdict ahead' : 'verdict'}>{trend}</span>
+        </div>
+      </button>
+      {app.auctionOpen && <AuctionPlan s={s} progress={progress} />}
+    </>
+  );
+}
+
+const CHART_WIDTH = 332;
+const PLOT_LEFT = 37;
+const PLOT_RIGHT = 323;
+const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT;
+const shortDate = (day: number) => formatDate(day).slice(5, -6);
+
+function AuctionChart({ history, progress }: { history: GameState['auctionHistory']; progress: Progress }) {
+  const [hoverDay, setHoverDay] = useState<number | null>(null);
+  const { day, cash, bid } = progress;
+  const points = history.filter((p) => p.day < day);
+  if (!points.length) return null;
+  points.push({ day, cash, bid });
+  const start = points[0].day;
+  const peak = Math.max(...points.map((p) => Math.max(p.cash, p.bid ?? 0)));
+  const ceiling = Math.ceil(peak / 10000) * 10000;
+  const x = (d: number) => PLOT_LEFT + PLOT_WIDTH * (d - start) / (day - start);
+  const y = (value: number) => 99 - 88 * value / ceiling;
+  const cashLine = points.map((p) => `${x(p.day)},${y(p.cash)}`).join(' ');
+  const bidLine = points.flatMap((p) => p.bid === undefined ? [] : [`${x(p.day)},${y(p.bid)}`]).join(' ');
+  const hovered = points.find((p) => p.day === hoverDay);
+  const cursor = hovered ?? points.at(-1)!;
+  return (
+    <div class="auction-chart">
+      <svg viewBox={`0 0 ${CHART_WIDTH} 124`} role="img" aria-label={`Cash and developer’s bid, ${shortDate(start)} to ${shortDate(day)}`}
+        onPointerMove={(e) => {
+          const bounds = e.currentTarget.getBoundingClientRect();
+          const position = ((e.clientX - bounds.left) * CHART_WIDTH / bounds.width - PLOT_LEFT) / PLOT_WIDTH;
+          setHoverDay(start + Math.round(Math.min(1, Math.max(0, position)) * (day - start)));
+        }} onPointerLeave={() => setHoverDay(null)}
+      >
+        {[0, ceiling / 2, ceiling].map((value) => (
+          <g>
+            <text x="30" y={y(value) + 4} text-anchor="end">{value ? `$${value / 1000}k` : '$0'}</text>
+            <path d={`M${PLOT_LEFT} ${y(value)}H${PLOT_RIGHT}`} stroke="var(--plum-3)" />
+          </g>
+        ))}
+        <polygon points={`${PLOT_LEFT},99 ${cashLine} ${PLOT_RIGHT},99`} fill="var(--teal-2)" opacity="0.16" />
+        <polyline points={bidLine} fill="none" stroke="var(--pink-3)" stroke-width="2.5" stroke-dasharray="6 3" />
+        <polyline points={cashLine} fill="none" stroke="var(--teal-3)" stroke-width="2.5" stroke-linejoin="round" />
+        {hovered && <path d={`M${x(cursor.day)} 6v98`} stroke="var(--muted)" />}
+        {cursor.bid !== undefined && <rect x={x(cursor.day) - 3} y={y(cursor.bid) - 3} width="6" height="6" fill="var(--pink-3)" />}
+        <circle cx={x(cursor.day)} cy={y(cursor.cash)} r="3.5" fill="var(--teal-4)" />
+        {hovered
+          ? (
+            <text x={CHART_WIDTH / 2} y="118" text-anchor="middle" fill="var(--cream)">
+              {shortDate(cursor.day)} · Cash {money(cursor.cash)}
+              {cursor.bid !== undefined && ` · Bid ${money(cursor.bid)}`}
+            </text>
+          )
+          : (
+            <>
+              <text x={PLOT_LEFT} y="118">{shortDate(start)}</text>
+              <text x={PLOT_RIGHT} y="118" text-anchor="end">{shortDate(day)}</text>
+            </>
+          )}
+      </svg>
+    </div>
+  );
+}
+
+function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
+  const { cash, bid, cushion, recent, december } = progress;
+  const level = levelOf(s);
   const wishes = s.crew.filter((c) => c.wish);
   const pending = wishes.filter((c) => !c.wishDone);
-  const december = AUCTION_DAY - dayOf(s.time) <= 30;
   const showWishes = cushion >= 0 || december;
-  const safe = !speedLocked(s) && !s.inspections.some((i) => i.kind === 'sweep') && app.closeCall === null
-    && !s.crew.some((c) => c.state === 'fleeing');
+  const fleeing = s.crew.find((c) => c.state === 'fleeing');
+  const blocker = s.inspections.some((i) => i.kind === 'sweep')
+    ? 'Police sweep'
+    : fleeing
+    ? `${fleeing.name} is running from security`
+    : app.closeCall !== null
+    ? 'Close call'
+    : speedLocked(s)
+    ? 'Auto-slow · 1×'
+    : null;
   return (
     <div class="panel auction-plan">
       <div class="panel-head">
-        <span>Dec 31 · Noon</span>
+        <span>Auction · Dec 31 · Noon</span>
         <button class="btn small" onClick={() => (app.auctionOpen = false, refresh())}>Close</button>
       </div>
       <Scene name="auction" class="auction-art" />
       <div class="plan-body">
-        <b>Winning bid today · {money(auctionBid(s) + 1)}</b>
-        <div>
-          {cushion >= 0
-            ? `${money(cushion)} left after buying the mall`
-            : days < 1
-            ? `Save ${money(-cushion)} before noon`
-            : `Save ${money(Math.ceil(-cushion / days))} a day at this bid`}
+        <div class="auction-totals">
+          <div>
+            Your cash<b>{money(cash)}</b>
+          </div>
+          <div>
+            Developer’s bid<b>{money(bid)}</b>
+          </div>
         </div>
-        {net !== null && <small>Last {balances.length - 1}d after costs · {net < 0 ? '−' : '+'}{money(Math.abs(net))}/day</small>}
+        <AuctionChart history={s.auctionHistory} progress={progress} />
+        {recent && (
+          <div class="auction-row">
+            <span>Net cash · {recent.days === 1 ? 'last day' : `last ${recent.days} days`}</span>
+            <b class={recent.net > 0 ? 'gain' : ''}>{recent.change}</b>
+          </div>
+        )}
         {showWishes && wishes.length > 0 && (
           <>
             <strong>Crew wishes · {wishes.length - pending.length}/{wishes.length}</strong>
-            {!pending.length && <span>Everybody got their wish.</span>}
             {pending.map((c) => {
               const id = c.wish!;
               const b = BUILD[id];
-              const locked = levelOf(s) < b.level;
+              const locked = level < b.level;
               const owned = s.objects.find((o) => o.type === id);
-              const after = cushion - b.cost;
-              const missing = shortfall(s, b.cost, b.parts);
+              const affordable = canAfford(s, b.cost, b.parts);
               return (
                 <button key={c.id} class="wish-pick" disabled={locked} onClick={() => {
                   if (!owned) return pickWish(id);
@@ -64,9 +165,9 @@ export function AuctionPlan({ s }: { s: GameState }) {
                   selectObject(owned.id);
                   refresh();
                 }}>
-                  <BuildIcon type={id} size={32} />
+                  {!locked && <BuildIcon type={id} size={32} />}
                   <span>
-                    <b>{c.name} · {b.name}</b>
+                    <b>{c.name} · {buildName(b, level)}</b>
                     {locked
                       ? (
                         <small>
@@ -76,14 +177,11 @@ export function AuctionPlan({ s }: { s: GameState }) {
                       : owned
                       ? <small>Needs power</small>
                       : (
-                        <>
-                          <small>
-                            {money(b.cost)}
-                            {b.parts ? ` + ${b.parts} parts` : ''} · {money(Math.abs(after))}{' '}
-                            {after < 0 ? 'short of winning bid' : 'left after bid'}
-                          </small>
-                          {missing && <small class="shortage">{missing} for this item</small>}
-                        </>
+                        <small class={affordable ? '' : 'price-short'}>
+                          {money(b.cost)}
+                          {b.parts ? ` + ${b.parts} parts` : ''}
+                          {cushion >= 0 && b.cost > cushion && ' · Would lose the lead'}
+                        </small>
                       )}
                   </span>
                 </button>
@@ -93,7 +191,7 @@ export function AuctionPlan({ s }: { s: GameState }) {
         )}
         {december && cushion >= 0 && (
           <>
-            <button class="btn small" disabled={!safe} title="Stops for danger, new messages or a lost lead." onClick={() => {
+            <button class="btn small" disabled={!!blocker} title="Stops for danger, new messages or a lost lead." onClick={() => {
               selectBuild(null);
               app.auctionOpen = false;
               app.paused = false;
@@ -102,7 +200,7 @@ export function AuctionPlan({ s }: { s: GameState }) {
             }}>
               Run to next event · 32×
             </button>
-            {!safe && <small>Handle the trouble first.</small>}
+            {blocker && <small>{blocker}</small>}
           </>
         )}
       </div>

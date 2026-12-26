@@ -1,17 +1,17 @@
 # Mall Bats interaction audit
 
-December 22, 2026 · Local working tree
+December 22, 2026 · Pricing updated in the [December 25 copy audit](PLAYER_COPY_AUDIT.md)
 
-**Players should be able to tell what will happen before they click.** Take the Power Splice at level 1. With $12 and three parts, it used to look much like the locked Rope Drop underneath it. The splice now keeps its art, explains the missing $13 and two parts, and lets the player try a location. The rope shows a lock and the level it needs. Finding more money will only change the first card.
+**Players should be able to tell what will happen before they click.** Take the Power Splice at level 1. With $12 and three parts, it used to look much like the locked Rope Drop underneath it. The splice now keeps its art, highlights both prices in gold, and lets the player try a location. The rope shows a lock and the level it needs. Finding more money changes only the cash price’s colour.
 
 ## Changes in this pass
 
 | Player question | Visual feedback | Where to check |
 | --- | --- | --- |
 | Can I use this yet? | Locked items have muted art, a padlock and a level. A built unique item shows a check. A selected item keeps its outline on hover. | [Build](../src/ui/panels/BuildPanel.tsx) |
-| What am I missing? | Gold marks only prices the player cannot cover. A tag gives the difference. Immediate purchases stay disabled with the difference on the button. Food distinguishes cash from storage space reserved for incoming hauls. | [Purchases](../src/ui/widgets.tsx), [costs](../src/ui/format.ts) |
-| Can I buy a wish and still win? | The auction separates what the item needs today from the gap to a winning bid after purchase. Owned gear points to its power problem. | [Auction](../src/ui/auction.tsx) |
-| Will it go here? | Teal tiles can be built, gold tiles need resources, red tiles fail placement. The first tooltip line gives the price, shortage or location problem. Moves cost nothing. Repeat decoy prices follow the room. | [Placement](../src/render/placement.ts), [HUD](../src/ui/hud.tsx) |
+| What am I missing? | Gold marks only prices the player cannot cover. Immediate purchases stay disabled with the price on the button. Food distinguishes a cash shortage from full storage. | [Purchases](../src/ui/widgets.tsx), [affordability](../src/game/ops.ts) |
+| Can I buy a wish and still win? | The auction shows the price and warns if buying would lose the lead. Owned gear points to its power problem. | [Auction](../src/ui/auction.tsx) |
+| Will it go here? | Teal tiles can be built, gold tiles need resources, red tiles fail placement. The first tooltip line gives the price or location problem. Moves cost nothing. Repeat decoy prices follow the room. | [Placement](../src/render/placement.ts), [HUD](../src/ui/hud.tsx) |
 | What will a drag do? | Deck and foam previews use the same order as release. Disconnected decks drop out of the price. Remove shades the target area red. Hovering one tile shows its cash refund or the reason it must stay. | [Cursor](../src/render/renderer.ts), [input](../src/input.ts) |
 | Which tool is active? | The bottom bar names the item and mode, including a hint when the player switches floors. Both Remove controls clear Move and Knock. Panning changes the cursor. | [Tools](../src/app.ts), [HUD](../src/ui/hud.tsx) |
 | Will the Bat work now? | Assign and Schedule have distinct labels. Full, reserved and ineligible one-off jobs lose the drop highlight. Hovering an assigned portrait shows removal, including the selected portrait. Crew cards and the board call out waiting or called-off Bats. | [Job Board](../src/ui/jobs.tsx), [crew](../src/ui/panels/CrewPanel.tsx) |
@@ -32,7 +32,7 @@ These are recommendations. Each has a specific situation to try before extending
 
 ## Regression checks
 
-- At level 1, compare $12 and three parts, $25 and four parts, then $25 and five parts. The splice should move from two shortages to one to ready. The rope should stay locked.
+- At level 1, compare $12 and three parts, $25 and four parts, then $25 and five parts. The splice should go from two gold prices to one to none. The rope should stay locked.
 - With $12, drag four connected decks out from the hatch. Only two should be teal and placed. Try a detached rectangle, an occupied tile, and a free move at $0.
 - Hover the middle and end of a three-tile plywood run in Remove mode. The middle should warn about cutting off home and the end should show $3.
 - Fill Fountain Fishing, drag a third Bat onto it, then move an assigned Bat elsewhere. Call someone off and compare a regular routine with Trip the Breakers.

@@ -6,7 +6,7 @@ import type { Stock } from './departments';
 import { hash2 } from '../game/rng';
 import { box, centeredBox, departmentSign, diamondPath, ellipse, faceQuad, isoText, rectBox, type Ctx } from './draw';
 import { isoX, isoY, rgba, shade } from './iso';
-import { drawPropSprite, hasProp } from './sprites';
+import { characterSprite, drawPortrait, drawPropSprite, hasProp } from './sprites';
 
 function cx(x: number, y: number) {
   return isoX(x + 0.5, y + 0.5);
@@ -38,6 +38,15 @@ function fixtureSprite(f: Fixture, stock: Stock): string | null {
     ? [room?.kind === 'food' && `fixture.counter.${room.id}`, f.w > 1 ? 'fixture.counter.wide' : 'fixture.counter']
     : [room && `fixture.${f.kind}.${room.id}`, `fixture.${f.kind}`];
   return options.find((id): id is string => !!id && hasProp(id)) ?? null;
+}
+
+export function dryFountain(ctx: Ctx, x: number, y: number) {
+  box(ctx, x + 0.05, y + 0.05, 1.9, 1.9, 9, '#cfc6b4', 0, { top: '#f4e4c8' });
+  box(ctx, x + 0.2, y + 0.2, 1.6, 1.6, 1, '#81796c', 8, { top: '#81796c' });
+  box(ctx, x + 0.34, y + 0.34, 1.46, 1.46, 1, '#ada89d', 8);
+  box(ctx, x + 0.82, y + 0.82, 0.36, 0.36, 24, '#e8e0cf', 9);
+  ellipse(ctx, isoX(x + 1, y + 1), isoY(x + 1, y + 1, 34), 10, 5, '#d8cfbe');
+  drawPropSprite(ctx, 'build.wet_floor', x + 1.15, y + 0.36, { z: 9 });
 }
 
 export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vacant: boolean, stock: Stock) {
@@ -466,7 +475,7 @@ export function drawBuildable(
   y: number,
   t: number,
   opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number; upgraded?: boolean;
-    home?: { s: GameState; o: Placed } },
+    portraitSprite?: string; home?: { s: GameState; o: Placed } },
 ) {
   if (opts.flip) {
     ctx.save();
@@ -511,6 +520,26 @@ export function drawBuildable(
     return;
   }
   switch (type) {
+    case 'portrait': {
+      const bat = characterSprite(opts.portraitSprite ?? home?.o.portrait?.sprite ?? 'char.crew.drifter');
+      rectBox(ctx, x, y, 0.88, 0.32, 3, '#643628');
+      rectBox(ctx, x, y, 0.82, 0.12, 32, '#99512d', 3);
+      ctx.save();
+      ctx.transform(1, 0.5, 0, 1, cx(x, y) - 14.9, cy(x, y, 40.5));
+      ctx.fillStyle = '#f6b842';
+      ctx.fillRect(0, 0, 26, 32);
+      ctx.fillStyle = '#fff0c8';
+      ctx.fillRect(2, 2, 22, 28);
+      ctx.fillStyle = '#47739b';
+      ctx.fillRect(3, 3, 20, 20);
+      ctx.fillStyle = '#874533';
+      ctx.fillRect(5, 25, 16, 2);
+      ctx.fillRect(9, 28, 8, 1);
+      ctx.translate(3, 1);
+      if (bat) drawPortrait(ctx, bat, 20);
+      ctx.restore();
+      return;
+    }
     case 'sleeping_bag': {
       const c = ['#3a6ac8', '#c84b3a', '#2f8f4e', '#a24bff'][Math.floor(hash2(x, y) * 4)];
       rectBox(ctx, x, y, 0.85, 0.42, 4, c);

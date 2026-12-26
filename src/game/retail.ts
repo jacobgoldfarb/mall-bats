@@ -1,3 +1,4 @@
+import { countingStock, fountainDrained } from './rules/nightClosures';
 import { agentNode, goTo, moveAgent } from './crew';
 import { LAYOUT, W, idx } from './layout';
 import { cleanupMinutes, lastLook, lightsOutForGood } from './lastShift';
@@ -108,7 +109,8 @@ export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
     n.state = 'gone';
     return;
   }
-  if (phase === 'closing' || phase === 'night' || !trading(s, job.room) || n.state === 'offduty') {
+  const afterHours = phase === 'closing' || phase === 'night';
+  if ((afterHours && !countingStock(s, job.room)) || !trading(s, job.room) || n.state === 'offduty') {
     if (n.state !== 'offduty') {
       const elapsed = minuteOfDay(s.time) - (mallHours(dayOf(s.time))?.close ?? 0);
       const look = lastLook(s, job.room, elapsed);
@@ -247,7 +249,7 @@ export function roomToTalk(s: GameState, speaker: Npc) {
 
 export function startVisit(s: GameState, shopper: Npc) {
   const tile = agentNode(shopper);
-  if (rim.includes(tile)) {
+  if (rim.includes(tile) && !fountainDrained(s)) {
     shopper.state = 'wishing';
     shopper.timer = 14;
     shopper.facing = Math.atan2(14 - shopper.y, 24 - shopper.x);

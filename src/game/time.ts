@@ -1,7 +1,13 @@
+import type { GameState } from './state';
+
 export const START_YEAR = 2004;
 export const START_MONTH = 9;
 export const START_DATE = 1;
 export const AUCTION_DAY = 91;
+
+// Calendar days always count from October 1, including in saves and queued orders.
+export const startDay = (s: Pick<GameState, 'campaignVersion'>) => s.campaignVersion === 2 ? 14 : 0;
+export const campaignDay = (s: GameState, time = s.time) => dayOf(time) - startDay(s);
 
 export type Phase = 'night' | 'morning' | 'open' | 'closing';
 

@@ -3,7 +3,7 @@ import { BUILD } from '../game/defs';
 import { audio } from '../audio/audio';
 import { ACHIEVEMENTS, type Sfx } from '../game/ops';
 import type { CutsceneArt, GameState } from '../game/state';
-import { dayOf } from '../game/time';
+import { campaignDay } from '../game/time';
 import { Badge, CrewPhoto } from './art';
 
 const urls = import.meta.glob('../assets/cutscene/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -175,7 +175,8 @@ function WinGrade({ s }: { s: GameState }) {
   const g = GRADES.find((x) => margin >= x.min)!;
   return (
     <div class="grade">
-      Grade <b>{g.grade}</b> · {g.name} · won by {Math.round(margin * 100)}%{s.stats.caught === 0 ? ' · nobody ever got caught' : ''}
+      Grade <b>{g.grade}</b> · {g.name}
+      {s.stats.caught === 0 ? ' · nobody ever got caught' : ''}
     </div>
   );
 }
@@ -197,7 +198,7 @@ function Results(
       </div>
       <div class="stats-grid">
         <span>Days survived</span>
-        <b>{dayOf(s.time) + 1}</b>
+        <b>{campaignDay(s) + 1}</b>
         <span>Total earned</span>
         <b>{money(s.totalEarned)}</b>
         {o.won && (

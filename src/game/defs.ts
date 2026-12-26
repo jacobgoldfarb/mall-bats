@@ -1,3 +1,4 @@
+import type { GameState } from './state';
 import type { SpotId } from './layout';
 
 export type BuildId =
@@ -41,6 +42,7 @@ export type BuildId =
   | 'out_of_order'
   | 'tamagotchi'
   | 'hotdog'
+  | 'portrait'
   | 'drip_bucket';
 
 export type BuildCategory = 'structure' | 'living' | 'food' | 'stealth' | 'work';
@@ -48,6 +50,7 @@ export type BuildCategory = 'structure' | 'living' | 'food' | 'stealth' | 'work'
 export interface BuildDef {
   id: BuildId;
   name: string;
+  lockedName?: string;
   category: BuildCategory;
   cost: number;
   parts?: number;
@@ -91,10 +94,10 @@ export interface BuildDef {
 const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'carpet', name: 'Carpeted Deck', category: 'structure', cost: 19, level: 2, desc: '35% quieter.',
     flavor: 'The cinema had three rolls left.' },
-  { id: 'deck', name: 'Plywood Deck', category: 'structure', cost: 6, level: 1,
-    desc: 'Supports gear and gives Bats a path. Drag from the hatch.', flavor: 'Ceiling tiles hold four pounds. Plywood holds you.' },
+  { id: 'deck', name: 'Plywood Deck', category: 'structure', cost: 6, level: 1, desc: 'Supports gear and gives Bats a path.',
+    flavor: 'Ceiling tiles hold four pounds. Plywood holds you.' },
   { id: 'sleeping_bag', name: 'Sleeping Bag', category: 'living', cost: 15, level: 1, portable: true, beds: 1, comfort: 1,
-    desc: 'Sleeps one. A cheap way to give everyone a bed.', flavor: 'Smells like a sleepover from 1997.' },
+    desc: 'Sleeps one.', flavor: 'Smells like a sleepover from 1997.' },
   { id: 'crate', name: 'Milk Crate Stash', category: 'living', cost: 12, level: 1, portable: true, partsCap: 75, goodsCap: 40,
     desc: '+75 parts, +40 goods storage. Blocks Dale’s flashlight.', flavor: 'Property of Northgate Dairy. Allegedly.' },
   { id: 'cooler', name: 'Igloo Cooler', category: 'food', cost: 18, level: 2, portable: true, foodCap: 20,
@@ -130,7 +133,7 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'pc', name: 'Beige Box PC', category: 'work', cost: 260, parts: 30, level: 7, power: 50, unique: true, light: 1.6,
     lightColor: '140,255,190', desc: 'Sells goods on eBay while you sleep.', flavor: 'The fan sounds like a dial-up handshake.' },
   { id: 'raccoon', name: 'Decoy Raccoon', category: 'stealth', cost: 25, level: 5, decoy: true,
-    desc: 'Distracts Dale or Pest Control once. Keep it in sight.', flavor: '"It was raccoons." The oldest excuse in the book.' },
+    desc: 'Distracts Dale or Pest Control once.', flavor: '"It was raccoons." The oldest excuse in the book.' },
   { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, deterRadius: 3, deterUses: 2,
     desc: 'Turns away Dale, Pest Control or the electrician twice.',
     flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
@@ -145,15 +148,15 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   { id: 'drip_bucket', name: 'Leaky Bucket', category: 'stealth', cost: 45, parts: 10, level: 7, sabotage: true, noise: 1.0,
     noiseWhen: 'always', desc: 'A slow leak can drive out the tenant below. Expect complaints.',
     flavor: 'Earl patched the hole. You peeled off the tape.' },
-  { id: 'bunk', name: 'Bunk Bed', category: 'living', cost: 140, parts: 10, level: 6, beds: 2, comfort: 2,
-    desc: 'Sleeps two in the space of one.', flavor: 'Top bunk is a privilege.' },
+  { id: 'bunk', name: 'Bunk Bed', category: 'living', cost: 140, parts: 10, level: 6, beds: 2, comfort: 2, desc: 'Sleeps two.',
+    flavor: 'Top bunk is a privilege.' },
   { id: 'xmas', name: 'String Lights', category: 'living', cost: 25, parts: 5, level: 4, portable: true, power: 6, comfort: 2, light: 2.8,
     lightColor: '255,120,120', desc: 'Lifts crew Mood.', flavor: 'Left up since December 2002. Most of the bulbs still work.' },
 
   { id: 'heater', name: 'Space Heater', category: 'living', cost: 50, parts: 10, level: 6, portable: true, power: 45, light: 1.6,
     lightColor: '255,110,40', desc: 'Keeps the crew warm in winter.', flavor: 'The ducts get cold in winter.' },
-  { id: 'scanner', name: 'Police Scanner', category: 'stealth', cost: 220, parts: 25, level: 6, portable: true, power: 10, unique: true,
-    desc: 'Listen in on mall security. Draw less Suspicion.', flavor: '"Unit 4, check the ceiling in West 49." Copy that, Unit 4.' },
+  { id: 'scanner', name: 'Radio Scanner', category: 'stealth', cost: 220, parts: 25, level: 6, portable: true, power: 10, unique: true,
+    desc: 'Listen in on mall staff. Draw less Suspicion.', flavor: 'Three frequencies on a strip of masking tape.' },
   { id: 'battery', name: 'Car Battery Bank', category: 'structure', cost: 320, parts: 40, level: 8, supply: 200, radius: 6, offGrid: true,
     desc: 'Powers 200W. No store gets the bill.', flavor: 'Six Die-Hards and an inverter from The Source.' },
   { id: 'pod', name: 'Soundproof Pod', category: 'stealth', cost: 285, parts: 45, level: 8, insulation: 0.85, insulationRadius: 2,
@@ -183,6 +186,7 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
   {
     id: 'hot_tub',
     name: 'Hot Tub',
+    lockedName: '?????',
     category: 'living',
     cost: 220,
     parts: 85,
@@ -199,6 +203,8 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     flavor: "Sears' display model. Filled one bucket at a time from the janitor's sink.",
   },
 
+  { id: 'portrait', name: 'Employee of the Month', category: 'living', cost: 0, level: 1, gift: true, unique: true, portable: true,
+    comfort: 3, desc: 'A framed portrait.', flavor: 'Department left blank.' },
   { id: 'hotdog', name: 'The Hot Dog', category: 'living', cost: 0, level: 1, gift: true, unique: true, comfort: 3,
     desc: 'Lifts crew Mood. The crew salutes it before bed.',
     flavor: 'Six feet of foam from the Food Court dumpster. It watches over us.' },
@@ -265,13 +271,12 @@ export const JOBS: JobDef[] = [
     desc: 'Acoustic Yellowcard covers by the fountain. Pays better when the mall is busy.', yields: '$', risk: 'low' },
   { id: 'samples', name: 'Sample Hunter', shift: 'day', spot: 'samples', level: 1, stat: 'charm', cycle: 30, sketch: 0.3,
     desc: 'Tan Tan Wok hands out chicken on toothpicks. Take one. Take forty.', yields: 'Food', risk: 'low' },
-  { id: 'boundaries', name: 'Read at Coles', shift: 'day', spot: 'boundaries', level: 3, stat: 'charm', cycle: 60, sketch: 0,
-    desc: 'Read paperbacks and repair manuals on the floor. Lifts mood, blends in, sharpens skills.', yields: 'Mood, blends in',
-    risk: 'none' },
-  { id: 'returns', name: 'Sears Returns', shift: 'day', spot: 'returns', level: 4, stat: 'charm', cycle: 60, sketch: 1.2,
-    desc: '"I lost the receipt." Goods into cash. Best price, draws Officer Dana\'s eye.', yields: 'Goods → $$', risk: 'medium' },
+  { id: 'boundaries', name: 'Read at Coles', shift: 'day', spot: 'boundaries', level: 2, stat: 'charm', cycle: 60, sketch: 0,
+    desc: 'Practice new skills with Coles’ stack of repair manuals.', yields: 'Mood, blends in', risk: 'none' },
+  { id: 'returns', name: 'Sears Returns', shift: 'day', spot: 'returns', level: 3, stat: 'charm', cycle: 60, sketch: 1.2,
+    desc: '"I lost the receipt." The clerk has heard it before.', yields: 'Goods → $$', risk: 'medium' },
   { id: 'kiosk', name: 'Work the Kiosk', shift: 'day', spot: 'kiosk', level: 6, stat: 'charm', cycle: 45, sketch: -0.6,
-    desc: 'Sell goods from your cart. A name tag keeps security off your back.', yields: 'Goods → $', risk: 'none' },
+    desc: 'Sell phone charms on the concourse.', yields: 'Goods → $', risk: 'none' },
   { id: 'popup', name: 'Staff the Pop-Up', shift: 'day', level: 9, stat: 'charm', cycle: 40, sketch: -0.8,
     desc: 'Sell goods at holiday markups.', yields: 'Goods → $$', risk: 'none' },
   { id: 'fountain', name: 'Fountain Fishing', shift: 'night', spot: 'fountain', level: 1, stat: 'handy', cycle: 15, sketch: 0,
@@ -281,12 +286,12 @@ export const JOBS: JobDef[] = [
   { id: 'vending', name: 'Vending Jiggle', shift: 'night', spot: 'vending', level: 2, stat: 'handy', cycle: 30, sketch: 0,
     desc: 'The machine in the restroom hall gives up if you rock it right.', yields: 'Food, $', risk: 'low' },
   { id: 'gary', name: 'Leave Gary NY Fries', shift: 'night', spot: 'gary', level: 2, stat: 'charm', cycle: 30, sketch: 0,
-    desc: 'Gary the night guard is lonely. Leave him NY Fries. Costs 2 food.', yields: "Gary's goodwill", risk: 'medium' },
-  { id: 'arcade', name: 'Token Shake', shift: 'night', spot: 'arcade', level: 3, stat: 'handy', cycle: 20, sketch: 0,
+    desc: 'Gary eats alone in the Security Office.', yields: "Gary's goodwill", risk: 'medium' },
+  { id: 'arcade', name: 'Token Shake', shift: 'night', spot: 'arcade', level: 4, stat: 'handy', cycle: 20, sketch: 0,
     desc: "Galaxy's token machine has a loose panel. Galaxy counts its tokens.", yields: '$$', risk: 'medium' },
   { id: 'radiohut', name: 'The Source Salvage', shift: 'night', spot: 'radiohut', level: 5, stat: 'stealth', cycle: 30, sketch: 0,
     desc: 'The back room is full of boxed returns marked DEFECTIVE. The Source counts its stock.', yields: 'Parts, goods', risk: 'medium' },
-  { id: 'stockroom', name: 'Stockroom Pilfer', shift: 'night', spot: 'stockroom', level: 2, stat: 'stealth', cycle: 25, sketch: 0,
+  { id: 'stockroom', name: 'Stockroom Pilfer', shift: 'night', spot: 'stockroom', level: 3, stat: 'stealth', cycle: 25, sketch: 0,
     desc: 'Lift boxed goods. Inventory counts give you away.', yields: 'Goods', risk: 'low' },
   { id: 'pallets', name: 'Dock Pallets', shift: 'night', spot: 'pallets', level: 4, stat: 'handy', cycle: 25, sketch: 0,
     desc: 'Return-to-vendor pallets from Zellers. Nobody inventories broken stuff.', yields: 'Parts', risk: 'low' },
@@ -301,7 +306,7 @@ export const JOBS: JobDef[] = [
   { id: 'doorbuster', name: 'Hold a Spot in Line', shift: 'day', spot: 'doorbuster', only: [11, 26], level: 1, stat: 'charm', cycle: 20,
     sketch: 0, desc: 'Shoppers pay cash to skip the Zellers doorbuster line.', yields: '$$', risk: 'low' },
   { id: 'tinker', name: 'Tinker at Workbench', shift: 'both', home: ['workbench'], level: 4, stat: 'handy', cycle: 75, sketch: 0,
-    desc: '10 Parts → 5 Goods. Loud while working.', yields: 'Parts → Goods', risk: 'none' },
+    desc: 'Loud enough to hear downstairs.', yields: 'Parts → Goods', risk: 'none' },
   { id: 'rig', name: 'Rig the Meters', shift: 'both', home: ['splice'], level: 5, stat: 'handy', cycle: 45, sketch: 0,
     desc: 'Fiddle with your hottest splice so the meter downstairs reads low.', yields: 'Smaller power bill', risk: 'none' },
   { id: 'listings', name: 'Sell on eBay', shift: 'both', home: ['pc'], level: 7, stat: 'charm', cycle: 45, sketch: 0,
@@ -341,7 +346,7 @@ export const TRAITS: Record<TraitId, { name: string; desc: string; good: boolean
   salesman: { name: 'Salesman', desc: 'Kiosk and pop-up sales +50%.', good: true },
   invisible: { name: 'Invisible by Day', desc: 'Nobody suspects a mall walker. Day jobs barely get noticed.', good: true },
   snorer: { name: 'Snorer', desc: 'Makes noise while sleeping.', good: false },
-  jolly: { name: 'Jolly', desc: '+6 mood for the whole crew.', good: true },
+  jolly: { name: 'Jolly', desc: 'Cheers up the crew.', good: true },
   routes: { name: 'Knows the Routes', desc: 'Whole crew is 15% harder to spot.', good: true },
   lightsleeper: { name: 'Light Sleeper', desc: 'Recovers energy 30% faster.', good: true },
   glutton: { name: 'Glutton', desc: 'Eats 1.5 portions at every meal.', good: false },
@@ -405,6 +410,8 @@ export interface Archetype {
   look: { hat?: string; top: string[]; hair: string[] };
 }
 
+export const GARY_STEALTH = 6;
+
 export const ARCHETYPES: Archetype[] = [
   { id: 'drifter', names: neutral, title: 'Evicted Drifter', stealth: 3, charm: 3, handy: 3, traits: [],
     bios: ['Got evicted on a Tuesday. Found the ladder on a Friday.'], look: { hat: 'beanie', top: ['#3a6ac8'], hair: ['#3a2a1a'] } },
@@ -448,7 +455,7 @@ export const ARCHETYPES: Archetype[] = [
     look: { top: ['#1a1a1a', '#2a2a4a'], hair: ['#111'] } },
   { id: 'santa', names: ['Big Lou'], title: 'Ex-Mall Santa', stealth: 1, charm: 5, handy: 2, traits: ['snorer', 'jolly'],
     bios: ['Fired for napping on the job. In the chair. During photos.'], look: { top: ['#c8102e'], hair: ['#eee'] } },
-  { id: 'gary', names: ['Gary'], title: 'Former Night Guard', stealth: 4, charm: 2, handy: 3, traits: ['routes'],
+  { id: 'gary', names: ['Gary'], title: 'Former Night Guard', stealth: GARY_STEALTH, charm: 2, handy: 3, traits: ['routes'],
     bios: ['Gary knows. Gary has always known. Gary is in.'], look: { hat: 'cap', top: ['#22304a'], hair: ['#5a4a3a'] } },
 ];
 
@@ -499,14 +506,13 @@ export interface NookDef {
 export const NOOK_RADIUS = 2;
 
 export const NOOKS: NookDef[] = [
-  { id: 'movie', name: 'Movie Night', items: ['tv', 'futon', 'lava_lamp'], comfort: 5, bonus: '+5 Mood, lays low faster' },
-  { id: 'kitchen', name: 'Kitchenette', items: ['hot_plate', 'fridge', 'card_table'], comfort: 2,
-    bonus: '+2 Mood, less smell, warmer meals' },
+  { id: 'movie', name: 'Movie Night', items: ['tv', 'futon', 'lava_lamp'], comfort: 5, bonus: 'Lose Heat faster' },
+  { id: 'kitchen', name: 'Kitchenette', items: ['hot_plate', 'fridge', 'card_table'], comfort: 2, bonus: 'Less smell, warmer meals' },
   { id: 'workshop', name: 'Tool Corner', items: ['workbench', 'crate', 'lamp'], comfort: 0, bonus: 'Faster tinkering' },
   { id: 'bunkroom', name: 'Bunk Room', items: ['bunk', 'sleeping_bag', 'foam'], comfort: 0, bonus: 'Deeper sleep' },
-  { id: 'rumpus', name: 'Rumpus Room', items: ['arcade', 'ball_pit', 'disco_ball'], comfort: 12, bonus: '+12 Mood, tire slower' },
-  { id: 'spa', name: 'Spa Night', items: ['hot_tub', 'xmas', 'hammock'], comfort: 6, bonus: '+6 Mood, rapid rest' },
+  { id: 'rumpus', name: 'Rumpus Room', items: ['arcade', 'ball_pit', 'disco_ball'], comfort: 12, bonus: 'Tire more slowly' },
   { id: 'command', name: 'Command Center', items: ['pc', 'scanner', 'periscope'], comfort: 0, bonus: 'Clear sightlines, softer Suspicion' },
+  { id: 'spa', name: 'Spa Night', items: ['hot_tub', 'xmas', 'hammock'], comfort: 6, bonus: 'Rest faster' },
 ];
 
 export interface UpgradeDef {
@@ -571,35 +577,52 @@ export const LOT = 5;
 export const RAID_BONUS = 0.4;
 export const fastRaid = (job: JobId) => ['stockroom', 'radiohut', 'pallets', 'arcade', 'vending'].includes(job);
 
-export const LEVELS = [
-  { title: 'Squatter', theme: 'Moving In', earned: 0 },
-  { title: 'Mall Rat', theme: 'Night Moves', earned: 200 },
-  { title: 'Mall Bat', theme: 'Settling In', earned: 550 },
-  { title: 'Grease Monkey', theme: 'Workshop', earned: 1200 },
-  { title: 'Ghost', theme: 'Cover Story', earned: 2200 },
-  { title: 'Ceiling Baron', theme: 'Storefront', earned: 3800 },
-  { title: 'Racketeer', theme: 'Rackets', earned: 6500 },
-  { title: 'Duct Duke', theme: 'Off the Grid', earned: 12000 },
-  { title: 'Mall Mogul', theme: 'Holiday Rush', earned: 21000 },
-  { title: 'Plenum Prince', theme: 'Penthouse', earned: 34000 },
+const LEVELS = [
+  { title: 'Squatter', earned: 0, originalEarned: 0 },
+  { title: 'Mall Rat', earned: 200, originalEarned: 200 },
+  { title: 'Mall Bat', earned: 600, originalEarned: 550 },
+  { title: 'Grease Monkey', earned: 1500, originalEarned: 1200 },
+  { title: 'Ghost', earned: 4200, originalEarned: 2200 },
+  { title: 'Ceiling Baron', earned: 8200, originalEarned: 3800 },
+  { title: 'Racketeer', earned: 14800, originalEarned: 6500 },
+  { title: 'Duct Duke', earned: 26000, originalEarned: 12000 },
+  { title: 'Mall Mogul', earned: 37000, originalEarned: 21000 },
+  { title: 'Plenum Prince', earned: 49000, originalEarned: 34000 },
 ];
 
+const ORIGINAL_LEVELS = LEVELS.map((level) => ({ ...level, earned: level.originalEarned }));
+export const levelsFor = (s: GameState) => s.campaignVersion === 2 ? LEVELS : ORIGINAL_LEVELS;
 export const MAX_LEVEL = LEVELS.length;
 export const KIOSK_LEVEL = 6;
 export const POPUP_LEVEL = 9;
-export const levelInfo = (level: number) => LEVELS[level - 1];
+export const levelInfo = (s: GameState, level: number) => levelsFor(s)[level - 1];
 
-export function unlocksAt(level: number): string[] {
-  return [
-    ...BUILDS.filter((b) => b.level === level && !b.gift).map((b) => b.name),
-    ...(level === KIOSK_LEVEL ? ['Kiosk lease'] : []),
-    ...(level === POPUP_LEVEL ? ['Pop-up lease'] : []),
-    ...JOBS.filter((j) => j.level === level && j.id !== 'rest' && !j.only).map((j) => {
-      if (j.id === 'score') return 'Hot Tips';
-      if (j.id === 'zalez') return `${j.name} (Hot Tip)`;
-      return `${j.name} job`;
-    }),
-  ];
+export const buildName = (item: BuildDef, level: number) => level < item.level && item.lockedName ? item.lockedName : item.name;
+
+type LevelUnlock =
+  | { kind: 'item'; name: string; sprite: BuildId | null }
+  | { kind: 'job'; name: string; shift: JobDef['shift'] }
+  | { kind: 'lease' | 'tip'; name: string };
+
+export function unlocksAt(level: number, currentLevel = level): LevelUnlock[] {
+  if (level > currentLevel + 1) return [];
+  const unlocks: LevelUnlock[] = [];
+  for (const item of BUILDS) {
+    if (item.level !== level || item.gift) continue;
+    const name = buildName(item, currentLevel);
+    unlocks.push({ kind: 'item', name, sprite: name === item.name ? item.id : null });
+  }
+  if (level === KIOSK_LEVEL) unlocks.push({ kind: 'lease', name: 'Kiosk lease' });
+  if (level === POPUP_LEVEL) unlocks.push({ kind: 'lease', name: 'Pop-up lease' });
+  for (const job of JOBS) {
+    if (job.level !== level || job.id === 'rest' || job.only) continue;
+    if (job.id === 'score') unlocks.push({ kind: 'tip', name: 'Hot Tips' });
+    else {
+      const name = job.id === 'zalez' ? `${job.name} (Hot Tip)` : job.name;
+      unlocks.push({ kind: 'job', name, shift: job.shift });
+    }
+  }
+  return unlocks;
 }
 
 export const SUSPICION_LEVELS = [

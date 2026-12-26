@@ -40,6 +40,7 @@ type Single =
 export type Command = Single | Drag;
 
 export function offered(s: GameState, shift: Shift, job: JobId) {
+  if (job === 'gary' && s.gary.recruited) return false;
   const def = JOB[job];
   return (def.shift === shift || def.shift === 'both') && (!(def.only || isTipJob(job)) || orderDay(s, job) !== null);
 }

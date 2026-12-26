@@ -24,7 +24,6 @@ export function startGame(s: GameState, slot = app.slot) {
   app.state = s;
   app.pagerView = null;
   app.pagerBuzzUntil = 0;
-  app.announcement = null;
   app.slot = slot;
   app.closeCall = null;
   app.closeUntil = 0;
@@ -49,7 +48,6 @@ function quitToTitle(menu: 'none' | 'newgame' = 'none') {
     return;
   }
   resetView();
-  app.announcement = null;
   app.toasts = [];
   app.screen = 'title';
   app.state = null;
@@ -96,7 +94,7 @@ export function App() {
         <SelectedObject s={s} />
         {!app.view.dragStart && app.menu === 'none' && !s.modals.length && <Tooltip s={s} />}
         <Toasts />
-        <LevelUpBanner />
+        <LevelUpBanner s={s} />
       </div>
       {!s.over && <ModalView s={s} />}
       {s.over && (
@@ -430,7 +428,7 @@ function Help() {
               <Icon name="leisure" /> Noise & Smell
             </h4>
             <p>
-              Put the TV over Galaxy. Coles can hear every word. Check the <b>Noise</b> and <b>Smell</b> maps for cover.
+              The <b>Noise</b> and <b>Smell</b> overlays show what reaches the stores below.
             </p>
           </section>
           <section>
@@ -438,8 +436,8 @@ function Help() {
               <Icon name="art.gary" /> Inspections
             </h4>
             <p>
-              The pager buzzes before an inspection. The Bats hide on their own, but Dale can still spot a bed from his ladder. Police can
-              tear up your home.
+              Night shift pages you when a ceiling check is booked. The Bats hide on their own, but Dale can still spot a bed from his
+              ladder. Police can tear up your home.
             </p>
           </section>
           <section>
@@ -455,7 +453,7 @@ function Help() {
               <Icon name="rank" /> Levels
             </h4>
             <p>
-              Earn money to unlock new jobs and gear. Click the level meter to see what's next.
+              The level meter shows upcoming jobs and gear.
             </p>
           </section>
           <section>
@@ -488,7 +486,7 @@ function Help() {
             </h4>
             <p>
               Give each Bat a day and night job on the <b>Job Board</b> (J). Risky jobs and close calls get a Bat <b>Noticed</b>, then{' '}
-              <b>Wanted</b>. Lie low upstairs or work the kiosk before Officer Dana makes an arrest.
+              <b>Wanted</b>. At 100 Heat, Officer Dana makes an arrest.
             </p>
           </section>
           <section>
@@ -496,7 +494,7 @@ function Help() {
               <Icon name="alert" /> Suspicion
             </h4>
             <p>
-              Security thinks someone lives upstairs. Quiet nights help. At <b>100%</b> Suspicion, the Bats are evicted.
+              Security thinks someone lives upstairs. At <b>100%</b> Suspicion, the Bats are evicted.
             </p>
           </section>
           <section>
@@ -504,8 +502,7 @@ function Help() {
               <Icon name="cash" /> The Goal
             </h4>
             <p>
-              Northgate Mall goes to auction at noon on <b>Dec 31, 2004</b>. Have more <b>cash</b>{' '}
-              than the developer bids. As stores close, the mall dies and the bid drops.
+              Northgate Mall goes to auction at noon on <b>Dec 31, 2004</b>. Have more <b>cash</b> than the developer bids.
             </p>
           </section>
           <section>
@@ -513,9 +510,9 @@ function Help() {
               <Icon name="pager" /> Pager
             </h4>
             <p>
-              Press <b>P</b> to read a page. <b>Reply</b>{' '}
+              Press <b>P</b> for messages from your contacts. <b>Reply</b>{' '}
               to meet someone at the ladder. A flashing envelope means there's a hot tip for tonight. Open <b>History</b>{' '}
-              to catch up on missed pages and PA announcements.
+              for missed pages and PA announcements.
             </p>
           </section>
           <section>

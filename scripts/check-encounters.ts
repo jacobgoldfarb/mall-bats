@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { newGame } from '../src/game/create';
 import { loadGame, saveGame } from '../src/platform/saves';
-import { updateCrew } from '../src/game/crew';
+import { execute } from '../src/game/commands';
+import { randomHourly } from '../src/game/events';
+import { updateClerk } from '../src/game/retail';
+import { deserializeGame, serializeGame } from '../src/game/serialization';
+import type { GameState } from '../src/game/state';
+import { dayOf } from '../src/game/time';
+import { jobBlocked, planJob, updateCrew } from '../src/game/crew';
 import { bedtime, lampAsleep, mailedParcel, mallEncounters, morningMail, shopperRole, tiptoeing } from '../src/game/encounters';
 import { keepPlaying, resolveAuction } from '../src/game/ending';
-import { resolveHijinx, ventOfferings } from '../src/game/hijinx';
+import { pretzelDelivery, HIJINX_KEYS, patrolNote, resolveHijinx, startHijinx, ventOfferings } from '../src/game/hijinx';
 import { revealInspection } from '../src/game/inspect';
 import { LAYOUT, idx, N } from '../src/game/layout';
 import { spawnNpc, updateMallItems } from '../src/game/npc';
@@ -143,7 +149,153 @@ function decoys() {
   assert.equal(s.objects.filter((o) => o.type === 'raccoon').length, 1);
 }
 
+function nightClosures() {
+  const s = game();
+  const day = 22;
+  s.time = day * 1440 + 14 * 60;
+  s.pools.arcade = s.pools.radiohut = 50;
+  s.rooms[LAYOUT.roomIndex.radiohut].vacant = true;
+  s.agenda = [{ key: 'inventory', hour: 14 }];
+  randomHourly(s, 14);
+  const galaxy = LAYOUT.roomIndex.funzone;
+  assert.equal(s.flags.inventoryRoom, galaxy);
+  assert(s.log.some((l) => l.kind === 'pa' && l.text.includes('Galaxy')));
+  assert.equal(s.modals.length, 0);
+  const clerk = spawnNpc(s, 'clerk', 34, 9, { route: galaxy, state: 'tending', timer: 15 });
+  s.time = (day + 1) * 1440 + 30;
+  updateClerk(s, clerk, 0.5, 'night');
+  assert.equal(clerk.state, 'tending');
+  s.crew[0].nightJob = 'arcade';
+  assert.match(jobBlocked(s, s.crew[0], 'arcade')!, /Inventory/);
+  assert.equal(planJob(s, s.crew[0]), 'rest');
+  const dawn = (s: GameState, d: number) => {
+    s.time = d * 1440 + 359.5;
+    s.lastDay = d - 1;
+    tick(s, 0.5);
+  };
+  dawn(s, day + 1);
+  assert.equal(jobBlocked(s, s.crew[0], 'arcade'), null);
+  assert.equal(s.crew[0].nightJob, 'arcade');
+  s.time += 8 * 60;
+  s.agenda = [{ key: 'maintenance', hour: 14 }];
+  randomHourly(s, 14);
+  assert.equal(s.flags.fountainUntil, undefined);
+  s.time += 4 * 1440;
+  s.score = null;
+  s.agenda = [{ key: 'maintenance', hour: 14 }];
+  randomHourly(s, 14);
+  const loaded = deserializeGame(serializeGame(s))!;
+  dawn(loaded, day + 6);
+  assert.equal(loaded.pools.fountain, 0);
+  assert.match(jobBlocked(loaded, loaded.crew[0], 'fountain')!, /Drained/);
+  assert.notEqual(loaded.score?.id, 'charity');
+  dawn(loaded, day + 7);
+  assert.equal(jobBlocked(loaded, loaded.crew[0], 'fountain'), null);
+  assert(loaded.pools.fountain > 0);
+}
+
+function eventChoices() {
+  const s = game();
+  const c = s.crew[0];
+  const saturday = 22;
+  s.time = saturday * 1440 + 13 * 60;
+  assert.equal(placeObject(s, 'deck', 10, 3), null);
+  assert.equal(placeObject(s, 'deck', 11, 3), null);
+  const choose = (s: GameState, index = 0) => {
+    const m = s.modals[0];
+    assert.equal(execute(s, { type: 'resolveChoice', modalId: m.id, choice: m.choices[index].action }), null);
+  };
+  // Leave just one unseen scene to exercise the ordinary time, store and Bat checks.
+  const draw = (key: string, hour = 13) => {
+    for (const id of HIJINX_KEYS) if (id !== key) s.flags[`hjx_${id}`] = dayOf(s.time);
+    startHijinx(s, hour);
+    return s.modals[0].art;
+  };
+  assert.equal(draw('floorModel'), 'floorModel');
+  const cash = s.cash;
+  const salvage = deserializeGame(serializeGame(s))!;
+  choose(salvage, 1);
+  assert.equal(salvage.parts, s.parts + 8);
+  assert.equal(salvage.objects.length, 0);
+  choose(s);
+  assert.equal(s.cash, cash);
+  assert.equal(s.objects[0].type, 'futon');
+  assert(c.wishDone);
+  assert.notEqual(draw('floorModel'), 'floorModel');
+  s.modals = [];
+  delete s.flags.hjx_workshop;
+  c.handy = 1;
+  c.xp.handy = 500;
+  const energy = c.energy;
+  assert.equal(draw('workshop'), 'workshop');
+  choose(s);
+  assert.equal(c.energy, energy - 20);
+  assert.equal(c.handy, 2);
+  assert.equal(c.xp.handy, 40);
+  c.layer = 0;
+  delete s.flags.hjx_openMic;
+  c.charm = 2;
+  assert.equal(draw('openMic', 18), 'openMic');
+  const flop = deserializeGame(serializeGame(s))!;
+  flop.rng = 4;
+  s.rng = 7;
+  choose(flop);
+  choose(s);
+  assert(s.cash > cash);
+  assert.equal(flop.cash, cash);
+  assert.equal(flop.mood, s.mood - 4);
+  assert.equal(flop.crew[0].xp.charm, 240);
+  assert.equal(c.xp.charm, 240);
+  for (let i = 0; i < 2; i++) {
+    Object.assign(c, { layer: 0, dayJob: 'busk', state: 'working', activeJob: 'busk', workTimer: 0 });
+    updateCrew(s, c, 0.5);
+    assert.equal(!!c.regularOnFloor, i === 1);
+    s.time += 1440;
+  }
+  delete s.flags.hjx_employee;
+  c.heat = 0;
+  c.sprite = 'char.crew.drifter.f';
+  assert.equal(draw('employee'), 'employee');
+  choose(s);
+  assert.equal(c.heat, 15);
+  const restored = deserializeGame(serializeGame(s))!;
+  assert.equal(restored.objects.find((o) => o.type === 'portrait')?.portrait?.sprite, c.sprite);
+}
+
+function favors() {
+  const s = game();
+  const c = s.crew[0];
+  s.time = 22 * 1440 + 12 * 60;
+  s.rng = 7;
+  resolveHijinx(s, 'pretzel', 0, c.id);
+  resolveHijinx(s, 'vent', 1, c.id);
+  const later = deserializeGame(serializeGame(s))!;
+  later.time += 2 * 1440;
+  later.food = 0;
+  pretzelDelivery(later);
+  patrolNote(later);
+  assert.equal(later.food, 0);
+  assert.equal(later.flags.patrolMapUntil, undefined);
+  later.time += 1440;
+  patrolNote(later);
+  patrolNote(later);
+  assert.equal(later.flags.patrolMapUntil, 26 * 1440 + 360);
+  assert.equal(later.log.filter((l) => l.kind === 'phone' && l.text.includes('patrol route')).length, 1);
+  later.food = getDerived(later).foodCap - 1;
+  pretzelDelivery(later);
+  assert.equal(later.food, getDerived(later).foodCap);
+  later.food = 0;
+  pretzelDelivery(later);
+  assert.equal(later.food, 0);
+  later.time += 7 * 1440;
+  pretzelDelivery(later);
+  assert.equal(later.food, 3);
+}
+
 export function checkEncounters() {
+  nightClosures();
+  eventChoices();
+  favors();
   callbacks();
   reunions();
   housemates();

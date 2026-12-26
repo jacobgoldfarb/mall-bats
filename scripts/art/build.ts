@@ -89,6 +89,15 @@ function colorsOf(imgs: Img[]): RGB[] {
   return [...seen.values()];
 }
 
+// PixelLab centers the same character on different canvas sizes. Keep a pixel of clearance around the widest stride.
+function poseSize(img: Img) {
+  const b = bounds(img);
+  if (!b) return 0;
+  const dx = Math.max(img.width / 2 - b.x, b.x + b.w - img.width / 2);
+  const dy = Math.max(img.height / 2 - b.y, b.y + b.h - img.height / 2);
+  return 2 * (Math.ceil(Math.max(dx, dy)) + 1);
+}
+
 function frames(dir: string, anim: string, direction: string, colors: RGB[]) {
   const path = `${dir}/${anim}/${direction}`;
   if (!existsSync(path)) return [];
@@ -118,12 +127,14 @@ function buildCharacter(spec: CharacterSpec) {
     walk: frames(dir, existsSync(`${dir}/walk-6-frames`) ? 'walk-6-frames' : 'walking-6-frames', d, colors),
     sneak: frames(dir, 'sneaking', d, colors),
   }));
-  const frame = Math.max(...rows.flatMap((r) => [r.rotation, ...r.walk, ...r.sneak]).map((i) => Math.max(i.width, i.height)));
+  const standing = Math.max(...rotations.map((img) => Math.max(img.width, img.height)));
+  const poses = rows.flatMap((r) => [...r.walk, ...r.sneak]);
+  const frame = Math.max(standing, ...poses.filter((img) => img.width > standing || img.height > standing).map(poseSize));
   const walk = Math.min(...rows.map((r) => r.walk.length));
   const sneak = Math.min(...rows.map((r) => r.sneak.length));
   const sheet = blank(frame * (1 + walk + sneak), frame * DIRECTIONS.length);
   const place = (img: Img, col: number, row: number) =>
-    blit(sheet, img, col * frame + Math.floor((frame - img.width) / 2), row * frame + (frame - img.height));
+    blit(sheet, img, col * frame + Math.floor((frame - img.width) / 2), row * frame + Math.floor((frame - img.height) / 2));
   rows.forEach((r, row) => {
     place(r.rotation, 0, row);
     r.walk.slice(0, walk).forEach((f, i) => place(f, 1 + i, row));
@@ -132,7 +143,8 @@ function buildCharacter(spec: CharacterSpec) {
   const south = bounds(rows[0].rotation)!;
   const file = `${spec.id}.png`;
   writeFileSync(`${OUT}/${file}`, encode(sheet));
-  manifest.characters[spec.id] = { file, frame, dirs: DIRECTIONS, walk, sneak, footY: frame - rows[0].rotation.height + south.y + south.h };
+  const footY = Math.floor((frame - rows[0].rotation.height) / 2) + south.y + south.h;
+  manifest.characters[spec.id] = { file, frame, dirs: DIRECTIONS, walk, sneak, footY };
 }
 
 function buildIcon(spec: IconSpec) {

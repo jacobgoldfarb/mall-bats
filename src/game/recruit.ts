@@ -70,7 +70,7 @@ export function makeCandidate(s: GameState, archetypeId?: string, jitterStats = 
   const pool = ARCHETYPES.filter((a) => !['drifter', 'santa', 'gary', 'grandma'].includes(a.id));
   const arch = archetypeId ? ARCHETYPES.find((a) => a.id === archetypeId)! : rand(s).pick(pool);
   const name = rand(s).pick(availableNames(s, arch.names));
-  const jitter = (v: number) => Math.max(1, Math.min(5, v + (jitterStats ? rand(s).int(-1, 1) : 0)));
+  const jitter = (v: number) => jitterStats && v <= 5 ? Math.max(1, Math.min(5, v + rand(s).int(-1, 1))) : v;
   return {
     name,
     archetype: arch.id,
@@ -117,7 +117,6 @@ export function addCrew(s: GameState, c: Candidate, at?: { x: number; y: number;
     timer: 0,
     workTimer: 0,
     useObj: -1,
-    carrying: { cash: 0, food: 0, parts: 0, goods: 0 },
     detect: 0,
     bedId: -1,
     awayUntil: 0,
