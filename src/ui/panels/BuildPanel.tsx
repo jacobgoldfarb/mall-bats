@@ -52,9 +52,9 @@ export function BuildPanel({ s }: { s: GameState }) {
             class={`btn small ${app.view.demolish ? 'danger' : 'ghost'}`}
             aria-pressed={app.view.demolish}
             onClick={toggleDemolish}
-            title="Remove (Delete or Backspace)"
+            title="Sell (Delete or Backspace)"
           >
-            Remove<kbd>Del</kbd>
+            Sell<kbd>Del</kbd>
           </button>
           <button class="btn small ghost icon-btn" onClick={() => ((app.buildOpen = false), refresh())} title="Collapse (B)">
             –

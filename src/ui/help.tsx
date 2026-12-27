@@ -28,7 +28,7 @@ const CONTROLS: [string[], string][] = [
   [['B'], 'Build'],
   [['R'], 'Rotate or recolour'],
   [['M'], 'Move'],
-  [['Del'], 'Remove'],
+  [['Del'], 'Sell'],
   [['J'], 'Job Board'],
   [['P'], 'Phone'],
   [['F'], 'Find Bat'],

@@ -591,6 +591,7 @@ export function Tooltip({ s }: { s: GameState }) {
   const rs = s.rooms[ri];
   const d = getDerived(s);
   const obj = (app.view.layer === 1 ? d.objAt : d.floorAt).get(idx(h.x, h.y));
+  const deck = app.view.layer === 1 ? s.deck[idx(h.x, h.y)] : 0;
   const ck = LAYOUT.ceilingKind[idx(h.x, h.y)];
   const bandit = visibleBandit(s);
   const pet = bandit?.layer === app.view.layer && Math.floor(bandit.x) === h.x && Math.floor(bandit.y) === h.y ? bandit : null;
@@ -662,12 +663,12 @@ export function Tooltip({ s }: { s: GameState }) {
       {app.view.demolish && (
         <div class="tt-action invalid">
           {obj?.haul ? 'Move in progress' : obj
-            ? `Remove ${BUILD[obj.type].name} · +${money(removalCash(obj))}`
-            : app.view.layer === 0
-            ? 'Nothing to remove'
-            : deckRemovalBlocked(s, h.x, h.y) ?? (s.deck[idx(h.x, h.y)] >= 2
-              ? `Remove carpet · +${money(removalCash('carpet'))}`
-              : `Remove plywood · +${money(removalCash('deck'))}`)}
+            ? `Sell ${BUILD[obj.type].name} · +${money(removalCash(obj))}`
+            : !deck
+            ? 'Nothing to sell'
+            : deckRemovalBlocked(s, h.x, h.y) ?? (deck >= 2
+              ? `Sell carpet · +${money(removalCash('carpet'))}`
+              : `Sell plywood · +${money(removalCash('deck'))}`)}
         </div>
       )}
       {placement && type && (
@@ -952,7 +953,7 @@ export function SelectedObject({ s }: { s: GameState }) {
               refresh();
             }}
           >
-            Remove (+${removalCash(o)})
+            Sell (+${removalCash(o)})
           </button>
         </div>
       </div>
