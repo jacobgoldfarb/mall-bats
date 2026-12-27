@@ -185,6 +185,12 @@ function frame(now: number) {
       }
       animationClock += (dt * 1000) / 33;
     }
+    if (app.view.selectedCrew !== null && !s.crew.some((c) => c.id === app.view.selectedCrew && c.state !== 'away')) {
+      app.view.selectedCrew = null;
+    }
+    if (app.crewExpanded !== null && !s.crew.some((c) => c.id === app.crewExpanded && c.state !== 'away')) {
+      app.crewExpanded = null;
+    }
     if (app.follow !== null) {
       const c = s.crew.find((b) => b.id === app.follow);
       if (!c || c.state === 'away' || c.layer === 1 || app.view.layer !== 0 || app.view.build) {

@@ -64,7 +64,7 @@ export interface Crew extends Agent {
   bedId: number;
   favouriteSeats?: Partial<Record<BuildId, number>>;
   awayUntil: number;
-  awayReason?: 'escort' | 'probation' | 'arrest';
+  awayReason?: 'escort' | 'probation' | 'arrest' | 'bail' | 'county';
   guardRecord?: { offences: 1 | 2; at: number };
   joinedDay: number;
   earned: number;

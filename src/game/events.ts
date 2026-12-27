@@ -883,6 +883,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       if (!c) return;
       const hours = choice.hours ?? BAIL_HOURS;
       s.cash -= choice.cash;
+      c.awayReason = 'bail';
       c.awayUntil = s.time + hours * 60;
       log(s, `You posted bail for ${c.name}. They're released and will sneak back up the ladder around ${formatClock(c.awayUntil)}.`,
         'info');
@@ -891,6 +892,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
     case 'wait': {
       const c = s.crew.find((x) => x.id === choice.crewId);
       if (!c) return;
+      c.awayReason = 'county';
       c.awayUntil = s.time + 5 * 1440;
       log(s, `${c.name} will sit it out in county. Five days.`, 'info');
       return;

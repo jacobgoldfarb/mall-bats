@@ -31,7 +31,7 @@ import { BuildIcon, Portrait, PurchaseButton, SkillRow } from './widgets';
 import { peakHeat, rampGradient, type HeatKind } from '../render/heat';
 import { locateComplaint, SuspicionMeter } from './panels/Scanner';
 import { AuctionMeter } from './auction';
-import { money } from './format';
+import { energyReading, heatReading, money } from './format';
 import { previewPlacement } from '../render/placement';
 
 export { BuildPanel } from './panels/BuildPanel';
@@ -556,6 +556,21 @@ export function Tooltip({ s }: { s: GameState }) {
   const h = app.view.hover;
   const sc = app.view.hoverScreen;
   if (!h || !sc || app.view.dragStart || app.view.knock) return null;
+  const bat = app.renderer?.hoveredCrew(s, app.view);
+  const personPosition = {
+    left: Math.max(0, Math.min(sc.x / scale + 22, innerWidth / scale - 294)) + 'px',
+    top: Math.min(sc.y / scale + 16, innerHeight / scale - 90) + 'px',
+  };
+  if (bat) {
+    return (
+      <div class="tooltip" style={personPosition}>
+        <div class="tt-head">
+          <b>{bat.name}</b> · {bat.thought}
+        </div>
+        <div class="tt-line">{energyReading(bat)} · Heat {heatReading(bat)}</div>
+      </div>
+    );
+  }
   const n = app.renderer?.hoveredPerson(s, app.view);
   if (n) {
     const role =
@@ -570,10 +585,7 @@ export function Tooltip({ s }: { s: GameState }) {
       : undefined;
     const detail = activity[n.state] ?? (n.kind === 'shopper' ? 'Browsing' : 'On shift');
     return (
-      <div class="tooltip"
-        style={{ left: Math.max(0, Math.min(sc.x / scale + 22, innerWidth / scale - 294)) + 'px',
-          top: Math.min(sc.y / scale + 16, innerHeight / scale - 90) + 'px' }}
-      >
+      <div class="tooltip" style={personPosition}>
         <div class="tt-head">
           <b>{n.name || (shop ? shop.name : role)}</b>
           {n.name || shop ? ' · ' + role : ''}

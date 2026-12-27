@@ -1215,13 +1215,37 @@ button:focus-visible {
     inset 0 -2px 0 var(--plum-0);
 }
 
-.crew.away {
+.crew.away, .jobs-menu .bat-chip.away {
+  --status: var(--gold);
+  display: flex;
+  gap: 8px;
+  align-items: center;
   cursor: default;
   background: var(--plum-1);
+  box-shadow: inset 3px 0 var(--status), inset 0 -2px var(--plum-0);
+  padding-left: 10px;
+  filter: none;
 }
 
-.crew.away .portrait {
-  filter: grayscale(1);
+.crew.away-probation, .jobs-menu .bat-chip.away-probation { --status: #ff8396; }
+.crew.away-arrest, .jobs-menu .bat-chip.away-arrest { --status: #c4a6ff; }
+.away .portrait { filter: grayscale(1); }
+.away-body { flex: 1; min-width: 0; }
+.away-head, .away-reason {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.away-head { justify-content: space-between; }
+.away-head span { white-space: nowrap; color: var(--status); font-size: 12px; }
+.away-reason { color: var(--status); font-weight: 600; font-size: 12px; }
+.away-back { color: var(--text); font-size: 12px; }
+.bat-chip .away-back { font-size: 11px; }
+.crew .away-head b { font: 22px/0.9 var(--display); }
+.away-head b, .chip-name b, .crew-name b, .crew-name small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .crew-toggle {
@@ -1267,13 +1291,16 @@ button:focus-visible {
 
 .crew-name {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   font-family: var(--display);
   font-size: 22px;
   line-height: 0.9;
   color: var(--cream);
 }
+
+.crew-name b { font-weight: normal; }
+.crew-name small { flex-shrink: 4; }
 
 .crew-name small {
   font-family: var(--label);
@@ -1312,9 +1339,7 @@ button:focus-visible {
 }
 
 .detect {
-  position: absolute;
-  right: 0;
-  top: 0;
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -1336,7 +1361,16 @@ button:focus-visible {
 @container (max-height: 840px) {
   .crew-list:has(.crew:nth-child(4)) .crew:not(:has(.crew-detail)) .crew-jobs { display: none; }
   .crew { padding: 4px 7px; margin-bottom: 4px; }
-  .crew-top .portrait { width: 34px; height: 34px; }
+  .crew .portrait { width: 34px; height: 34px; }
+  .crew .away-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 6px;
+  }
+  .crew .away-head { display: contents; }
+  .crew .away-head span { grid-area: 2 / 2; text-align: right; }
+  .crew .away-reason { justify-self: end; }
   .crew-id {
     display: grid;
     grid-template-columns: minmax(0,1fr) 95px;
@@ -1352,16 +1386,9 @@ button:focus-visible {
 }
 
 @container (max-height: 740px) {
-  .crew-list:has(.crew:nth-child(5)) .bio { display: none; }
   .crew .crew-jobs { margin-top: 4px; }
   .crew .job-summary { padding-block: 2px 4px; gap: 0; }
-  .crew-detail .cover-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-  .crew-detail .cover-bar .bar { flex: 1; }
+  .crew-detail .cover-bar { margin-bottom: 4px; }
   .crew-detail .traits, .crew-detail .wish-line { margin-block: 3px; }
 }
 
@@ -1550,6 +1577,9 @@ button:focus-visible {
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 6px;
 }
+
+.tray-chips:has(> :nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tray-chips:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .tray-head {
   display: flex;
@@ -4439,6 +4469,10 @@ button:focus-visible {
 }
 
 .cover-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
   font-style: normal;
   font-family: var(--label);
   font-size: 11px;
@@ -4463,10 +4497,16 @@ button:focus-visible {
 }
 
 .cover-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   margin-bottom: 6px;
 }
 
+.cover-bar small { font-size: 12px; }
+
 .cover-bar .bar {
+  flex: 1;
   flex-direction: row;
   align-items: center;
   gap: 6px;

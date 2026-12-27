@@ -916,7 +916,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
   if (c.state === 'away') {
     if (s.time >= c.awayUntil) {
       // Older saves only sent Bats away to county.
-      const fromCounty = !c.awayReason || c.awayReason === 'arrest';
+      const fromCounty = c.awayReason !== 'escort' && c.awayReason !== 'probation';
       delete c.awayReason;
       if (fromCounty) {
         setAssignment(s, c, 'day', 'rest');

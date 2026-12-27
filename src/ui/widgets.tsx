@@ -102,27 +102,26 @@ export function SkillRow(props: { candidate: Candidate } | { s: GameState; crew:
   const person = 'crew' in props ? props.crew : props.candidate;
   return (
     <div class={'compact' in props && props.compact ? 'chip-stats' : 'statline'}>
-      {STATS.map((stat) => (
-        <span key={stat} title={stat}>
-          <SkillIcon stat={stat} />
-          <Dots n={person[stat]} color={STAT_COLOR[stat]} bonus={'crew' in props ? moodStatBonus(props.s, props.crew, stat) : 0} />
-        </span>
-      ))}
+      {STATS.map((stat) => {
+        const n = person[stat];
+        const bonus = 'crew' in props ? moodStatBonus(props.s, props.crew, stat) : 0;
+        const shown = statWithMood(n, bonus);
+        const mood = shown > n ? ' · +1 from great mood' : shown < n ? ' · −1 from low mood' : '';
+        const title = `${stat[0].toUpperCase()}${stat.slice(1)} ${shown}/5${mood}`;
+        return (
+          <span key={stat} title={title}>
+            <SkillIcon stat={stat} label={title} />
+            <span class="dots">
+              {Array.from({ length: Math.max(5, n) }, (_, index) => index + 1).map((i) => (
+                <i class={i === shown && i > n ? 'up' : i === n && i > shown ? 'down' : ''}
+                  style={{ background: i <= shown ? STAT_COLOR[stat] : 'rgba(255,255,255,0.12)' }}
+                />
+              ))}
+            </span>
+          </span>
+        );
+      })}
     </div>
-  );
-}
-
-export function Dots({ n, color = '#2ad4c8', bonus = 0 }: { n: number; color?: string; bonus?: number }) {
-  const shown = statWithMood(n, bonus);
-  const mood = shown > n ? '+1 from great mood' : shown < n ? '−1 from low mood' : undefined;
-  return (
-    <span class="dots" title={mood ?? (n > 5 ? `${shown}/5` : undefined)}>
-      {Array.from({ length: Math.max(5, n) }, (_, index) => index + 1).map((i) => (
-        <i class={bonus > 0 && i === shown && i > n ? 'up' : bonus < 0 && i === n && i > shown ? 'down' : ''}
-          style={{ background: i <= shown ? color : 'rgba(255,255,255,0.12)' }}
-        />
-      ))}
-    </span>
   );
 }
 

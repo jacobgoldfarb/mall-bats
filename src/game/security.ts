@@ -15,6 +15,10 @@ export function guardRecord(s: GameState, c: Crew) {
   return Math.max(0, record.offences - Math.floor((s.time - record.at) / WEEK_MINUTES));
 }
 
+export function probationUntil(s: GameState, c: Crew) {
+  return c.guardRecord && guardRecord(s, c) >= 2 ? c.guardRecord.at + WEEK_MINUTES : undefined;
+}
+
 export function nextCatch(s: GameState, c: Crew, heat = c.heat) {
   const offences = guardRecord(s, c);
   if (offences >= 2 || heat + (offences === 1 ? PROBATION_HEAT : 0) >= 100) return 'arrest';

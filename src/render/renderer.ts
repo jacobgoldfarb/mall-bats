@@ -1806,6 +1806,30 @@ export class Renderer {
     ctx.restore();
   }
 
+  pickCrew(s: GameState, v: ViewState, sx: number, sy: number) {
+    let nearest: Crew | undefined;
+    let distance = 1;
+    const width = Math.max(10, 15 * this.cam.zoom);
+    for (const c of s.crew) {
+      if (c.layer !== v.layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
+      const pos = haulPose(s, c) ?? c;
+      const sleeping = c.state === 'sleeping';
+      const p = this.worldToScreen(pos.x, pos.y, sleeping ? 6 : 17);
+      const height = Math.max(10, (sleeping ? 12 : 22) * this.cam.zoom);
+      const d = ((p.x - sx) / width) ** 2 + ((p.y - sy) / height) ** 2;
+      if (d < distance) {
+        nearest = c;
+        distance = d;
+      }
+    }
+    return nearest;
+  }
+
+  hoveredCrew(s: GameState, v: ViewState) {
+    if (!v.hoverScreen || !v.hover || v.build || v.demolish || v.knock) return;
+    return this.pickCrew(s, v, v.hoverScreen.x, v.hoverScreen.y);
+  }
+
   hoveredPerson(s: GameState, v: ViewState) {
     const sc = v.hoverScreen;
     if (!v.hover || !sc || v.layer || v.build || v.demolish || v.knock) return;
@@ -1842,7 +1866,7 @@ export class Renderer {
       }
       ctx.restore();
     }
-    if (!v.hover || (!v.knock && this.hoveredPerson(s, v))) return;
+    if (!v.hover || this.hoveredCrew(s, v) || this.hoveredPerson(s, v)) return;
     const { x, y } = v.hover;
     if (!inBounds(x, y)) return;
     if (v.knock) {

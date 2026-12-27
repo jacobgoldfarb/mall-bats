@@ -3,11 +3,12 @@ import { jobArt } from './art';
 import { GUIDE_LEN, guideStep } from '../game/objectives';
 import { dayHeatLabel } from '../game/rules/familiarity';
 import { nightRisk, watchedSpot } from '../game/security';
-import { heatReading, nightWarning } from './format';
+import { awayStatus, energyReading, heatReading } from './format';
+import { AwayBat, SecurityBadge } from './BatStatus';
 import { useState } from 'preact/hooks';
 import { app, refresh } from '../app';
 import { audio } from '../audio/audio';
-import { charmRope, coverState, jobBlocked, LIVE_SENSORS, shiftKey, shiftNow } from '../game/crew';
+import { charmRope, jobBlocked, LIVE_SENSORS, shiftKey, shiftNow } from '../game/crew';
 import { BUILD, JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/defs';
 import { powerLoss } from '../game/world';
 import { formatClock } from '../game/time';
@@ -205,14 +206,13 @@ function BreakerEffects({ s }: { s: GameState }) {
 }
 
 function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; selected: Crew | null; shift: Shift }) {
-  const warning = selected && shift === 'night' && nightWarning(s, selected);
   const resting = crew.filter((c) => scheduledJob(s, c, shift) === 'rest').length;
   return (
     <div class="crew-tray">
       <div class="tray-head">
         <span class="tray-label">
-          {warning && <span class="bad">{selected.name} · {warning}</span>}
-          {selected && shift === 'day' && `${selected.name} · Heat ${heatReading(selected)}`}
+          {!crew.length && 'All Bats away'}
+          {selected && `${selected.name} · Heat ${heatReading(selected)}`}
           {crew.length > 1 && (
             <>
               {' '}
@@ -223,21 +223,24 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
         </span>
         <button class="btn small" disabled={!selected || scheduledJob(s, selected, shift) === 'rest'}
           onClick={() => selected && setJob(s, selected, shift, 'rest')}
-          title={selected ? `Take ${selected.name} off this shift` : 'Select a Bat'}
+          title={selected ? `${selected.name} will rest every ${shift}.` : 'Select a Bat'}
         >
-          Rest{selected ? ` ${selected.name}` : ''}
+          Clear {shift} job
         </button>
-        <button class="btn small ghost" disabled={resting === crew.length} onClick={() => crew.forEach((c) => setJob(s, c, shift, 'rest'))}>
-          Rest All
+        <button class="btn small ghost" disabled={resting === crew.length} title={`Available Bats will rest every ${shift}.`}
+          onClick={() => crew.forEach((c) => setJob(s, c, shift, 'rest'))}
+        >
+          Clear all {shift} jobs
         </button>
       </div>
       <div class="tray-chips">
-        {crew.map((c) => {
+        {s.crew.map((c) => {
+          if (c.state === 'away') return <AwayBat key={c.id} s={s} c={c} compact />;
           const job = scheduledJob(s, c, shift);
           const status = shiftStatus(s, c, shift);
-          const cover = coverState(c);
           return (
             <div
+              key={c.id}
               class={`bat-chip ${selected === c ? 'on' : ''} ${job === 'rest' ? 'idle' : ''}`}
               draggable
               onDragStart={(e) => startDrag(e, c)}
@@ -247,14 +250,14 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
               <Portrait look={c.look} sprite={crewSprite(c)} size={32} bg={c.layer === 0 ? '#3a1a2a' : '#1a2040'} />
               <div class="chip-body">
                 <div class="chip-name">
-                  <b title={selected === c && shift === 'day' ? undefined : `Heat ${heatReading(c)}`}>{c.name}</b>
-                  {cover !== 'clean' && <i class={`cover-badge ${cover}`}>{cover === 'wanted' ? 'WANTED' : 'NOTICED'}</i>}
+                  <b title={`${c.name} · Heat ${heatReading(c)}`}>{c.name}</b>
+                  <SecurityBadge s={s} c={c} />
                 </div>
                 <small class={status ? 'waiting' : ''} title={status ? `${JOB[job].name} · ${status}` : JOB[job].name}>
                   {status ?? JOB[job].name}
                 </small>
                 <SkillRow s={s} crew={c} compact />
-                <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} title={`Energy ${Math.round(c.energy)}`} />
+                <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} title={energyReading(c)} />
               </div>
             </div>
           );
@@ -282,7 +285,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
   const schedule = blocked || off;
   const prompt = paired && staff.length
     ? null
-    : unavailable ?? (selected ? (schedule ? 'Schedule' : 'Assign') : paired ? 'Pick a Bat' : null);
+    : unavailable ?? (selected ? (schedule ? 'Schedule' : 'Assign') : paired && crew.length ? 'Pick a Bat' : null);
   const art = (score && jobArt(score.id)) || jobArt(def.id);
   const risk = shift === 'night' ? nightRisk(s, def.id) : null;
   return (
@@ -364,7 +367,11 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
             <span>{c.name}</span>
           </button>
         ))}
-        {reserved.map((c) => <span class="slot-empty closed">{c.name} · {c.state === 'away' ? 'Away' : 'Reserved'}</span>)}
+        {reserved.map((c) => (
+          <span class="slot-empty closed" title={c.state === 'away' ? awayStatus(s, c).title : undefined}>
+            {c.name} · {c.state === 'away' ? 'Away' : 'Reserved'}
+          </span>
+        ))}
         {!assigned && prompt && <span class={`slot-empty ${unavailable ? 'closed' : schedule ? 'schedule' : ''}`}>{prompt}</span>}
       </div>
     </div>

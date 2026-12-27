@@ -18,13 +18,13 @@ const skills = {
   charm: ['#ff6db3', 'M1 4h2V2h4v2h2V2h4v2h2v5h-2v2h-2v2H9v2H7v-2H5v-2H3V9H1zm2 1v2h2V5z'],
   handy: ['#ffc93e', 'M10 1h2v2h-2v3h3V4h2v4h-2v2H9l-5 5H1v-3l5-5V4h2V2h2zM3 12v1h1v-1z'],
 };
-export function SkillIcon({ stat }: { stat: keyof typeof skills }) {
+export function SkillIcon({ stat, label = stat }: { stat: keyof typeof skills; label?: string }) {
   const [color, path] = skills[stat];
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" shape-rendering="crispEdges" style={{ verticalAlign: 'middle' }} role="img"
-      aria-label={stat}
+      aria-label={label}
     >
-      <title>{stat}</title>
+      <title>{label}</title>
       <path fill={color} fill-rule="evenodd" d={path} />
     </svg>
   );

@@ -7,7 +7,6 @@ import { openJobs } from './ui/jobs';
 import { openPhone, closePhone } from './ui/panels/LogPanel';
 import { allHome } from './ui/hud';
 import { LAYOUT, idx, inBounds } from './game/layout';
-import { haulPose } from './render/haul';
 import { getDerived } from './game/world';
 
 const keys = new Set<string>();
@@ -23,24 +22,6 @@ function dragTiles(x0: number, y0: number, x1: number, y1: number) {
     for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++)
       if (inBounds(x, y)) pending.push([x, y]);
   return pending;
-}
-
-function pickCrew(sx: number, sy: number) {
-  const s = app.state!;
-  const r = app.renderer!;
-  let best: number | null = null;
-  let bd = 22;
-  for (const c of s.crew) {
-    if (c.layer !== app.view.layer || c.state === 'away' || (c.state === 'evacuating' && c.hiding)) continue;
-    const pos = haulPose(s, c) ?? c;
-    const p = r.worldToScreen(pos.x, pos.y, 14);
-    const d = Math.hypot(p.x - sx, p.y - sy);
-    if (d < bd) {
-      bd = d;
-      best = c.id;
-    }
-  }
-  return best;
 }
 
 export function attachInput(canvas: HTMLCanvasElement) {
@@ -88,10 +69,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
       refresh();
       return;
     }
-    const crew = pickCrew(e.clientX, e.clientY);
-    if (crew !== null) {
-      app.view.selectedCrew = crew;
-      app.crewExpanded = crew;
+    const crew = app.renderer!.pickCrew(app.state, app.view, e.clientX, e.clientY);
+    if (crew) {
+      app.view.selectedCrew = crew.id;
+      app.crewExpanded = crew.id;
       selectObject(null);
       audio.play('click');
       refresh();
@@ -256,9 +237,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case '8':
       case '9':
         if (app.menu === 'jobs') {
-          const crew = app.state.crew.filter((c) => c.state !== 'away');
-          const pick = crew[Number(e.key) - 1];
-          if (pick) {
+          const pick = app.state.crew[Number(e.key) - 1];
+          if (pick && pick.state !== 'away') {
             app.jobsCrew = pick.id;
             audio.play('click');
           }
@@ -332,7 +312,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'f':
       case 'F': {
         const c = app.state.crew.find((x) => x.id === app.view.selectedCrew);
-        if (c) {
+        if (c && c.state !== 'away') {
           app.view.layer = c.layer;
           app.renderer!.centerOn(c.x, c.y);
         }
