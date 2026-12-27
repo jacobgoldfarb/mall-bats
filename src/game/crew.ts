@@ -1352,7 +1352,7 @@ function sendOffPremises(s: GameState, c: Crew, reason: NonNullable<Crew['awayRe
 
 export function guardCatch(s: GameState, c: Crew, guard: Npc) {
   const outcome = nextCatch(s, c);
-  const line = outcome === 'escort' ? "Mall's closed, bud." : outcome === 'probation' ? "We've had this talk." : 'Stay right there.';
+  const line = outcome === 'escort' ? "Mall's closed, bud." : outcome === 'probation' ? 'Next time, I call the cops.' : 'Stay right there.';
   guard.bubble = { text: line, until: s.time + 15, tone: 'alert' };
   if (outcome === 'arrest') return crewCaught(s, c, guard.name);
   const probation = outcome === 'probation';
@@ -1366,7 +1366,7 @@ export function guardCatch(s: GameState, c: Crew, guard: Npc) {
   } else s.stats.escorts = (s.stats.escorts ?? 0) + 1;
   const result = probation ? `${guard.name} put ${c.name} on probation` : `${guard.name} walked ${c.name} out`;
   raiseSuspicion(s, probation ? 5 : 2, result);
-  const message = `${result}. Back ${formatDeadline(until)}.`;
+  const message = `${result}. Back ${formatDeadline(until)}.${probation ? ` “${line}”` : ''}`;
   notify(s, message);
   log(s, message, 'warn');
 }

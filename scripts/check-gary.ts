@@ -1,4 +1,5 @@
 import { runtime } from '../src/game/engine/runtime';
+import { nightWarning } from '../src/ui/format';
 import assert from 'node:assert/strict';
 import { soundField } from '../src/audio/world';
 import { execute, staffing } from '../src/game/commands';
@@ -153,15 +154,18 @@ function runIns() {
   assert.equal(first.nightJob, 'fountain');
   assert.equal(first.dayJob, 'busk');
   assert.equal(nextCatch(s, first), 'probation');
+  assert.equal(nightWarning(s, first), '');
   const friend = addCrew(s, makeCandidate(s, 'emo'));
   assert.equal(guardRecord(s, friend), 0);
   s.npcs = [];
   s.time += 12 * 60;
   Object.assign(first, { layer: 0, state: 'fleeing', heat: 0 });
-  spawnNpc(s, 'guard', 9, 3, { name: 'Officer Reyes', state: 'chase', chaseId: first.id });
+  const guard = spawnNpc(s, 'guard', 9, 3, { name: 'Officer Reyes', state: 'chase', chaseId: first.id });
   const before = s.suspicion;
   updateNpcs(s, 0.5, noise);
   assert.equal(first.awayReason, 'probation', 'the next guard shares Gary’s record');
+  assert.equal(guard.bubble?.text, 'Next time, I call the cops.');
+  assert.ok(runtime(s).noticeQueue[0].includes(guard.bubble.text), 'the warning reaches the ceiling too');
   assert.equal(first.awayUntil - s.time, 24 * 60);
   assert.equal(s.suspicion - before, 5);
   assert.equal(first.heat, 25);
@@ -173,6 +177,7 @@ function runIns() {
   s.time = bat.awayUntil;
   updateCrew(s, bat, 0.5);
   assert.equal(nextCatch(s, bat), 'arrest');
+  assert.equal(nightWarning(s, bat), 'Probation');
   Object.assign(bat, { layer: 0, state: 'fleeing' });
   s.npcs[0].state = 'chase';
   s.npcs[0].chaseId = bat.id;
@@ -185,8 +190,11 @@ function runIns() {
   assert.equal(guardRecord(s, bat), 2, 'county release starts probation');
   s.time += 7 * 1440;
   assert.equal(guardRecord(s, bat), 1);
+  assert.equal(nightWarning(s, bat), '');
   s.time += 7 * 1440;
   assert.equal(guardRecord(s, bat), 0);
+  bat.heat = 85;
+  assert.equal(nightWarning(s, bat), 'Arrest risk');
   bat.heat = 100;
   assert.equal(nextCatch(s, bat), 'arrest');
 }
