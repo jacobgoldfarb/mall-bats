@@ -1495,8 +1495,7 @@ button:focus-visible {
   text-align: left;
   border: 0;
   padding: 6px 10px;
-  background: var(--plum-2);
-  color: var(--text);
+  color: var(--shift-accent);
   font-family: var(--body);
   box-shadow: inset 0 -2px 0 var(--plum-0);
   cursor: pointer;
@@ -1511,14 +1510,18 @@ button:focus-visible {
   color: var(--muted);
 }
 
-.shift-tab.day.on {
+.shift-tab.day {
+  --shift-accent: var(--gold);
   background: #4a3a14;
-  box-shadow: inset 0 0 0 2px var(--gold);
 }
 
-.shift-tab.night.on {
+.shift-tab.night {
+  --shift-accent: #c5a7ff;
   background: #2c2058;
-  box-shadow: inset 0 0 0 2px #b28dff;
+}
+
+.shift-tab.on {
+  box-shadow: inset 0 0 0 2px var(--shift-accent);
 }
 
 .job-guide {
@@ -4100,6 +4103,15 @@ button:focus-visible {
 
 .newgame .slot-field {
   margin: 14px 0 0;
+}
+
+.newgame .modal-choices .btn.big {
+  flex: 1;
+  min-width: 0;
+}
+
+.newgame .modal-choices .btn.ghost {
+  flex: 0 0 28%;
 }
 
 .help {

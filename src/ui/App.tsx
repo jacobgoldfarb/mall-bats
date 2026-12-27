@@ -260,7 +260,7 @@ function NewGame() {
           >
             {taken ? 'Erase and start' : 'Start'}
           </button>
-          <button class="btn big" onClick={() => ((app.menu = 'none'), refresh())}>
+          <button class="btn big ghost" onClick={() => ((app.menu = 'none'), refresh())}>
             Back
           </button>
         </div>
