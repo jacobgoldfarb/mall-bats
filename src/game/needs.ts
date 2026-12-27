@@ -86,6 +86,24 @@ export function workMult(s: GameState): number {
   return moodWorkMult(s.mood) * (s.missedMeals > 0 ? 0.95 : 1);
 }
 
+function foodBill(s: GameState, amount: number) {
+  return Math.max(0, amount - s.food) * FOOD_PRICE;
+}
+
+export function canAffordFood(s: GameState, amount: number) {
+  return s.cash >= foodBill(s, amount);
+}
+
+// Optional costs are all-or-nothing. Food bought for immediate use never
+// needs a free storage slot.
+export function spendFood(s: GameState, amount: number) {
+  const bill = foodBill(s, amount);
+  if (s.cash < bill) return false;
+  s.food = Math.max(0, s.food - amount);
+  s.cash -= bill;
+  return true;
+}
+
 export function serveMeal(s: GameState) {
   const need = mealNeed(s);
   if (!need) return;
@@ -109,9 +127,6 @@ export function serveMeal(s: GameState) {
       plate.usedUntil = s.time + 30;
       remember(s, 'meal', 'Hot meals', d.nookOf.get(plate.id) === 'kitchen' ? 6 : 4, 0.5);
     }
-    if (bought)
-      log(s, `The stash ran short, so someone grabbed ${bought} burger${bought === 1 ? '' : 's'} at A&W for $${bought * MEALTIME_PRICE}.`,
-        'warn');
   }
   s.lastMeal = { time: s.time, need, eaten, loss: Math.round(before - s.mood) };
   for (const c of present(s)) {

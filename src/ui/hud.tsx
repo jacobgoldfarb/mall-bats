@@ -171,9 +171,7 @@ function HouseReport({ s }: { s: GameState }) {
                 : null}
               <h4>Next meal · {portionsLabel(need)}</h4>
               {unfed
-                ? <div class="bad" title="After emergency burgers.">{portionsLabel(unfed)} missing</div>
-                : short
-                ? <div>Emergency burgers · {money(short * MEALTIME_PRICE)}</div>
+                ? <div class="bad">{portionsLabel(unfed)} missing</div>
                 : <div>Enough for everyone</div>}
               <div class="report-links">
                 {(['living', 'food'] as const).map((k) => (

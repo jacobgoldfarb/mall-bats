@@ -8,21 +8,42 @@ import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
 import { LAYOUT } from './layout';
-import { FOOD_PRICE, addMood, mealNeed } from './needs';
+import { addMood, canAffordFood, mealNeed, spendFood } from './needs';
 import { crewFull } from './recruit';
 import { clearFriesAssignments } from './orders';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
-import type { Candidate, GameState, NightScore, Visitor } from './state';
+import type { Candidate, Choice, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, HALLOWEEN, MALL_SANTA, campaignDay, startDay, dayOf, formatClock, formatDeadline, mallHours, md } from './time';
 import { ACCESS_STAFF, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
 
 const LADDER_DAYS = 3;
 export const DECLINE_VISITOR_LABEL = 'Get lost';
 
+export const FOOD_CHOICES = {
+  recruit: { cost: 3, label: 'Welcome to the ceiling' },
+  feast: { cost: 10, label: 'Throw a feast' },
+  xmasgary: { cost: 5, label: 'Leave him a real Christmas dinner' },
+} as const;
+type FoodAction = 'feast' | 'xmasgary' | { type: 'recruit'; visitorId: number };
+
 export function recruitBlocked(s: GameState): string | null {
   if (crewFull(s)) return 'Crew full';
-  if (s.cash < Math.max(0, 3 - s.food) * FOOD_PRICE) return 'Not enough cash for food';
+  if (!canAffordFood(s, FOOD_CHOICES.recruit.cost)) return 'Not enough food';
   return null;
+}
+
+function foodChoice(s: GameState, action: FoodAction): Choice {
+  const key = typeof action === 'string' ? action : action.type;
+  const { cost, label } = FOOD_CHOICES[key];
+  const disabled = key === 'recruit' ? recruitBlocked(s) ?? undefined : canAffordFood(s, cost) ? undefined : 'Not enough food';
+  return { action, label: `${label} (${cost} food)`, disabled };
+}
+
+export function refreshFoodChoice(s: GameState, choice: Choice) {
+  const action = choice.action;
+  if (action === 'feast' || action === 'xmasgary') Object.assign(choice, foodChoice(s, action));
+  if (typeof action !== 'string' && action.type === 'recruit')
+    Object.assign(choice, foodChoice(s, { type: 'recruit', visitorId: action.visitorId }));
 }
 
 export function visitorBody(s: GameState, v: Visitor) {
@@ -36,16 +57,13 @@ export function visitorBody(s: GameState, v: Visitor) {
 export function showVisitor(s: GameState, v: Visitor) {
   const c = v.candidate;
   const arch = ARCHETYPES.find((a) => a.id === c.archetype)!;
-  const short = Math.max(0, 3 - s.food);
-  const foodLabel = short ? `3 food · buy ${short} for $${short * FOOD_PRICE}` : '3 food';
   pushModal(s, {
     title: `${c.name}, ${arch.title}`,
     art: 'recruit',
     body: visitorBody(s, v),
     data: { visitor: v.id },
     choices: [
-      { label: `Welcome to the ceiling (${foodLabel})`, action: { type: 'recruit' as const, visitorId: v.id },
-        disabled: recruitBlocked(s) ?? undefined },
+      foodChoice(s, { type: 'recruit', visitorId: v.id }),
       { label: 'Not yet', action: 'ok' },
       { label: DECLINE_VISITOR_LABEL, action: { type: 'decline' as const, visitorId: v.id } },
     ],
@@ -280,7 +298,7 @@ const SCRIPT: Scripted[] = [
         body:
           "The mall is closed for Thanksgiving. The building is silent, except for Gary's radio playing the Lions game.\n\nThe crew is talking about family. Some have one. Some don't.",
         choices: [
-          { label: 'Throw a feast (10 food)', action: 'feast', disabled: s.food < 10 ? 'Not enough food' : undefined },
+          foodChoice(s, 'feast'),
           { label: 'Ramen as usual', action: 'ok' },
         ],
       }),
@@ -341,7 +359,7 @@ const SCRIPT: Scripted[] = [
         body:
           'The mall is closed for Christmas. Through a loose ceiling tile you can see Gary in the Security Office, eating a microwave turkey dinner and watching A Christmas Story on a 9-inch TV.\n\nHe raises his fork to nobody. "Merry Christmas."',
         choices: [
-          { label: 'Leave him a real Christmas dinner (5 food)', action: 'xmasgary', disabled: s.food < 5 ? 'Not enough food' : undefined },
+          foodChoice(s, 'xmasgary'),
           { label: 'Leave him be', action: 'ok' },
         ],
       });
@@ -813,11 +831,14 @@ export function resolveModal(s: GameState, modalId: number, action: ChoiceAction
   if (modal?.id !== modalId) return false;
   const selected = modal.choices.find((c) => !c.disabled && encodeChoice(c.action) === encodeChoice(action));
   if (!selected) return false;
+  refreshFoodChoice(s, selected);
+  if (selected.disabled) return false;
   s.modals.shift();
   applyChoice(s, selected.action);
   // Two Bats can be caught in one tick. The first decision can change
   // which options are still possible for the second.
   const next = s.modals[0];
+  if (next) { for (const choice of next.choices) refreshFoodChoice(s, choice); }
   if (next?.art === 'caught') {
     for (const choice of next.choices) {
       const a = choice.action;
@@ -836,10 +857,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       return;
     case 'recruit': {
       const v = s.ladder.find((x) => x.id === choice.visitorId);
-      if (!v || recruitBlocked(s)) return;
-      const short = Math.max(0, 3 - s.food);
-      s.cash -= short * FOOD_PRICE;
-      s.food = Math.max(0, s.food - 3);
+      if (!v || crewFull(s) || !spendFood(s, FOOD_CHOICES.recruit.cost)) return;
       s.ladder = s.ladder.filter((x) => x !== v);
       const c = addCrew(s, v.candidate);
       log(s, `${c.name} climbed the ladder and joined the crew.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
@@ -886,7 +904,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       return;
     }
     case 'feast':
-      s.food -= 10;
+      if (!spendFood(s, FOOD_CHOICES.feast.cost)) return;
       addMood(s, 25);
       log(s, 'A Thanksgiving feast of food court leftovers, served on a plywood table. Best night in the ceiling yet.', 'good');
       sfx(s, 'good');
@@ -895,8 +913,8 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       resolveHijinx(s, choice.key, choice.index, choice.crewId);
       return;
     case 'xmasgary':
+      if (!spendFood(s, FOOD_CHOICES.xmasgary.cost)) return;
       s.flags.garyDinner = 1;
-      s.food -= 5;
       s.gary.affinity = Math.min(100, s.gary.affinity + 40);
       log(s, 'Gary found a Christmas dinner outside his door. He stood there for a long time. Gary goodwill +40.', 'good');
       sfx(s, 'good');

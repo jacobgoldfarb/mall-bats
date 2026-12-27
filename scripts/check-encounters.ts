@@ -346,6 +346,56 @@ function dockReturns() {
   assert.equal(activeReturnsPageId(s), s.pager!.at(-1)!.id);
 }
 
+function foodCosts() {
+  const feast = game();
+  feast.food = 4;
+  feast.cash = 12;
+  runScript(feast, 55, 12);
+  const modal = feast.modals[0];
+  assert.equal(modal.choices[0].disabled, undefined);
+  assert.equal(modal.choices[0].label, 'Throw a feast (10 food)');
+  const choice = { type: 'resolveChoice', modalId: modal.id, choice: 'feast' } as const;
+  modal.choices[0].disabled = 'Not enough food';
+  const saved = deserializeGame(serializeGame(feast))!;
+  const mood = saved.mood;
+  assert.equal(execute(saved, choice), null);
+  assert.deepEqual([saved.food, saved.cash, saved.mood], [0, 0, mood + 25]);
+  assert(execute(saved, choice), 'the same choice cannot be charged twice');
+
+  const queue = game();
+  queue.cash = 10;
+  queue.food = 9;
+  runScript(queue, 55, 12);
+  runScript(queue, 85, 19);
+  assert.equal(execute(queue, { ...choice, modalId: queue.modals[0].id }), null);
+  const dinner = queue.modals[0];
+  assert(dinner.choices[0].disabled);
+  assert(execute(queue, { type: 'resolveChoice', modalId: dinner.id, choice: 'xmasgary' }));
+  assert.deepEqual([queue.cash, queue.food, queue.gary.affinity], [8, 0, 0]);
+
+  for (const [food, cash, remaining, balance] of [[0, 10, 0, 0], [7, 0, 2, 0]]) {
+    const s = game();
+    Object.assign(s, { food, cash });
+    runScript(s, 85, 19);
+    assert.equal(execute(s, { type: 'resolveChoice', modalId: s.modals[0].id, choice: 'xmasgary' }), null);
+    assert.deepEqual([s.food, s.cash, s.gary.affinity], [remaining, balance, 40]);
+  }
+
+  const fries = game();
+  const bat = fries.crew[0];
+  fries.food = 1;
+  fries.cash = 1;
+  assert(jobBlocked(fries, bat, 'gary'));
+  fries.cash = 2;
+  assert.equal(jobBlocked(fries, bat, 'gary'), null);
+  assert.equal(execute(fries, { type: 'assignJob', crewId: bat.id, shift: 'night', job: 'gary' }), null);
+  assert.deepEqual([fries.food, fries.cash], [1, 2]);
+  Object.assign(bat, { layer: 0, state: 'working', activeJob: 'gary', workTimer: 0 });
+  updateCrew(fries, bat, 0.5);
+  assert.deepEqual([fries.food, fries.cash], [0, 0]);
+  assert(fries.gary.affinity > 0);
+}
+
 function eventChoices() {
   const s = game();
   const c = s.crew[0];
@@ -478,6 +528,7 @@ export function checkEncounters() {
   nightClosures();
   tipRotation();
   dockReturns();
+  foodCosts();
   eventChoices();
   hijinxWarnings();
   favors();

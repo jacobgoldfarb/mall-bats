@@ -3,9 +3,9 @@ import { execute, offered, staffing } from '../game/commands';
 // 'good' follows the same plan as scripts/bot.ts (the balance bot).
 import { BUILD, BUILDS, JOB, inBuildCatalogue, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
 import { bedCapacity, HEAT_WANTED, jobBlocked, jobUnavailable, shiftNow } from '../game/crew';
-import { recruitBlocked } from '../game/events';
+import { FOOD_CHOICES, recruitBlocked } from '../game/events';
 import { N, W, idx, inBounds } from '../game/layout';
-import { FOOD_PRICE, MEAL_HOURS, mealNeed, stat } from '../game/needs';
+import { FOOD_PRICE, MEAL_HOURS, canAffordFood, mealNeed, stat } from '../game/needs';
 import { scheduledJob, type Shift } from '../game/orders';
 import { floorExposure } from '../game/rules/familiarity';
 import { nextCatch, nightRisk, watchedSpot } from '../game/security';
@@ -95,8 +95,7 @@ export function resolveModals(s: GameState, style: Playstyle, onChoice?: OnChoic
     const open = m.choices.filter((c) => !c.disabled);
     const choice = style === 'good'
       ? open.find(({ action }) => {
-        if (action === 'feast') return s.food >= 10 + mealNeed(s);
-        if (action === 'xmasgary') return s.food >= 5 + mealNeed(s);
+        if (action === 'feast' || action === 'xmasgary') return canAffordFood(s, FOOD_CHOICES[action].cost + mealNeed(s));
         return action !== 'gary_insider';
       }) ?? open[0]
       : style === 'bad'

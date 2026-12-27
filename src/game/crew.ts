@@ -13,7 +13,7 @@ import { finishNightOrder, orderDay, scheduledJob, setAssignment } from './order
 import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, isHomeJob, isTipJob, type JobId } from './defs';
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { nextCatch, recordRaid, PROBATION_HEAT, SPOTTED_HEAT } from './security';
-import { securityStress, remember, addMood, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
+import { canAffordFood, spendFood, securityStress, remember, addMood, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
 import { notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
 import type { Crew, GameState, Npc, Placed } from './state';
 import { formatDeadline, dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
@@ -180,7 +180,7 @@ export function jobBlocked(s: GameState, c: Crew, job: JobId): string | null {
     case 'gary':
       if (s.gary.recruited) return 'Gary is one of us now';
       if (s.gary.insider) return "Gary's already on your side";
-      if (s.food < GARY_FOOD) return `Needs ${GARY_FOOD} food`;
+      if (!canAffordFood(s, GARY_FOOD)) return `Needs ${GARY_FOOD} food`;
       if (s.flags.garyGiftDay === nightKey(s)) return 'Already left a gift tonight';
       break;
     case 'radiohut':
@@ -483,8 +483,7 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       return { more: (s.pools.lostfound ?? 0) > 0, cash: banked };
     }
     case 'gary': {
-      if (s.food < GARY_FOOD) return { more: false, cash: 0 };
-      s.food -= GARY_FOOD;
+      if (!spendFood(s, GARY_FOOD)) return { more: false, cash: 0 };
       s.gary.affinity = Math.min(100, s.gary.affinity + goodwill(s, c));
       s.flags.garyGiftDay = nightKey(s);
       log(s, `${c.name} left a sleeve of NY Fries outside the Security Office. Gary's goodwill: ${s.gary.affinity.toFixed(0)}/100.`,

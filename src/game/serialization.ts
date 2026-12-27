@@ -3,7 +3,7 @@ import { decodeChoice, encodeChoice } from './choices';
 import { SAVE_VERSION } from './create';
 import { runtime } from './engine/runtime';
 import { closeLadder, crewFull, repairRecruitNames } from './recruit';
-import { DECLINE_VISITOR_LABEL, recruitBlocked, restoreEventHistory, visitorBody } from './events';
+import { DECLINE_VISITOR_LABEL, refreshFoodChoice, restoreEventHistory, visitorBody } from './events';
 import { earn, log } from './ops';
 import { clearFriesAssignments, migrateAssignment } from './orders';
 import { ARCHETYPE_WISH, BUILD, GARY_STEALTH, MAX_BATS } from './defs';
@@ -142,9 +142,8 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     for (const c of modal.choices) {
       if (typeof c.action !== 'string') return null;
       c.action = decodeChoice(c.action);
-      if (typeof c.action === 'string') continue;
-      if (c.action.type === 'recruit') c.disabled = recruitBlocked(s) ?? undefined;
-      if (c.action.type === 'decline') c.label = DECLINE_VISITOR_LABEL;
+      refreshFoodChoice(s, c);
+      if (typeof c.action !== 'string' && c.action.type === 'decline') c.label = DECLINE_VISITOR_LABEL;
     }
   }
   repairRecruitNames(s);

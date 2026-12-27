@@ -116,6 +116,8 @@ Living standards rise gradually with lifetime earnings. With only sleeping bags 
 
 Travel to work and work add to each Bat’s workload. Time off reduces it minute for minute. Above 13 accumulated hours, overtime lowers shared Mood by up to 14 points across the household. Recreation relieves workload faster and lifts Mood for up to 12 hours. Probation, arrests, police raids and serious evidence leave separate two-day memories with a combined penalty capped at 15.
 
+Recruiting, holiday choices and Gary’s fries use stashed food first. Each missing unit costs $2. If the full cost cannot be covered, the action spends nothing. The fries cost is charged when the Bat completes the job. Saved and queued choices refresh their availability before play resumes.
+
 At 08:00 and 20:00, the crew uses its food and buys any missing portions it can afford for $3 each. A completely missed meal immediately costs 30 Mood, then 40 for another empty meal. Partial meals scale the loss by the fraction missing. Mood cannot recover toward its target until everyone eats a full meal.
 
 If the crew stays miserable, the least rested Bat present packs up first. Choosing “one more week” protects the last Bat from leaving over low Mood for seven game days. Other game-over conditions still apply.

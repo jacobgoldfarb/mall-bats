@@ -1074,10 +1074,12 @@ function playtest() {
   check('visitor deadlines keep the minutes when needed', m.body.endsWith('Until Mon, Oct 18 · 9:35 PM'));
   const savedOffer = JSON.parse(serializeGame(visitor));
   savedOffer.modals[0].body = 'Bed available';
+  savedOffer.modals[0].choices[0].label = 'Welcome to the ceiling (3 food · buy 2 for $4)';
   savedOffer.modals[0].choices[2].label = 'Pass';
   savedOffer.ladder[0].until = 28 * 1440 + 15 * 60;
   const { body, choices } = deserializeGame(JSON.stringify(savedOffer))!.modals[0];
   check('open visitor offers refresh on load', !body.includes('Bed available') && body.endsWith('Until Fri, Oct 29 · 3 PM'));
+  check('restored visitors show only the food cost', choices[0].label === 'Welcome to the ceiling (3 food)');
   check('new and restored offers can send the visitor away', m.choices[2].label === 'Get lost' && choices[2].label === 'Get lost');
   const parts = visitor.parts;
   check('declining ends the visit',
@@ -1105,6 +1107,7 @@ function floorSleep() {
   s.cash = 4;
   showVisitor(s, s.ladder[0]);
   const reply = s.modals[0];
+  check('a short stash does not change the welcome label', reply.choices[0].label === 'Welcome to the ceiling (3 food)');
   check('two Bats can share a home with no beds', !reply.body.includes('Sleeping on the floor')
     && resolveModal(s, reply.id, reply.choices[0].action) && s.crew.length === 2 && !s.ladder.length && s.food === 0 && s.cash === 0);
   s.crew[0].traits = ['nightowl'];
@@ -1722,8 +1725,9 @@ function orchestration() {
   const hungry = game();
   hungry.food = 0;
   const cash = hungry.cash;
+  const lastEntry = hungry.log.at(-1);
   serveMeal(hungry);
-  check('emergency food reports its cost', hungry.cash === cash - 3 && hungry.log.at(-1)?.text.includes('$3') === true);
+  check('a meal shortage is covered quietly', hungry.cash === cash - 3 && hungry.log.at(-1) === lastEntry && !hungry.missedMeals);
   hungry.cash = 0;
   serveMeal(hungry);
   check('an empty stash reports a missed meal', hungry.missedMeals === 1 && hungry.log.at(-1)?.text.includes('0/1 portions') === true);
