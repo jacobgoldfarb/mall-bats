@@ -112,7 +112,6 @@ export function App() {
       )}
       {app.menu === 'pause' && <PauseMenu s={s} />}
       {app.menu === 'settings' && <Settings />}
-      {app.menu === 'credits' && <Credits />}
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
     </>
@@ -146,7 +145,7 @@ function Title() {
           )}
           {hasSave() && (
             <button
-              class="btn big"
+              class="btn big ghost"
               onClick={() => {
                 app.menu = 'load';
                 refresh();
@@ -156,7 +155,7 @@ function Title() {
             </button>
           )}
           <button
-            class="btn big"
+            class={latest ? 'btn big ghost' : 'btn big'}
             onClick={() => {
               app.menu = 'newgame';
               refresh();
@@ -164,20 +163,18 @@ function Title() {
           >
             New Game
           </button>
-          <button class="btn big" onClick={() => ((app.menu = 'help'), refresh())}>
+          <button class="btn big ghost" onClick={() => ((app.menu = 'help'), refresh())}>
             How to Play
           </button>
-          <button class="btn big" onClick={() => ((app.menu = 'settings'), refresh())}>
-            Settings
-          </button>
-          <button class="btn big" onClick={() => ((app.menu = 'credits'), refresh())}>
-            Credits
-          </button>
           {window.desktop && (
-            <button class="btn big" onClick={() => window.desktop!.quit()}>
+            <button class="btn big ghost" onClick={() => window.desktop!.quit()}>
               Quit
             </button>
           )}
+        </div>
+        <div class="menu-links">
+          <button onClick={() => ((app.menu = 'settings'), refresh())}>Settings</button>
+          <button onClick={() => ((app.menu = 'credits'), refresh())}>Credits</button>
         </div>
         <div class="title-foot">♪ now playing: muzak_final_FINAL(2).mid</div>
       </div>
@@ -270,6 +267,8 @@ function NewGame() {
 }
 
 function PauseMenu({ s }: { s: GameState }) {
+  const achievements = Object.entries(ACHIEVEMENTS);
+  const earned = achievements.filter(([id]) => s.achievements.includes(id)).length;
   return (
     <div class="modal-wrap">
       <div class="modal panel pause">
@@ -279,7 +278,7 @@ function PauseMenu({ s }: { s: GameState }) {
             Resume
           </button>
           <button
-            class="btn big"
+            class="btn big ghost"
             onClick={() => {
               app.menu = 'none';
               if (saveGame(s, app.slot)) toast(`Saved to Slot ${app.slot}`, 'good', 2000);
@@ -288,21 +287,12 @@ function PauseMenu({ s }: { s: GameState }) {
           >
             Save
           </button>
-          <button class="btn big" onClick={() => ((app.menu = 'help'), refresh())}>
-            How to Play
-          </button>
-          <button class="btn big" onClick={() => ((app.menu = 'settings'), refresh())}>
-            Settings
-          </button>
-          <button class="btn big" onClick={() => ((app.menu = 'credits'), refresh())}>
-            Credits
-          </button>
-          <button class="btn big" onClick={() => quitToTitle()}>
+          <button class="btn big ghost" onClick={() => quitToTitle()}>
             Save & Quit to Title
           </button>
           {window.desktop && (
             <button
-              class="btn big"
+              class="btn big ghost"
               onClick={() => {
                 if (saveGame(s, app.slot)) window.desktop!.quit();
                 else toast("Couldn't save. Free up storage and try again.", 'bad', 4500);
@@ -312,15 +302,20 @@ function PauseMenu({ s }: { s: GameState }) {
             </button>
           )}
         </div>
-        {s.achievements.length > 0 && (
+        <div class="menu-links">
+          <button onClick={() => ((app.menu = 'help'), refresh())}>How to Play</button>
+          <button onClick={() => ((app.menu = 'settings'), refresh())}>Settings</button>
+        </div>
+        <details class="pause-achievements">
+          <summary>Achievements ({earned}/{achievements.length})</summary>
           <div class="achievements">
-            {Object.entries(ACHIEVEMENTS).map(([id, a]) => (
+            {achievements.map(([id, a]) => (
               <i class={s.achievements.includes(id) ? '' : 'locked'} title={a.desc}>
                 <Badge id={id} /> {a.name}
               </i>
             ))}
           </div>
-        )}
+        </details>
       </div>
     </div>
   );
@@ -342,7 +337,7 @@ function Credits() {
     <dialog ref={dialog} class="modal panel credits" aria-labelledby="credits-title"
       onKeyDown={(e) => {
         if (e.key === 'Escape') e.stopPropagation();
-      }} onClose={() => ((app.menu = app.screen === 'game' ? 'pause' : 'none'), refresh())}
+      }} onClose={() => ((app.menu = 'none'), refresh())}
     >
       <div class="story">
         <Scene name="atrium" class="credits-art" />

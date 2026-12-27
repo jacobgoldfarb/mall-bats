@@ -3804,14 +3804,48 @@ button:focus-visible {
 }
 
 .title-buttons {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  width: 260px;
+  margin-inline: auto;
   gap: 10px;
-  align-items: center;
+}
+
+.menu-links {
+  display: flex;
+  width: fit-content;
+  margin: 14px auto 0;
+  background: rgba(13, 10, 18, 0.8);
+}
+
+.menu-links button {
+  border: 0;
+  padding: 8px 16px;
+  background: none;
+  color: var(--cream);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.menu-links button + button {
+  position: relative;
+}
+
+.menu-links button + button::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 2px) auto auto -2px;
+  width: 4px;
+  height: 4px;
+  background: var(--pink-3);
+}
+
+.menu-links button:is(:hover, :focus-visible) {
+  color: var(--neon);
+  background: var(--plum-2);
 }
 
 .title-foot {
-  margin-top: 30px;
+  margin-top: 20px;
   font-family: var(--led);
   font-size: 20px;
   color: var(--neon);
@@ -4201,7 +4235,33 @@ button:focus-visible {
 
 .pause {
   width: 440px;
+  max-height: calc(100vh / var(--ui-scale, 1) - 40px);
   text-align: center;
+}
+
+.pause-achievements {
+  margin-top: 12px;
+  border-top: 2px solid var(--plum-3);
+  padding-top: 10px;
+}
+
+.pause-achievements summary {
+  width: fit-content;
+  margin: auto;
+  padding: 6px 12px;
+  cursor: pointer;
+  color: var(--gold);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pause-achievements summary:is(:hover, :focus-visible) { color: var(--cream); }
+
+.pause-achievements .achievements {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 8px;
+  text-align: left;
 }
 
 /* Use the space left after both automatic scaling and the player's HUD zoom. */
