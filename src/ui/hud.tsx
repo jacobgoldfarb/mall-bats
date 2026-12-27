@@ -17,7 +17,7 @@ import { GUIDE_LEN, guideStep, objectiveProgress } from '../game/objectives';
 import { canAfford, levelOf, suspicionGain } from '../game/ops';
 import { haulPreview, buildCost, moveCost, MOVE_ENERGY, deckRemovalBlocked, removalCash, noiseCoverFactor, powerCap, powerProjected,
   powerProjectRatio } from '../game/sim';
-import type { Crew, GameState, Placed } from '../game/state';
+import type { Choice, Crew, GameState, Placed } from '../game/state';
 import { roomLabel } from '../game/storefronts';
 import { weatherAt } from '../game/weather';
 import { guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, phaseAt, phaseLabel } from '../game/time';
@@ -959,6 +959,15 @@ export function SelectedObject({ s }: { s: GameState }) {
   );
 }
 
+function choiceButton({ action, disabled }: Choice, art?: string) {
+  if (action === 'ok' && art === 'recruit') return 'btn big ghost';
+  if (typeof action !== 'string') {
+    if (action.type === 'cut' || action.type === 'decline') return 'btn big danger';
+    if (action.type === 'bail' && disabled) return 'btn big underfunded';
+  }
+  return 'btn big';
+}
+
 export function ModalView({ s }: { s: GameState }) {
   const m = s.modals[0];
   if (!m) return null;
@@ -973,7 +982,7 @@ export function ModalView({ s }: { s: GameState }) {
         <div class="modal-choices">
           {m.choices.map((c) => (
             <button
-              class={`btn big${c.disabled && typeof c.action !== 'string' && c.action.type === 'bail' ? ' underfunded' : ''}`}
+              class={choiceButton(c, m.art)}
               disabled={!!c.disabled}
               title={c.hint}
               onClick={() => {

@@ -227,7 +227,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
         >
           Rest{selected ? ` ${selected.name}` : ''}
         </button>
-        <button class="btn small" disabled={resting === crew.length} onClick={() => crew.forEach((c) => setJob(s, c, shift, 'rest'))}>
+        <button class="btn small ghost" disabled={resting === crew.length} onClick={() => crew.forEach((c) => setJob(s, c, shift, 'rest'))}>
           Rest All
         </button>
       </div>

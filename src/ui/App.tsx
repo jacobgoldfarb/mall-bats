@@ -3,7 +3,7 @@ import soundCredits from '../audio/credits.txt?raw';
 import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import { newGame } from '../game/create';
-import { type SlotInfo, saveOnExit, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, saveGame } from '../platform/saves';
+import { saveOnExit, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, saveGame } from '../platform/saves';
 import { PLAYER_BODIES } from '../game/defs';
 import { execute } from '../game/commands';
 import { ACHIEVEMENTS, clearFeedback } from '../game/ops';
@@ -70,7 +70,7 @@ export function App() {
   const s = app.state!;
   return (
     <>
-      <div class="hud" style={{ zoom: app.hudSize / 100 }}>
+      <div class="hud" style={{ zoom: app.hudSize / 100 }} inert={app.menu !== 'none' || !!s.over || s.modals.length > 0}>
         <TopBar s={s} />
         <div class="center-stack">
           {app.advancing && (
@@ -123,7 +123,7 @@ function Title() {
   return (
     <div class="title-screen" onClickCapture={() => audio.start()}>
       <div class="vapor-grid" />
-      <div class="title-card">
+      <div class="title-card" inert={app.menu !== 'none'}>
         <h1 class="title-logo">
           MALL
           <br />
@@ -190,21 +190,13 @@ function Title() {
 
 type PlayerBody = (typeof PLAYER_BODIES)[number];
 
-function oldestSlot(slots: (SlotInfo | null)[]): number {
-  let best = 0;
-  slots.forEach((info, i) => {
-    if (info && info.savedAt < (slots[best]?.savedAt ?? Infinity)) best = i;
-  });
-  return best + 1;
-}
-
 function NewGame() {
   const [body, setBody] = useState<PlayerBody>(PLAYER_BODIES[0]);
   const [name, setName] = useState<string>(body.name);
   const [diff, setDiff] = useState<Difficulty>('normal');
   const slots = listSlots();
-  const [slot, setSlot] = useState<number>(() => firstEmptySlot() ?? oldestSlot(slots));
-  const taken = slots[slot - 1];
+  const [slot, setSlot] = useState(firstEmptySlot);
+  const taken = slot === null ? null : slots[slot - 1];
   const pickBody = (next: PlayerBody) => {
     if (PLAYER_BODIES.some((b) => b.name === name.trim())) setName(next.name);
     setBody(next);
@@ -241,12 +233,19 @@ function NewGame() {
           <div class="slots compact">
             {slots.map((info, i) => <SlotCard slot={i + 1} info={info} on={slot === i + 1} onClick={() => setSlot(i + 1)} />)}
           </div>
-          <small class="slot-warn">{taken ? `Starting here erases ${taken.name}'s game.` : '\u00a0'}</small>
+          <small class="slot-warn">
+            {slot === null ? 'Choose a save to replace.' : taken ? `Starting here erases ${taken.name}'s game.` : '\u00a0'}
+          </small>
         </div>
         <div class="modal-choices">
+          <button class="btn big ghost" onClick={() => ((app.menu = 'none'), refresh())}>
+            Back
+          </button>
           <button
             class={taken ? 'btn big danger' : 'btn big'}
+            disabled={slot === null}
             onClick={() => {
+              if (slot === null) return;
               const s = newGame({ name: name.trim() || body.name, sprite: body.sprite }, diff);
               if (!saveGame(s, slot)) {
                 toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
@@ -256,9 +255,6 @@ function NewGame() {
             }}
           >
             {taken ? 'Erase and start' : 'Start'}
-          </button>
-          <button class="btn big ghost" onClick={() => ((app.menu = 'none'), refresh())}>
-            Back
           </button>
         </div>
       </div>

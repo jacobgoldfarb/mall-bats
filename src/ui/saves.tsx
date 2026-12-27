@@ -31,7 +31,7 @@ export function SlotCard(
             <span class="slot-text">
               <b>{info.name}</b>
               <small>
-                {formatDate(dayOf(info.time))} · {formatClock(info.time)}
+                {formatDate(dayOf(info.time))} <span class="slot-time">{formatClock(info.time)}</span>
               </small>
               <small>
                 ${Math.floor(info.cash).toLocaleString()} · Level {info.level} · {info.crew} {info.crew === 1 ? 'Bat' : 'Bats'} ·{' '}
@@ -85,26 +85,29 @@ export function LoadMenu({ onLoad }: { onLoad: (s: GameState, slot: number) => v
             );
           })}
         </div>
-        {deleteSlot !== null && target && (
-          <div class="slot-confirm">
-            <span>Delete {target.name}'s game in Slot {deleteSlot}?</span>
-            <button class="btn danger" onClick={() => {
-              clearSave(deleteSlot);
-              setDeleteSlot(null);
-              refresh();
-            }}>
-              Delete
-            </button>
-            <button class="btn ghost" onClick={() => setDeleteSlot(null)}>
-              Cancel
-            </button>
-          </div>
-        )}
-        <div class="modal-choices">
-          <button class="btn big" onClick={() => ((app.menu = 'none'), refresh())}>
-            Back
-          </button>
-        </div>
+        {deleteSlot !== null && target
+          ? (
+            <div class="slot-confirm">
+              <span>Delete {target.name}'s game in Slot {deleteSlot}?</span>
+              <button class="btn ghost" onClick={() => setDeleteSlot(null)}>
+                Cancel
+              </button>
+              <button class="btn danger" onClick={() => {
+                clearSave(deleteSlot);
+                setDeleteSlot(null);
+                refresh();
+              }}>
+                Delete
+              </button>
+            </div>
+          )
+          : (
+            <div class="modal-choices">
+              <button class="btn big ghost" onClick={() => ((app.menu = 'none'), refresh())}>
+                Back
+              </button>
+            </div>
+          )}
       </div>
     </div>
   );

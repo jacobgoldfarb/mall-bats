@@ -242,17 +242,17 @@ function Results(
         </div>
       )}
       <div class="modal-choices">
+        <button class="btn big ghost" onClick={onMenu}>
+          Main Menu
+        </button>
+        <button class={o.endless ? 'btn big ghost' : 'btn big'} onClick={onNew}>
+          New Game
+        </button>
         {o.endless && (
-          <button class="btn big on" onClick={onKeepPlaying}>
+          <button class="btn big" onClick={onKeepPlaying}>
             Keep Playing
           </button>
         )}
-        <button class="btn big" onClick={onNew}>
-          New Game
-        </button>
-        <button class="btn big" onClick={onMenu}>
-          Main Menu
-        </button>
       </div>
       {onReplay && (
         <button class="cut-replay" onClick={onReplay}>
