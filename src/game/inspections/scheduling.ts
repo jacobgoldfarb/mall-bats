@@ -1,5 +1,5 @@
 import { BUILD } from '../defs';
-import { LAYOUT, N, W, idx, inBounds } from '../layout';
+import { LAYOUT, N, W, idx, inBounds, ceilingRoomAt, lastCeilingRow } from '../layout';
 import { log, phone, pressure, rand, sfx } from '../ops';
 import type { GameState, Inspection, InspectionKind } from '../state';
 import { roomLabel } from '../storefronts';
@@ -30,7 +30,7 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
   let x = at?.x ?? (rs.hotW > 0 ? rs.hotX : rand(s).int(r.x0, r.x1));
   let y = at?.y ?? (rs.hotW > 0 ? rs.hotY : rand(s).int(r.y0, r.y1));
   x = Math.max(r.x0, Math.min(r.x1, x));
-  y = Math.max(r.y0, Math.min(r.y1, y));
+  y = Math.max(r.y0, Math.min(lastCeilingRow(r), y));
   const ins: Inspection = {
     id: s.nextId++,
     room,
@@ -53,7 +53,7 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
     // source.
     if (!at && rs.hotW > 0) {
       const beside = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].find(([tx, ty]) =>
-        inBounds(tx, ty) && LAYOUT.roomAt[idx(tx, ty)] === room && !getDerived(s).objAt.has(idx(tx, ty))
+        inBounds(tx, ty) && ceilingRoomAt[idx(tx, ty)] === room && !getDerived(s).objAt.has(idx(tx, ty))
       );
       if (beside) {
         [ins.x, ins.y] = beside;
@@ -61,11 +61,12 @@ export function scheduleInspection(s: GameState, room: number, kind: InspectionK
       }
     }
   }
+  const pending = s.inspections.filter((i) => i.kind === kind && i.state === 'scheduled').length;
   s.inspections.push(ins);
   const when = formatDate(dayOf(ins.at)).slice(0, -6) + ' at ' + formatClock(ins.at);
   const store = roomLabel(s, room);
-  const visitor = kind === 'complaint' ? 'Dale' : INSPECTORS[kind].label;
-  ins.pageId = phone(s, 'Night shift', `${visitor} above ${store}. ${when}. ${reason}`.trim(), {
+  const message = INSPECTORS[kind].message(store, when, pending);
+  ins.pageId = phone(s, 'Night shift', reason ? `${message} ${reason}` : message, {
     x: ins.x,
     y: ins.y,
     layer: 1,
@@ -84,7 +85,7 @@ export const inspectionChancePerDay = (
 export function rollInspection(s: GameState) {
   if (s.inspections.filter((i) => i.kind === 'complaint' && i.state !== 'done').length >= MAX_PENDING_COMPLAINTS) return;
   if (!rand(s).chance(inspectionChancePerDay(s) / 24)) return;
-  scheduleNear(s, 'complaint', 'Saw the work order. Routine check.', 1);
+  scheduleNear(s, 'complaint', '', 1);
 }
 
 export function scheduleNear(s: GameState, kind: InspectionKind, reason: string, count: number) {

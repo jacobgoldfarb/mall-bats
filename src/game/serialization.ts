@@ -6,9 +6,10 @@ import { closeLadder, crewFull, repairRecruitNames } from './recruit';
 import { DECLINE_VISITOR_LABEL, refreshFoodChoice, restoreEventHistory, visitorBody } from './events';
 import { earn, log } from './ops';
 import { clearFriesAssignments, migrateAssignment } from './orders';
-import { ARCHETYPE_WISH, BUILD, GARY_STEALTH, MAX_BATS } from './defs';
+import { checkWallToWall } from './rules/construction';
+import { ARCHETYPE_WISH, BUILD, GARY_STEALTH, MAX_BATS, mirroredRotation, validRotation } from './defs';
 import { LAYOUT, N } from './layout';
-import type { Crew, GameState } from './state';
+import type { Crew, GameState, Placed } from './state';
 import { trimStorage } from './world';
 
 // Noise and danger are sampled once per minute, before movement. Recomputing from
@@ -125,6 +126,11 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
   if (s.version === 5) upgradeFromV5(s);
   if (s.version === 6) upgradeFromV6(s);
   if (s.version !== SAVE_VERSION || !Array.isArray(s.ladder) || !Array.isArray(s.agenda)) return null;
+  for (const o of s.objects as (Placed & { flipped?: boolean })[]) {
+    o.rotation ??= o.flipped ? mirroredRotation(o.type) : 0;
+    delete o.flipped;
+    if (!validRotation(o.rotation)) return null;
+  }
   restoreEventHistory(s);
   // Earlier saves only kept cash. Leave the bid absent until its first observation.
   if (!s.auctionHistory) {
@@ -134,6 +140,8 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
   }
   if (crewFull(s)) closeLadder(s);
   if (s.stats.peakCrew >= MAX_BATS && !s.achievements.includes('FULL_HOUSE')) s.achievements.push('FULL_HOUSE');
+  // A home may already be complete now that the South Entrance doors have no ceiling.
+  checkWallToWall(s);
   for (const modal of s.modals) {
     if (modal.art === 'recruit') {
       const visitor = s.ladder.find((v) => v.id === modal.data?.visitor);

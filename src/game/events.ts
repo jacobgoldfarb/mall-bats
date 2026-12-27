@@ -7,14 +7,16 @@ import { BAIL_HOURS, jobBlocked, addCrew, freeSpace, goTo, makeCandidate } from 
 import { HIJINX_HOURS, resolveHijinx, startHijinx } from './hijinx';
 import { isOwner, resolveAuction, tenantRent } from './ending';
 import { scheduleNear } from './inspect';
-import { LAYOUT } from './layout';
+import { idx, LAYOUT } from './layout';
+import { cancelHaul } from './rules/construction';
 import { addMood, canAffordFood, mealNeed, spendFood } from './needs';
+import { pastime } from './downtime';
 import { crewFull } from './recruit';
 import { clearFriesAssignments } from './orders';
 import { auctionBid, earn, levelOf, log, moment, pa, phone, pushModal, rand, sfx, unlock } from './ops';
 import type { Candidate, Choice, GameState, NightScore, Visitor } from './state';
 import { AUCTION_DAY, HALLOWEEN, MALL_SANTA, campaignDay, startDay, dayOf, formatClock, formatDeadline, mallHours, md } from './time';
-import { ACCESS_STAFF, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen } from './world';
+import { ACCESS_STAFF, changeTenant, nearestWalkableInRoom, nodeOf, originalStoreOpen, removeObjects } from './world';
 
 const LADDER_DAYS = 3;
 export const DECLINE_VISITOR_LABEL = 'Get lost';
@@ -162,6 +164,12 @@ export function closeStore(s: GameState, id: string, brokeLease = false) {
   const lostRent = tenantRent(s, ri);
   const r = LAYOUT.rooms[ri];
   const name = rs.tenant ? TENANT_BY_ID[rs.tenant].name : r.name;
+  const bucket = s.objects.find((o) => o.type === 'drip_bucket' && LAYOUT.roomAt[idx(o.x, o.y)] === ri);
+  if (bucket) {
+    if (bucket.haul) cancelHaul(s, bucket);
+    removeObjects(s, new Set([bucket]));
+    log(s, `The movers took the Leaky Bucket from ${name}.`, 'info', { x: bucket.x, y: bucket.y, layer: 1 });
+  }
   changeTenant(s, ri, undefined);
   if (s.score?.room === ri || (id === 'ebgamez' && s.score?.id === 'halo2')) s.score = null;
   s.flags[`closedAt_${ri}`] = s.time;
@@ -252,7 +260,6 @@ const SCRIPT: Scripted[] = [
       const candy = Math.min(12, room);
       s.food += candy;
       pa(s, 'Happy Halloween, Northgate Mall! Costumes welcome all day. Trick-or-treating at participating stores 4 to 7 PM!');
-      log(s, "Lava lamps turned up in the clearance bin at Spencer's.", 'info');
       moment(s, 'halloween', 'Halloween at Northgate', candy ? `The candy counts. +${candy} food.` : 'No room in the stash for candy.');
       log(s, `Halloween: everyone is in costume. ${spared} Your crew grabbed ${candy} food in candy${candy < 12 ? ' (stash full)' : ''}.`,
         'good');
@@ -270,7 +277,7 @@ const SCRIPT: Scripted[] = [
     },
   },
   { day: afterStart(44, 47), hour: 15, key: 'fire', run: (s) => {
-    if (levelOf(s) >= 7) scheduleNear(s, 'fire', 'Saw the annual inspection list.', 2);
+    if (levelOf(s) >= 7) scheduleNear(s, 'fire', '', 2);
   } },
   { day: 50, hour: 8, key: 'cold', run: (s) => log(s, 'There was frost on the ducts this morning.', 'warn') },
   {
@@ -321,7 +328,7 @@ const SCRIPT: Scripted[] = [
     key: 'closeKB',
     run: (s) => {
       closeStore(s, 'kbtoyz');
-      if (levelOf(s) >= 6) scheduleNear(s, 'pest', 'Saw the holiday schedule.', 3);
+      if (levelOf(s) >= 6) scheduleNear(s, 'pest', '', 3);
     },
   },
   {
@@ -538,7 +545,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     run: (s) => {
       s.flags.lastReturnsDay = dayOf(s.time);
       s.pools.pallets = (s.pools.pallets ?? 0) + ZELLERS_RETURN_PARTS;
-      s.flags.returnsPageId = phone(s, 'Receiving', 'Zellers returns just came in. Pallets are stacked two high on the dock.', {
+      s.flags.returnsPageId = phone(s, 'Receiving', 'just unloaded the Zellers returns. had to stack the pallets two high on the dock.', {
         x: 46,
         y: 3,
         layer: 0,
@@ -563,7 +570,7 @@ const RANDOM_EVENTS: RandomEvent[] = [
     setback: true,
     weight: 0.3,
     when: (s) => levelOf(s) >= 6,
-    run: (s) => scheduleNear(s, 'pest', 'Routine check. Saw the work order.', 1),
+    run: (s) => scheduleNear(s, 'pest', '', 1),
   },
   {
     key: 'tip',
@@ -584,6 +591,7 @@ interface ScoreSpec {
   id: string;
   name: string;
   desc: string;
+  text: string;
   stat: 'stealth' | 'charm' | 'handy';
   roomId: string;
   spot?: { x: number; y: number };
@@ -599,6 +607,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'safe',
     name: 'Food Court Drop Safe',
+    text: 'Brinks never showed. whole day’s cash is still in the safe behind the Food Court.',
     desc: 'Brinks missed the pickup. The drop safe behind the Food Court is full.',
     stat: 'handy',
     roomId: 'foodcourt',
@@ -611,6 +620,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'halo2',
     name: 'EB Games Midnight Shipment',
+    text: 'just saw the Halo 2 shipment for EB Games. still sealed, back in the Stockroom.',
     desc: "Unopened boxes of Halo 2 Collector's Editions stacked in the Stockroom.",
     stat: 'stealth',
     roomId: 'stock',
@@ -625,6 +635,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     id: 'docktruck',
     when: (s) => s.flags.lastReturnsDay !== dayOf(s.time),
     name: 'Unattended Zellers Trailer',
+    text: 'that Zellers trailer on the dock? driver left it unlocked.',
     desc: 'A driver left the dock trailer unlocked overnight.',
     stat: 'handy',
     roomId: 'dock',
@@ -638,6 +649,7 @@ const SCORE_SPECS: ScoreSpec[] = [
     id: 'charity',
     when: (s) => !fountainDrained(s),
     name: 'Charity Wishing Well',
+    text: 'Lions Club had a fundraiser. you should see the bottom of the fountain.',
     desc: 'A Lions Club fundraiser filled the Center Court fountain with loonies.',
     stat: 'handy',
     roomId: 'court',
@@ -650,6 +662,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'unlocked',
     name: 'Unlocked Store Gate',
+    text: 'walked past Spencer’s twice. gate’s still up.',
     desc: "The closer at Spencer's forgot to pull the gate down.",
     stat: 'stealth',
     roomId: 'spenceleys',
@@ -662,6 +675,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'west49',
     name: 'West 49 Display Drop',
+    text: 'West 49 left a whole stack of Element decks right behind the gate.',
     desc: 'Unboxed Element skate decks stacked behind the West 49 gate.',
     stat: 'handy',
     roomId: 'hotspot',
@@ -675,6 +689,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'ebvault',
     name: 'EB Games Trade-In Drawer',
+    text: 'i watched them lock the gate at EB Games. they forgot the trade-in drawer.',
     desc: 'Someone left the trade-in cabinet unlocked behind the EB Games gate.',
     stat: 'stealth',
     roomId: 'ebgamez',
@@ -688,6 +703,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'kbstock',
     name: 'KB Toys Furby Pallet',
+    text: 'heard talking behind the KB Toys gate. turns out it’s a whole pallet of Furbies.',
     desc: 'Cases of mint Furbies piled behind the KB Toys gate.',
     stat: 'handy',
     roomId: 'kbtoyz',
@@ -701,6 +717,7 @@ const SCORE_SPECS: ScoreSpec[] = [
   {
     id: 'zalez',
     name: JOB.zalez.name,
+    text: 'diamonds are still in the case at Charm. watch it, they’ve got motion sensors on the floor.',
     desc: JOB.zalez.desc,
     stat: JOB.zalez.stat,
     roomId: 'zalez',
@@ -727,7 +744,7 @@ export function restoreEventHistory(s: GameState) {
   s.recentScoreIds = [];
   for (const page of messages) {
     if (page.from !== 'Hot Tip') continue;
-    const spec = SCORE_SPECS.find((sp) => page.text.startsWith(sp.name));
+    const spec = SCORE_SPECS.find((sp) => page.text.startsWith(sp.name) || page.text.startsWith(sp.text));
     if (spec) s.recentScoreIds.push(spec.id);
     if (s.recentScoreIds.length === RECENT_TIPS) break;
   }
@@ -770,8 +787,8 @@ export function rollNightScore(s: GameState) {
   s.score = score;
   s.recentScoreIds = [pick.id, ...s.recentScoreIds].slice(0, RECENT_TIPS);
   s.flags.lastScoreDay = day;
-  const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' Needs a Rope Drop inside.' : '';
-  score.pageId = phone(s, 'Hot Tip', `${score.name}. ${score.desc}${ropeNote}`, { x: score.x, y: score.y, layer: 0 });
+  const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' we’ll need a Rope Drop inside.' : '';
+  score.pageId = phone(s, 'Hot Tip', pick.text + ropeNote, { x: score.x, y: score.y, layer: 0 });
 }
 
 export function planDay(s: GameState) {
@@ -860,7 +877,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       if (!v || crewFull(s) || !spendFood(s, FOOD_CHOICES.recruit.cost)) return;
       s.ladder = s.ladder.filter((x) => x !== v);
       const c = addCrew(s, v.candidate);
-      log(s, `${c.name} climbed the ladder and joined the crew.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
+      log(s, `${c.name} moved in with ${pastime(c).brought}.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });
       sfx(s, 'good');
       return;
     }
@@ -901,8 +918,9 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       const c = s.crew.find((x) => x.id === choice.crewId);
       if (!c) return;
       s.crew = s.crew.filter((x) => x !== c);
-      moment(s, 'left', `${c.name} is gone`, 'Nobody mentions them again.', { bat: c });
-      log(s, `${c.name} is gone. Nobody mentions them again.`, 'bad');
+      const message = `${c.name} left the crew`;
+      moment(s, 'left', message, '', { bat: c });
+      log(s, message + '.', 'bad');
       return;
     }
     case 'feast':

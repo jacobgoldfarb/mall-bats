@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { execute } from '../../game/commands';
 import { Icon } from '../icons';
-import { app, refresh, toast } from '../../app';
+import { app, refresh, toast, toggleFollow } from '../../app';
 import { audio } from '../../audio/audio';
-import { assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
+import { crewThought, assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
 import { BUILD, MAX_BATS, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } from '../../game/defs';
@@ -103,16 +103,25 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
   useLayoutEffect(() => {
     if (expanded) card.current?.scrollIntoView({ block: 'nearest' });
   }, [expanded, app.hudSize]);
+  const thought = crewThought(s, c);
   const where = c.layer === 0 ? 'In the mall' : 'In the ceiling';
   const selected = app.view.selectedCrew === c.id;
   const level = levelOf(s);
   const cover = coverState(c);
+  const free = shiftNow(s) && assignedJob(s, c) === 'rest' && c.calledOff !== shiftKey(s) && (c.state === 'idle' || c.state === 'leisure');
+  const badge = c.state === 'fleeing'
+    ? <i class="crew-state chased">Chase</i>
+    : c.energy < 25
+    ? <i class="crew-state">Tired</i>
+    : free
+    ? <i class="crew-state free">Chilling</i>
+    : null;
   return (
     <div
       ref={card}
       class={`crew ${selected ? 'sel' : ''} ${c.state === 'fleeing' ? 'fleeing' : ''}`}
       onClick={() => {
-        app.follow = null;
+        if (!selected) app.follow = null;
         app.view.selectedCrew = c.id;
         app.crewExpanded = expanded ? null : c.id;
         refresh();
@@ -122,11 +131,11 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
         <Portrait look={c.look} sprite={crewSprite(c)} size={40} bg={c.layer === 0 ? '#3a1a2a' : '#1a2040'} />
         <div class="crew-id">
           <div class="crew-name" title={`${c.name} · ${c.title} · Heat ${heatReading(c)}\n“${c.bio}”`}>
-            <b>{c.name}</b> <small>{c.title}</small>
+            <b>{c.name}</b> {badge ?? <small>{c.title}</small>}
             <SecurityBadge s={s} c={c} />
           </div>
-          <div class="crew-thought" title={`${where} · ${c.thought}`}>
-            <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span> · {c.thought}
+          <div class="crew-thought" title={`${where} · ${thought}`}>
+            <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span> · {thought}
           </div>
           <div class="crew-bars">
             <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title={energyReading(c)} />
@@ -165,10 +174,9 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
             </div>
           )}
           <div class="row">
-            <button class="btn small"
-              onClick={() => ((app.follow = null), (app.view.layer = c.layer), app.renderer?.centerOn(c.x, c.y), refresh())}
-            >
-              Find<kbd>F</kbd>
+            <button class="btn small" onClick={() => toggleFollow(c)}>
+              {app.follow?.crewId === c.id ? 'Stop following' : 'Follow'}
+              <kbd>F</kbd>
             </button>
             {shiftNow(s) && c.calledOff !== shiftKey(s) && (c.layer === 0 || assignedJob(s, c) !== 'rest') && (
               <button class="btn small danger" onClick={() => (execute(s, { type: 'callHome', crewId: c.id }), refresh())}

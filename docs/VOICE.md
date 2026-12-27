@@ -21,6 +21,7 @@ For example, the scanner can show “Coles · 110% of budget”. Its operator mi
 - **Item desc:** one line, about 12 words. Lead with the effect players will feel. Give a number only when it's the decision (comfort, watts, beds).
 - **Tooltip:** at most 2 short lines. State the lever and the risk, not the formula.
 - **Help:** 2–3 sentences per topic. Teach the loop, not the edge cases.
+- **Phone texts** should sound like someone tipping off the crew. Write what they saw or heard. Keep the place and time in each inspection text, even in a run of messages. Leave job titles on the board.
 - **Logs:** past tense, a name and a consequence. "Gary pocketed the Tamagotchi."
 
 Cut on sight:

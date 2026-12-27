@@ -17,9 +17,9 @@ export function asphaltTint(sky: Daylight) {
   return rgba(mix(sky.glass, '#c9d5da', sky.sunlight), 0.31 * sky.sunlight + 0.06 * sky.skylight);
 }
 
-export function cloudCover(sky: Daylight, w: Weather, t: number) {
+export function cloudCover(sky: Daylight, w: Weather, t: number, effects: boolean) {
   const cloud = w.cloud * (0.92 + Math.sin(t / 85) * 0.08);
-  const flash = w.storm * Math.max(0, 1 - stormClock(t) / 8);
+  const flash = effects ? w.storm * Math.max(0, 1 - stormClock(t) / 8) : 0;
   sky.beam *= 1 - cloud;
   sky.sunlight *= 1 - cloud * 0.8;
   sky.depth = Math.max(0, sky.depth + 0.23 * cloud * (1 - sky.lamps) - flash * 0.18);

@@ -13,6 +13,7 @@ const selections: Record<string, number | number[] | { pick: number | number[]; 
 
 export interface PropEntry {
   file: string;
+  rear?: string;
   w: number;
   h: number;
   base: number;
@@ -62,7 +63,16 @@ function buildProp(spec: PropSpec) {
     if (ratio < 0.75) img = trim(scaleNearest(img, Math.round(img.width * ratio), Math.round(img.height * ratio)));
     const file = `${spec.id}${v ? `.${v}` : ''}.png`;
     writeFileSync(`${OUT}/${file}`, encode(img));
-    return { file, w: img.width, h: img.height, base: Math.round(spec.base ? (spec.base * img.width) / spec.width : img.width) };
+    // Rear picks are half-turns of the shipped front, including its selected flip.
+    const source = `art/raw/${spec.id}/${pick}.rear.png`;
+    const rear = existsSync(source) ? file.replace('.png', '.rear.png') : undefined;
+    if (rear) {
+      const back = clean(readImg(source));
+      // Aligned frames can have intentional padding, e.g. above the turned saucepan handle.
+      const aligned = back.width === img.width && back.height === img.height;
+      writeFileSync(`${OUT}/${rear}`, encode(aligned ? back : scaleNearest(trim(back), img.width, img.height)));
+    }
+    return { file, rear, w: img.width, h: img.height, base: Math.round(spec.base ? (spec.base * img.width) / spec.width : img.width) };
   });
 }
 

@@ -75,10 +75,10 @@ function radioScanner() {
   transmit(s, 'security', 'Missed call');
   assert.equal(s.radio?.security?.text, 'Last call');
   assert.equal(s.pager?.length ?? 0, pages, 'radio traffic stays off the pager');
-  const sweep = scheduleInspection(s, LAYOUT.roomIndex.boundaries, 'sweep', 'Saw the desk log.')!;
+  const sweep = scheduleInspection(s, LAYOUT.roomIndex.boundaries, 'sweep', 'management called them.')!;
   const warning = s.pager?.find((page) => page.id === sweep.pageId);
   assert.equal(warning?.from, 'Night shift');
-  assert.match(warning.text, /Police sweep above Coles/);
+  assert.match(warning.text, /cops.*above Coles.*management called them/);
   assert.equal(s.radio?.security?.text, 'Last call', 'a page during a blackout leaves the radio alone');
   addObject(s, 'battery', 12, 3);
   assert.equal(projectedSuspicion(s, 10), 8.5);
@@ -104,7 +104,7 @@ function radioScanner() {
   tick(mall, 1);
   const restoredMall = deserializeGame(serializeGame(mall))!;
   tick(restoredMall, 40);
-  assert.equal(restoredMall.log.filter((l) => l.text === 'Coles asked for Ms. Pruitt.').length, 1);
+  assert.equal(restoredMall.log.filter((l) => l.text === 'Coles asked for the mall manager.').length, 1);
   assert.notEqual(restoredMall.npcs.find((n) => n.id === clerk.id)?.state, 'checkingCeiling');
   assert.equal(mall.inspections.length, 0);
   store.complaint = 100;

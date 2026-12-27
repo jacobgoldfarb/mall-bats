@@ -9,10 +9,12 @@ import { INSPECTORS } from './types';
 import { distance } from './search';
 import { forecastInspection, HAUL_ENERGY } from './evidence';
 
-export const DECOY_PRICES = [25, 40, 60, 90];
+export const DECOY_PRICES = [BUILD.raccoon.cost, 100, 150, 225] as const;
+
+const isPetPalace = (s: GameState, room: number) => room >= 0 && (s.rooms[room].tenant || LAYOUT.rooms[room].id) === 'petpalace';
 
 export const decoyPrice = (s: GameState, room: number) => {
-  if (room >= 0 && LAYOUT.rooms[room].id === 'petpalace') return DECOY_PRICES[0];
+  if (isPetPalace(s, room)) return DECOY_PRICES[0];
   return DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, room >= 0 ? s.rooms[room].decoys : 0)];
 };
 
@@ -86,19 +88,11 @@ export function revealInspection(s: GameState, ins: Inspection) {
     rs.complaint = Math.max(0, rs.complaint - 30);
     s.stats.inspectionsFoundNothing++;
     const sign = forecast.sign!;
-    const second = (sign.deterred ?? 0) > 0;
     sign.deterred = (sign.deterred ?? 0) + 1;
     const spent = signUsesLeft(sign) <= 0;
-    if (spent) {
-      removeObjects(s, new Set([sign]));
-    }
-    const aside = spent
-      ? ' On the way out, they peeled the sign off and took it.'
-      : second
-      ? ' They did squint at it longer this time.'
-      : '';
-    log(s, `${who} shined a flashlight on the ASBESTOS sign above ${roomName}, said "nope," and wrote it up as checked.${aside}`, 'good',
-      focus);
+    if (spent) removeObjects(s, new Set([sign]));
+    const action = spent ? 'left with the asbestos sign' : 'turned back at the asbestos sign';
+    log(s, `${who} ${action} above ${roomName}.`, 'good', focus);
     sfx(s, 'good');
     return;
   }
@@ -112,9 +106,8 @@ export function revealInspection(s: GameState, ins: Inspection) {
       o.type === 'raccoon' && o !== forecast.decoy
       && forecast.visible.has(idx(o.x, o.y)) && distance(o, forecast.decoy!) <= Math.SQRT2
     );
-    const petPalace = (rs.tenant || LAYOUT.rooms[ins.room].id) === 'petpalace';
+    const petPalace = isPetPalace(s, ins.room);
     const again = rs.decoys > 0 && !petPalace;
-    const nextPrice = petPalace ? DECOY_PRICES[0] : DECOY_PRICES[Math.min(DECOY_PRICES.length - 1, rs.decoys + 1)];
     if (!petPalace) rs.decoys++;
     rs.complaint = 0;
     s.stats.raccoons++;
@@ -125,14 +118,10 @@ export function revealInspection(s: GameState, ins: Inspection) {
     pa(s, pair
       ? `Pest Control reports a breeding pair of raccoons above ${roomName}. Please do not feed them.`
       : `Maintenance update: the noises in ${roomName} were a RACCOON. Pest control has been notified. Carry on, shoppers.`);
-    log(
-      s,
-      again
-        ? `"Another raccoon? Same one?" The decoy above ${roomName} worked. The next one here costs $${nextPrice}.`
-        : `"IT WAS RACCOONS." Pest control hauled the decoy out of the ceiling above ${roomName}. Worth every penny.`,
-      'good',
-      focus,
-    );
+    const line = again
+      ? `“Another one?” ${who} took the raccoon above ${roomName}.`
+      : `${who} carried the raccoon out of ${roomName}.`;
+    log(s, line, 'good', focus);
     return;
   }
 

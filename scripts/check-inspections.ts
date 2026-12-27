@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { execute } from '../src/game/commands';
+import { removalCash } from '../src/game/rules/construction';
+import { previewPlacement } from '../src/render/placement';
 import { kingdomTrial } from '../src/dev/kingdom';
 import { forecastInspection, inActiveInspection, revealInspection, scheduleInspection } from '../src/game/inspect';
-import { idx, LAYOUT, W } from '../src/game/layout';
+import { idx, LAYOUT, W, ceilingRoomAt } from '../src/game/layout';
 import { deserializeGame, serializeGame } from '../src/game/serialization';
 import { addObject, markDirty, roomTiles } from '../src/game/world';
 import { startInspector } from '../src/game/npc';
@@ -71,6 +74,8 @@ function policeRoutes() {
       startInspector(s, ins.id);
       const officers = s.npcs.filter((n) => n.inspectionId === ins.id);
       const where = store.name + ' at ' + at.x + ', ' + at.y;
+      assert.equal(ceilingRoomAt[idx(ins.x, ins.y)], room, where);
+      assert(ins.partner && ceilingRoomAt[idx(ins.partner.x, ins.partner.y)] >= 0, where);
       assert.equal(officers.length, 2, where);
       assert.ok(officers.every((n) => n.goal >= 0), where);
       assert.notEqual(officers[0].goal, officers[1].goal, where);
@@ -96,6 +101,47 @@ function dale() {
   assert.equal(forecastInspection(s, ins).verdict, 'raccoon');
   ins.findings = ['tv'];
   assert.equal(forecastInspection(s, ins).verdict, 'search');
+}
+
+function warningSigns() {
+  const { s, ins } = emptyVisit('power');
+  const post = { type: 'build', item: 'asbestos', x: 15, y: 16 } as const;
+  const cash = s.cash;
+  addObject(s, 'splice', 12, 16);
+  assert.equal(execute(s, post), null);
+  assert.equal(s.cash, cash - 240);
+  assert.equal(forecastInspection(s, ins).verdict, 'sign');
+  startInspector(s, ins.id);
+  const resumed = deserializeGame(serializeGame(s))!;
+  const visit = resumed.inspections.find((i) => i.id === ins.id)!;
+  const sign = forecastInspection(resumed, visit).sign!;
+  assert.equal(removalCash(sign), 144);
+  revealInspection(resumed, visit);
+  assert.ok(resumed.objects.some((o) => o.type === 'splice'));
+  assert.equal(removalCash(sign), 72);
+  const sell = deserializeGame(serializeGame(resumed))!;
+  assert.equal(execute(sell, { type: 'demolish', x: sign.x, y: sign.y, layer: 1 }), null);
+  assert.equal(sell.cash, cash - 240 + 72);
+  revealInspection(resumed, { ...ins, kind: 'complaint' });
+  assert.ok(!resumed.objects.includes(sign));
+
+  const late = emptyVisit('power');
+  const splice = addObject(late.s, 'splice', 12, 16);
+  const outside = { ...post, x: 8 };
+  assert.equal(execute(late.s, outside), null);
+  const before = late.s.cash;
+  startInspector(late.s, late.ins.id);
+  for (const phase of ['walking', 'climbing'] as const) {
+    late.ins.state = phase;
+    const error = previewPlacement(late.s, post.item, post.x, post.y, null).error;
+    assert.ok(error);
+    assert.equal(execute(late.s, post), error);
+    assert.equal(execute(late.s, { type: 'move', objectId: late.s.objects.at(-1)!.id, x: post.x, y: post.y }), error);
+    assert.equal(late.s.cash, before);
+  }
+  assert.deepEqual(forecastInspection(late.s, late.ins).confiscated, [splice]);
+  revealInspection(late.s, late.ins);
+  assert.ok(!late.s.objects.includes(splice));
 }
 
 function wiring() {
@@ -149,6 +195,7 @@ function scent() {
 export function checkInspections() {
   policeRoutes();
   dale();
+  warningSigns();
   wiring();
   hazards();
   scent();

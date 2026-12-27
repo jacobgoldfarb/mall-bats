@@ -6,8 +6,20 @@ import { getDerived } from './world';
 
 export const rand = (s: GameState) => runtime(s).rand;
 
-export type Sfx = 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click' | 'phoneOpen'
-  | 'phoneClose' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
+export type WorldCue = { x: number; y: number; layer: 0 | 1 } & (
+  | { kind: 'build' }
+  | { kind: 'fountain'; cash: number }
+  | { kind: 'wish'; name: string }
+);
+
+export function worldCue(s: GameState, cue: WorldCue) {
+  const queue = runtime(s).worldQueue;
+  if (queue.length < 64 || cue.kind !== 'build') queue.push(cue);
+  if (queue.length > 64) queue.shift();
+}
+
+export type Sfx = 'splash' | 'chime' | 'coin' | 'cash' | 'build' | 'demolish' | 'alert' | 'spotted' | 'caught' | 'escape' | 'click'
+  | 'phoneOpen' | 'phoneClose' | 'phone' | 'squeak' | 'bad' | 'good' | 'levelup' | 'climb' | 'huh' | 'knockBack' | 'ladder';
 
 export const sfx = (s: GameState, name: Sfx) => {
   const { sfxQueue } = runtime(s);
@@ -55,10 +67,12 @@ export function canAfford(stock: Pick<GameState, 'cash' | 'parts'>, cost: number
   return stock.cash >= cost && stock.parts >= parts;
 }
 
-export function clearFeedback(s: GameState) {
+export function clearFeedback(s: GameState, { keepAchievements = false } = {}) {
   runtime(s).incomingTextId = undefined;
+  runtime(s).worldQueue.length = 0;
   const { sfxQueue, achievementQueue, levelUpQueue, noticeQueue, momentQueue } = runtime(s);
-  sfxQueue.length = achievementQueue.length = levelUpQueue.length = 0;
+  if (!keepAchievements) achievementQueue.length = 0;
+  sfxQueue.length = levelUpQueue.length = 0;
   noticeQueue.length = momentQueue.length = 0;
 }
 
@@ -114,17 +128,12 @@ export function pressure(s: GameState, fromLevel: number, fullAtLevel: number): 
   return Math.min(1, Math.max(0, (s.totalEarned - from) / (full - from)));
 }
 
-const RAMP_HINTS: Record<number, string> = {
-  3: 'Officer Dana bought a new notepad.',
-  4: 'Dale from Maintenance bought a taller ladder.',
-  6: 'Ms. Pruitt hired an accountant.',
-};
-
 function levelUp(s: GameState, level: number) {
   s.level = level;
   const { title } = levelInfo(s, level);
   log(s, `Level ${level} · ${title}`, 'good');
-  if (RAMP_HINTS[level]) log(s, RAMP_HINTS[level], 'warn');
+  // Reserve the retired warning IDs so replays keep the same Bat and shopper IDs.
+  if (level === 3 || level === 4 || level === 6) s.nextId++;
   runtime(s).levelUpQueue.push(level);
   sfx(s, 'levelup');
 }
@@ -198,7 +207,7 @@ export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {
   SHOES_OFF: { name: 'No Shoes Upstairs', desc: 'Carpet 100 tiles at home.' },
   FIRST_NIGHT: { name: 'Home Sweet Plenum', desc: 'Earn cash on a night job downstairs.' },
   WISHING_WELL: { name: 'Every Wish Has a Price', desc: 'Fish $100 out of the fountain.' },
-  RACCOONS: { name: 'It Was Raccoons', desc: 'Have an inspector blame your decoy raccoon.' },
+  RACCOONS: { name: 'It Was Raccoons', desc: 'Have an inspector blame your Taxidermy Raccoon.' },
   GARY: { name: "Gary's Friend", desc: "Earn Gary's trust." },
   POWERSELLER: { name: 'eBay Power Seller', desc: 'Sell 50 goods on eBay.' },
   BLACK_FRIDAY: { name: 'Doorbuster', desc: 'Earn $1,000 on Black Friday.' },

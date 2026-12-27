@@ -1,0 +1,27 @@
+.photo-thumb {
+  display: block;
+  width: 360px;
+  max-width: 100%;
+  margin: 14px auto;
+  padding: 0;
+  background: var(--ink);
+  border: none;
+  box-shadow: var(--outline), var(--drop);
+  color: var(--cream);
+  font: 19px/1.4 var(--label);
+}
+
+.photo-thumb:is(:hover, :focus-visible) { color: var(--neon); }
+.photo-thumb canvas, .photo-viewer canvas { display: block; width: 100%; }
+
+.photo-viewer {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  --zoom: calc(var(--ui-scale, 1) * var(--menu-scale, 1));
+  width: min(1024px, 92vw / var(--zoom), (100vh / var(--zoom) - 130px) * 1.49);
+  pointer-events: auto;
+}
+
+.photo-viewer::backdrop { background: #0d0a12e6; }
+.photo-viewer .modal-choices { margin-top: 16px; }

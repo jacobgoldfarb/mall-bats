@@ -4,7 +4,8 @@ import { audio } from '../audio/audio';
 import { ACHIEVEMENTS, type Sfx } from '../game/ops';
 import type { CutsceneArt, GameState } from '../game/state';
 import { campaignDay } from '../game/time';
-import { Badge, CrewPhoto } from './art';
+import { Badge } from './art';
+import { CrewPhoto } from './CrewPhoto';
 
 const urls = import.meta.glob('../assets/cutscene/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const ART = Object.fromEntries(Object.entries(urls).map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url])) as Partial<
@@ -191,7 +192,7 @@ function Results(
     <div class={`modal panel gameover ${o.won ? 'won' : 'lost'}`} onClick={(e) => e.stopPropagation()}>
       <h1>{o.title}</h1>
       <WinGrade s={s} />
-      <CrewPhoto s={s} />
+      <CrewPhoto s={s} thumbnail />
       <div class="modal-body">{o.text.split('\n').map((p) => (p ? <p>{p}</p> : <br />))}</div>
       <div class="chart">
         {s.dailyIncome.map((v) => <i style={{ height: `${(v / max) * 100}%` }} title={`$${v}`} />)}

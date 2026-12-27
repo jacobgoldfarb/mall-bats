@@ -83,6 +83,25 @@ function fullHouse() {
   assert.equal(legacy.modals.length, 0);
 }
 
+function ebayReceipts() {
+  const s = game();
+  addObject(s, 'splice', 10, 3);
+  addObject(s, 'pc', 11, 3);
+  s.goods = 6;
+  s.ebayTimer = 179;
+  tick(s, 1);
+  assert.equal(s.stats.ebaySold, 5);
+  const loaded = deserializeGame(serializeGame(s))!;
+  loaded.ebayTimer = 179;
+  tick(loaded, 1);
+  const receipts = loaded.log.filter((line) => line.text.startsWith('eBay ·'));
+  assert.equal(receipts.length, 2);
+  assert.match(receipts[0].text, /L@@K!! RARE.*×5/);
+  assert.doesNotMatch(receipts[1].text, /L@@K|VINTAGE|RARE/);
+  assert.match(receipts[1].text, /×1 sold for \$\d+/);
+  assert.equal(loaded.stats.ebaySold, 6);
+}
+
 function callbacks() {
   const s = game();
   const c = s.crew[0];
@@ -256,6 +275,9 @@ function tipRotation() {
   s.rng = 0;
   rollNightScore(s);
   assert.equal(s.score?.id, 'docktruck');
+  const tip = s.pager!.find((page) => page.id === s.score?.pageId)!;
+  assert.match(tip.text, /Zellers.*unlocked/);
+  assert(!tip.text.startsWith(s.score.name));
   s.score = null; // The crew finished both hauls before Receiving called.
   const returns = (s: GameState, day: number) => {
     s.time = day * 1440 + 20 * 60;
@@ -277,6 +299,8 @@ function tipRotation() {
   assert(loaded.score && loaded.score.id !== 'docktruck');
 
   const old = JSON.parse(serializeGame(s));
+  old.pager.find((p: { id: number }) => p.id === tip.id).text =
+    'Unattended Zellers Trailer. A driver left the dock trailer unlocked overnight.';
   delete old.recentScoreIds;
   delete old.flags.lastReturnsDay;
   delete old.flags.returnsPageId;
@@ -411,7 +435,7 @@ function eventChoices() {
   const draw = (key: string, hour = 13) => {
     for (const id of HIJINX_KEYS) if (id !== key) s.flags[`hjx_${id}`] = dayOf(s.time);
     startHijinx(s, hour);
-    return s.modals[0].art;
+    return s.modals[0]?.art;
   };
   assert.equal(draw('floorModel'), 'floorModel');
   const cash = s.cash;
@@ -423,7 +447,7 @@ function eventChoices() {
   assert.equal(s.cash, cash);
   assert.equal(s.objects[0].type, 'futon');
   assert(c.wishDone);
-  assert.notEqual(draw('floorModel'), 'floorModel');
+  assert.equal(draw('floorModel'), undefined);
   s.modals = [];
   delete s.flags.hjx_workshop;
   c.handy = 1;
@@ -466,6 +490,35 @@ function eventChoices() {
   assert.equal(c.heat, 15);
   const restored = deserializeGame(serializeGame(s))!;
   assert.equal(restored.objects.find((o) => o.type === 'portrait')?.portrait?.sprite, c.sprite);
+}
+
+function encounterRotation() {
+  const s = game();
+  s.time = 22 * 1440 + 13 * 60;
+  for (const id of HIJINX_KEYS) s.flags[`hjx_${id}`] = 22;
+  delete s.flags.hjx_hotdog;
+  startHijinx(s, 13);
+  assert.equal(s.modals.shift()?.art, 'hotdog');
+  const resumed = deserializeGame(serializeGame(s))!;
+  resumed.time += 20 * 1440;
+  startHijinx(resumed, 13);
+  assert.equal(resumed.modals.length, 0);
+  resumed.time += 1440;
+  for (const id of HIJINX_KEYS) if (!['hotdog', 'vent'].includes(id)) resumed.flags[`hjx_${id}`] = 43;
+  startHijinx(resumed, 13);
+  assert.equal(resumed.modals[0].art, 'vent');
+  assert.match(resumed.modals[0].body, /friend/);
+  resumed.modals = [];
+  startHijinx(resumed, 13);
+  assert.equal(resumed.modals.length, 0);
+  const later = deserializeGame(serializeGame(resumed))!;
+  later.time += 21 * 1440;
+  for (const id of HIJINX_KEYS) if (!['hotdog', 'vent'].includes(id)) later.flags[`hjx_${id}`] = 64;
+  startHijinx(later, 13);
+  assert.equal(later.modals.length, 0);
+  later.flags.owner = 1;
+  startHijinx(later, 13);
+  assert.equal(later.modals[0].art, 'vent');
 }
 
 function hijinxWarnings() {
@@ -530,8 +583,10 @@ export function checkEncounters() {
   dockReturns();
   foodCosts();
   eventChoices();
+  encounterRotation();
   hijinxWarnings();
   favors();
+  ebayReceipts();
   callbacks();
   reunions();
   housemates();

@@ -1,7 +1,7 @@
 import { app, refresh } from '../../src/app';
 import { newGame } from '../../src/game/create';
 import { addCrew, makeCandidate } from '../../src/game/crew';
-import type { BuildId } from '../../src/game/defs';
+import { mirroredRotation, type BuildId } from '../../src/game/defs';
 import { C_OPEN, H, LAYOUT, W, idx } from '../../src/game/layout';
 import { spawnNpc, spawnShopper } from '../../src/game/npc';
 import { clearFeedback } from '../../src/game/ops';
@@ -202,7 +202,7 @@ function put(s: GameState, type: BuildId, x: number, y: number, flipped = false)
     console.log(`skip ${type} ${x},${y}: ${err}`);
     return null;
   }
-  const o = addObject(s, type, x, y, flipped);
+  const o = addObject(s, type, x, y, flipped ? mirroredRotation(type) : 0);
   markDirty(s);
   return o;
 }
@@ -898,7 +898,7 @@ const viewOf = (layer: 0 | 1, xray: boolean, overlay: ViewState['overlay'] = 'no
   demolish: false,
   dragStart: null,
   selectedCrew: null,
-  flip: false,
+  rotation: 0,
 });
 
 const splitBuffer = document.createElement('canvas');

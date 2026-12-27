@@ -377,7 +377,7 @@ const ROOM_SPECS: RoomDef[] = [
     traffic: 0.8,
     closable: true,
     blurb: 'Toys that make noise, demonstrated constantly.',
-    closingLine: 'KB Toys has filed for bankruptcy. The Furbies are 90% off.',
+    closingLine: 'KB Toys has closed. The voices inside are the Furbies.',
   }),
   room({ id: 'zalez', kind: 'store', name: 'Charm Diamond Centres', x0: 37, y0: 16, x1: 41, y1: 22, floor: 'luxe', floorColor: '#f1ece0',
     accent: '#c9a23a', noiseMask: 0.05, smellMask: 0.1, sensitivity: 1.6, traffic: 0.5,
@@ -408,6 +408,8 @@ export function edgeBetween(layout: Layout, ax: number, ay: number, bx: number, 
 }
 
 const FRONT_KINDS: RoomKind[] = ['concourse', 'court', 'foodcourt'];
+
+export const lastCeilingRow = (room: RoomDef) => room.kind === 'entrance' ? room.y1 - 1 : room.y1;
 
 export function buildLayout(): Layout {
   const rooms = ROOM_SPECS;
@@ -532,11 +534,14 @@ export function buildLayout(): Layout {
   }
   setEdge(layout, 42, 2, 41, 2, E_STAFF);
   setEdge(layout, 42, 3, 41, 3, E_STAFF);
-  for (let x = 22; x <= 25; x++) setEdge(layout, x, 24, x, 23, E_PUBLIC);
+  const entrance = rooms[roomIndex.entrance];
+  for (let x = entrance.x0; x <= entrance.x1; x++) {
+    setEdge(layout, x, entrance.y1 + 1, x, entrance.y1, E_PUBLIC);
+  }
 
   for (let i = 0; i < N; i++) {
     const ri = roomAt[i];
-    if (ri < 0 || !rooms[ri].ceiling) layout.ceilingKind[i] = C_NONE;
+    if (ri < 0 || !rooms[ri].ceiling || Math.floor(i / W) > lastCeilingRow(rooms[ri])) layout.ceilingKind[i] = C_NONE;
     else if (rooms[ri].kind === 'court') layout.ceilingKind[i] = C_SKYLIGHT;
   }
   const duct = (x0: number, x1: number, y0: number, y1: number) => {
@@ -907,6 +912,7 @@ function furnish(layout: Layout) {
 }
 
 export const LAYOUT = buildLayout();
+export const ceilingRoomAt = LAYOUT.roomAt.map((room, i) => LAYOUT.ceilingKind[i] === C_NONE ? -1 : room);
 
 // A temporary lease reuses the tenant's blocked tiles. Put the till on the
 // existing counter, or repurpose a display if this shop didn't have one.

@@ -1,6 +1,6 @@
 // Room for One More?  •  88 beats, 100 BPM, 30 fps
 import { app } from '../../src/app';
-import { BUILD } from '../../src/game/defs';
+import { BUILD, mirroredRotation } from '../../src/game/defs';
 import { idx, LAYOUT } from '../../src/game/layout';
 import { formatClock } from '../../src/game/time';
 import { spawnNpc } from '../../src/game/npc';
@@ -186,7 +186,7 @@ function intro(): Take {
 function purchase(s: GameState, step: (typeof purchases)[number]) {
   const { id, x, y, flip, drag } = step;
   if (!drag) {
-    const error = placeObject(s, id, x, y, flip);
+    const error = placeObject(s, id, x, y, flip ? mirroredRotation(id) : 0);
     if (error) throw Error(id + ': ' + error);
     return;
   }
@@ -238,7 +238,7 @@ function build(): Take {
         if (glide === 1)
           preview = {
             build: next.id,
-            flip: !!next.flip,
+            rotation: next.flip ? mirroredRotation(next.id) : 0,
             moving: null,
             carpet: 0,
             hover: { x: Math.floor(pointer.x), y: Math.floor(pointer.y) },

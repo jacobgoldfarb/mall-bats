@@ -25,8 +25,8 @@ export const OBJECTIVES: Objective[] = [
     done: (s) => !!s.flags.firstHaul,
   },
   {
-    text: 'Power a Clip Lamp',
-    hint: 'Home → Clip Lamp. Place it near the splice.',
+    text: `Power a ${BUILD.lamp.name}`,
+    hint: `Home → ${BUILD.lamp.name}. Place it near the splice.`,
     reward: 10,
     done: (s) => s.objects.some((o) => o.type === 'lamp' && o.powered),
   },

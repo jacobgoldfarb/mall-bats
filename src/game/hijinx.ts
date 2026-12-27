@@ -1,3 +1,4 @@
+import { isOwner } from './ending';
 import { installObject } from './rules/construction';
 import { fountainDrained } from './rules/nightClosures';
 import { HEAT_WANTED, addHeat, freeSpace, gainXp, heatGain, heatTick } from './crew';
@@ -25,6 +26,7 @@ interface Hijinx {
   title: string;
   where: Where;
   hours?: [number, number];
+  encore?: (s: GameState, c: Crew) => string;
   when?: (s: GameState) => boolean;
   accepts?: (c: Crew) => boolean;
   body: (s: GameState, c: Crew) => string;
@@ -168,7 +170,7 @@ const HIJINX: Hijinx[] = [
     title: 'Floor Model',
     where: 'any',
     hours: [11, 18],
-    when: (s) => storeOpen(s, 'searz') && s.flags.hjx_floorModel === undefined && !!giftSpot(s, 'futon'),
+    when: (s) => storeOpen(s, 'searz') && !!giftSpot(s, 'futon'),
     body: () => 'Sears is throwing out the display futon. There’s a cigarette burn on the cushion. The price tag is still on it.',
     choices: [
       {
@@ -192,6 +194,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'workshop',
+    encore: (_s, c) => `The clerk saved ${c.name} a seat. Today they’re fixing the radios from the last workshop.`,
     art: 'workshop',
     title: 'Saturday at The Source',
     where: 'any',
@@ -213,6 +216,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'openMic',
+    encore: (_s, c) => `The emcee put a second tip jar out for the blender. ${c.name} gets the good mic.`,
     art: 'openMic',
     title: 'Open Mic Night',
     where: 'mall',
@@ -245,7 +249,7 @@ const HIJINX: Hijinx[] = [
     title: 'Employee of the Month',
     where: 'mall',
     hours: [11, 20],
-    when: (s) => s.flags.hjx_employee === undefined && !!giftSpot(s, 'portrait'),
+    when: (s) => !!giftSpot(s, 'portrait'),
     accepts: (c) => !!c.regularOnFloor && !c.costume && c.heat + PORTRAIT_HEAT < 100,
     body: (_s, c) =>
       `Three stores nominated ${c.name}. Nobody knows which one signs the paycheques.\n\nManagement wants a photo for the staff entrance. You get a framed copy.`,
@@ -289,6 +293,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'mannequin',
+    encore: (_s, c) => `The American Eagle window has a new SALE sign. ${c.name} is holding it. The cargo shorts still fit.`,
     art: 'mannequin',
     title: 'Window Dressing',
     where: 'mall',
@@ -368,6 +373,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'ferret',
+    encore: (_s, c) => `There’s a left sock sticking out of the vent. ${c.name} tugs. Something tugs back.`,
     art: 'ferret',
     title: 'A Ferret in the Ducts',
     where: 'home',
@@ -399,6 +405,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'psychic',
+    encore: (_s, c) => `Madame Zelda has two cards face down. “One for you,” she tells ${c.name}. “One for the people upstairs.”`,
     when: (s) => !fountainDrained(s),
     art: 'psychic',
     title: 'Madame Zelda Senses Something',
@@ -443,6 +450,8 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'mallwalkers',
+    encore: (_s, c) =>
+      `Doris has marked out three laps in masking tape. She hands ${c.name} a laminated map. Loser buys an $${BLIZZARD_PRICE} Blizzard.`,
     art: 'mallwalkers',
     title: 'Mallwalker Turf War',
     where: 'any',
@@ -477,6 +486,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'vent',
+    encore: () => 'The kid at EB Games brought a friend. “Go on,” he says. “Ask it something.”',
     art: 'vent',
     title: 'The Ceiling Speaks',
     where: 'home',
@@ -584,6 +594,7 @@ const HIJINX: Hijinx[] = [
   },
   {
     key: 'glamour',
+    encore: (_s, c) => `The photographer hands ${c.name} a feather boa. The new fog machine still has the price tag on it.`,
     art: 'glamour',
     title: 'Glamour Shots',
     where: 'mall',
@@ -626,26 +637,42 @@ const isAt = (c: Crew, where: Where) =>
 
 const canTakePart = (c: Crew, h: Hijinx) => isAt(c, h.where) && (!h.accepts || h.accepts(c));
 
+const ENCOUNTER_GAP_DAYS = 21;
+
 export function startHijinx(s: GameState, hour: number) {
-  const eligible = HIJINX.filter((h) => inHours(s, h, hour) && (!h.when || h.when(s)) && s.crew.some((c) => canTakePart(c, h)));
+  const today = dayOf(s.time);
+  const lastSeen = (h: Hijinx) => s.flags[`hjx_${h.key}`];
+  const eligible = HIJINX.filter((h) => {
+    const last = lastSeen(h);
+    if (last !== undefined) {
+      if (!h.encore || today - last < ENCOUNTER_GAP_DAYS) return false;
+      if (s.flags[`hjx_repeat_${h.key}`] && !isOwner(s)) return false;
+    }
+    return inHours(s, h, hour) && (!h.when || h.when(s)) && s.crew.some((c) => canTakePart(c, h));
+  });
   if (!eligible.length) return;
-  const lastSeen = (h: Hijinx) => s.flags[`hjx_${h.key}`] ?? -99;
-  const stalest = Math.min(...eligible.map(lastSeen));
-  const h = rand(s).pick(eligible.filter((e) => lastSeen(e) <= stalest + 7));
+  const oldest = Math.min(...eligible.map((h) => lastSeen(h) ?? -1));
+  const h = rand(s).pick(eligible.filter((e) => (lastSeen(e) ?? -1) === oldest));
   const c = rand(s).pick(s.crew.filter((x) => canTakePart(x, h)));
   showHijinx(s, h, c);
 }
 
 function showHijinx(s: GameState, h: Hijinx, c: Crew) {
+  const returning = s.flags[`hjx_${h.key}`] !== undefined;
+  if (returning) s.flags[`hjx_repeat_${h.key}`] = 1;
   s.flags[`hjx_${h.key}`] = dayOf(s.time);
   pushModal(s, {
     title: h.title,
     art: h.art,
-    body: h.body(s, c),
+    body: returning && h.encore ? h.encore(s, c) : h.body(s, c),
     choices: h.choices.map((ch, i) => ({ label: ch.label(c, s), action: { type: 'hijinx' as const, key: h.key, index: i, crewId: c.id },
       disabled: ch.disabled?.(s) })
     ),
   });
+}
+
+export function validHijinxChoice(key: string, index: number) {
+  return Object.hasOwn(HIJINX_BY_KEY, key) && Object.hasOwn(HIJINX_BY_KEY[key].choices, index);
 }
 
 export function resolveHijinx(s: GameState, key: string, choice: number, crewId: number) {

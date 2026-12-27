@@ -20,6 +20,8 @@ const STUCK = [
 const CONTROLS: [string[], string][] = [
   [['WASD'], 'Pan, or right-drag'],
   [['Wheel'], 'Zoom'],
+  [['Home'], 'Frame home'],
+  [['H'], 'Hide or show controls'],
   [['Tab'], 'Ceiling or mall'],
   [['X'], 'X-ray'],
   [['O'], 'Overlays'],
@@ -31,7 +33,7 @@ const CONTROLS: [string[], string][] = [
   [['Del'], 'Sell'],
   [['J'], 'Job Board'],
   [['P'], 'Phone'],
-  [['F'], 'Find Bat'],
+  [['F'], 'Follow Bat'],
   [['K'], 'Knock to lure a guard'],
   [['G'], 'Everybody home'],
 ];

@@ -2,7 +2,7 @@ import { pathScratch } from './navigation';
 import { N } from '../layout';
 import { Rng } from '../rng';
 import type { Crew, GameState } from '../state';
-import type { Moment, Sfx } from '../ops';
+import type { Moment, Sfx, WorldCue } from '../ops';
 
 type DecisionObserver = (crew: Crew, from: Crew['state'], assigned: Crew['activeJob'], blocked: string | null) => void;
 
@@ -14,6 +14,7 @@ function createRuntime(s: GameState) {
     crewDanger: new Float32Array(N),
     floorAvoid: new Float32Array(N),
     path: pathScratch(N * 2),
+    worldQueue: [] as WorldCue[],
     sfxQueue: [] as Sfx[],
     incomingTextId: undefined as number | undefined,
     momentQueue: [] as Moment[],

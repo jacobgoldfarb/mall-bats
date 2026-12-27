@@ -1,10 +1,10 @@
 import { markDeck, uncover } from '../homeDetails';
-import { BUILD, CARPETS, UPGRADES, canRotate, type BuildId } from '../defs';
+import { BUILD, CARPETS, UPGRADES, canRotate, nextRotation, type Rotation, type BuildId } from '../defs';
 import { goTo, moveAgent, freeSpace } from '../crew';
-import { decoyPrice, inActiveInspection } from '../inspect';
+import { decoyPrice, inActiveInspection, isInspecting, signUsesLeft } from '../inspect';
 import { C_OPEN, LAYOUT, N, W, H, idx, inBounds } from '../layout';
 import { remember } from '../needs';
-import { log, sfx, unlock } from '../ops';
+import { log, sfx, unlock, worldCue } from '../ops';
 import type { Crew, GameState, Placed } from '../state';
 import { setDeckTile, removeObjects, relocateObject, addObject, canPlace, getDerived, originalStoreOpen, revalidateRoutes,
   trimStorage } from '../world';
@@ -23,15 +23,30 @@ export function upgradeObject(s: GameState, o: Placed): string | null {
   return null;
 }
 
+const wishNotes: Partial<Record<BuildId, string>> = {
+  futon: 'claimed the side by the wall.',
+  bean_bag: 'sank into the bean bag. Two socks stuck out.',
+  lava_lamp: 'named the big blob.',
+  card_table: 'dealt everybody in.',
+  tv: 'wrote their initials on the good controller.',
+  workbench: 'sorted the screws into muffin tins.',
+  disco_ball: 'asked for the lights off.',
+  xmas: 'left the lights up.',
+  heater: 'put a pair of mittens on the heater.',
+  hammock: 'called dibs on the hammock.',
+  hot_tub: 'hung a towel on the ladder.',
+  dartboard: 'put a strip of tape on the floor.',
+};
+
 export function checkWishes(s: GameState) {
   for (const c of s.crew) {
     if (c.wishDone || !c.wish) continue;
-    const met = s.objects.some((o) => o.type === c.wish && o.powered);
-    if (!met) continue;
+    const gift = s.objects.find((o) => o.type === c.wish && o.powered);
+    if (!gift) continue;
     c.wishDone = true;
     remember(s, 'wish', c.name + ' got a ' + BUILD[c.wish].name, 8);
-    log(s, `${c.name} finally got a ${BUILD[c.wish].name}. Hasn't moved from it all morning.`, 'good', { x: Math.floor(c.x),
-      y: Math.floor(c.y), layer: 1 });
+    log(s, `${c.name} ${wishNotes[c.wish] ?? 'got a ' + BUILD[c.wish].name + '.'}`, 'good', { x: gift.x, y: gift.y, layer: 1 });
+    worldCue(s, { kind: 'wish', name: c.name, x: gift.x + 0.5, y: gift.y + 0.5, layer: 1 });
     sfx(s, 'good');
   }
 }
@@ -50,7 +65,12 @@ export const buildCost = (s: GameState, type: BuildId, x: number, y: number) =>
     ? CARPET_UPGRADE
     : (type === 'raccoon' && inBounds(x, y) ? decoyPrice(s, LAYOUT.roomAt[idx(x, y)]) : BUILD[type].cost);
 
-export function placeObject(s: GameState, type: BuildId, x: number, y: number, flipped = false, swatch = 0): string | null {
+export function checkWallToWall(s: GameState) {
+  const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
+  if (LAYOUT.ceilingKind.every((k, i) => k !== C_OPEN || i === hatch || !!s.deck[i])) unlock(s, 'WALL_TO_WALL');
+}
+
+export function placeObject(s: GameState, type: BuildId, x: number, y: number, rotation: Rotation = 0, swatch = 0): string | null {
   const err = canPlace(s, type, x, y);
   if (err) return err;
   const { parts = 0 } = BUILD[type];
@@ -62,25 +82,27 @@ export function placeObject(s: GameState, type: BuildId, x: number, y: number, f
   if (type === 'deck' || type === 'carpet') {
     setDeckTile(s, idx(x, y), type === 'deck' ? 1 : 2 + swatch % CARPETS.length);
     markDeck(s, idx(x, y));
+    worldCue(s, { kind: 'build', x: x + 0.5, y: y + 0.5, layer: 1 });
     if (type === 'carpet' && s.deck.filter((v) => v >= 2).length >= 100) unlock(s, 'SHOES_OFF');
-    const hatch = idx(LAYOUT.hatch.x, LAYOUT.hatch.y);
-    if (LAYOUT.ceilingKind.every((k, i) => k !== C_OPEN || i === hatch || !!s.deck[i])) unlock(s, 'WALL_TO_WALL');
+    checkWallToWall(s);
     return null;
   }
-  installObject(s, type, x, y, flipped);
+  installObject(s, type, x, y, rotation);
   return null;
 }
 
 // Purchases and gifts can both complete a room or a Bat's wish.
-export function installObject(s: GameState, type: BuildId, x: number, y: number, flipped = false) {
+export function installObject(s: GameState, type: BuildId, x: number, y: number, rotation: Rotation = 0) {
   const nooksBefore = getDerived(s).nooks.length;
-  const obj = addObject(s, type, x, y, flipped && canRotate(type));
+  const obj = addObject(s, type, x, y, canRotate(type) ? rotation : 0);
   afterPlacement(s, obj, nooksBefore);
   return obj;
 }
 
 export function rotateObject(o: Placed) {
-  if (!o.haul && canRotate(o.type)) o.flipped = !o.flipped;
+  if (o.haul || !canRotate(o.type)) return 'Unavailable';
+  o.rotation = nextRotation(o.rotation);
+  return null;
 }
 
 function wouldDisconnectDeck(s: GameState, rx: number, ry: number): boolean {
@@ -128,7 +150,7 @@ export function cancelHaul(s: GameState, o: Placed) {
 
 export function advanceHaul(s: GameState, bat: Crew, o: Placed, dt: number) {
   const haul = o.haul!;
-  const interrupted = s.inspections.some((i) => i.state === 'walking' || i.state === 'climbing')
+  const interrupted = s.inspections.some(isInspecting)
     || bat.path.slice(bat.pathI).some((n) => n < N || (!s.deck[n - N] && n - N !== idx(LAYOUT.hatch.x, LAYOUT.hatch.y)));
   if (!interrupted && !moveAgent(bat, haul.lifting ? 0.16 : 0.34, dt)) return;
   if (!interrupted && !haul.lifting && goTo(s, bat, [N + idx(haul.x, haul.y)]) && bat.path.every((n) => n >= N)) {
@@ -156,7 +178,7 @@ export function moveBlocked(s: GameState, o: Placed, x: number, y: number): stri
   if (error) return error;
   const fee = moveCost(s, o, x, y);
   if (s.cash < fee) return 'Needs $' + fee;
-  if (fee && s.inspections.some((i) => i.state === 'walking' || i.state === 'climbing')) return 'Wait for the ladder to come down';
+  if (fee && s.inspections.some(isInspecting)) return 'Wait for the ladder to come down';
   if (fee && !s.crew.some(availableMover)) return `Needs a Bat upstairs with ${MOVE_ENERGY} energy`;
   return null;
 }
@@ -214,6 +236,7 @@ function finishMove(s: GameState, o: Placed, x: number, y: number) {
 }
 
 function afterPlacement(s: GameState, { id, type, x, y }: Placed, nooksBefore: number) {
+  if (!BUILD[type].floor) worldCue(s, { kind: 'build', x: x + 0.5, y: y + 0.5, layer: 1 });
   const { nooks } = getDerived(s);
   const formed = nooks.find((n) => n.members.some((m) => m.id === id));
   if (formed && nooks.length > nooksBefore) {
@@ -262,6 +285,13 @@ const LEGACY_COSTS: Partial<Record<BuildId, number>> = {
   hot_tub: 220,
   workbench: 150,
   siphon: 180,
+  foam: 16,
+  fan: 22,
+  raccoon: 25,
+  asbestos: 40,
+  wet_floor: 15,
+  tamagotchi: 30,
+  drip_bucket: 45,
   periscope: 90,
   scanner: 220,
   pc: 260,
@@ -271,10 +301,11 @@ const LEGACY_COSTS: Partial<Record<BuildId, number>> = {
 
 export function removalCash(item: BuildId | Placed) {
   if (item === 'deck') return 3;
-  const cost = typeof item === 'string'
-    ? BUILD[item].cost
-    : item.catalogueCost ?? LEGACY_COSTS[item.type] ?? BUILD[item.type].cost;
-  return Math.floor(cost * 0.6);
+  if (typeof item === 'string') return Math.floor(BUILD[item].cost * 0.6);
+  const def = BUILD[item.type];
+  const cost = item.catalogueCost ?? LEGACY_COSTS[item.type] ?? def.cost;
+  const remaining = def.deterUses ? Math.max(0, signUsesLeft(item)) / def.deterUses : 1;
+  return Math.floor(cost * 0.6 * remaining);
 }
 
 export function deckRemovalBlocked(s: GameState, x: number, y: number): string | null {

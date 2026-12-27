@@ -1,6 +1,7 @@
 import { tileWarning, visitQueue } from '../src/render/visitPreview';
 import { checkInspections } from './check-inspections';
 import { checkDiagnostics } from './check-diagnostics';
+import { checkSaveRecovery } from './check-saves';
 import { checkArchitecture } from './check-architecture';
 import { runtime } from '../src/game/engine/runtime';
 import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
@@ -40,9 +41,9 @@ import { ensureStaff, startInspector, knockCeiling, knockTargetError, spawnNpc, 
 import { resolveHijinx } from '../src/game/hijinx';
 import { finding, takeCover, sweepCrew, HAUL_ENERGY, revealInspection, setLightsOut, coverInspection, forecastInspection, garyCanCover,
   scheduleInspection } from '../src/game/inspect';
-import { LAYOUT, idx, W, N, C_OPEN } from '../src/game/layout';
+import { LAYOUT, idx, W, N, C_OPEN, C_NONE } from '../src/game/layout';
 import { storefront } from '../src/game/storefronts';
-import { auctionBid, canAfford, log, phone, suspicionDecay } from '../src/game/ops';
+import { auctionBid, canAfford, clearFeedback, log, phone, suspicionDecay } from '../src/game/ops';
 import { moveCost, buildCost, removalCash, powerProjected, noiseCoverFactor, demolishAt, moveObject, openPopup, popupWalkIns, placeObject,
   tick, upgradeObject } from '../src/game/sim';
 import type { GameState, Inspection } from '../src/game/state';
@@ -382,9 +383,9 @@ function placementFeedback() {
   const move = previewPlacement(s, 'splice', 11, 3, s.objects[0].id);
   check('moving existing gear costs nothing', !move.short && !move.error && !move.cost && !move.parts);
   s.rooms[LAYOUT.roomAt[idx(11, 3)]].decoys = 1;
-  s.cash = 25;
+  s.cash = 60;
   const decoy = previewPlacement(s, 'raccoon', 11, 3, null);
-  check('preview uses this room’s repeat decoy price', decoy.short && decoy.cost === buildCost(s, 'raccoon', 11, 3));
+  check('preview uses this room’s repeat decoy price', decoy.short && decoy.cost === 100 && decoy.cost === buildCost(s, 'raccoon', 11, 3));
 }
 
 function playerFeedback() {
@@ -403,7 +404,7 @@ function playerFeedback() {
   s.cash = 1000;
   check('all carpet swatches support furniture and knocks', [0, 1, 2].every((swatch) => {
     const x = 11 + swatch;
-    return !placeObject(s, 'carpet', x, 3, false, swatch) && !placeObject(s, 'crate', x, 3) && !knockTargetError(s, x, 3);
+    return !placeObject(s, 'carpet', x, 3, 0, swatch) && !placeObject(s, 'crate', x, 3) && !knockTargetError(s, x, 3);
   }));
   check('knock accepts the hatch and distinguishes bare ceiling from outdoors',
     !knockTargetError(s, 9, 3) && knockTargetError(s, 14, 3) === 'Knock on a deck or the hatch'
@@ -751,10 +752,14 @@ function inspections() {
 function decoys() {
   const s = game();
   const room = LAYOUT.roomAt[idx(10, 3)];
-  near('a first raccoon costs $25', buildCost(s, 'raccoon', 10, 3), 25);
-  s.rooms[room].decoys = 1;
-  near('a second raccoon above the same store costs $40', buildCost(s, 'raccoon', 10, 3), 40);
-  near('other stores still pay $25', buildCost(s, 'raccoon', 30, 6), 25);
+  for (const [uses, price] of [60, 100, 150, 225, 225].entries()) {
+    s.rooms[room].decoys = uses;
+    near(`raccoon price after ${uses} uses`, buildCost(s, 'raccoon', 10, 3), price);
+  }
+  near('other stores still pay $60', buildCost(s, 'raccoon', 30, 6), 60);
+  s.time = 17 * 1440 + 8 * 60 - 0.5;
+  tick(s, 1);
+  near('Monday resets the raccoon price', buildCost(s, 'raccoon', 10, 3), 60);
 }
 
 function queue() {
@@ -804,6 +809,7 @@ function stores() {
   check('the leaky bucket needs a store below and only one fits per store',
     !!placeObject(leak, 'drip_bucket', 10, 3) && !placeObject(leak, 'drip_bucket', 10, 4)
       && !!placeObject(leak, 'drip_bucket', 11, 4));
+  check('one bucket costs $125 and ten parts', leak.cash === 500 - 4 * 6 - 125 && leak.parts === 10);
   const bid = auctionBid(leak);
   leak.time = 12 * 60 - 0.5;
   tick(leak, 1);
@@ -812,6 +818,7 @@ function stores() {
   leak.time = 13 * 60 - 0.5;
   tick(leak, 1);
   check('a persistent leak drives out the tenant and lowers the bid', target.vacant && auctionBid(leak) < bid);
+  check('the bucket goes with the tenant', !getDerived(leak).objAt.has(idx(10, 4)) && !leak.objects.length);
 
   const s = game();
   s.time = 3 * 1440 + 12 * 60;
@@ -913,6 +920,9 @@ function simultaneousArrests() {
   resolveModal(s, first.id, first.choices[0].action);
   check('posting bail twice cannot charge twice', remaining === 55 && s.cash === remaining);
   check('a second arrest uses the remaining bail budget', next.choices[0].disabled === 'Not enough cash');
+  resolveModal(s, next.id, { type: 'cut', crewId: second.id });
+  check('the banner and History name the Bat who left', runtime(s).momentQueue.at(-1)?.title === `${second.name} left the crew`
+    && s.log.at(-1)?.text === `${second.name} left the crew.`);
 }
 
 function workshop() {
@@ -951,7 +961,7 @@ function playtest() {
   const mixed = previewDrag(s, 'carpet', [[11, 3], [10, 3]]);
   const cash = s.cash;
   const initial = s.crew[0].energy;
-  placeObject(s, 'carpet', 10, 3, false, 2);
+  placeObject(s, 'carpet', 10, 3, 0, 2);
   placeObject(s, 'carpet', 11, 3);
   check('mixed carpet drag charges only the upgrade under a bed', mixed.get(idx(11, 3)) === 32
     && cash - s.cash === 32 && s.deck[idx(10, 3)] === 4 && getDerived(s).objAt.get(idx(10, 3))?.type === 'futon');
@@ -962,11 +972,14 @@ function playtest() {
   s.time += 11;
   const before = s.cash;
   const quotedFee = moveCost(s, bed);
-  check('a heavy move reserves its tile and collects the quoted fee', !moveObject(s, bed, 11, 3)
+  const moveError = execute(s, { type: 'move', objectId: bed.id, x: 11, y: 3, rotation: 2 });
+  check('a heavy move reserves its tile and collects the quoted fee', !moveError
     && s.cash === before - quotedFee && !!bed.haul && !!placeObject(s, 'crate', 11, 3));
+  check('a Bat carrying a bed keeps the chosen direction', !!execute(s, { type: 'rotate', objectId: bed.id }) && bed.rotation === 2);
   saveGame(s, 1);
   const saved = loadGame(1)!;
   tick(saved, 25);
+  check('a rotated bed keeps its direction on delivery after reload', saved.objects[0].rotation === 2);
   check('a saved move finishes on carpet with a single payment', saved.deck[idx(10, 3)] === 4
     && saved.objects[0].x === 11 && !saved.objects[0].haul && saved.cash === before - quotedFee && saved.crew[0].energy < initial);
   s.inspections.push({ ...inspectionAt('complaint'), state: 'walking' });
@@ -984,6 +997,25 @@ function playtest() {
   }
   check('both floor achievements are reachable with legal placements', whole.achievements.includes('WALL_TO_WALL')
     && whole.achievements.includes('SHOES_OFF'));
+  whole.time = 12 * 60;
+  check('the four South Entrance doors stay open downstairs with no ceiling above',
+    [22, 23, 24, 25].every((x) =>
+      LAYOUT.ceilingKind[idx(x, 23)] === C_NONE && !!whole.deck[idx(x, 22)]
+      && execute(whole, { type: 'build', item: 'deck', x, y: 23 }) === 'No ceiling access here'
+      && findPath(whole, idx(x, 24), [idx(x, 22)], ACCESS_SHOPPER)?.length === 3
+    ));
+  whole.achievements = whole.achievements.filter((id) => id !== 'WALL_TO_WALL');
+  const complete = deserializeGame(serializeGame(whole))!;
+  clearFeedback(complete, { keepAchievements: true });
+  check('a completed home earns Wall to Wall once when an older save resumes',
+    complete.deck.filter(Boolean).length === 709 && complete.achievements.includes('WALL_TO_WALL')
+      && runtime(complete).achievementQueue.join() === 'WALL_TO_WALL'
+      && !runtime(deserializeGame(serializeGame(complete))!).achievementQueue.length);
+  whole.deck[idx(22, 23)] = 2;
+  whole.deck[idx(23, 22)] = 0;
+  const incomplete = deserializeGame(serializeGame(whole))!;
+  check('old flooring above the doors survives but cannot replace a missing interior tile',
+    incomplete.deck[idx(22, 23)] === 2 && !incomplete.achievements.includes('WALL_TO_WALL'));
 
   const beam = game();
   const ins = { ...inspectionAt('complaint'), radius: 3 };
@@ -1367,7 +1399,7 @@ function newSystems() {
   const pet = game();
   const petRi = LAYOUT.roomIndex['petpalace'];
   pet.rooms[petRi].decoys = 3;
-  near('Pet Palace raccoons always cost $25', buildCost(pet, 'raccoon', 26, 20), 25);
+  near('Pet Palace raccoons always cost $60', buildCost(pet, 'raccoon', 26, 20), 60);
 
   // Upgrade object
   const up = game();
@@ -1393,6 +1425,11 @@ function newSystems() {
   tick(live, 0.5);
   check('cash hits the bank immediately on work cycle', live.cash > cashBefore && bat.layer === 0,
     `before ${cashBefore}, after ${live.cash}`);
+
+  const payout = runtime(live).worldQueue.at(-1);
+  check('the splash matches the banked coins and does not replay after loading',
+    payout?.kind === 'fountain' && payout.cash === live.cash - cashBefore && runtime(live).sfxQueue.includes('splash')
+      && !runtime(forkGame(live)).worldQueue.length);
 
   // The Throne upgrades high-mood bonus from best stat to all stats
   const king = game();
@@ -1752,7 +1789,7 @@ function charmTipChecks() {
   check('Charm fills a single Hot Tip slot and warns about motion sensors',
     s.score?.id === 'zalez' && s.score.usesLeft === 1 && orderDay(s, 'score') === null
       && !!s.pager?.some((p) =>
-        p.id === s.score?.pageId && p.from === 'Hot Tip' && p.text.includes('The Charm Job') && /motion sensors/i.test(p.text)
+        p.id === s.score?.pageId && p.from === 'Hot Tip' && p.text.includes('Charm') && /motion sensors/i.test(p.text)
         && !/trip the breakers/i.test(p.text)
       ));
   setAssignment(s, c, 'night', 'zalez');
@@ -1809,6 +1846,11 @@ function gameplayChecks() {
   clearSave(1);
   check('a saved tip keeps the regular job',
     scheduledJob(loaded, loaded.crew[0], 'night') === 'score' && loaded.crew[0].nightJob === 'fountain');
+  const cancelled = forkGame(loaded);
+  const cancel = { type: 'cancelJob', shift: 'night', crewId: c.id } as const;
+  check('cancelling a loaded tip restores the routine', execute(cancelled, cancel) === null
+    && scheduledJob(cancelled, cancelled.crew[0], 'night') === 'fountain' && !cancelled.crew[0].nightOrder);
+  check('clearing a regular job leaves it at rest', execute(cancelled, cancel) === null && cancelled.crew[0].nightJob === 'rest');
   const tip = forkGame(s);
   tip.time += 17 * 60;
   Object.assign(tip.score!, { cash: 100, goods: 4, parts: 5, usesLeft: 1, needsRope: false });
@@ -1974,6 +2016,7 @@ simultaneousArrests();
 playtest();
 floorSleep();
 saves();
+checkSaveRecovery();
 hijinx();
 ending();
 guide();

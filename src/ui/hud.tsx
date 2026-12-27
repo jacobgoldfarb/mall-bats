@@ -1,11 +1,14 @@
+import stashImage from '../assets/sprites/build.stash.png';
+import { exposedStash } from '../game/homeDetails';
 import { execute } from '../game/commands';
 import { runtime } from '../game/engine/runtime';
 import { app, buildLayer, followBat, refresh, selectObject, startMove, currentSpeed, selectSpeed, SPEEDS, toast, toggleKnock, toggleOverlay,
-  switchLayer, toggleXray } from '../app';
+  switchLayer, toggleXray, toggleFollow } from '../app';
 import { visibleBandit } from '../game/bandit';
-import { shiftKey } from '../game/crew';
+import { deskBreak } from '../game/downtime';
+import { crewThought, shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
-import { BUILD, CARPETS, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
+import { BUILD, CARPETS, NOOKS, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
 import { dailyTenantRent, isOwner, tenantRent, tenants } from '../game/ending';
 import { visitQueue, tileWarning } from '../render/visitPreview';
 import { VisitNotice } from './visit';
@@ -321,24 +324,22 @@ export function MallNotices({ s }: { s: GameState }) {
 }
 
 export function NightWatch({ s }: { s: GameState }) {
-  const danger = s.crew.find((c) => c.id === app.closeCall);
-  const first = s.objective === 2 && phaseAt(s.time) === 'night' && s.crew[0]?.layer === 0 ? s.crew[0] : null;
-  const bat = danger ?? s.crew.find((c) => c.id === app.follow) ?? first;
+  const bat = s.crew.find((c) => c.id === app.closeCall);
   if (!bat || bat.state === 'away' || app.view.knock || s.over) return null;
-  const following = app.follow === bat.id;
-  const knock = danger && !knockBlocked(s);
+  const following = app.follow?.crewId === bat.id;
+  const knock = !knockBlocked(s);
   return (
-    <div class={`score-banner panel ${danger ? 'close-call' : ''}`}>
+    <div class="score-banner panel close-call">
       <div class="score-main" onClick={() => followBat(bat)}>
         <span class="score-star">
-          {danger ? (app.slowUntil > performance.now() ? 'CHASE · 1×' : bat.state === 'fleeing' ? 'CHASE' : 'CLOSE CALL') : bat.name}
+          {app.slowUntil > performance.now() ? 'CHASE · 1×' : bat.state === 'fleeing' ? 'CHASE' : 'CLOSE CALL'}
         </span>
-        <b>{danger ? `${bat.name} · ${bat.thought}` : bat.thought}</b>
+        <b>{bat.name} · {bat.thought}</b>
       </div>
-      <button class="btn small" onClick={() => following ? (app.follow = null, refresh()) : followBat(bat)}>
+      <button class="btn small" onClick={() => toggleFollow(bat)}>
         {following ? 'Stop following' : 'Follow'}
       </button>
-      {danger && bat.calledOff !== shiftKey(s) && bat.state !== 'toHome' && bat.state !== 'fleeing'
+      {bat.calledOff !== shiftKey(s) && bat.state !== 'toHome' && bat.state !== 'fleeing'
         && <button class="btn small" onClick={() => (execute(s, { type: 'callHome', crewId: bat.id }), refresh())}>Call home</button>}
       {knock && (
         <button class="btn small" onClick={() => {
@@ -479,7 +480,6 @@ export function BottomBar({ s }: { s: GameState }) {
                     : ''}
                 </span>
               )}
-            {app.view.moving === null && build === 'raccoon' && hover && inBounds(hover.x, hover.y) && <PlacementPrice s={s} />}
             {canRotate(build) && (
               <span>
                 <kbd>R</kbd>rotate
@@ -493,7 +493,7 @@ export function BottomBar({ s }: { s: GameState }) {
         : app.view.demolish
         ? (
           <div class="hint active removing">
-            Click or drag. Gear 60% · Plywood ${removalCash('deck')} · Carpet ${removalCash('carpet')}
+            Click or drag. Gear up to 60% · Plywood ${removalCash('deck')} · Carpet ${removalCash('carpet')}
             <span>
               <kbd>RMB</kbd>/<kbd>Esc</kbd> stop
             </span>
@@ -507,20 +507,6 @@ export function BottomBar({ s }: { s: GameState }) {
           </div>
         )}
     </div>
-  );
-}
-
-function PlacementPrice({ s }: { s: GameState }) {
-  const { x, y } = app.view.hover!;
-  const ri = LAYOUT.roomAt[idx(x, y)];
-  if (ri < 0) return null;
-  const price = buildCost(s, 'raccoon', x, y);
-  return (
-    <b class={price > BUILD.raccoon.cost ? 'warn' : ''}>
-      {money(price)} above {roomLabel(s, ri)}
-      {price > BUILD.raccoon.cost ? ". They've heard this one before." : '.'}
-      {' '}
-    </b>
   );
 }
 
@@ -565,7 +551,7 @@ export function Tooltip({ s }: { s: GameState }) {
     return (
       <div class="tooltip" style={personPosition}>
         <div class="tt-head">
-          <b>{bat.name}</b> · {bat.thought}
+          <b>{bat.name}</b> · {crewThought(s, bat)}
         </div>
         <div class="tt-line">{energyReading(bat)} · Heat {heatReading(bat)}</div>
       </div>
@@ -583,14 +569,19 @@ export function Tooltip({ s }: { s: GameState }) {
       : shop && close
       ? close + (shop.kind === 'food' ? 42 : 24) + n.route % 17
       : undefined;
-    const detail = activity[n.state] ?? (n.kind === 'shopper' ? 'Browsing' : 'On shift');
+    const desk = deskBreak(s, n);
+    const detail = desk === 'coffee'
+      ? 'Drinking coffee'
+      : desk === 'pad'
+      ? 'Filling in the logbook'
+      : activity[n.state] ?? (n.kind === 'shopper' ? 'Browsing' : 'On shift');
     return (
       <div class="tooltip" style={personPosition}>
         <div class="tt-head">
           <b>{n.name || (shop ? shop.name : role)}</b>
           {n.name || shop ? ' · ' + role : ''}
         </div>
-        <div class="tt-line">{detail}{end !== undefined && n.state !== 'offduty' ? ' · until ' + formatClock(end) : ''}</div>
+        <div class="tt-line">{detail}{end !== undefined && n.state !== 'offduty' ? ' · Off at ' + formatClock(end) : ''}</div>
       </div>
     );
   }
@@ -632,7 +623,8 @@ export function Tooltip({ s }: { s: GameState }) {
           ? 'No ceiling route'
           : `${haul.name} · ~${haul.minutes} min${haul.late ? ' · too late for inspection' : ''}`);
     }
-    if (BUILD[app.view.build].comfort || BUILD[app.view.build].supply || BUILD[app.view.build].power || app.view.build === 'foam') {
+    const item = app.view.build;
+    if (BUILD[item].supply || BUILD[item].power || NOOKS.some((n) => n.items.includes(item))) {
       const after = previewHome(s, app.view.build, h.x, h.y, app.view.moving);
       for (const n of after.nooks) if (!d.nookSet.has(n.def.id)) lines.push(n.def.name);
       for (const n of d.nooks) if (!after.nookSet.has(n.def.id)) lines.push('Breaks ' + n.def.name);
@@ -780,6 +772,13 @@ export function Tooltip({ s }: { s: GameState }) {
           {BUILD[obj.type].supply ? ` · ${obj.supplyLoad}/${BUILD[obj.type].supply}W` : ''}
         </div>
       )}
+      {deck && !type && !app.view.demolish && !app.view.knock && exposedStash(s) === idx(h.x, h.y)
+        ? (
+          <div class="tt-line">
+            <b>Bandit’s stash</b>
+          </div>
+        )
+        : null}
       {pet && (
         <div class="tt-line">
           <b>Bandit</b>{' '}
@@ -802,7 +801,6 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
     const user = s.crew.find((c) => c.useObj === o.id && c.state === 'working');
     return [user ? `${user.name} is tinkering.` : 'Free.', '10 Parts → 5 Goods'];
   }
-  if (o.type === 'tamagotchi') return [!o.delivered ? 'Waiting for someone to carry it down.' : o.beeping ? 'Beeping.' : 'Quiet.'];
   if (def.sabotage) {
     const room = s.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
     if (room.vacant || room.popup) return ['No tenant below.'];
@@ -821,7 +819,7 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
     if (phaseAt(s.time) !== 'open') return ['Waiting for the mall to open.'];
     return [`Skimming ${roomName}'s registers.`];
   }
-  if (def.deterUses) return [signUsesLeft(o) === 1 ? 'Good for one more inspection.' : `Good for ${signUsesLeft(o)} more inspections.`];
+  if (def.deterUses) return [`Uses left · ${signUsesLeft(o)}`];
   const users = s.crew.filter((c) => c.useObj === o.id);
   return users.length ? [`In use by ${names(users)}.`] : [];
 }
@@ -850,9 +848,24 @@ function StoreComplaint({ s, ri }: { s: GameState; ri: number }) {
   );
 }
 
+export function StashCard() {
+  return (
+    <div class="selobj panel" style={{ position: 'static' }}>
+      <div class="panel-head">
+        <span>Bandit’s stash</span>
+        <button class="btn small ghost icon-btn" onClick={() => (selectObject(null), refresh())} title="Close (Esc)">×</button>
+      </div>
+      <div class="selobj-body">
+        <img class="icon" width="80" src={stashImage} alt="" style={{ alignSelf: 'center' }} />
+        <div>A left sock, two AA batteries and a spork.</div>
+      </div>
+    </div>
+  );
+}
+
 export function SelectedObject({ s }: { s: GameState }) {
   if (app.selectedStore !== undefined) return <StoreComplaint s={s} ri={app.selectedStore} />;
-  if (app.selectedObj === null) return null;
+  if (typeof app.selectedObj !== 'number') return null;
   const o = s.objects.find((x) => x.id === app.selectedObj);
   if (!o) return null;
   const def = BUILD[o.type];
@@ -871,7 +884,7 @@ export function SelectedObject({ s }: { s: GameState }) {
         </button>
       </div>
       <div class="selobj-body">
-        <BuildIcon type={o.type} size={56} portraitSprite={o.portrait?.sprite} />
+        <BuildIcon type={o.type} placed={o} fit size={56} portraitSprite={o.portrait?.sprite} />
         <div>
           {!def.beds && !def.drop && <div>{o.portrait?.name ?? def.desc}</div>}
           <div class="muted">
@@ -932,9 +945,7 @@ export function SelectedObject({ s }: { s: GameState }) {
           )}
           {o.type === 'scanner' && o.powered && <button class="btn small" onClick={() => toggleReport('security')}>Listen in</button>}
           {o.type === 'tamagotchi' && (
-            <button class="btn small" disabled={!!feedError} title={feedError ?? 'A guard will hear it.'}
-              onClick={() => (execute(s, { type: 'feed', objectId: o.id }), refresh())}
-            >
+            <button class="btn small" disabled={!!feedError} onClick={() => (execute(s, { type: 'feed', objectId: o.id }), refresh())}>
               Feed it{feedError && <small>{feedError}</small>}
             </button>
           )}

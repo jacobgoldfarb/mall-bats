@@ -1,6 +1,7 @@
+import { isInspecting, signCovers } from './inspections/types';
 import { shortestPath } from './engine/navigation';
 import { runtime } from './engine/runtime';
-import { BUILD, NOOKS, NOOK_RADIUS, type BuildId, type NookDef, type NookId } from './defs';
+import { BUILD, NOOKS, NOOK_RADIUS, type Rotation, type BuildId, type NookDef, type NookId } from './defs';
 import { C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds } from './layout';
 import type { GameState, Mover, Placed } from './state';
 import { dayOf, mallHours, minuteOfDay, phaseAt } from './time';
@@ -42,9 +43,9 @@ export function markDirty(s: GameState) {
   cache.delete(s);
 }
 
-export function addObject(s: GameState, type: BuildId, x: number, y: number, flipped = false): Placed {
+export function addObject(s: GameState, type: BuildId, x: number, y: number, rotation: Rotation = 0): Placed {
   const o: Placed = { id: s.nextId++, placedAt: s.time, catalogueCost: BUILD[type].cost, type, x, y, powered: false, tapRoom: -1,
-    usedUntil: 0, supplyLoad: 0, flipped };
+    usedUntil: 0, supplyLoad: 0, rotation };
   s.objects.push(o);
   markDirty(s);
   return o;
@@ -116,7 +117,7 @@ export function foodStorage(s: GameState) {
 }
 
 function allocatePower(s: GameState, objects: Placed[], powerSource?: Map<number, Placed>) {
-  const lightsOut = s.inspections.some((i) => i.lightsOut && (i.state === 'walking' || i.state === 'climbing'));
+  const lightsOut = s.inspections.some((i) => i.lightsOut && isInspecting(i));
   const sources = objects.filter((o) => BUILD[o.type].supply);
   const remaining = new Map<number, number>();
   for (const src of sources) {
@@ -173,8 +174,8 @@ export function previewPower(s: GameState, type: BuildId, x: number, y: number, 
   const previous = s.objects.find((o) => o.id === moving);
   if (canPlace(s, type, x, y, previous)) return null;
   const objects = s.objects.map((o) => ({ ...o }));
-  const candidate = objects.find((o) => o.id === moving)
-    ?? { id: -1, type, x, y, powered: false, supplyLoad: 0, tapRoom: -1, usedUntil: 0 };
+  const candidate: Placed = objects.find((o) => o.id === moving)
+    ?? { id: -1, type, x, y, rotation: 0, powered: false, supplyLoad: 0, tapRoom: -1, usedUntil: 0 };
   candidate.x = x;
   candidate.y = y;
   if (!previous) objects.push(candidate);
@@ -196,7 +197,7 @@ export function previewHome(s: GameState, type: BuildId, x: number, y: number, m
   const objects = s.objects.map((o) => ({ ...o }));
   const old = objects.find((o) => o.id === moving);
   if (old) Object.assign(old, { x, y });
-  else objects.push({ id: -1, type, x, y, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0 });
+  else objects.push({ id: -1, type, x, y, rotation: 0, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0 });
   return computeDerived({ ...s, objects }, true);
 }
 
@@ -366,6 +367,8 @@ export function canPlace(s: GameState, type: BuildId, x: number, y: number, movi
   if (s.objects.some((o) => o.haul?.x === x && o.haul.y === y && o !== moving)) return 'Reserved for a move';
   const here = getDerived(s).objAt.get(i);
   if (here && here !== moving) return 'Something is already here';
+  const radius = def.deterRadius;
+  if (radius && s.inspections.some((ins) => isInspecting(ins) && signCovers(ins, x, y, radius))) return 'Too late to post a sign here.';
   if (def.unique && s.objects.some((o) => o.type === type && o !== moving)) return 'You can only have one';
   if (type === 'splice') {
     const ri = LAYOUT.roomAt[i];

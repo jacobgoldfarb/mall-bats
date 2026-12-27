@@ -274,3 +274,37 @@ export function farewellNote(ctx: Ctx, s: GameState, sign: { room: number; x: nu
   ctx.fillText('— The staff at ' + store.name, 0, 5, 61);
   ctx.restore();
 }
+
+// Garlands are attached to the shop sign. Empty units keep only the farewell note.
+export function shopGarland(ctx: Ctx, x: number, y: number, height: number, dir: 'x' | 'y', tiles: number, powered: boolean) {
+  ctx.save();
+  ctx.translate(isoX(x, y), isoY(x, y, height));
+  ctx.transform(1, dir === 'x' ? 0.5 : -0.5, 0, 1, 0, 0);
+  const span = Math.floor(tiles * 16);
+  const lights = ['#ff6581', '#ffdf68', '#a9eedf', '#fff5de'];
+  for (let i = -span; i <= span; i += 2) {
+    const drop = Math.round(5 * Math.sin(Math.PI * Math.abs(i) / span));
+    ctx.fillStyle = '#103b39';
+    ctx.fillRect(i, drop, 3, 4);
+    ctx.fillStyle = '#237658';
+    ctx.fillRect(i, drop, 2, 2);
+    if ((i + span) % 8) continue;
+    ctx.fillStyle = powered ? lights[((i + span) / 8) % 4] : '#864853';
+    ctx.fillRect(i, drop + 2, 2, 3);
+    if (powered) {
+      ctx.fillStyle = '#fff4b644';
+      ctx.fillRect(i - 1, drop + 1, 4, 5);
+    }
+  }
+  ctx.fillStyle = '#941b43';
+  ctx.fillRect(-5, -2, 4, 6);
+  ctx.fillRect(1, -2, 4, 6);
+  ctx.fillRect(-3, 3, 2, 4);
+  ctx.fillRect(1, 3, 2, 4);
+  ctx.fillStyle = '#ed4450';
+  ctx.fillRect(-5, -2, 3, 3);
+  ctx.fillRect(2, -2, 3, 3);
+  ctx.fillStyle = '#ffcd66';
+  ctx.fillRect(-1, 0, 2, 2);
+  ctx.restore();
+}

@@ -4,7 +4,7 @@ import { forecastInspection, SEARCH_MINUTES } from '../game/inspect';
 import type { GameState, Inspection } from '../game/state';
 import { roomLabel } from '../game/storefronts';
 import { dayOf, formatClock, morningOf } from '../game/time';
-import { visitColor, visitor } from '../render/visitPreview';
+import { diversionName, visitColor, visitor } from '../render/visitPreview';
 import { TH, TW } from '../render/iso';
 import { money } from './format';
 
@@ -40,7 +40,7 @@ export function VisitNotice({ s, visit, visits }: { s: GameState; visit: Inspect
   const f = forecastInspection(s, visit);
   const next = visits[(visits.indexOf(visit) + 1) % visits.length];
   const risk = f.value ? money(f.value) + ' at risk' + (f.splits ? ' · Deck may split' : '') : null;
-  const decoy = f.verdict === 'sign' ? 'Asbestos sign' : f.verdict === 'raccoon' ? 'Raccoon decoy' : null;
+  const decoy = diversionName(f);
   return (
     <div class={`visit-strip ${visit.state === 'climbing' ? 'live' : ''} ${visit.kind}`} role="status">
       <button title="Show the search area upstairs" onClick={() => locateVisit(visit)} style={{ color: visitColor[visit.kind] }}>

@@ -514,7 +514,7 @@ export function updateMallItems(s: GameState) {
 }
 
 export function feedBlocked(s: GameState, o: Placed): string | null {
-  if (!o.delivered) return 'Nobody has carried it down yet';
+  if (!o.delivered) return 'Awaiting delivery';
   if (o.beeping) return 'Already beeping';
   if (phaseAt(s.time) !== 'night') return 'Only after hours';
   return null;

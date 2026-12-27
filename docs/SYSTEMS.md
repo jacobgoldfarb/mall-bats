@@ -57,7 +57,7 @@ Keep October 1 as calendar day zero. Save dates, orders, holidays and the Decemb
 
 The random generator advances `s.rng` on every draw. Saves retain the interrupted thought, duck timing and the sampled noise and danger fields. These fields can differ from current positions until the next minute. Older saves start with empty fields. `forkGame` copies those readings into a new runtime.
 
-Browser slot management lives in `src/platform/saves.ts`. The UI, transient feedback, navigation scratch space and derived maps stay out of saves. Each game has its own feedback queues. `clearFeedback(s)` discards pending presentation events.
+Browser slot management lives in `src/platform/saves.ts`. Each active session remembers the exact contents it loaded or last wrote. A changed slot blocks the next save, including on unload. Each slot retains one prior distinct readable save. Deleting the slot removes its backup. The UI, transient feedback, navigation scratch space and derived maps stay out of saves. Each game has its own feedback queues. `clearFeedback(s)` discards pending presentation events.
 
 `GameFlag` in `state.ts` lists the persistent flags and allowed dynamic keys. Modal actions use `ChoiceAction`. Only the save codec converts parameterized actions to and from v6 strings. Resolution checks the active modal and uses the stored enabled option.
 
@@ -79,11 +79,11 @@ Six Bats including the player fill the crew. Away Bats still count. Filling the 
 
 Level 2 adds Read at Coles by day and Vending Jiggle and Leave Gary NY Fries by night. Level 3 pairs Stockroom Pilfer with Sears Returns and introduces Hot Tips. Level 4 adds Token Shake and Dock Pallets at night and Tinker at Workbench on both shifts. The board and the level list use the job definitions in `defs.ts`. A sun and moon mark jobs available on both shifts.
 
-Home adds the Bean Bag at level 2, the Futon at 3, the Card Table at 4 and the CRT TV + PS2 at 5. The Bunk Bed and Space Heater unlock at level 6, the Dartboard at 7 and the Disco Ball at 8. The Lava Lamp goes on sale on Halloween and String Lights when Mall Santa arrives. Both remain in the catalogue afterward. Furniture already placed in older saves can still be used and moved.
+Home adds the Lava Lamp and Bean Bag at level 3, the Futon and Card Table at 4 and the CRT TV + PS2 at 5. The Bunk Bed and Space Heater unlock at level 6, the Dartboard at 7 and the Disco Ball at 8. String Lights join the catalogue when Mall Santa arrives and stay available afterward. Furniture already placed in older saves can still be used and moved.
 
 `offered` and `staffing` govern scheduling. A job may be scheduled while blocked. `jobBlocked` checks the conditions to work now. `jobUnavailable` adds exhaustion, lying low and cooldowns. `planJob` picks the active job or rest. An exhausted Bat sleeps and can return to work after recovering enough Energy. Only an explicit recall sets `calledOff` to `shiftKey(s)`, suspending work and delivery errands until the shift changes.
 
-The opening guide tracks camera movement, the mall view, decking, a bed, both shifts, first night pay, a Power Splice and a powered Clip Lamp. Building skips the camera prompts. The original four paid goals keep their saved indices and rewards. A day job counts once assigned, even if the player later switches to Rest. The foreclosure story runs when those goals and the day assignment are complete, or on Day 4.
+The opening guide tracks camera movement, the mall view, decking, a bed, both shifts, first night pay, a Power Splice and a powered Desk Lamp. Building skips the camera prompts. The original four paid goals keep their saved indices and rewards. A day job counts once assigned, even if the player later switches to Rest. The foreclosure story runs when those goals and the day assignment are complete, or on Day 4.
 
 Each cycle checks available storage at completion. Single-output collectors come home once the remaining space is filled. Mixed-output jobs can keep going while they have a useful output. The first after-hours cash payment completes the night objective.
 
@@ -112,7 +112,7 @@ A completed workbench batch grants XP only if the parts and storage space are st
 
 `moodReport` computes the target for current residents. The report shows current Mood and contributing conditions. The target stays internal. Furnishings contribute per resident. Count the best sleeping places up to the number of residents, splitting bunk quality across two slots. Each missing bed lowers the shared Mood target. Floor sleepers recover Energy at the ordinary bed rate. In winter a powered heater removes the 14-point cold penalty. Additional heaters give no extra Mood. Each Bat below 20 Energy contributes a proportional share of the fatigue penalty. The penalty reaches 22 points if everyone is completely exhausted. Sets and recent events also count. Energy remains personal. Every hour the crew moves 10% toward its Mood target.
 
-Living standards rise gradually with lifetime earnings. With only sleeping bags and no other modifiers, the Mood target is 55, 48, 38, 27 and 18 at the earnings thresholds for levels 1, 3, 5, 7 and 9. A placed item retains its original catalogue price for resale. Older saves use the old price list.
+Living standards rise gradually with lifetime earnings. With only sleeping bags and no other modifiers, the Mood target is 55, 48, 38, 27 and 18 at the earnings thresholds for levels 1, 3, 5, 7 and 9. A placed item retains its original catalogue price for resale. Older saves use the old price list. A used Asbestos Warning Sign sells for half the usual refund.
 
 Travel to work and work add to each Bat’s workload. Time off reduces it minute for minute. Above 13 accumulated hours, overtime lowers shared Mood by up to 14 points across the household. Recreation relieves workload faster and lifts Mood for up to 12 hours. Probation, arrests, police raids and serious evidence leave separate two-day memories with a combined penalty capped at 15.
 
@@ -138,7 +138,9 @@ Shoppers leave at closing. Store clerks stay for 24–40 minutes and food staff 
 
 A successful build, move or demolition settles objectives immediately. For a drag, `executeDrag` applies all affordable tiles in the same retry order used by the placement preview, then settles objectives once. Rewards become available on the next action. Record the entire drag as one `buildArea` or `demolishArea` command.
 
-`deck` stores 0 for bare ceiling, 1 for plywood, and 2–4 for the carpet colours. Any positive value is walkable flooring. Carpet costs $19, including $6 for the deck, and reduces noise on its tile by 35%. Stronger egg-crate insulation takes precedence. Wall to Wall checks every open ceiling tile except the hatch.
+`deck` stores 0 for bare ceiling, 1 for plywood, and 2–4 for the carpet colours. Any positive value is walkable flooring. Carpet costs $19, including $6 for the deck, and reduces noise on its tile by 35%. Stronger egg-crate insulation takes precedence.
+
+Wall to Wall checks every open ceiling tile except the hatch on placement and load. The ceiling ends one row before the South Entrance doors. Older saves keep any flooring and furniture over those doors. Once removed, it cannot be rebuilt there.
 
 Portable gear and corrections within ten game minutes of purchase move instantly for free. Other moves reserve the destination and charge 10% rounded up. A Bat walks to the old tile and carries the item to the destination for 5 energy. The source remains occupied until delivery. The reservation, fee and carrier survive saving. Interrupted moves refund the fee.
 
@@ -164,6 +166,8 @@ Dale sweeps a 90-degree arc over 50 minutes. The beam and simulation share the s
 
 Dale files one report when he leaves. A workbench adds 2 Suspicion, a PC adds 4, a bed adds 6, two distinct domestic items add 8, and a sighting adds 10. Only the strongest finding counts. A clear search cools Suspicion by up to 2. The report shows the actual change after difficulty, mitigation and limits.
 
+- An Asbestos Warning Sign covers a 7×7 square. Post it before Dale, Pest Control or the electrician sets out. It lasts two visits. A Periscope now needs a hauler after the usual ten-minute correction window and stays in place during a search.
+- A Taxidermy Raccoon costs $60, $100, $150 or $225 based on successful distractions in that room since Monday’s bill review. Pet Palace stays at $60.
 - Dale accepts a visible raccoon until he spots someone or something, unless he finds evidence right at the ladder.
 - The electrician follows the largest draw in a 5×5 area to its actual splice. Batteries are off grid. If there’s no trace, the closest local splice goes. Only one splice can be lost.
 - Pest control checks food and storage in a 7×7 area, then follows the strongest smell up to three steps uphill. The crate that holds unrefrigerated food counts. A raccoon must be at least as close as the nearest exposed evidence.
@@ -173,6 +177,8 @@ Dale files one report when he leaves. A workbench adds 2 Suspicion, a PC adds 4,
 The board outlines all searched tiles. Dashed lines connect appliances to splices. Only the endpoints are checked along a wire outside the local search. A scent trail adds every step to the search. See `searchTiles` and `forecastInspection` in the [mechanics index](MECHANICS.md).
 
 ## Camera and time controls
+
+The automatic camera follows a solo Bat heading downstairs to work at night. Opening the Job Board puts away active construction tools. H pauses the world while the interface is hidden. Home frames the deck. Settings can disable automatic camera changes and pausing on focus loss.
 
 When an inspector opens the ceiling, the camera centers on the ladder unless the player is busy with another view, action or panel. All five inspection types slow the clock to 1× during the search. Every sighting goes in the log. Only the first each night sounds the alarm. The HUD shows an active guard chase or a Bat a guard is at least halfway to spotting who can still be called home. The first high-speed guard chase each night slows the clock for up to four seconds, ending when the chase clears. The previous speed resumes afterward unless the player chooses a speed with the buttons or number keys. A manual choice overrides the current slowdown only. Pause stays available. The December button runs the ordinary simulation at 32× in chunks of at most one game minute. It stops for decisions, new tips and visitors, active inspections, police sweeps, danger, a lost auction lead or the start of auction day. The clock continues to charge rent and run every job during the advance.
 
@@ -189,10 +195,12 @@ The noon auction settles before the noon pop-up sale and ends that simulation st
 
 ## Small details and callbacks
 
+The encounter picker uses the saved `hjx_` dates. One-time scenes retire as soon as shown. Stories with an `encore` wait at least 21 days. Each gets one follow-up before the auction, tracked in `hjx_repeat_`. In owner mode these stories can recur at the same interval. The oldest eligible scenes take priority, with unseen ones first. An empty pool gives the crew a quiet hour.
+
 These use ordinary sim time and the existing log and speech bubbles. They don't pause play or roll extra random numbers. `scripts/check-encounters.ts`, `check-gary.ts`, `check-home.ts` and `check-mall.ts` run with the main checks.
 
 - `encounters.ts` remembers the wallet owner and schedules feedback when a parcel sells. The message reflects the crew on shipping day. A wheel left in the fountain comes out on the first fishing cycle after two days. The auction remembers a successful Voice of the Ceiling even after the offerings stop.
 - `gary.ts` shares his walk to work between sound and drawing. He learns the busker's tune on two separate evenings. His Tamagotchi stays with him if he joins. Returning taps and feeding happen on his usual route. His cookies and the auction cake are scenery.
 - `lastShift.ts` supplies scheduled closures to the calendar, clerks and lighting. The last clerk looks back before leaving and does not clock in the next morning. A farewell note stays for a week. Slush records actual foot traffic. The daytime mop and off-duty Gary cannot spot anyone.
-- A Wet Floor Sign stays past expiry while there's a Leaky Bucket directly above it. Each Bat remembers a seat by object ID for each type. An occupied favourite never blocks another choice. The last Bat home tiptoes when the others are asleep. Switching off the lamp changes its glow, leaving the power allocation alone.
+- A Leaky Bucket costs $125 and 10 Parts. It leaves with the store below it, including on a scheduled closure. A Wet Floor Sign stays past expiry while there's a Leaky Bucket directly above it. Each Bat remembers a seat by object ID for each type. An occupied favourite never blocks another choice. The last Bat home tiptoes when the others are asleep. Switching off the lamp changes its glow, leaving the power allocation alone.
 - `homeDetails.ts` tracks the first plywood date, Bandit's stash and the blackout clock. Furniture records the time of its last completed move. A month on the same carpet leaves a mark that fades over four days. Old saves use purchase time if available. They start tracking the first bare board and other unrecorded choices from the next qualifying event.

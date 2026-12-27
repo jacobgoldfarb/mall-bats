@@ -6,7 +6,7 @@ import { nightRisk, watchedSpot } from '../game/security';
 import { awayStatus, energyReading, heatReading } from './format';
 import { AwayBat, SecurityBadge } from './BatStatus';
 import { useState } from 'preact/hooks';
-import { app, refresh } from '../app';
+import { app, refresh, selectBuild } from '../app';
 import { audio } from '../audio/audio';
 import { charmRope, jobBlocked, LIVE_SENSORS, shiftKey, shiftNow } from '../game/crew';
 import { BUILD, JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/defs';
@@ -37,7 +37,7 @@ function startDrag(e: DragEvent, c: Crew) {
     dragGhost.style.cssText = 'position:fixed;left:-1000px;top:0;pointer-events:none';
     document.body.appendChild(dragGhost);
   }
-  const size = portrait.clientWidth * app.uiScale;
+  const size = portrait.getBoundingClientRect().width;
   dragGhost.width = portrait.width;
   dragGhost.height = portrait.height;
   dragGhost.style.width = dragGhost.style.height = `${size}px`;
@@ -51,7 +51,18 @@ function setJob(s: GameState, c: Crew, shift: Shift, job: JobId) {
   refresh();
 }
 
+function cancelJobs(s: GameState, crew: Crew[], shift: Shift) {
+  for (const c of crew) execute(s, { type: 'cancelJob', crewId: c.id, shift });
+  audio.play('click');
+  refresh();
+}
+
+function cancelLabel(c: Crew, once: boolean, shift: Shift) {
+  return once ? `${c.name} returns to ${JOB[routine(c, shift)].name}` : `${c.name} will rest every ${shift}.`;
+}
+
 export function openJobs(crewId: number | null, shift?: Shift, scrollToJob?: JobId) {
+  if (app.view.build || app.view.knock || app.view.demolish) selectBuild(null);
   draggedCrew = null;
   app.jobsCrew = crewId;
   const step = guideStep(app.state!)?.id;
@@ -206,13 +217,16 @@ function BreakerEffects({ s }: { s: GameState }) {
 }
 
 function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; selected: Crew | null; shift: Shift }) {
-  const resting = crew.filter((c) => scheduledJob(s, c, shift) === 'rest').length;
+  const working = crew.filter((c) => scheduledJob(s, c, shift) !== 'rest');
+  const orders = working.filter((c) => scheduledJob(s, c, shift) !== routine(c, shift));
+  const temporary = !!selected && orders.includes(selected);
   return (
     <div class="crew-tray">
       <div class="tray-head">
         <span class="tray-label">
           {!crew.length && 'All Bats away'}
           {selected && `${selected.name} · Heat ${heatReading(selected)}`}
+          {selected && temporary && <span class="routine"> · Regular · {JOB[routine(selected, shift)].name}</span>}
           {crew.length > 1 && (
             <>
               {' '}
@@ -222,16 +236,19 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
           )}
         </span>
         <button class="btn small" disabled={!selected || scheduledJob(s, selected, shift) === 'rest'}
-          onClick={() => selected && setJob(s, selected, shift, 'rest')}
-          title={selected ? `${selected.name} will rest every ${shift}.` : 'Select a Bat'}
+          onClick={() => selected && cancelJobs(s, [selected], shift)}
+          title={selected ? cancelLabel(selected, temporary, shift) : 'Select a Bat'}
         >
-          Clear {shift} job
+          {temporary ? 'Cancel order' : `Clear ${shift} job`}
         </button>
-        <button class="btn small ghost" disabled={resting === crew.length} title={`Available Bats will rest every ${shift}.`}
-          onClick={() => crew.forEach((c) => setJob(s, c, shift, 'rest'))}
-        >
-          Clear all {shift} jobs
-        </button>
+        {orders.length !== 1 && crew.length > 1 && (
+          <button class="btn small ghost" disabled={!working.length}
+            title={orders.length ? 'Back to regular jobs' : `Available Bats will rest every ${shift}.`}
+            onClick={() => cancelJobs(s, orders.length ? orders : working, shift)}
+          >
+            {orders.length ? 'Cancel all orders' : `Clear all ${shift} jobs`}
+          </button>
+        )}
       </div>
       <div class="tray-chips">
         {s.crew.map((c) => {
@@ -360,8 +377,8 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
             draggable
             onDragStart={(ev) => (ev.stopPropagation(), startDrag(ev, c))}
             onDragEnd={() => ((draggedCrew = null), refresh())}
-            onClick={(ev) => (ev.stopPropagation(), setJob(s, c, shift, once ? routine(c, shift) : 'rest'))}
-            title={`Remove ${c.name} from this job`}
+            onClick={(ev) => (ev.stopPropagation(), cancelJobs(s, [c], shift))}
+            title={cancelLabel(c, once, shift)}
           >
             <Portrait look={c.look} sprite={crewSprite(c)} size={22} />
             <span>{c.name}</span>

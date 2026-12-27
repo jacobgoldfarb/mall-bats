@@ -1,6 +1,7 @@
 import { coverInspection, garyCanCover } from './inspect';
 import { knockCeiling, feedTamagotchi, feedBlocked } from './npc';
-import { BUILD, inBuildCatalogue, canRotate, CARPETS, JOB, KIOSK_LEVEL, POPUP_LEVEL, isTipJob, type JobId, type BuildId } from './defs';
+import { BUILD, inBuildCatalogue, canRotate, mirroredRotation, validRotation, type Rotation, CARPETS, JOB, KIOSK_LEVEL, POPUP_LEVEL,
+  isTipJob, type JobId, type BuildId } from './defs';
 import { MAX_PER_SPOT, callOff, callAllHome, planJob, shiftKey, shiftNow } from './crew';
 import { levelOf } from './ops';
 import { orderDay, scheduledJob, routine, setAssignment, type Shift } from './orders';
@@ -14,16 +15,26 @@ import { forkGame } from './serialization';
 import type { Crew, GameState } from './state';
 import type { ChoiceAction } from './choices';
 
+// Older replays supply the horizontal flip directly.
+type Orientation = { rotation?: Rotation; flipped?: boolean };
+
+function requestedRotation(type: BuildId, { rotation, flipped }: Orientation, current: Rotation = 0) {
+  if (rotation !== undefined) return rotation;
+  if (flipped === undefined) return current;
+  return flipped ? mirroredRotation(type) : 0;
+}
+
 type Drag = { tiles: [number, number][] } & (
-  | { type: 'buildArea'; item: 'deck' | 'carpet' | 'foam'; swatch?: number }
+  | { type: 'buildArea'; item: 'deck' | 'carpet' | 'foam'; rotation?: Rotation; swatch?: number }
   | { type: 'demolishArea'; layer: 0 | 1 }
 );
 
 type Single =
   | { type: 'guideAction'; action: 'pan' | 'mall' }
+  | { type: 'cancelJob'; crewId: number; shift: Shift }
   | { type: 'assignJob'; crewId: number; shift: Shift; job: JobId }
-  | { type: 'build'; item: BuildId; x: number; y: number; flipped?: boolean; swatch?: number }
-  | { type: 'move'; objectId: number; x: number; y: number; flipped?: boolean }
+  | ({ type: 'build'; item: BuildId; x: number; y: number; swatch?: number } & Orientation)
+  | ({ type: 'move'; objectId: number; x: number; y: number } & Orientation)
   | { type: 'rotate' | 'upgrade' | 'clearJam' | 'feed'; objectId: number }
   | { type: 'callHome'; crewId: number }
   | { type: 'callAllHome' }
@@ -100,7 +111,7 @@ export function executeDrag(s: GameState, a: Drag) {
   let short = false;
   const count = visitDrag(a.tiles, (x, y) => {
     const error = a.type === 'buildArea'
-      ? apply(s, { type: 'build', item: a.item, swatch: a.swatch, x, y })
+      ? apply(s, { type: 'build', item: a.item, rotation: a.rotation, swatch: a.swatch, x, y })
       : apply(s, { type: 'demolish', layer: a.layer, x, y });
     if (error === 'Not enough cash') short = true;
     if (error && (error !== 'Nothing to remove' || !lastError)) lastError = error;
@@ -154,15 +165,20 @@ function apply(s: GameState, a: Single): string | null {
       if (!o) return 'Unavailable';
       if (a.type === 'upgrade') return upgradeObject(s, o);
       if (a.type === 'clearJam') return o.jammed ? clearJam(s, o) : 'Unavailable';
-      if (a.type === 'rotate') {
-        if (o.haul || !canRotate(o.type)) return 'Unavailable';
-        rotateObject(o);
-        return null;
-      }
+      if (a.type === 'rotate') return rotateObject(o);
       if (o.type !== 'tamagotchi') return 'Unavailable';
       const error = feedBlocked(s, o);
       if (error) return error;
       feedTamagotchi(s, o);
+      return null;
+    }
+    case 'cancelJob': {
+      const c = s.crew.find((c) => c.id === a.crewId);
+      if (!c || c.state === 'away' || (a.shift !== 'night' && a.shift !== 'day')) return 'Unavailable';
+      const job = scheduledJob(s, c, a.shift);
+      if (job === 'rest') return null;
+      // A one-off reserved its old spot. It can return even if a workstation lost power.
+      setAssignment(s, c, a.shift, job === routine(c, a.shift) ? 'rest' : routine(c, a.shift));
       return null;
     }
     case 'assignJob': {
@@ -205,18 +221,19 @@ function apply(s: GameState, a: Single): string | null {
       if (!Number.isInteger(a.x) || !Number.isInteger(a.y)) return 'Out of bounds';
       if (a.type === 'knock') return knockCeiling(s, a.x, a.y);
       if (a.type === 'demolish') return demolishAt(s, a.x, a.y, a.layer);
+      if (a.rotation !== undefined && !validRotation(a.rotation)) return 'Unavailable';
       if (a.type === 'move') {
         const o = s.objects.find((o) => o.id === a.objectId);
         if (!o) return 'Nothing to move';
         const error = moveObject(s, o, a.x, a.y);
-        if (!error && a.flipped !== undefined && canRotate(o.type)) o.flipped = a.flipped;
+        if (!error && canRotate(o.type)) o.rotation = requestedRotation(o.type, a, o.rotation);
         return error;
       }
       if (!Object.hasOwn(BUILD, a.item)) return 'Unknown item';
       const def = BUILD[a.item];
       if (!inBuildCatalogue(s, def) || levelOf(s) < def.level) return 'Unavailable';
       if (a.swatch !== undefined && (!Number.isInteger(a.swatch) || a.swatch < 0 || a.swatch >= CARPETS.length)) return 'Invalid colour';
-      return placeObject(s, a.item, a.x, a.y, a.flipped, a.swatch);
+      return placeObject(s, a.item, a.x, a.y, requestedRotation(a.item, a), a.swatch);
     }
   }
 }

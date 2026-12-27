@@ -114,7 +114,7 @@ What this shows:
 **Noise, smell and complaints**
 - Noise and Smell overlays show what's leaking. Each store has a noise cover and a smell cover, plus a staff sensitivity. All three are in the tooltip and the room blurb.
 - Each room has a complaint bar. A warning comes at 60%, and at 100% the store reports you (+3 Suspicion).
-- Foam and the Soundproof Pod muffle noise. Box Fans clear smell.
+- Foam and Acoustic Panels muffle noise. Box Fans clear smell.
 
 **Inspections**
 - Inspections are announced the day before, with a red zone and a forecast of what they'll find, what will be stashed, and its dollar value.
@@ -170,7 +170,7 @@ What this shows:
 - **Crowds hide noise.** While the mall is open, noise cover is 55–100% of its listed value depending on crowd size. At morning and closing it's only 30%.
 - **Guards hear the ceiling.** A guard walking under ceiling noise of 1.1 or more may stop and listen ("...did that ceiling just creak?"), adding +12 complaint. This can happen at most once every 45 minutes per guard.
 - **Daytime is party time.** Bats with no day job spend the day on the TV, darts or ball pit, right when stores are full and listening. Snorers make noise while sleeping, and most Bats sleep during the day.
-- **Insulation doesn't stack.** Foam and the pod take the best value per tile; they don't add together.
+- **Insulation doesn't stack.** Each tile uses the stronger of Foam and Acoustic Panels.
 - **Smell fades slowly.** About 1.5% per minute, faster near a fan. Only the first hot plate placed does the cooking.
 - **Hot spots aim inspections.** Complaint inspections center on the room's noisiest or smelliest recent tile. Rope drops and siphons count toward that hot spot.
 

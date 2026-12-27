@@ -1,8 +1,10 @@
+import { exposedStash } from './game/homeDetails';
+import { options } from './platform/preferences';
 import { execute, executeDrag } from './game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
-  recordGuideAction, switchLayer, selectSpeed, SPEEDS } from './app';
+  recordGuideAction, switchLayer, selectSpeed, SPEEDS, toggleFollow } from './app';
 import { audio } from './audio/audio';
-import { BUILD, CARPETS } from './game/defs';
+import { BUILD, CARPETS, canRotate, nextRotation } from './game/defs';
 import { openJobs } from './ui/jobs';
 import { openPhone, closePhone } from './ui/panels/LogPanel';
 import { allHome } from './ui/hud';
@@ -44,6 +46,11 @@ export function attachInput(canvas: HTMLCanvasElement) {
       panMoved = 0;
       return;
     }
+    if (app.view.hideUI) {
+      app.view.hideUI = false;
+      refresh();
+      return;
+    }
     const t = app.renderer!.screenToTile(e.clientX, e.clientY);
     if (app.view.build) {
       if (app.view.layer !== buildLayer(app.view.build)) {
@@ -81,8 +88,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
     if (inBounds(t.x, t.y)) {
       const d = getDerived(app.state);
       const obj = (app.view.layer === 1 ? d.objAt : d.floorAt).get(idx(t.x, t.y));
-      selectObject(obj ? obj.id : null);
-      if (obj) audio.play('click');
+      const stash = app.view.layer === 1 && exposedStash(app.state) === idx(t.x, t.y);
+      selectObject(stash ? 'stash' : obj?.id ?? null);
+      if (obj || stash) audio.play('click');
       else {
         const ri = LAYOUT.roomAt[idx(t.x, t.y)];
         if (app.state.rooms[ri]?.complaint >= 15) app.selectedStore = ri;
@@ -141,7 +149,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       return;
     }
     if (moving) {
-      const err = execute(app.state, { type: 'move', objectId: moving.id, flipped: app.view.flip, x: t.x, y: t.y });
+      const err = execute(app.state, { type: 'move', objectId: moving.id, rotation: app.view.rotation, x: t.x, y: t.y });
       if (err) {
         toast(err, 'bad');
         audio.play('bad');
@@ -154,7 +162,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
       if (item === 'deck' || item === 'carpet' || item === 'foam') {
         const tiles = dragTiles(start.x, start.y, t.x, t.y);
         if (!tiles.length) return;
-        const { count, short, error } = executeDrag(app.state, { type: 'buildArea', item, tiles, swatch: app.view.carpet });
+        const { count, short, error } = executeDrag(app.state, { type: 'buildArea', item, tiles, rotation: app.view.rotation,
+          swatch: app.view.carpet });
         if (count) audio.play('build');
         else if (error) {
           toast(error, 'bad');
@@ -162,7 +171,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
         }
         if (count && short) toast('Not enough cash for every tile', 'bad');
       } else {
-        const err = execute(app.state, { type: 'build', item: app.view.build, x: t.x, y: t.y, flipped: app.view.flip });
+        const err = execute(app.state, { type: 'build', item: app.view.build, x: t.x, y: t.y, rotation: app.view.rotation });
         if (err) {
           toast(err, 'bad');
           audio.play('bad');
@@ -208,10 +217,34 @@ export function attachInput(canvas: HTMLCanvasElement) {
       if (['Tab', ' ', 'Backspace'].includes(e.key)) e.preventDefault();
       return;
     }
+    if (app.view.hideUI
+      && !['h', 'home', 'w', 'a', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'tab'].includes(e.key.toLowerCase()))
+    {
+      app.view.hideUI = false;
+      e.preventDefault();
+      refresh();
+      return;
+    }
     if (app.menu === 'none') keys.add(e.key.toLowerCase());
     audio.start();
-    if (['Tab', 'Escape', 'f', 'F', 'o', 'O', '[', ']'].includes(e.key)) app.follow = null;
+    if (app.menu === 'none' && ['Escape', 'o', 'O', '[', ']'].includes(e.key)) app.follow = null;
     switch (e.key) {
+      case 'h':
+      case 'H':
+      case 'Home':
+        e.preventDefault();
+        selectBuild(null);
+        selectObject(null);
+        app.view.overlay = 'none';
+        app.view.xray = false;
+        app.logOpen = app.auctionOpen = app.advancing = false;
+        app.phoneView = null;
+        app.report = undefined;
+        if (e.key === 'Home') {
+          app.view.layer = 1;
+          app.renderer!.frameHome(app.state, app.view.hideUI ? 0 : app.uiScale * app.hudSize / 100);
+        } else app.view.hideUI = !app.view.hideUI;
+        break;
       case 'Tab':
         e.preventDefault();
         app.view.dragStart = null;
@@ -311,19 +344,17 @@ export function attachInput(canvas: HTMLCanvasElement) {
         break;
       case 'f':
       case 'F': {
-        const c = app.state.crew.find((x) => x.id === app.view.selectedCrew);
-        if (c && c.state !== 'away') {
-          app.view.layer = c.layer;
-          app.renderer!.centerOn(c.x, c.y);
-        }
+        const c = app.state.crew.find((x) => x.id === (app.view.selectedCrew ?? app.crewExpanded));
+        if (c && c.state !== 'away') toggleFollow(c);
         break;
       }
       case 'r':
       case 'R': {
         const obj = app.state.objects.find((o) => o.id === app.selectedObj);
         if (app.view.build === 'carpet') app.view.carpet = ((app.view.carpet ?? 0) + 1) % CARPETS.length;
-        else if (app.view.build) app.view.flip = !app.view.flip;
-        else if (obj) execute(app.state, { type: 'rotate', objectId: obj.id });
+        else if (app.view.build) {
+          if (canRotate(app.view.build)) app.view.rotation = nextRotation(app.view.rotation);
+        } else if (obj) execute(app.state, { type: 'rotate', objectId: obj.id });
         break;
       }
       case 'j':
@@ -353,6 +384,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
     }
   });
   window.addEventListener('blur', () => {
+    if (options.pauseOnBlur && app.screen === 'game' && app.menu === 'none' && !app.state?.over) {
+      app.paused = true;
+      app.advancing = false;
+    }
     panning = false;
     canvas.style.cursor = '';
     app.view.dragStart = null;

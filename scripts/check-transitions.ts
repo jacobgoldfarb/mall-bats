@@ -5,7 +5,7 @@ import { execute, offered } from '../src/game/commands';
 import { clearSave, loadGame, saveGame, saveOnExit } from '../src/platform/saves';
 import { addCrew, agentNode, callAllHome, callOff, crewCaught, goTo, heatTick, jobBlocked, jobTarget, makeCandidate, planJob, shiftKey,
   startFlee, updateCrew } from '../src/game/crew';
-import { BUILD, JOB, unlocksAt, type BuildId } from '../src/game/defs';
+import { BUILD, JOB, levelInfo, unlocksAt, type BuildId } from '../src/game/defs';
 import { leaseTenant, resolveAuction } from '../src/game/ending';
 import { closeStore, resolveModal, rollNightScore, runScript } from '../src/game/events';
 import { revealInspection, scheduleInspection, sweepCrew } from '../src/game/inspect';
@@ -50,9 +50,9 @@ function furniturePacing() {
   }
   assert.deepEqual([1, 2, 3, 4, 5, 6].map(homeAt), [
     ['sleeping_bag', 'crate', 'lamp'],
-    ['bean_bag'],
-    ['futon'],
-    ['card_table'],
+    [],
+    ['lava_lamp', 'bean_bag'],
+    ['futon', 'card_table'],
     ['tv'],
     ['bunk', 'heater'],
   ]);
@@ -72,14 +72,22 @@ function furniturePacing() {
   loaded.totalEarned = 4200;
   assert.equal(execute(loaded, tv), null);
 
-  for (const [item, day, hour] of [['lava_lamp', 30, 9], ['xmas', 48, 12]] as const) {
-    const s = fixture(day, hour * 60 - 1);
+  for (const [item, level] of [['lava_lamp', 3], ['bean_bag', 3], ['futon', 4]] as const) {
+    const s = fixture(22);
     row(s, 10);
+    s.totalEarned = levelInfo(s, level).earned - 1;
     const order = { type: 'build', item, x: 10, y: 3 } as const;
-    assert.equal(execute(s, order), 'Unavailable');
-    s.time++;
-    assert.equal(execute(s, order), null);
+    assert.equal(execute(s, order), 'Unavailable', item);
+    s.totalEarned++;
+    assert.equal(execute(s, order), null, item);
   }
+
+  const santa = fixture(48, 12 * 60 - 1);
+  row(santa, 10);
+  const lights = { type: 'build', item: 'xmas', x: 10, y: 3 } as const;
+  assert.equal(execute(santa, lights), 'Unavailable');
+  santa.time++;
+  assert.equal(execute(santa, lights), null);
 }
 
 function campaignPacing() {
@@ -88,6 +96,11 @@ function campaignPacing() {
   assert.equal(campaignDay(opening), 0);
   assert.equal(opening.lastDay, 14);
   const current = deserializeGame(serializeGame(opening))!;
+  const firstId = opening.nextId;
+  const entries = opening.log.length;
+  earn(opening, levelInfo(opening, 6).earned);
+  assert.equal(opening.log.length - entries, 5, 'one entry per level without extra warnings');
+  assert.equal(opening.nextId, firstId + 8, 'retiring three warnings preserves later IDs in replays');
   assert.equal(current.campaignVersion, 2);
   current.modals = [];
   runScript(current, 16, 11);
@@ -281,6 +294,20 @@ function winningSave() {
   clearSave(2);
 }
 
+function holidayVisits() {
+  const s = fixture(70, 9 * 60);
+  runScript(s, 70, 9);
+  const visits = s.inspections.filter((i) => i.kind === 'pest');
+  assert.equal(visits.length, 3);
+  for (const visit of visits) {
+    const page = s.pager!.find((p) => p.id === visit.pageId)!;
+    assert.match(page.text, /pest control/i);
+    assert(page.text.includes(L.rooms[visit.room].name));
+    assert(page.text.includes(formatDate(dayOf(visit.at)).slice(0, -6)));
+    assert.doesNotMatch(page.text, /holiday schedule/i);
+  }
+}
+
 function popupBills() {
   const s = fixture(35, 479.5); // Friday, November 5
   const room = L.roomIndex.blockbusted;
@@ -299,7 +326,7 @@ function popupBills() {
   assert.match(s.radio?.maintenance?.text ?? '', /electrician to Santa's Surplus/);
   assert(s.log.some((l) => l.text.includes("flagged the bill at Santa's Surplus")));
   const visit = s.inspections.find((i) => i.kind === 'power' && i.room === room)!;
-  assert.match(s.pager?.find((p) => p.id === visit.pageId)?.text ?? '', /Electrician above Santa's Surplus/);
+  assert.match(s.pager?.find((p) => p.id === visit.pageId)?.text ?? '', /electrician.*Santa's Surplus.*\d+% of budget/);
   revealInspection(s, visit);
   assert(s.log.some((l) => l.text.includes("power splice above Santa's Surplus")));
 }
@@ -614,6 +641,7 @@ export function checkTransitions() {
   calendar();
   auctionHistory();
   winningSave();
+  holidayVisits();
   popupBills();
   storesAndStorage();
   routes();

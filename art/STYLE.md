@@ -103,10 +103,12 @@ npm run art:generate -- --animate char.crew.emo=<character-id>   # add the walk 
 ```
 
 - New asset: add an entry to `art/assets.ts`, generate, pick, build. The renderer looks sprites up by id, so `fixture.<kind>.<roomId>` overrides `fixture.<kind>` for one store, and `build.<type>` covers ceiling buildables.
-- `art/raw/<id>/` holds every candidate plus a JSON with its prompt and seed. `art/selections.json` holds picks: a number, an array for variants, or `{ "pick": 2, "flip": true }` to mirror a sprite.
+- `art/raw/<id>/` holds the original PNGs. Generated candidates include their prompt and seed. For hand-drawn props at native size, use `detail` in `art/assets.ts`. That marks them `handDrawn` so `art:generate` skips them. Keep the normal selection and build steps.
+- `art/selections.json` holds a number for one pick, an array for variants, or `{ "pick": 2, "flip": true }` to mirror a sprite. Keep `fixture.cctv` in order from front through right to back. `drawCameras` mirrors those views for the other side.
+- For four-way furniture, save the chosen half-turn as `art/raw/build.<id>/<pick>.rear.png` beside its front. Use the shipped front and its mirror as references in PixelLab's rotation tool. Check the diagonal by eye, especially the pillow end on beds. The rear should already match the selected front's flip. The art build snaps it to the palette and fits it to the same bounds and anchor. To preserve transparent padding, supply the exact shipped front dimensions. Each occupied bed and colour variant has its own pick.
 - The review page flags candidates that touch the canvas edge as **clipped**. Give that asset a bigger `canvas` and regenerate rather than picking it.
 - Concurrency: PixelLab caps concurrent jobs per account. The client retries 429s and animates two directions at a time so several characters can run side by side. `PIXELLAB_MAX_JOBS` limits in-flight image jobs per process.
-- Generation is never part of the game build. `src/assets/sprites` is the committed, shippable output. Anything without a sprite falls back to its procedural drawing, so art can land incrementally.
+- Generation is separate from the game build. Commit the shippable output in `src/assets/sprites` with its manifest. Check small props at 1× in daylight and at night. Missing detail sprites can disappear entirely.
 
 ## Review checklist
 

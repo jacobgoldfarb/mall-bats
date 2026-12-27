@@ -1,3 +1,5 @@
+import { exposedStash } from './game/homeDetails';
+import { options, preference } from './platform/preferences';
 import { runtime } from './game/engine/runtime';
 import { inject } from '@vercel/analytics';
 import { render } from 'preact';
@@ -7,7 +9,8 @@ import { app, ceilingInspection, currentSpeed, followBat, selectBuild, selectObj
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
 import { newGame } from './game/create';
-import { firstEmptySlot, loadGame, saveGame } from './platform/saves';
+import { firstEmptySlot, loadGame, saveGame, slotChanged } from './platform/saves';
+import { showSaveError } from './ui/saves';
 import { auctionBid, ACHIEVEMENTS, clearFeedback } from './game/ops';
 import { placeObject, tick } from './game/sim';
 import { closeCall } from './game/security';
@@ -34,7 +37,12 @@ if (location.protocol === 'https:') {
   document.head.append(umami);
 }
 
-await Promise.all([loadSprites(), document.fonts.load(`600 10px ${BODY_FONT}`), document.fonts.load(`20px ${DISPLAY_FONT}`)]);
+document.documentElement.style.setProperty('--menu-scale', String(app.hudSize / 100));
+document.documentElement.classList.toggle('low-motion', !options.effects);
+await Promise.all([
+  loadSprites(),
+  Promise.allSettled([document.fonts.load(`600 10px ${BODY_FONT}`), document.fonts.load(`20px ${DISPLAY_FONT}`)]),
+]);
 const canvas = document.getElementById('world') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
 app.renderer = renderer;
@@ -43,13 +51,14 @@ if (import.meta.env.DEV) Object.assign(window, { __app: app, __dev: { newGame, p
 import.meta.hot?.dispose(() => location.reload());
 if (__DEV_TOOLS__) import('./dev/mount').then((m) => m.mountDevTools());
 
-const savedAudio = localStorage.getItem('dropceiling.audio');
+const savedAudio = preference('audio');
 if (savedAudio) {
   try {
-    Object.assign(audio.volume, JSON.parse(savedAudio));
-  } catch {
-    localStorage.removeItem('dropceiling.audio');
-  }
+    const saved = JSON.parse(savedAudio);
+    for (const channel of ['master', 'music', 'sfx'] as const) {
+      if (Number.isFinite(saved[channel])) audio.volume[channel] = Math.min(1, Math.max(0, saved[channel]));
+    }
+  } catch {}
 }
 
 function makeDemo() {
@@ -78,14 +87,6 @@ function makeDemo() {
 }
 
 function watchNight(s: GameState, now: number) {
-  const phase = phaseAt(s.time);
-  const night = phase === 'night';
-  const bat = s.crew[0];
-  if (night && bat?.layer === 0 && bat.state === 'toWork' && !s.flags.firstTrip && !s.flags.firstHaul) {
-    s.flags.firstTrip = 1;
-    if (s.objective === 2 && !s.flags.auctionKnown && !app.view.build && !app.view.dragStart && !app.view.demolish && !app.view.knock
-      && app.selectedObj === null) followBat(bat);
-  }
   const danger = closeCall(s);
   app.closeCall = danger?.id ?? null;
   if (danger?.state !== 'fleeing') app.slowUntil = 0;
@@ -106,8 +107,25 @@ function isRunning(s: GameState) {
 
 function cameraIsFree(s: GameState) {
   const { build, demolish, knock, dragStart } = app.view;
+  if (app.view.hideUI || app.selectedStore !== undefined || app.view.overlay !== 'none' || app.view.xray) return false;
   if (build || demolish || knock || dragStart || app.selectedObj !== null || app.follow !== null) return false;
   return !s.modals.length && !app.report && !app.auctionOpen && !app.phoneView && !app.logOpen;
+}
+
+function updateFollow(s: GameState, dt: number) {
+  const target = app.follow;
+  if (!target) return;
+  const c = s.crew.find((b) => b.id === target.crewId);
+  if (!c || c.state === 'away') {
+    app.follow = null;
+    return;
+  }
+  app.view.layer = c.layer;
+  if (target.mode === 'trip' && c.layer === 1) app.follow = null;
+  const p = renderer.worldToScreen(c.x, c.y);
+  const smooth = 1 - Math.exp(-9 * dt);
+  renderer.cam.x += (innerWidth / 2 - p.x) * smooth;
+  renderer.cam.y += (innerHeight / 2 - p.y) * smooth;
 }
 
 function frame(now: number) {
@@ -124,9 +142,10 @@ function frame(now: number) {
     tick(app.demo, dt * MINUTES_PER_SECOND * 2);
     app.demo.suspicion = 0;
     renderer.cam.zoom = 1.15;
-    renderer.centerOn(24 + Math.sin(titleT * 0.05) * 9, 8 + Math.cos(titleT * 0.04) * 3);
-    renderer.draw(app.demo, { ...app.view, layer: Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null, demolish: false,
-      knock: false, overlay: 'none', selectedCrew: null }, now / 33, true);
+    if (options.effects) renderer.centerOn(24 + Math.sin(titleT * 0.05) * 9, 8 + Math.cos(titleT * 0.04) * 3);
+    else renderer.centerOn(24, 10);
+    renderer.draw(app.demo, { ...app.view, layer: !options.effects || Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null,
+      demolish: false, knock: false, overlay: 'none', selectedCrew: null }, now / 33, true, options.effects);
     clearFeedback(app.demo);
   } else if (app.state) {
     const s = app.state;
@@ -136,7 +155,8 @@ function frame(now: number) {
     const running = isRunning(s);
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
     if (running) {
-      const firstPay = s.flags.firstPay;
+      const solo = s.crew.length === 1 ? s.crew[0] : undefined;
+      const upstairs = solo?.layer === 1;
       const previousInspection = ceilingInspection(s);
       if (app.advancing) {
         const tip = s.score;
@@ -175,14 +195,12 @@ function frame(now: number) {
         watchNight(s, now);
       }
       const visit = ceilingInspection(s);
-      if (visit && visit !== previousInspection && !panning && cameraIsFree(s)) {
+      if (options.autoCamera && visit && visit !== previousInspection && !panning && cameraIsFree(s)) {
         app.view.layer = 1;
         renderer.centerOn(visit.x + 0.5, visit.y + 0.5);
       }
-      if (!firstPay && s.flags.firstPay) {
-        const name = s.crew.find((c) => c.id === s.flags.firstPayBat)?.name ?? s.playerName;
-        toast(`First night pay · ${name} put $${s.flags.firstPay} in the stash.`, 'good', 4200);
-      }
+      if (options.autoCamera && upstairs && solo?.layer === 0 && solo.state === 'toWork' && phaseAt(s.time) === 'night'
+        && app.view.layer === 1 && !visit && !panning && !app.advancing && cameraIsFree(s)) followBat(solo, 'trip');
       animationClock += (dt * 1000) / 33;
     }
     if (app.view.selectedCrew !== null && !s.crew.some((c) => c.id === app.view.selectedCrew && c.state !== 'away')) {
@@ -191,23 +209,15 @@ function frame(now: number) {
     if (app.crewExpanded !== null && !s.crew.some((c) => c.id === app.crewExpanded && c.state !== 'away')) {
       app.crewExpanded = null;
     }
-    if (app.follow !== null) {
-      const c = s.crew.find((b) => b.id === app.follow);
-      if (!c || c.state === 'away' || c.layer === 1 || app.view.layer !== 0 || app.view.build) {
-        if (c?.layer === 1 && app.view.layer === 0) app.view.layer = 1;
-        app.follow = null;
-      } else {
-        const p = renderer.worldToScreen(c.x, c.y);
-        const smooth = 1 - Math.exp(-9 * dt);
-        renderer.cam.x += (innerWidth / 2 - p.x) * smooth;
-        renderer.cam.y += (innerHeight / 2 - p.y) * smooth;
-      }
-    }
+    updateFollow(s, dt);
     // An inspection or expiry can remove an object while its tool is open.
     if (app.view.moving !== null && !s.objects.some((o) => o.id === app.view.moving)) selectBuild(null);
-    if (app.selectedObj !== null && !s.objects.some((o) => o.id === app.selectedObj)) selectObject(null);
+    if (app.selectedObj === 'stash') {
+      if (app.view.layer !== 1 || app.view.build || app.view.demolish || app.view.knock || exposedStash(s) === undefined)
+        selectObject(null);
+    } else if (app.selectedObj !== null && !s.objects.some((o) => o.id === app.selectedObj)) selectObject(null);
     renderer.clampCamera();
-    renderer.draw(s, app.view, animationClock, isRunning(s));
+    renderer.draw(s, app.view, animationClock, isRunning(s), options.effects);
 
     if (feedback.incomingTextId != null) {
       app.phoneBuzz = { id: feedback.incomingTextId, until: now + 4700 };
@@ -236,7 +246,7 @@ function frame(now: number) {
     audio.setScene(gameScene(s, app.view.layer === 1), paused);
     if (!paused) audio.environment(s, renderer, animationClock);
     if (s.lastDay !== startDay && !s.over && !saveGame(s, app.slot)) {
-      toast("Couldn't autosave. Storage is full.", 'bad', 4500);
+      showSaveError();
     }
   }
   requestAnimationFrame(frame);
@@ -253,11 +263,15 @@ window.addEventListener('resize', () => {
   applyUiScale();
 });
 applyUiScale();
+window.addEventListener('storage', () => {
+  if (app.state && slotChanged(app.state, app.slot)) showSaveError();
+});
 window.addEventListener('beforeunload', () => {
   if (app.state && !app.state.over) saveGame(app.state, app.slot);
 });
 
 render(<App />, document.getElementById('ui')!);
+document.getElementById('startup')?.remove();
 renderer.centerOn(LAYOUT.hatch.x, LAYOUT.hatch.y);
 const preview = new URLSearchParams(location.search).get('try');
 if ((import.meta.env.DEV || import.meta.env.VITE_KINGDOM_PREVIEW === '1')

@@ -16,6 +16,15 @@ function closureDay(s: GameState, room: number) {
   return id === 'samgroovy' ? samClosureDay(s) : closeDays[id];
 }
 
+export function clearanceSign(s: GameState, room: number) {
+  const day = closureDay(s, room);
+  const r = s.rooms[room];
+  if (!day || r.popup || r.vacant || r.tenant) return null;
+  const days = day - dayOf(s.time);
+  if (days === 1) return 'LAST DAY';
+  return days === 2 || days === 3 ? 'CLOSING SALE' : null;
+}
+
 export const cleanupMinutes = (room: number) => (LAYOUT.rooms[room].kind === 'food' ? 42 : 24) + room % 17;
 
 export function lightsOutForGood(s: GameState, room: number) {

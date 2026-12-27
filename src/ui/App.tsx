@@ -1,9 +1,11 @@
+import { options, rememberPreference } from '../platform/preferences';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import soundCredits from '../audio/credits.txt?raw';
 import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import { newGame } from '../game/create';
-import { saveOnExit, firstEmptySlot, hasSave, latestSlot, listSlots, loadGame, saveGame } from '../platform/saves';
+import { saveOnExit, firstEmptySlot, latestSlot, listSlots, loadGame, saveGame, replaceSave, slotContents,
+  trackSave } from '../platform/saves';
 import { PLAYER_BODIES } from '../game/defs';
 import { execute } from '../game/commands';
 import { ACHIEVEMENTS, clearFeedback } from '../game/ops';
@@ -11,15 +13,17 @@ import type { Difficulty, GameState } from '../game/state';
 import { LAYOUT } from '../game/layout';
 import { Badge, Scene } from './art';
 import { Ending } from './ending';
+import { CrewPhoto } from './CrewPhoto';
 import { Help } from './help';
 import { Portrait } from './widgets';
 import { JobsMenu } from './jobs';
-import { DIFFICULTIES, SlotCard, LoadMenu } from './saves';
+import { DIFFICULTIES, SlotCard, LoadMenu, SaveProblem, showSaveError, exportSave } from './saves';
 import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject,
-  Toasts, Tooltip, TopBar } from './hud';
+  StashCard, Toasts, Tooltip, TopBar } from './hud';
 
 export function startGame(s: GameState, slot = app.slot) {
-  clearFeedback(s);
+  trackSave(s, slot);
+  clearFeedback(s, { keepAchievements: true });
   resetView();
   app.state = s;
   app.phoneView = null;
@@ -43,10 +47,11 @@ export function startGame(s: GameState, slot = app.slot) {
 }
 
 function quitToTitle(menu: 'none' | 'newgame' = 'none') {
-  if (app.state && !saveOnExit(app.state, app.slot)) {
-    toast("Couldn't save. Free up storage and try again.", 'bad', 4500);
-    return;
-  }
+  if (app.state && !saveOnExit(app.state, app.slot)) return showSaveError();
+  returnToTitle(menu);
+}
+
+function returnToTitle(menu: 'none' | 'newgame' = 'none') {
   resetView();
   app.toasts = [];
   app.screen = 'title';
@@ -70,7 +75,9 @@ export function App() {
   const s = app.state!;
   return (
     <>
-      <div class="hud" style={{ zoom: app.hudSize / 100 }} inert={app.menu !== 'none' || !!s.over || s.modals.length > 0}>
+      <div class="hud" hidden={app.view.hideUI && app.menu === 'none' && !s.modals.length && !s.over} style={{ zoom: app.hudSize / 100 }}
+        inert={app.menu !== 'none' || !!s.over || s.modals.length > 0}
+      >
         <TopBar s={s} />
         <div class="center-stack">
           {app.advancing && (
@@ -78,7 +85,7 @@ export function App() {
               32× · Stop<kbd>Space</kbd>
             </button>
           )}
-          <ObjectiveCard s={s} />
+          {app.selectedObj === 'stash' ? <StashCard /> : <ObjectiveCard s={s} />}
           <MallNotices s={s} />
           <NightWatch s={s} />
           {app.paused && !s.modals.length && app.menu === 'none' && (
@@ -102,7 +109,7 @@ export function App() {
           s={s}
           onKeepPlaying={() => {
             execute(s, { type: 'keepPlaying' });
-            if (!saveGame(s, app.slot)) toast("Couldn't save. Free up storage and try again.", 'bad', 4500);
+            if (!saveGame(s, app.slot)) showSaveError();
             app.paused = false;
             refresh();
           }}
@@ -111,6 +118,7 @@ export function App() {
         />
       )}
       {app.menu === 'pause' && <PauseMenu s={s} />}
+      {app.menu === 'saveError' && <SaveProblem s={s} onDiscard={() => returnToTitle()} />}
       {app.menu === 'settings' && <Settings />}
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
@@ -143,17 +151,6 @@ function Title() {
               Continue
             </button>
           )}
-          {hasSave() && (
-            <button
-              class="btn big ghost"
-              onClick={() => {
-                app.menu = 'load';
-                refresh();
-              }}
-            >
-              Load Game
-            </button>
-          )}
           <button
             class={latest ? 'btn big ghost' : 'btn big'}
             onClick={() => {
@@ -162,6 +159,15 @@ function Title() {
             }}
           >
             New Game
+          </button>
+          <button
+            class="btn big ghost"
+            onClick={() => {
+              app.menu = 'load';
+              refresh();
+            }}
+          >
+            Load Game
           </button>
           <button class="btn big ghost" onClick={() => ((app.menu = 'help'), refresh())}>
             How to Play
@@ -196,6 +202,7 @@ function NewGame() {
   const [diff, setDiff] = useState<Difficulty>('normal');
   const slots = listSlots();
   const [slot, setSlot] = useState(firstEmptySlot);
+  const [expected, setExpected] = useState<string | null | undefined>(null);
   const taken = slot === null ? null : slots[slot - 1];
   const pickBody = (next: PlayerBody) => {
     if (PLAYER_BODIES.some((b) => b.name === name.trim())) setName(next.name);
@@ -231,10 +238,15 @@ function NewGame() {
         <div class="field slot-field">
           <span>Save slot</span>
           <div class="slots compact">
-            {slots.map((info, i) => <SlotCard slot={i + 1} info={info} on={slot === i + 1} onClick={() => setSlot(i + 1)} />)}
+            {slots.map((info, i) => (
+              <SlotCard slot={i + 1} info={info} on={slot === i + 1} onClick={() => {
+                setSlot(i + 1);
+                setExpected(slotContents(i + 1));
+              }} />
+            ))}
           </div>
           <small class="slot-warn">
-            {slot === null ? 'Choose a save to replace.' : taken ? `Starting here erases ${taken.name}'s game.` : '\u00a0'}
+            {slot === null ? 'Choose a save to replace.' : taken ? `Starting here replaces ${taken.name}'s game.` : '\u00a0'}
           </small>
         </div>
         <div class="modal-choices">
@@ -247,14 +259,20 @@ function NewGame() {
             onClick={() => {
               if (slot === null) return;
               const s = newGame({ name: name.trim() || body.name, sprite: body.sprite }, diff);
-              if (!saveGame(s, slot)) {
-                toast("Couldn't save. Try another slot or free up storage.", 'bad', 4500);
+              if (!replaceSave(s, slot, expected)) {
+                const changed = slotContents(slot);
+                if (changed !== undefined && changed !== expected) {
+                  setSlot(null);
+                  toast('That slot changed. Choose a save slot.', 'bad', 4500);
+                  return;
+                }
+                toast("Couldn't save. Check storage space and permissions.", 'bad', 4500);
                 return;
               }
               startGame(s, slot);
             }}
           >
-            {taken ? 'Erase and start' : 'Start'}
+            {taken ? 'Replace and start' : 'Start'}
           </button>
         </div>
       </div>
@@ -278,11 +296,12 @@ function PauseMenu({ s }: { s: GameState }) {
             onClick={() => {
               app.menu = 'none';
               if (saveGame(s, app.slot)) toast(`Saved to Slot ${app.slot}`, 'good', 2000);
-              else toast("Couldn't save. Storage is full.", 'bad', 3500);
+              else showSaveError();
             }}
           >
             Save
           </button>
+          <button class="btn big ghost" onClick={() => exportSave(s)}>Export save</button>
           <button class="btn big ghost" onClick={() => quitToTitle()}>
             Save & Quit to Title
           </button>
@@ -291,7 +310,7 @@ function PauseMenu({ s }: { s: GameState }) {
               class="btn big ghost"
               onClick={() => {
                 if (saveGame(s, app.slot)) window.desktop!.quit();
-                else toast("Couldn't save. Free up storage and try again.", 'bad', 4500);
+                else showSaveError();
               }}
             >
               Save & Quit Game
@@ -301,6 +320,7 @@ function PauseMenu({ s }: { s: GameState }) {
         <div class="menu-links">
           <button onClick={() => ((app.menu = 'help'), refresh())}>How to Play</button>
           <button onClick={() => ((app.menu = 'settings'), refresh())}>Settings</button>
+          <CrewPhoto s={s} />
         </div>
         <details class="pause-achievements">
           <summary>Achievements ({earned}/{achievements.length})</summary>
@@ -319,7 +339,8 @@ function PauseMenu({ s }: { s: GameState }) {
 
 function setHudSize(size: number) {
   app.hudSize = size;
-  localStorage.setItem('dropceiling.hudSize', String(size));
+  rememberPreference('hudSize', String(size));
+  document.documentElement.style.setProperty('--menu-scale', String(size / 100));
   refresh();
 }
 
@@ -364,6 +385,17 @@ function Credits() {
 
 function Settings() {
   const v = audio.volume;
+  const option = (key: keyof typeof options, label: string) => (
+    <label class="option">
+      <input type="checkbox" checked={options[key]} onChange={(e) => {
+        options[key] = e.currentTarget.checked;
+        rememberPreference(key, String(options[key]));
+        document.documentElement.classList.toggle('low-motion', !options.effects);
+        refresh();
+      }} />
+      {label}
+    </label>
+  );
   const slider = (label: string, key: keyof typeof v) => (
     <label class="field">
       <span>{label}</span>
@@ -376,7 +408,7 @@ function Settings() {
         onInput={(e) => {
           v[key] = Number((e.target as HTMLInputElement).value);
           audio.applyVolume();
-          localStorage.setItem('dropceiling.audio', JSON.stringify(v));
+          rememberPreference('audio', JSON.stringify(v));
           refresh();
         }}
       />
@@ -389,9 +421,9 @@ function Settings() {
         <div class="hud-size">
           <label class="field">
             <span>
-              HUD size <b>{app.hudSize}%</b>
+              Interface size <b>{app.hudSize}%</b>
             </span>
-            <input type="range" aria-label="HUD size" aria-valuetext={app.hudSize + '%'} min={HUD_SIZE.min} max={HUD_SIZE.max}
+            <input type="range" aria-label="Interface size" aria-valuetext={app.hudSize + '%'} min={HUD_SIZE.min} max={HUD_SIZE.max}
               step={HUD_SIZE.step} value={app.hudSize} onInput={(e) => setHudSize(e.currentTarget.valueAsNumber)}
             />
           </label>
@@ -402,6 +434,11 @@ function Settings() {
         {slider('Master volume', 'master')}
         {slider('Muzak', 'music')}
         {slider('Sound effects', 'sfx')}
+        <div class="options">
+          {option('pauseOnBlur', 'Pause when I switch windows')}
+          {option('autoCamera', 'Follow solo night trips and inspections')}
+          {option('effects', 'Screen effects')}
+        </div>
         {window.desktop && (
           <button class="btn" onClick={() => window.desktop!.toggleFullscreen()}>
             Toggle fullscreen

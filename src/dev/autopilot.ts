@@ -1,7 +1,7 @@
 import { execute, offered, staffing } from '../game/commands';
 // Dev-only autopilot: plays the game in a given style so you can reach realistic states fast.
 // 'good' follows the same plan as scripts/bot.ts (the balance bot).
-import { BUILD, BUILDS, JOB, inBuildCatalogue, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
+import { BUILD, BUILDS, JOB, inBuildCatalogue, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId, type Rotation } from '../game/defs';
 import { bedCapacity, HEAT_WANTED, jobBlocked, jobUnavailable, shiftNow } from '../game/crew';
 import { FOOD_CHOICES, recruitBlocked } from '../game/events';
 import { N, W, idx, inBounds } from '../game/layout';
@@ -321,7 +321,7 @@ function placeAnywhere(s: GameState, type: BuildId, tries: number): boolean {
     const t = floor ? idx(1 + Math.floor(Math.random() * (W - 2)), 4 + Math.floor(Math.random() * 18)) : pick(tiles);
     const x = t % W;
     const y = Math.floor(t / W);
-    if (execute(s, { type: 'build', item: type, x, y, flipped: chance(0.5) }) === null) return true;
+    if (execute(s, { type: 'build', item: type, x, y, rotation: pick<Rotation>([0, 1, 2, 3]) }) === null) return true;
   }
   return false;
 }

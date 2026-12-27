@@ -2,8 +2,8 @@ import { BUILD } from '../defs';
 import { LAYOUT, W, idx, inBounds } from '../layout';
 import { sfx } from '../ops';
 import type { GameState, Inspection, Placed } from '../state';
-import { getDerived } from '../world';
-import { INSPECTORS } from './types';
+import { foodStorage, getDerived } from '../world';
+import { INSPECTORS, signCovers } from './types';
 import { activeDale, distance, searchTiles, inBeam } from './search';
 
 export interface InspectionForecast {
@@ -105,15 +105,14 @@ export function forecastInspection(s: GameState, ins: Inspection): InspectionFor
   const { visible, trails, priority } = searchTiles(s, ins);
   const base = { visible, trails, exposed: [], haulers: [], confiscated: [], stashed: [], decoy: null, sign: null, deckTiles: [], crewHome,
     value: 0, splits: false };
-  const sign = !rule.respectsSign
-    ? undefined
-    : d.signs.find((o) => Math.max(Math.abs(o.x - ins.x), Math.abs(o.y - ins.y)) <= BUILD[o.type].deterRadius!);
+  const sign = d.signs.find((o) => signCovers(ins, o.x, o.y, BUILD[o.type].deterRadius!));
   const witnessed = !!(ins.findings?.length || ins.seen?.length);
   if (sign && !witnessed) return { ...base, verdict: 'sign', sign };
 
   const inside = s.objects.filter((o) => !BUILD[o.type].floor && visible.has(idx(o.x, o.y)));
   const rank = (o: Placed) => o === priority ? -1 : distance(ins, o);
-  const found = inside.filter((o) => rule.evidence(o, s)).sort((a, b) => rank(a) - rank(b));
+  const storage = foodStorage(s);
+  const found = inside.filter((o) => rule.evidence(o, o === storage)).sort((a, b) => rank(a) - rank(b));
   const available = ins.pack ? helpers.filter((c) => c.energy >= HAUL_ENERGY).sort((a, b) => b.energy - a.energy) : [];
   const carried = found.filter((o) => !BUILD[o.type].portable && !BUILD[o.type].drop && o.type !== 'splice')
     .sort((a, b) => BUILD[b.type].cost - BUILD[a.type].cost).slice(0, available.length);

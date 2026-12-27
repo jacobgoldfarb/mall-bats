@@ -1,5 +1,6 @@
-import { BUILD, type BuildId } from '../game/defs';
+import { BUILD, type BuildId, type Rotation } from '../game/defs';
 import type { GameState, Placed } from '../game/state';
+import { furnitureSeed, furnitureView } from './placement';
 import { appliance } from './homeDetails';
 import { LAYOUT, type Fixture } from '../game/layout';
 import type { Stock } from './departments';
@@ -41,11 +42,7 @@ function fixtureSprite(f: Fixture, stock: Stock): string | null {
 }
 
 export function dryFountain(ctx: Ctx, x: number, y: number) {
-  box(ctx, x + 0.05, y + 0.05, 1.9, 1.9, 9, '#cfc6b4', 0, { top: '#f4e4c8' });
-  box(ctx, x + 0.2, y + 0.2, 1.6, 1.6, 1, '#81796c', 8, { top: '#81796c' });
-  box(ctx, x + 0.34, y + 0.34, 1.46, 1.46, 1, '#ada89d', 8);
-  box(ctx, x + 0.82, y + 0.82, 0.36, 0.36, 24, '#e8e0cf', 9);
-  ellipse(ctx, isoX(x + 1, y + 1), isoY(x + 1, y + 1, 34), 10, 5, '#d8cfbe');
+  drawPropSprite(ctx, 'fixture.dry', x, y, { w: 2, d: 2 });
   drawPropSprite(ctx, 'build.wet_floor', x + 1.15, y + 0.36, { z: 9 });
 }
 
@@ -412,12 +409,11 @@ function bucketLeak(ctx: Ctx, px: number, py: number, t: number) {
 
 type Glow = (color: string, z: number, r?: number, dx?: number) => void;
 
-function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: number, powered: boolean, inUse: boolean, glow: Glow,
-  alert: boolean)
-{
+function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: number, opts: FurnitureOptions, glow: Glow, rear: boolean) {
+  const { powered, inUse, alert } = opts;
   switch (type) {
     case 'drip_bucket':
-      bucketLeak(ctx, cx(x, y), cy(x, y), t);
+      if (!rear) bucketLeak(ctx, cx(x, y), cy(x, y), t);
       return;
     case 'siphon':
       if (alert && Math.sin(t * 2.4 + x) > 0) glow('#ff2d55', 18, 5);
@@ -435,22 +431,26 @@ function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: numb
       }
       return;
     case 'tv':
-      if (inUse) glow('#7aaaff', 14, 18);
+      if (!rear && inUse) glow('#7aaaff', 14, 18);
       return;
     case 'lamp':
-      return glow('#ffe0a0', 15, 10);
+      if (!rear) glow('#ffe0a0', 15, 7, -5);
+      return;
     case 'lava_lamp':
       return glow('#ff4fd0', 13, 12);
     case 'pc':
-      return glow('#5aff8a', 21, 6, -3);
+      if (!rear) glow('#5aff8a', 21, 6, -3);
+      return;
     case 'xmas':
       return glow('#ff7a7a', 16, 14);
     case 'disco_ball':
       return glow('#d2e1ff', 22, 18);
     case 'heater':
-      return glow('#ff6a1a', 8, 12);
+      if (!rear) glow('#ff6a1a', 8, 12);
+      return;
     case 'arcade':
-      return glow('#ff2bd6', 30, 16);
+      if (!rear) glow('#ff2bd6', 30, 16);
+      return;
     case 'throne':
       return glow('#ffd700', 24, 20);
     case 'hot_tub':
@@ -468,23 +468,33 @@ export function drawFloorSleeper(ctx: Ctx, x: number, y: number) {
   return !!drawPropSprite(ctx, 'build.floor_sleeper', x - 0.5, y - 0.5);
 }
 
-export function drawBuildable(
-  ctx: Ctx,
-  type: BuildId,
-  x: number,
-  y: number,
-  t: number,
-  opts: { powered: boolean; inUse: boolean; alpha?: number; flip?: boolean; alert?: boolean; sleepers?: number; upgraded?: boolean;
-    portraitSprite?: string; home?: { s: GameState; o: Placed } },
-) {
-  if (opts.flip) {
+interface FurnitureOptions {
+  powered: boolean;
+  inUse: boolean;
+  alpha?: number;
+  rotation?: Rotation;
+  alert?: boolean;
+  sleepers?: number;
+  upgraded?: boolean;
+  portraitSprite?: string;
+  home?: { s: GameState; o: Placed };
+}
+
+export function drawBuildable(ctx: Ctx, type: BuildId, x: number, y: number, t: number, opts: FurnitureOptions) {
+  const view = furnitureView(type, opts.rotation ?? 0);
+  if (view.mirror) {
     ctx.save();
     ctx.translate(cx(x, y) * 2, 0);
     ctx.scale(-1, 1);
-    drawBuildable(ctx, type, x, y, t, { ...opts, flip: false });
-    ctx.restore();
-    return;
   }
+  drawFurniture(ctx, type, x, y, t, opts, view);
+  if (view.mirror) ctx.restore();
+}
+
+function drawFurniture(ctx: Ctx, type: BuildId, x: number, y: number, t: number, opts: FurnitureOptions,
+  view: ReturnType<typeof furnitureView>)
+{
+  const { rear } = view;
   const { home, inUse } = opts;
   const powered = opts.powered;
   const glow: Glow = (c, z, r = 8, dx = 0) => {
@@ -513,30 +523,21 @@ export function drawBuildable(
     ctx.stroke();
   };
   const sprite = sleeperSprite(type, opts.sleepers ?? 0) ?? `build.${type}`;
-  if (type !== 'deck' && drawPropSprite(ctx, sprite, x, y, { seed: Math.floor(hash2(x, y) * 4), dim: !!BUILD[type].power && !powered })) {
-    buildableEffects(ctx, type, x, y, t, powered, inUse, glow, !!opts.alert);
-    if (home) appliance(ctx, home.s, home.o, t);
+  const appearance = { seed: furnitureSeed(x, y), dim: !!BUILD[type].power && !powered, rear };
+  if (type !== 'deck' && drawPropSprite(ctx, sprite, x, y, appearance)) {
+    buildableEffects(ctx, type, x, y, t, opts, glow, rear);
+    if (home && (!rear || type === 'lava_lamp')) appliance(ctx, home.s, home.o, t, view.mirror);
     drawUpgradeStar();
     return;
   }
   switch (type) {
     case 'portrait': {
       const bat = characterSprite(opts.portraitSprite ?? home?.o.portrait?.sprite ?? 'char.crew.drifter');
-      rectBox(ctx, x, y, 0.88, 0.32, 3, '#643628');
-      rectBox(ctx, x, y, 0.82, 0.12, 32, '#99512d', 3);
+      const frame = drawPropSprite(ctx, 'fixture.frame', x, y, { rear });
+      if (!frame || rear) return;
       ctx.save();
-      ctx.transform(1, 0.5, 0, 1, cx(x, y) - 14.9, cy(x, y, 40.5));
-      ctx.fillStyle = '#f6b842';
-      ctx.fillRect(0, 0, 26, 32);
-      ctx.fillStyle = '#fff0c8';
-      ctx.fillRect(2, 2, 22, 28);
-      ctx.fillStyle = '#47739b';
-      ctx.fillRect(3, 3, 20, 20);
-      ctx.fillStyle = '#874533';
-      ctx.fillRect(5, 25, 16, 2);
-      ctx.fillRect(9, 28, 8, 1);
-      ctx.translate(3, 1);
-      if (bat) drawPortrait(ctx, bat, 20);
+      ctx.transform(1, 0.5, 0, 1, cx(x, y) - 10, cy(x, y, 32));
+      if (bat) drawPortrait(ctx, bat, 16);
       ctx.restore();
       return;
     }
@@ -568,17 +569,17 @@ export function drawBuildable(
       return;
     }
     case 'lamp':
-      rectBox(ctx, x, y, 0.08, 0.08, 18, '#444');
-      rectBox(ctx, x + 0.08, y, 0.22, 0.22, 6, '#c8c8c8', 16);
-      glow('#ffe0a0', 15, 10);
+      ellipse(ctx, cx(x, y), cy(x, y), 6, 3, '#df9428');
+      rectBox(ctx, x, y, 0.05, 0.05, 17, '#a8adb9');
+      rectBox(ctx, x, y + (rear ? -0.13 : 0.13), 0.18, 0.16, 6, '#ffbc31', 15);
+      if (!rear) glow('#ffe0a0', 15, 7, -5);
       return;
     case 'hot_plate':
-      rectBox(ctx, x, y, 0.5, 0.4, 5, '#444');
-      ellipse(ctx, cx(x, y), cy(x, y, 5), 5, 2.5, powered ? (inUse ? '#ff4a1a' : '#6a2a1a') : '#333');
-      if (inUse) {
-        rectBox(ctx, x, y, 0.28, 0.28, 6, '#bbb', 5);
-        steam(ctx, x, y, t);
-      }
+      rectBox(ctx, x, y, 0.44, 0.44, 5, '#dfcda9');
+      ellipse(ctx, cx(x, y), cy(x, y, 5), 9, 4, '#262c38');
+      rectBox(ctx, x, y, 0.21, 0.21, 6, '#aa3730', 5);
+      ellipse(ctx, cx(x, y), cy(x, y, 11), 6, 3, '#f6b842');
+      if (powered && inUse) steam(ctx, x, y, t);
       return;
     case 'futon':
       rectBox(ctx, x, y, 0.9, 0.5, 5, '#5a3a22');
@@ -625,7 +626,7 @@ export function drawBuildable(
       if (powered) {
         const c = inUse ? ['#5a9aff', '#ff5a9a', '#9aff5a', '#fff'][Math.floor(t * 0.15) % 4] : '#1a2a4a';
         faceQuad(ctx, x + 0.26, y + 0.73, x + 0.74, y + 0.73, 7, 19, c);
-        if (inUse) glow('#7aaaff', 14, 18);
+        if (!rear && inUse) glow('#7aaaff', 14, 18);
       }
       return;
     }
@@ -765,8 +766,8 @@ export function drawBuildable(
       }
       return;
     case 'pod':
-      rectBox(ctx, x, y, 0.9, 0.9, 26, '#3a4a6a', 0, { top: '#4a5a7a' });
-      for (let i = 0; i < 4; i++) faceQuad(ctx, x + 0.08, y + 0.95, x + 0.92, y + 0.95, 4 + i * 6, 6 + i * 6, '#2a3a5a');
+      rectBox(ctx, x + (rear ? 0.16 : -0.16), y, 0.08, 0.78, 35, '#2a3a5a', 1);
+      for (const edge of [-0.35, 0.35]) rectBox(ctx, x, y + edge, 0.4, 0.08, 35, '#704533', 1);
       return;
     case 'hammock': {
       ctx.strokeStyle = '#c9a46a';

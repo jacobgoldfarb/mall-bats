@@ -10,6 +10,7 @@ export interface PropSpec {
   base?: number;
   variants?: number;
   candidates?: number;
+  handDrawn?: boolean;
 }
 
 export interface FloorSpec {
@@ -69,7 +70,56 @@ const char = (id: string, subject: string, extra: Partial<CharacterSpec> = {}): 
 
 const icon = (id: string, subject: string, size: 32 | 64 = 32): IconSpec => ({ id: `icon.${id}`, category: 'icon', subject, size });
 
+// These originals are drawn at their final pixel size, including directional variants.
+const detail = (id: string, subject: string, width: number, height: number, variants = 1): PropSpec => ({
+  id,
+  subject,
+  category: id.startsWith('build.') ? 'ceiling' : 'prop',
+  canvas: [width, height],
+  width,
+  variants,
+  handDrawn: true,
+});
+
 export const ASSETS: AssetSpec[] = [
+  detail('build.stash', 'A flat striped sock over a silver spork and two copper-top AA batteries', 40, 25),
+  detail('fixture.phone', 'green-screen candybar phone', 9, 15),
+  detail('fixture.pad', 'spiral notebook', 12, 12),
+  detail('fixture.tape', 'cassette tape', 14, 11),
+  detail('fixture.board', 'skateboard with a pink wheel', 20, 8),
+  detail('fixture.coffee', 'striped coffee mug', 13, 11),
+  detail('fixture.slice', 'auction cake on a paper plate', 13, 10),
+  detail('fixture.comic', 'open comic book', 16, 12),
+  detail('fixture.cards', 'playing cards', 14, 11),
+  detail('fixture.controller', 'wired controller', 17, 10),
+  detail('fixture.handheld', 'pink digital pet', 9, 10),
+  detail('fixture.bag', 'paper shopping bag', 12, 14),
+  detail('fixture.snapshot', 'compact camera', 12, 8),
+  detail('fixture.photo', 'instant photo of Max', 24, 28),
+  detail('fixture.cctv', 'swivelling security camera, front to rear', 30, 26, 5),
+  detail('build.duct', 'galvanized duct, plain and patched', 49, 35, 2),
+  detail('fixture.frame', 'walnut portrait frame and brass plate', 36, 48),
+  detail('fixture.dry', 'drained Center Court fountain', 100, 90),
+  detail('fixture.climb', 'upright inspection ladder', 16, 50),
+  detail('fixture.carried', 'folded ladder carried sideways', 48, 33),
+  detail('fixture.trolley', 'red dolly with casters', 41, 28),
+  detail('fixture.meal_sbarrito', 'food court sandwich', 21, 16),
+  detail('fixture.meal_jubilee', 'ice cream sundae', 21, 16),
+  detail('fixture.meal_teriyaki', 'teriyaki bowl', 21, 16),
+  detail('fixture.meal_cinnabomb', 'box of cinnamon bites', 21, 16),
+  prop('nap',
+    'stocky middle-aged balding night security guard with thick brown mustache, short dark hair at sides, bright yellow short sleeve polo, dark trousers, sleeping sitting slumped in a brown office chair',
+    'closed eyes, arms folded over his belly, full figure including shoes', [48, 48], 34),
+  prop('standee', 'freestanding folding red sandwich board advertising a giant hot dog in a bun with a squiggle of yellow mustard',
+    'big simple graphic, no lettering', [40, 48], 25),
+  build('hatch', 'open square trapdoor set flush into the floor, dark square hole framed with a steel rim, ladder descending into darkness',
+    'chipped yellow paint and metal hinges, no lid', [72, 48], 56),
+  build('cookies', 'open rectangular blue metal cookie tin filled with a dozen chocolate chip cookies',
+    'a small folded cream paper note poking out', [48, 40], 33),
+  build('cake', 'low rectangular white frosted sheet cake with bright pink piped icing around the edges on a cardboard tray',
+    'one square slice missing from the front corner reveals sponge cake and jam layers', [56, 48], 40),
+  build('pillow', 'single puffy white rectangular bed pillow with tucked corners and lavender shadows',
+    'a loose white feather sticking out', [32, 32], 19),
   prop('fountain', 'large square mall fountain with teal tiled basin and a tall cream concrete spout spraying water',
     'pennies glinting in the water, a lost flip flop floating', [128, 112], 120),
   prop('palm', 'fake potted palm tree in a square tan planter box', 'one plastic frond drooping, cigarette butts in the planter gravel', [
@@ -208,8 +258,12 @@ export const ASSETS: AssetSpec[] = [
   build('crate', 'plastic milk crate stuffed with salvaged electronics parts', 'property of northgate dairy stencil', [40, 40], 34),
   build('cooler', 'red and white igloo cooler', 'held shut with duct tape', [40, 40], 32),
   build('splice', 'small gray junction box with spliced orange extension cords snaking out', 'wire nuts and electrical tape', [48, 32], 40),
-  build('lamp', 'metal clip lamp on a short stand, shining warm light', 'clamped with a binder clip', [32, 48], 20),
-  build('hot_plate', 'single burner hot plate with a dented pot of ramen', 'chopsticks sticking out', [32, 32], 28),
+  build('lamp',
+    'small retro dorm desk lamp with a single chunky yellow metal bell shade pointing down, curved silver gooseneck and flat round yellow weighted base',
+    'short black power cord, warm cream light inside the shade', [32, 32], 19),
+  build('hot_plate',
+    'portable square cream electric hot plate with one black burner, red knob on front, a small open red enamel saucepan of golden ramen on top',
+    'one long black pan handle sticking out to the side', [40, 32], 34),
   build('futon', 'worn purple futon mattress on a low wood frame', 'a cigarette burn and a beanbag', [64, 40], 50),
   build('fridge', 'small white mini fridge', 'a dave matthews band sticker and a magnet', [32, 48], 28),
   build('foam', 'square sheet of yellow egg crate acoustic foam lying flat, bumpy egg crate texture, nothing on top of it',
@@ -251,7 +305,9 @@ export const ASSETS: AssetSpec[] = [
     [48, 40],
     42,
   ),
-  build('pod', 'soundproof sleeping pod tent built from gray moving blankets over a frame', 'a do not disturb sign', [64, 64], 58),
+  build('pod',
+    'freestanding folding acoustic divider with two hinged upright panels in a shallow V, dark charcoal ridged soundproof foam in wooden frames, short feet',
+    'orange clamps and silver duct tape on the frame', [64, 56], 49),
   build('hammock', 'striped hammock strung between two silver ducts', 'a pillow inside', [64, 48], 56),
   build('arcade', 'stolen upright arcade cabinet with neon pink marquee, scratched sides', 'duct tape on the joystick', [48, 80], 38),
   build('hot_tub', 'round wooden hot tub full of bubbling teal water with a little steam',
@@ -321,6 +377,12 @@ export const ASSETS: AssetSpec[] = [
     'scruffy evicted drifter woman in a faded blue hoodie and gray beanie, messy brown ponytail, overstuffed backpack'),
   char('costume.hotdog',
     'person wearing a six foot foam hot dog mascot costume, red sausage body inside a tan bun, yellow mustard squiggle down the front, face peeking out of a round face hole, black sneakers'),
+  char('costume.mallwalker',
+    'adult mall speed walker wearing a bright teal nylon tracksuit with white racing stripes, large matching teal sports visor, pink waist pack and white sneakers'),
+  char('npc.retail',
+    'adult retail clerk with brown skin, black ponytail, dark plum short sleeve shop polo, white rectangular staff badge, tan khakis, black sneakers, empty hands'),
+  char('npc.cook',
+    'young adult food court worker in a red baseball cap, white short sleeve polo, bright red apron, dark jeans and black shoes, empty hands'),
   char('crew.mallrat', 'teen mall rat boy in a pastel pink polo, trucker hat, puka shell necklace, frosted tips'),
   char('crew.goth', 'goth teen girl in a black band tee and baggy black pants with chains, pale, dark lipstick, black hair'),
   char('crew.searz', 'middle aged laid off hardware clerk in a blue work vest with name tag, khakis, gray hair, reading glasses'),

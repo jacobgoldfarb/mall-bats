@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { updateBandit } from '../src/game/bandit';
+import { execute, preview } from '../src/game/commands';
+import { furnitureView } from '../src/render/placement';
 import { newGame } from '../src/game/create';
-import { updateCrew } from '../src/game/crew';
+import { crewThought, updateCrew } from '../src/game/crew';
+import { homeActivity, idleThought, pastime } from '../src/game/downtime';
 import { BUILD, levelInfo } from '../src/game/defs';
-import { CARPET_FADE, clockReset, homeMinute, screenSaver } from '../src/game/homeDetails';
+import { CARPET_FADE, clockReset, exposedStash, homeMinute } from '../src/game/homeDetails';
 import { revealInspection, scheduleInspection } from '../src/game/inspect';
 import { idx, LAYOUT } from '../src/game/layout';
 import { moodReport, securityStress, trackWorkload } from '../src/game/needs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
 import { demolishAt, moveObject, placeObject, removalCash } from '../src/game/sim';
-import { addObject } from '../src/game/world';
+import { addObject, getDerived } from '../src/game/world';
 
 function livingStandards() {
   for (const campaignVersion of [1, 2] as const) {
@@ -81,6 +84,48 @@ function downtime() {
   assert.equal(moodReport(saved).target, moodReport(spa).target);
 }
 
+function sharedGames() {
+  const s = newGame({ name: 'Pat' }, 'normal', 25);
+  const host = s.crew[0];
+  const guest = addCrew(s, makeCandidate(s, 'skater'));
+  const table = addObject(s, 'card_table', 11, 3);
+  addObject(s, 'splice', 11, 4);
+  const tv = addObject(s, 'tv', 12, 4);
+  const seat = addObject(s, 'bean_bag', 12, 3);
+  getDerived(s);
+  Object.assign(host, { x: 10.5, y: 3.5, state: 'leisure', timer: 32, useObj: table.id });
+  Object.assign(guest, { x: 12.5, y: 3.5, state: 'leisure', timer: 30, useObj: -1 });
+  const before = serializeGame(s);
+  assert.equal(crewThought(s, host), `Playing cards with ${guest.name}`);
+  assert.equal(crewThought(s, guest), 'Playing cards with Pat');
+  assert.equal(homeActivity(s, guest)?.item, 'cards');
+  assert.equal(serializeGame(s), before, 'joining a card game changes neither work nor the next roll');
+  const loaded = deserializeGame(before)!;
+  assert.equal(crewThought(loaded, loaded.crew[1]), 'Playing cards with Pat');
+  guest.state = 'toWork';
+  assert.equal(crewThought(s, host), 'Playing solitaire');
+  assert.equal(homeActivity(s, guest), undefined);
+  Object.assign(host, { x: 13.5, y: 4.5, useObj: tv.id });
+  Object.assign(guest, { state: 'leisure', useObj: seat.id });
+  assert.equal(homeActivity(s, host)?.item, 'controller');
+  assert.equal(crewThought(s, guest), 'Watching Pat play');
+  s.flags.blackoutUntil = s.time + 60;
+  getDerived(s);
+  assert.equal(homeActivity(s, host), undefined);
+  assert.equal(homeActivity(s, guest)?.item, pastime(guest).item);
+  assert.equal(pastime(guest).item, 'board');
+  guest.guardRecord = { at: s.time, offences: 1 };
+  s.rng = 2;
+  assert.equal(idleThought(s, guest), 'Listening for keys');
+  s.time += 2 * 1440;
+  s.rng = 2;
+  assert.equal(idleThought(s, guest), 'Listening to the muzak below');
+  s.flags.photoAt = s.time;
+  s.flags.mascot = guest.id;
+  s.rng = 2;
+  assert.equal(idleThought(s, guest), 'Practising that pose');
+}
+
 function securityMemories() {
   const s = newGame({ name: 'Pat' }, 'normal', 25);
   const base = moodReport(s).target;
@@ -101,6 +146,93 @@ function securityMemories() {
   assert.equal(moodReport(s).target, base - 13, 'the first incident expires separately');
   s.time += 1440;
   assert.equal(moodReport(s).target, base);
+}
+
+function furnitureRotation() {
+  const s = newGame({ name: 'Pat' }, 'normal', 25);
+  s.modals = [];
+  s.cash = 2000;
+  s.totalEarned = levelInfo(s, 6).earned;
+  for (let x = 10; x <= 14; x++) assert.equal(placeObject(s, 'deck', x, 3), null);
+  assert.equal(execute(s, { type: 'build', item: 'sleeping_bag', x: 10, y: 3, rotation: 2 }), null);
+  const bag = s.objects[0];
+  const rotate = { type: 'rotate', objectId: bag.id } as const;
+  const cash = s.cash;
+  assert.equal(preview(s, rotate).state.objects[0].rotation, 3);
+  assert.equal(bag.rotation, 2);
+  for (const rotation of [3, 0, 1, 2]) {
+    assert.equal(execute(s, rotate), null);
+    assert.equal(bag.rotation, rotation);
+    assert.equal(deserializeGame(serializeGame(s))!.objects[0].rotation, rotation);
+  }
+  assert.equal(s.cash, cash);
+  const move = { type: 'move', objectId: bag.id, x: 11, y: 3 } as const;
+  assert.equal(execute(s, move), null);
+  assert.equal(bag.rotation, 2);
+  assert.ok(execute(s, { ...move, x: 9, rotation: 1 }));
+  assert.equal(bag.rotation, 2);
+  assert.equal(execute(s, { ...move, rotation: 3 }), null);
+  assert.equal(bag.rotation, 3);
+  assert.equal(execute(s, { type: 'buildArea', item: 'foam', tiles: [[12, 3], [13, 3]], rotation: 2 }), null);
+  assert.deepEqual(s.objects.slice(1).map((o) => o.rotation), [2, 2]);
+  const splice = addObject(s, 'splice', 14, 3);
+  assert.ok(execute(s, { type: 'rotate', objectId: splice.id }));
+  assert.equal(splice.rotation, 0);
+
+  // The originals look in opposite directions. Both legacy mirrors must still show the front.
+  for (const type of ['tv', 'pc'] as const) {
+    const old = JSON.parse(serializeGame(s));
+    old.objects[0].type = type;
+    delete old.objects[0].rotation;
+    old.objects[0].flipped = true;
+    const loaded = deserializeGame(JSON.stringify(old))!;
+    const item = loaded.objects[0];
+    assert.deepEqual(furnitureView(type, item.rotation), { mirror: true, rear: false });
+    const views = new Set<string>();
+    for (let i = 0; i < 4; i++) {
+      assert.equal(execute(loaded, rotate), null);
+      views.add(JSON.stringify(furnitureView(type, item.rotation)));
+    }
+    assert.equal(views.size, 4);
+  }
+}
+
+function acousticPanels() {
+  const s = newGame({ name: 'Pat' }, 'normal', 25);
+  s.modals = [];
+  const panels = addObject(s, 'pod', 10, 3);
+  addObject(s, 'foam', 12, 5);
+  assert.equal(execute(s, { type: 'rotate', objectId: panels.id }), null);
+  const loaded = deserializeGame(serializeGame(s))!;
+  const { insulation } = getDerived(loaded);
+  assert.equal(insulation[idx(10, 3)], Math.fround(0.15));
+  assert.equal(insulation[idx(12, 5)], Math.fround(0.15));
+  assert.equal(insulation[idx(13, 3)], 1);
+}
+
+function hidePrices() {
+  const s = newGame({ name: 'Pat' }, 'normal', 25);
+  s.modals = [];
+  s.totalEarned = levelInfo(s, 8).earned;
+  s.cash = 5000;
+  s.parts = 100;
+  assert.equal(execute(s, { type: 'buildArea', item: 'deck', tiles: [[10, 3], [11, 3]] }), null);
+  const before = s.cash;
+  assert.equal(execute(s, { type: 'build', item: 'periscope', x: 10, y: 3 }), null);
+  const scope = s.objects[0];
+  assert.equal(s.cash, before - 500);
+  assert.equal(s.parts, 85);
+  s.time += 10;
+  assert.equal(execute(s, { type: 'move', objectId: scope.id, x: 11, y: 3 }), null);
+  assert.equal(scope.haul?.fee, 50);
+  assert.equal(scope.x, 10);
+  assert.ok(getDerived(s).periscopeAt[idx(4, 3)]);
+  const oldSign = addObject(s, 'asbestos', 12, 3);
+  oldSign.catalogueCost = 40;
+  oldSign.deterred = 1;
+  assert.equal(removalCash(oldSign), 12);
+  delete oldSign.catalogueCost;
+  assert.equal(removalCash(oldSign), 12);
 }
 
 function furnishingPrices() {
@@ -124,8 +256,12 @@ function furnishingPrices() {
 export function checkHomeDetails() {
   livingStandards();
   downtime();
+  sharedGames();
   securityMemories();
+  furnitureRotation();
+  hidePrices();
   furnishingPrices();
+  acousticPanels();
   const s = newGame({ name: 'Pat' }, 'normal', 25);
   s.level = 10;
   s.parts = 100;
@@ -140,10 +276,12 @@ export function checkHomeDetails() {
   updateBandit(s, 0.5);
   homeMinute(s);
   assert.equal(s.flags.stashBehind, crate.id);
+  assert.equal(exposedStash(s), undefined);
   assert.equal(s.flags.stashTile, undefined);
   s.time += 30 * 1440;
   assert.equal(moveObject(s, crate, 12, 3), null);
   assert.equal(s.flags.stashTile, idx(11, 3));
+  assert.equal(exposedStash(deserializeGame(serializeGame(s))!), idx(11, 3));
   assert.equal(s.carpetMarks?.[idx(11, 3)], s.time + CARPET_FADE);
   assert.equal(moveObject(s, crate, 13, 3), null);
   assert.equal(s.flags.stashTile, idx(11, 3));
@@ -154,15 +292,9 @@ export function checkHomeDetails() {
 
   assert.equal(placeObject(s, 'splice', 10, 3), null);
   assert.equal(placeObject(s, 'pc', 11, 3), null);
+  assert.equal(exposedStash(s), undefined);
   const pc = s.objects.find((o) => o.type === 'pc')!;
-  const c = s.crew[0];
-  c.state = 'leisure';
-  const start = s.time;
-  while (!screenSaver(s, pc).corner && s.time < start + 1440) s.time++;
-  const corner = screenSaver(s, pc);
-  assert.ok(corner.corner && (corner.x === 0 || corner.x === 1) && (corner.y === 0 || corner.y === 1));
-  homeMinute(s);
-  assert.equal(c.bubble?.tone, 'happy');
+  assert.ok(!clockReset(s, pc));
   s.flags.blackoutUntil = s.time + 180;
   homeMinute(s);
   assert.equal(s.flags.outageStart, s.time);

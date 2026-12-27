@@ -1,3 +1,4 @@
+import { preference } from './platform/preferences';
 import { execute } from './game/commands';
 import { knockBlocked } from './game/npc';
 import { BUILD, type BuildCategory, type BuildId } from './game/defs';
@@ -23,13 +24,13 @@ export interface AppState {
   view: ViewState;
   speed: number;
   paused: boolean;
-  menu: 'none' | 'pause' | 'settings' | 'credits' | 'help' | 'newgame' | 'jobs' | 'load';
+  menu: 'none' | 'pause' | 'settings' | 'credits' | 'help' | 'newgame' | 'jobs' | 'load' | 'saveError';
   slot: number;
   jobsCrew: number | null;
   jobsShift: 'day' | 'night' | null;
   buildCategory: BuildCategory | 'sets';
   buildOpen: boolean;
-  selectedObj: number | null;
+  selectedObj: number | 'stash' | null;
   selectedStore?: number;
   toasts: Toast[];
   levelUp: { level: number; until: number } | null;
@@ -40,7 +41,7 @@ export interface AppState {
   objectiveOpen: boolean;
   report?: 'mood' | 'security' | 'stock' | 'levels';
   crewExpanded: number | null;
-  follow: number | null;
+  follow: { crewId: number; mode: 'manual' | 'trip' } | null;
   closeCall: number | null;
   manualSpeedInspectionId: number | null;
   slowUntil: number;
@@ -64,12 +65,12 @@ function freshView(): ViewState {
     selectedCrew: null,
     xray: false,
     carpet: 0,
-    flip: false,
+    rotation: 0,
   };
 }
 
 export const HUD_SIZE = { min: 85, max: 130, step: 5, default: 100 };
-const savedHudSize = Number(localStorage.getItem('dropceiling.hudSize'));
+const savedHudSize = Number(preference('hudSize'));
 
 export const app: AppState = {
   screen: 'title',
@@ -143,6 +144,7 @@ export function switchLayer(layer: 0 | 1) {
 }
 
 export function toggleOverlay(overlay: Overlay) {
+  app.follow = null;
   overlayBeforePowerFocus = null;
   app.view.overlay = app.view.overlay === overlay ? 'none' : overlay;
   if (app.view.overlay === 'power') app.view.layer = 1;
@@ -161,7 +163,7 @@ function focusPowerFor(type: BuildId | null) {
   }
 }
 
-export function selectObject(id: number | null) {
+export function selectObject(id: AppState['selectedObj']) {
   app.selectedStore = undefined;
   app.selectedObj = id;
   focusPowerFor(id === null ? null : (app.state?.objects.find((o) => o.id === id)?.type ?? null));
@@ -204,7 +206,7 @@ export function startMove(o: Placed) {
   if (o.haul || BUILD[o.type].floor) return;
   selectBuild(o.type);
   app.view.moving = o.id;
-  app.view.flip = !!o.flipped;
+  app.view.rotation = o.rotation;
   app.selectedObj = null;
 }
 
@@ -256,13 +258,19 @@ export function setXrayPeek(on: boolean) {
   }
 }
 
-export function followBat(c: Crew) {
+export function followBat(c: Crew, mode: 'manual' | 'trip' = 'manual') {
   selectBuild(null);
   selectObject(null);
-  app.follow = c.id;
+  app.follow = { crewId: c.id, mode };
   app.view.selectedCrew = c.id;
   app.view.layer = c.layer;
   app.renderer?.centerOn(c.x, c.y);
+  refresh();
+}
+
+export function toggleFollow(c: Crew) {
+  if (app.follow?.crewId !== c.id) return followBat(c);
+  app.follow = null;
   refresh();
 }
 

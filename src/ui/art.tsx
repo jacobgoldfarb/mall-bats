@@ -1,5 +1,5 @@
+import dogPhoto from '../assets/sprites/fixture.photo.png';
 import type { GameState, Modal } from '../game/state';
-import { dayOf, formatDate } from '../game/time';
 import { crewSprite } from '../render/renderer';
 import { Icon } from './icons';
 import { BuildIcon, Portrait } from './widgets';
@@ -25,20 +25,9 @@ const HIJINX = new Set(['wallet', 'mannequin', 'pretzel', 'ferret', 'psychic', '
 
 export function DogPhoto({ size }: { size: number }) {
   return (
-    <svg viewBox="0 0 24 28" width={size} height={size * 7 / 6} role="img" aria-label="A Polaroid of a dog with one brown ear"
-      style={{ transform: 'rotate(9deg)', flexShrink: 0, alignSelf: 'center' }} shape-rendering="crispEdges"
-    >
-      <path fill="#fff6de" d="M0 0h24v28H0z" />
-      <path fill="#78c5c4" d="M2 2h20v20H2z" />
-      <path fill="#638553" d="M2 16h20v6H2z" />
-      <path fill="#532e36" d="M4 6h5V5h7v1h4v9h-3v7H7v-7H4z" />
-      <path fill="#fff3d6" d="M5 7h4V6h6v1h3v7h-2v2h-1v2H9v-2H8v-2H5zM8 20h8v2H8z" />
-      <path fill="#b86a37" d="M14 7h5v7h-2v-1h-4V9h1z" />
-      <path fill="#302035" d="M8 10h2v2H8zM14 10h2v2h-2zM10 13h4v2h-4zM11 15h2v1h-2z" />
-      <path fill="#ff6376" d="M11 16h2v2h-2zM8 18h8v2H8z" />
-      <path fill="#e8a837" d="M11 20h2v2h-2z" />
-      <path fill="#564156" d="M8 24h7v1H8zM16 24h1v1h-1z" />
-    </svg>
+    <img class="icon" src={dogPhoto} width={size} height={size * 7 / 6} alt="A Polaroid of a dog with one brown ear"
+      style={{ transform: 'rotate(9deg)', flexShrink: 0, alignSelf: 'center' }}
+    />
   );
 }
 
@@ -94,22 +83,6 @@ export function StoryArt({ s, modal }: { s: GameState; modal: Modal }) {
           <Portrait look={visitor.look} sprite={crewSprite(visitor)} size={144} bg={null} />
         </div>
       )}
-    </div>
-  );
-}
-
-export function CrewPhoto({ s }: { s: GameState }) {
-  if (!s.crew.length) return null;
-  const size = Math.min(132, Math.floor(550 / (s.crew.length * 0.68 + 0.32)));
-  return (
-    <div class="crew-photo" role="img" aria-label={s.crew.map((c) => c.name).join(', ')}>
-      <Scene name="atrium" class="photo-backdrop" />
-      {s.crew.map((c) => (
-        <div key={c.id} title={c.name} style={{ marginInline: `${-size * 0.16}px` }}>
-          <Portrait look={c.look} sprite={crewSprite(c)} size={size} bg={null} full />
-        </div>
-      ))}
-      <time>{formatDate(dayOf(s.time))}</time>
     </div>
   );
 }

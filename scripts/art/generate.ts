@@ -22,7 +22,8 @@ const existing = (id: string) => (existsSync(rawDir(id)) ? readdirSync(rawDir(id
 
 const targets = ASSETS.filter(
   (a) =>
-    (!only || only.some((o) => a.id === o || a.id.startsWith(`${o}.`))) && !skip.includes(a.id) && (!category || a.category === category)
+    !('handDrawn' in a && a.handDrawn) && (!only || only.some((o) => a.id === o || a.id.startsWith(`${o}.`))) && !skip.includes(a.id)
+    && (!category || a.category === category)
     && (!flag('missing') || existing(a.id) === 0),
 );
 

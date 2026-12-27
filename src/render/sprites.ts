@@ -4,6 +4,7 @@ import { isoX, isoY } from './iso';
 
 interface PropEntry {
   file: string;
+  rear?: string;
   w: number;
   h: number;
   base: number;
@@ -75,10 +76,11 @@ export async function loadSprites() {
   }
 }
 
-export function propSprite(id: string, seed = 0, dark = false): PropSprite | null {
+export function propSprite(id: string, seed = 0, dark = false, rear = false): PropSprite | null {
   const variants = props[id];
   if (!variants?.length) return null;
-  const entry = variants[Math.abs(Math.floor(seed)) % variants.length];
+  const variant = variants[Math.abs(Math.floor(seed)) % variants.length];
+  const entry = rear && variant.rear && images.has(variant.rear) ? { ...variant, file: variant.rear } : variant;
   const img = images.get(entry.file);
   return img ? { ...entry, img: dark ? dim(entry, img) : img } : null;
 }
@@ -109,9 +111,9 @@ const propScale: Record<string, number> = {
 };
 
 export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number,
-  opts: { w?: number; d?: number; seed?: number; dim?: boolean; z?: number } = {}): PropSprite | null
+  opts: { w?: number; d?: number; seed?: number; dim?: boolean; rear?: boolean; z?: number } = {}): PropSprite | null
 {
-  const s = propSprite(id, opts.seed, opts.dim);
+  const s = propSprite(id, opts.seed, opts.dim, opts.rear);
   if (!s) return null;
   const w = opts.w ?? 1;
   const d = opts.d ?? 1;

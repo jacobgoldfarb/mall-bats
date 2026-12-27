@@ -1,8 +1,8 @@
 import { BUILD } from '../defs';
-import { C_AC, LAYOUT, W, idx, inBounds } from '../layout';
+import { C_AC, LAYOUT, W, idx, inBounds, ceilingRoomAt } from '../layout';
 import type { GameState, Inspection, Placed } from '../state';
 import { ACCESS_STAFF, findPath, getDerived, markDirty, nearestWalkableInRoom } from '../world';
-import { INSPECTORS } from './types';
+import { INSPECTORS, isInspecting } from './types';
 
 export function inActiveInspection(s: GameState, x: number, y: number): boolean {
   return s.inspections.some((ins) => isInspecting(ins) && (inZone(ins, x, y) || searchTiles(s, ins).visible.has(idx(x, y))));
@@ -12,7 +12,6 @@ export function inZone(ins: Inspection, x: number, y: number): boolean {
   return Math.max(Math.abs(x - ins.x), Math.abs(y - ins.y)) <= ins.radius;
 }
 
-export const isInspecting = (ins: Inspection) => ins.state === 'walking' || ins.state === 'climbing';
 export const activeDale = (s: GameState) => s.inspections.find((i) => i.kind === 'complaint' && isInspecting(i));
 export const SEARCH_MINUTES = 50;
 export const beamAngle = (ins: Inspection, remaining: number) => (ins.facing ?? 0) + (0.5 - remaining / SEARCH_MINUTES) * Math.PI / 2;
@@ -34,8 +33,8 @@ export function secondLadder(s: GameState, ins: Inspection) {
   const first = nearestWalkableInRoom(ins.room, ins.x, ins.y);
   const reachable = (sameRoom: boolean) =>
     findPath(s, eastDoor, (i) => {
-      const room = LAYOUT.roomAt[i];
-      if (sameRoom ? room !== ins.room : !LAYOUT.rooms[room]?.ceiling) return false;
+      const room = ceilingRoomAt[i];
+      if (room < 0 || (sameRoom && room !== ins.room)) return false;
       const point = { x: i % W, y: Math.floor(i / W) };
       return inZone(ins, point.x, point.y) && distance(point, ins) >= 2 && distance(point, first) >= 2;
     }, ACCESS_STAFF);

@@ -1,6 +1,6 @@
 import { execute } from '../../game/commands';
 import { useLayoutEffect } from 'preact/hooks';
-import { app, refresh, selectBuild, toast, toggleDemolish } from '../../app';
+import { app, buildLayer, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
 import { BUILD, BUILDS, buildName, inBuildCatalogue, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
@@ -9,7 +9,7 @@ import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
 import { canAfford, levelOf } from '../../game/ops';
-import { KIOSK_COST, popupWalkIns } from '../../game/sim';
+import { buildCost, KIOSK_COST, popupWalkIns } from '../../game/sim';
 import { popupName, storefront, tenantTerms } from '../../game/storefronts';
 import type { GameState } from '../../game/state';
 import { getDerived } from '../../game/world';
@@ -81,7 +81,9 @@ export function BuildPanel({ s }: { s: GameState }) {
               const on = app.view.build === b.id;
               const moving = on && app.view.moving !== null;
               const owned = b.unique && s.objects.some((o) => o.type === b.id);
-              const missing = !locked && !moving && !owned && !canAfford(s, b.cost, b.parts);
+              const tile = on && app.view.layer === buildLayer(b.id) ? app.view.hover : null;
+              const cost = tile ? buildCost(s, b.id, tile.x, tile.y) : b.cost;
+              const missing = !locked && !moving && !owned && !canAfford(s, cost, b.parts);
               return (
                 <button
                   key={b.id}
@@ -99,9 +101,7 @@ export function BuildPanel({ s }: { s: GameState }) {
                       {buildName(b, level)}
                       {moving || owned ? <span class="ok-line">{moving ? 'Moving' : '✓ Built'}</span> : (
                         <b>
-                          <span class={!locked && s.cash < b.cost ? 'short' : ''}>
-                            {b.id === 'raccoon' && 'From '}${b.cost}
-                          </span>
+                          <span class={!locked && s.cash < cost ? 'short' : ''}>${cost}</span>
                           {b.parts
                             ? (
                               <span class={`part-cost ${!locked && s.parts < b.parts ? 'short' : ''}`}>
@@ -115,7 +115,7 @@ export function BuildPanel({ s }: { s: GameState }) {
                     </div>
                     <div class="item-desc">
                       {locked ? <LockedLevel level={b.level} /> : (
-                        b.power ? `${b.desc} ${b.power}W` : b.desc
+                        b.power ? `${b.desc} ${b.power}W` : b.deterUses ? `${b.desc} ${b.deterUses} uses.` : b.desc
                       )}
                     </div>
                   </div>

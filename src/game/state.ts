@@ -1,5 +1,5 @@
 import type { ChoiceAction } from './choices';
-import type { BuildId, CostumeId, JobId, TraitId } from './defs';
+import type { BuildId, CostumeId, JobId, Rotation, TraitId } from './defs';
 
 export interface Look {
   skin: string;
@@ -119,7 +119,7 @@ export interface Placed {
   tapRoom: number;
   usedUntil: number;
   supplyLoad: number;
-  flipped?: boolean;
+  rotation: Rotation;
   jammed?: boolean;
   delivered?: boolean;
   expires?: number;
@@ -301,16 +301,16 @@ export type RadioChannel = 'security' | 'tenants' | 'maintenance';
 
 type GameFlag = `ev_${string}` | `hjx_${string}` | `arrests_${number}` | `tired_${number}` | `closedAt_${number}` | 'auctionKnown'
   | 'awaitingReturn' | 'bedtimeLamp' | 'blackoutUntil' | 'boardDay' | 'ceilingVoice' | 'costumeDay' | 'crackdownUntil' | 'dogCard'
-  | 'doorbusterDay' | 'doorbusterIncome' | 'ferret' | 'firstBoard' | 'firstHaul' | 'firstPay' | 'firstPayBat' | 'firstTrip' | 'flickerUntil'
-  | 'garyAsleepUntil' | 'garyCookiesUntil' | 'garyDinner' | 'garyFedAt' | 'garyFeedingUntil' | 'garyGiftDay' | 'garyKnockAt' | 'garyOffer'
-  | 'garyPetAt' | 'garyShowDay' | 'garyShows' | 'garyWhistledAt' | 'kingdomTrial' | 'knockCooldown' | 'knockUntil' | 'knockX' | 'knockY'
-  | 'lampOffAt' | 'lastChance' | 'lastReview' | 'lastScoreDay' | 'lastStandUntil' | 'mascot' | 'moppingAt' | 'nextReview' | 'outageEnd'
-  | 'outageStart' | 'owner' | 'packing' | 'pagerRead' | 'pcOutageEnd' | 'photoAt' | 'photoDay' | 'photographer' | 'pillowAt' | 'pillowFrom'
-  | 'pillowTo' | 'premiumWarned' | 'pretzelWheel' | 'quietBat' | 'quietUntil' | 'reviewDue' | 'reviews' | 'safeReturn' | 'salvageUntil'
-  | 'santaDay' | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile' | 'sunfireAt'
-  | 't1Noted' | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'zalezHit' | 'lastSetbackAt'
-  | 'inventoryRoom' | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay' | 'patrolMapUntil'
-  | 'lastReturnsDay' | 'returnsPageId' | 'guidePan' | 'guideMall' | 'guideDay';
+  | 'doorbusterDay' | 'doorbusterIncome' | 'ferret' | 'firstBoard' | 'firstHaul' | 'flickerUntil' | 'garyAsleepUntil' | 'garyCookiesUntil'
+  | 'garyDinner' | 'garyFedAt' | 'garyFeedingUntil' | 'garyGiftDay' | 'garyKnockAt' | 'garyOffer' | 'garyPetAt' | 'garyShowDay'
+  | 'garyShows' | 'garyWhistledAt' | 'kingdomTrial' | 'knockCooldown' | 'knockUntil' | 'knockX' | 'knockY' | 'lampOffAt' | 'lastChance'
+  | 'lastReview' | 'lastScoreDay' | 'lastStandUntil' | 'mascot' | 'moppingAt' | 'nextReview' | 'outageEnd' | 'outageStart' | 'owner'
+  | 'packing' | 'pagerRead' | 'pcOutageEnd' | 'photoAt' | 'photoDay' | 'photographer' | 'pillowAt' | 'pillowFrom' | 'pillowTo'
+  | 'premiumWarned' | 'pretzelWheel' | 'quietBat' | 'quietUntil' | 'reviewDue' | 'reviews' | 'safeReturn' | 'salvageUntil' | 'santaDay'
+  | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile' | 'sunfireAt' | 't1Noted'
+  | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'zalezHit' | 'lastSetbackAt' | 'inventoryRoom'
+  | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay' | 'patrolMapUntil' | 'lastReturnsDay'
+  | 'returnsPageId' | 'guidePan' | 'guideMall' | 'guideDay';
 
 export interface GameState {
   campaignVersion: 1 | 2;

@@ -23,6 +23,11 @@ export function markDeck(s: GameState, tile: number) {
   }
 }
 
+export function exposedStash(s: GameState) {
+  const tile = s.flags.stashTile;
+  if (tile !== undefined && s.deck[tile] && !getDerived(s).objAt.has(tile)) return tile;
+}
+
 function furniture(o: Placed) {
   const def = BUILD[o.type];
   return def.beds || def.seat || def.goodsCap || def.foodCap || ['tv', 'pc', 'workbench', 'arcade', 'card_table'].includes(o.type);
@@ -41,21 +46,6 @@ export function uncover(s: GameState, o: Placed) {
   s.flags.stashTile = tile;
   s.flags.stashFound = 1;
   log(s, 'Found Bandit’s stash. A left sock, two AA batteries and a spork.', 'info', { x: o.x, y: o.y, layer: 1 });
-}
-
-// Each axis takes a different number of game minutes to cross the screen.
-// The renderer and the audience see the same corner, even after reloading.
-const X = 23;
-const Y = 31;
-export function screenSaver(s: GameState, pc: Placed) {
-  const time = s.time - Math.floor(pc.placedAt ?? 0) + 97;
-  const bounce = (period: number) => 1 - Math.abs((time / period) % 2 - 1);
-  return {
-    x: bounce(X),
-    y: bounce(Y),
-    color: (Math.floor(time / X) + Math.floor(time / Y)) % 4,
-    corner: Math.floor(time) % (X * Y) === 0,
-  };
 }
 
 export function clockReset(s: GameState, pc: Placed) {
@@ -86,14 +76,5 @@ export function homeMinute(s: GameState) {
       s.flags.outageEnd = s.flags.blackoutUntil;
       s.flags.outageStart = s.time;
     }
-    return;
-  }
-  const pc = getDerived(s).pc;
-  if (!pc || pc.haul || pc.usedUntil > s.time || clockReset(s, pc) || !screenSaver(s, pc).corner) return;
-  let count = 0;
-  for (const c of s.crew) {
-    if (c.layer !== 1 || c.hiding || (c.bubble?.until ?? 0) > s.time || !['idle', 'leisure', 'eating'].includes(c.state)) continue;
-    if (Math.hypot(c.x - pc.x - 0.5, c.y - pc.y - 0.5) > 3) continue;
-    c.bubble = { text: ['YES!', 'Right in the corner!', 'It did it!'][count++ % 3], until: s.time + 9, tone: 'happy' };
   }
 }

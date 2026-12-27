@@ -1,6 +1,6 @@
 import type { GameState } from './state';
 import type { SpotId } from './layout';
-import { HALLOWEEN, MALL_SANTA } from './time';
+import { MALL_SANTA } from './time';
 
 export type BuildId =
   | 'deck'
@@ -105,26 +105,26 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     desc: '+20 food storage. Food still spoils.', flavor: 'Refilled nightly with food court ice.' },
   { id: 'splice', name: 'Power Splice', category: 'structure', cost: 25, parts: 5, level: 1, walkable: true, supply: 120, radius: 5,
     desc: 'Steal up to 120W. The room below gets the bill.', flavor: 'A wire nut and a prayer.' },
-  { id: 'lamp', name: 'Clip Lamp', category: 'living', cost: 15, level: 1, portable: true, power: 5, comfort: 1, light: 3.2,
-    lightColor: '255,214,150', desc: 'Lifts crew Mood.', flavor: 'Clamped to a sprinkler pipe. Probably fine.' },
+  { id: 'lamp', name: 'Desk Lamp', category: 'living', cost: 15, level: 1, portable: true, power: 5, comfort: 1, light: 3.2,
+    lightColor: '255,214,150', desc: 'Lifts crew Mood.', flavor: 'Someone scratched their initials into the base.' },
   { id: 'hot_plate', name: 'Hot Plate', category: 'food', cost: 85, parts: 5, level: 3, portable: true, power: 40, smell: 5,
     noiseWhen: 'use', desc: 'Hot meals lift Mood. Strong smell.', flavor: 'Ramen tonight. Ramen every night.' },
 
-  { id: 'futon', name: 'Futon', category: 'living', cost: 180, level: 3, beds: 1, comfort: 3,
+  { id: 'futon', name: 'Futon', category: 'living', cost: 180, level: 4, beds: 1, comfort: 3,
     desc: 'Sleeps one. More comfortable than a sleeping bag.', flavor: 'Liberated from a dorm room clearance.' },
   { id: 'fridge', name: 'Mini-Fridge', category: 'food', cost: 250, parts: 15, level: 3, power: 20, foodCap: 60,
     desc: '+60 food storage. Nothing spoils.', flavor: 'Still has a Dave Matthews Band sticker.' },
-  { id: 'foam', name: 'Egg-Crate Foam', category: 'stealth', cost: 16, level: 2, portable: true, walkable: true, insulation: 0.5,
-    insulationRadius: 1, desc: 'Muffles noise on this tile and around it.', flavor: 'The secret to every garage band and every squatter.' },
-  { id: 'fan', name: 'Box Fan', category: 'stealth', cost: 22, parts: 10, level: 3, portable: true, power: 8, noise: 0.15,
-    noiseWhen: 'always', fanRadius: 2, desc: 'Clears smell nearby. Hums a little.', flavor: 'Blows the evidence toward NY Fries.' },
+  { id: 'foam', name: 'Egg-Crate Foam', category: 'stealth', cost: 35, level: 2, portable: true, walkable: true, insulation: 0.5,
+    insulationRadius: 1, desc: 'Muffles nearby noise.', flavor: 'Still smells like the drummer’s basement.' },
+  { id: 'fan', name: 'Box Fan', category: 'stealth', cost: 60, parts: 10, level: 3, portable: true, power: 8, noise: 0.15,
+    noiseWhen: 'always', fanRadius: 2, desc: 'Clears nearby smells. Hums.', flavor: 'Blows the evidence toward NY Fries.' },
   { id: 'tv', name: 'CRT TV + PS2', category: 'living', cost: 550, parts: 15, level: 5, power: 35, comfort: 6, noise: 2.6, noiseWhen: 'use',
     light: 2.4, lightColor: '120,170,255', hangout: 'Playing Vice City', desc: 'Lifts crew Mood. Loud.',
     flavor: 'Vice City, volume down. Mostly.' },
   { id: 'rope', name: 'Rope Drop', category: 'structure', cost: 30, level: 2, drop: true,
     desc: 'A shortcut down into the store below. The loose tile gets noticed.', flavor: 'Mind the gap.' },
-  { id: 'lava_lamp', name: 'Lava Lamp', category: 'living', cost: 75, parts: 5, level: 1, arrival: HALLOWEEN, portable: true, power: 4,
-    comfort: 2, light: 2.2, lightColor: '255,90,200', hangout: 'Staring at the lava lamp', desc: 'Lifts crew Mood.',
+  { id: 'lava_lamp', name: 'Lava Lamp', category: 'living', cost: 75, parts: 5, level: 3, portable: true, power: 4, comfort: 2, light: 2.2,
+    lightColor: '255,90,200', hangout: 'Staring at the lava lamp', desc: 'Lifts crew Mood.',
     flavor: "Spencer's floor model. It wasn't going to buy itself." },
 
   { id: 'workbench', name: 'Workbench', category: 'work', cost: 300, parts: 20, level: 4, power: 30, noise: 3.4, noiseWhen: 'use', light: 2,
@@ -133,19 +133,18 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     desc: 'Skims open registers below. Can jam.', flavor: 'Every till in Northgate comes up a little short. Nobody can prove why.' },
   { id: 'pc', name: 'Beige Box PC', category: 'work', cost: 950, parts: 30, level: 7, power: 50, unique: true, light: 1.6,
     lightColor: '140,255,190', desc: 'Sells goods on eBay while you sleep.', flavor: 'The fan sounds like a dial-up handshake.' },
-  { id: 'raccoon', name: 'Decoy Raccoon', category: 'stealth', cost: 25, level: 5, decoy: true,
-    desc: 'Distracts Dale or Pest Control once.', flavor: '"It was raccoons." The oldest excuse in the book.' },
-  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 40, level: 5, deterRadius: 3, deterUses: 2,
-    desc: 'Turns away Dale, Pest Control or the electrician twice.',
-    flavor: "DANGER. ASBESTOS. AUTHORIZED PERSONNEL ONLY. Laminated at Kinko's." },
-  { id: 'wet_floor', name: 'Wet Floor Sign', category: 'stealth', cost: 15, level: 5, floor: true, lastsDays: 3,
-    desc: 'Guards and the janitor walk around it.', flavor: 'CUIDADO. PISO MOJADO. Nobody questions the yellow sign.' },
-  { id: 'tamagotchi', name: 'Beeping Tamagotchi', category: 'stealth', cost: 30, level: 6, floor: true,
-    desc: 'Feed it at night and it beeps until a guard comes looking.', flavor: 'It needs feeding. It always needs feeding.' },
-  { id: 'periscope', name: 'Periscope', category: 'stealth', cost: 250, parts: 15, level: 5, portable: true, periscope: true,
-    desc: 'Bats below are harder to spot at night.', flavor: 'Two mirrors and a paper towel tube.' },
-  { id: 'drip_bucket', name: 'Leaky Bucket', category: 'stealth', cost: 45, parts: 10, level: 7, sabotage: true, noise: 1.0,
-    noiseWhen: 'always', desc: 'A slow leak can drive out the tenant below. Expect complaints.',
+  { id: 'raccoon', name: 'Taxidermy Raccoon', category: 'stealth', cost: 60, level: 5, decoy: true,
+    desc: 'Distracts Dale or Pest Control once.', flavor: 'One glass eye. One shirt button.' },
+  { id: 'asbestos', name: 'Asbestos Warning Sign', category: 'stealth', cost: 240, level: 5, deterRadius: 3, deterUses: 2,
+    desc: 'Turns back Dale, Pest Control or the electrician.', flavor: "Laminated at Kinko's." },
+  { id: 'wet_floor', name: 'Wet Floor Sign', category: 'stealth', cost: 40, level: 5, floor: true, lastsDays: 3,
+    desc: 'Patrols avoid it for three days.', flavor: 'CUIDADO. PISO MOJADO.' },
+  { id: 'tamagotchi', name: 'Beeping Tamagotchi', category: 'stealth', cost: 50, level: 6, floor: true,
+    desc: 'Lures a guard once at night.', flavor: 'Gary named his Kevin.' },
+  { id: 'periscope', name: 'Periscope', category: 'stealth', cost: 500, parts: 15, level: 5, periscope: true,
+    desc: 'Makes Bats below harder to spot at night.', flavor: 'Two bus mirrors bolted to a dryer vent.' },
+  { id: 'drip_bucket', name: 'Leaky Bucket', category: 'stealth', cost: 125, parts: 10, level: 7, sabotage: true, noise: 1.0,
+    noiseWhen: 'always', desc: 'Draws complaints. Can drive tenants out. The bucket goes with them.',
     flavor: 'Earl patched the hole. You peeled off the tape.' },
   { id: 'bunk', name: 'Bunk Bed', category: 'living', cost: 425, parts: 10, level: 6, beds: 2, comfort: 2, desc: 'Sleeps two.',
     flavor: 'Top bunk is a privilege.' },
@@ -155,22 +154,22 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
 
   { id: 'heater', name: 'Space Heater', category: 'living', cost: 175, parts: 10, level: 6, portable: true, power: 45, light: 1.6,
     lightColor: '255,110,40', desc: 'Keeps the crew warm in winter.', flavor: 'The ducts get cold in winter.' },
-  { id: 'scanner', name: 'Radio Scanner', category: 'stealth', cost: 750, parts: 25, level: 6, portable: true, power: 10, unique: true,
+  { id: 'scanner', name: 'Radio Scanner', category: 'stealth', cost: 1100, parts: 25, level: 6, portable: true, power: 10, unique: true,
     desc: 'Listen in on mall staff. Draw less Suspicion.', flavor: 'Three frequencies on a strip of masking tape.' },
   { id: 'battery', name: 'Car Battery Bank', category: 'structure', cost: 1000, parts: 40, level: 8, supply: 200, radius: 6, offGrid: true,
     desc: 'Powers 200W. No store gets the bill.', flavor: 'Six Die-Hards and an inverter from The Source.' },
-  { id: 'pod', name: 'Soundproof Pod', category: 'stealth', cost: 850, parts: 45, level: 8, insulation: 0.85, insulationRadius: 2,
-    desc: 'Swallows nearly all the noise around it.', flavor: 'Moving blankets. Lots of moving blankets.' },
+  { id: 'pod', name: 'Acoustic Panels', category: 'stealth', cost: 850, parts: 45, level: 8, insulation: 0.85, insulationRadius: 2,
+    desc: 'Block most noise within two tiles.', flavor: 'The fitting rooms are short two doors.' },
 
   { id: 'hammock', name: 'Duct Hammock', category: 'living', cost: 650, level: 9, beds: 1, comfort: 4,
     desc: 'Sleeps one. The crew’s favourite bed.', flavor: 'Strung between two ducts like a king.' },
   { id: 'arcade', name: 'Arcade Cabinet', category: 'living', cost: 1600, parts: 70, level: 9, power: 60, comfort: 9, noise: 3,
     noiseWhen: 'use', light: 2.6, lightColor: '255,60,220', hangout: 'Going for the Galaga high score',
     desc: 'Lifts crew Mood. Sharpens Handy while hanging out. Loud.', flavor: 'Galaxy "lost" a Galaga.' },
-  { id: 'bean_bag', name: 'Bean Bag', category: 'living', cost: 60, level: 2, seat: true, portable: true, comfort: 2,
+  { id: 'bean_bag', name: 'Bean Bag', category: 'living', cost: 60, level: 3, seat: true, portable: true, comfort: 2,
     hangout: 'Sinking into the bean bag', desc: 'Lifts crew Mood.', flavor: 'Filled with mystery beads. Some of them are Skittles.' },
   { id: 'card_table', name: 'Card Table', category: 'living', cost: 55, level: 4, portable: true, comfort: 1,
-    hangout: 'Playing Egyptian Ratscrew', desc: 'Lifts crew Mood.', flavor: 'One leg is a stack of Yellow Pages.' },
+    hangout: 'Heading to the card table', desc: 'Lifts crew Mood.', flavor: 'One leg is a stack of Yellow Pages.' },
   { id: 'dartboard', name: 'Dartboard', category: 'living', cost: 125, level: 7, comfort: 2, noise: 1.2, noiseWhen: 'use',
     hangout: "Throwing darts at the developer's headshot", desc: 'Lifts crew Mood. Noisy during games.',
     flavor: "The developer's face is pinned to the bullseye." },
@@ -220,6 +219,33 @@ export const CARPETS = [
   { name: 'Olive', color: '#7d844c' },
 ];
 export const canRotate = (type: BuildId) => BUILD[type].category !== 'structure';
+
+// Clockwise quarter turns from the catalogue view. Some props start facing
+// down-right, so their old horizontal mirror is one turn away instead of three.
+export type Rotation = 0 | 1 | 2 | 3;
+const clockwise = [1, 2, 3, 0] as const;
+export const nextRotation = (rotation: Rotation) => clockwise[rotation];
+export const validRotation = (n: number): n is Rotation => Number.isInteger(n) && n >= 0 && n < 4;
+const facesRight = new Set<BuildId>([
+  'sleeping_bag',
+  'cooler',
+  'foam',
+  'pod',
+  'fridge',
+  'tv',
+  'workbench',
+  'siphon',
+  'raccoon',
+  'wet_floor',
+  'asbestos',
+  'bunk',
+  'scanner',
+  'hammock',
+  'bean_bag',
+  'disco_ball',
+  'drip_bucket',
+]);
+export const mirroredRotation = (type: BuildId) => facesRight.has(type) ? 1 : 3;
 
 export type JobId =
   | 'rest'
@@ -488,6 +514,7 @@ export const COSTUMES: Record<CostumeId, CostumeDef> = {
   },
   mallwalker: {
     name: 'Mallwalker',
+    sprite: 'char.costume.mallwalker',
     desc: 'Harder for Officer Dana to notice by day.',
     dayHeat: 0.5,
     nightDetect: 1,

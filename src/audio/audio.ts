@@ -489,6 +489,12 @@ export class AudioEngine {
           this.tone(midi(n), [1.2, 1.6, 1.8][i], 'sine', this.scene.inCeiling ? 0.061 : i === 2 ? 0.1 : 0.12, i * 0.38)
         );
         break;
+      case 'splash':
+        this.burst(0.14, 2000, 0.07);
+        this.tone(540, 0.085, 'sine', 0.045, 0, 1130);
+        this.tone(760, 0.085, 'sine', 0.04, 0.05, 1420);
+        this.tone(2100, 0.22, 'triangle', 0.055, 0.24);
+        break;
       case 'coin':
         this.tone(1568, 0.08, 'square', 0.04);
         this.tone(2093, 0.25, 'square', 0.04, 0.07);

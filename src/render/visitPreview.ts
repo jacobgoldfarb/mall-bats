@@ -1,3 +1,4 @@
+import { BUILD } from '../game/defs';
 import { INSPECTORS, isInspecting, type InspectionForecast } from '../game/inspect';
 import { idx } from '../game/layout';
 import type { GameState, Inspection, InspectionKind } from '../game/state';
@@ -19,11 +20,17 @@ export function visitQueue(s: GameState, selected?: number) {
 
 export const visitor = (ins: Inspection) => ins.kind === 'complaint' ? 'Dale' : INSPECTORS[ins.kind].label;
 
+export function diversionName(f: InspectionForecast) {
+  if (f.sign) return 'Asbestos sign';
+  if (f.decoy) return BUILD[f.decoy.type].name;
+  return null;
+}
+
 export function tileWarning(ins: Inspection, f: InspectionForecast, tile: number) {
   if (!f.visible.has(tile)) return null;
   const who = visitor(ins);
-  if (f.verdict === 'sign') return who + ' · Asbestos sign';
-  if (f.verdict === 'raccoon') return who + ' · Raccoon decoy';
+  const diversion = diversionName(f);
+  if (diversion) return who + ' · ' + diversion;
   const here = (o: { x: number; y: number }) => idx(o.x, o.y) === tile;
   if (f.confiscated.some(here)) {
     if (ins.kind === 'power') return who + ' · Splice at risk';

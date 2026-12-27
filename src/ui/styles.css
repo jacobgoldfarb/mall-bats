@@ -1309,8 +1309,20 @@ button:focus-visible {
   color: var(--muted);
 }
 
+.crew-state {
+  flex-shrink: 0;
+  padding: 1px 4px;
+  font: 14px/1 var(--label);
+  text-transform: uppercase;
+  background: var(--ink);
+  color: var(--gold);
+}
+
+.crew-state.chased { background: var(--red-lo); color: var(--cream); }
+.crew-state.free { color: var(--teal-4); }
+
 .crew-thought {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1446,7 +1458,9 @@ button:focus-visible {
 }
 
 .modal.jobs-menu {
-  width: 1040px;
+  display: flex;
+  flex-direction: column;
+  width: 1120px;
   padding: 22px 24px 20px;
 }
 
@@ -1568,7 +1582,7 @@ button:focus-visible {
 .tray-label {
   font-family: var(--label);
   text-transform: uppercase;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--muted);
 }
 
@@ -1624,12 +1638,12 @@ button:focus-visible {
 
 .bat-chip b {
   display: block;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .bat-chip small {
   display: block;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1682,7 +1696,9 @@ button:focus-visible {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  max-height: 52vh;
+  max-height: calc(58vh / var(--ui-scale, 1) / var(--menu-scale, 1));
+  min-height: 170px;
+  scrollbar-color: var(--teal-2) var(--ink);
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -1843,7 +1859,7 @@ button:focus-visible {
 }
 
 .jc-head b {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--cream);
 }
 
@@ -1851,14 +1867,14 @@ button:focus-visible {
   font-style: normal;
   font-family: var(--label);
   text-transform: uppercase;
-  font-size: 12px;
+  font-size: 16px;
   white-space: nowrap;
   color: var(--risk);
 }
 
 .jc-yield {
   font-family: var(--label);
-  font-size: 19px;
+  font-size: 21px;
   line-height: 1;
   color: var(--gold);
 }
@@ -1869,7 +1885,7 @@ button:focus-visible {
   align-items: center;
   font-family: var(--label);
   text-transform: uppercase;
-  font-size: 12px;
+  font-size: 15px;
   color: var(--muted);
 }
 
@@ -1880,13 +1896,16 @@ button:focus-visible {
 
 .jc-limit {
   font-family: var(--label);
-  font-size: 14px;
+  font-size: 16px;
   color: var(--muted);
 }
 
 .jc-blocked {
-  font-size: 11px;
-  color: #ff977d;
+  font-size: 14px;
+  color: #ffb298;
+  width: fit-content;
+  background: #210f25dc;
+  padding: 1px 4px;
 }
 
 .job-slots {
@@ -2037,7 +2056,7 @@ button:focus-visible {
   flex: 1;
   text-align: center;
   padding: 0 4px;
-  font-size: 12px;
+  font-size: 15px;
   color: var(--muted);
 }
 
@@ -2973,9 +2992,10 @@ button:focus-visible {
 }
 
 .modal {
+  zoom: var(--menu-scale, 1);
   width: 540px;
-  max-width: calc(100vw - 40px);
-  max-height: calc(100vh / var(--ui-scale, 1) - 40px);
+  max-width: calc(100vw / var(--ui-scale, 1) / var(--menu-scale, 1) - 40px);
+  max-height: calc(100vh / var(--ui-scale, 1) / var(--menu-scale, 1) - 40px);
   overflow-y: auto;
   padding: 26px 28px 24px;
   animation: pop 0.22s steps(4);
@@ -3040,13 +3060,9 @@ button:focus-visible {
   aspect-ratio: 3;
 }
 
-.story .portrait,
-.crew-photo .portrait {
+.story .portrait {
   display: block;
   box-shadow: none;
-}
-
-.story .portrait {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
@@ -3142,45 +3158,6 @@ button:focus-visible {
 .gameover {
   width: 660px;
   text-align: center;
-}
-
-.crew-photo {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: end;
-  justify-content: center;
-  height: 164px;
-  padding-bottom: 6px;
-  margin: 14px 0;
-  border: 5px solid var(--cream);
-  background: var(--plum-0);
-  box-shadow: var(--outline);
-  overflow: hidden;
-}
-
-.photo-backdrop {
-  position: absolute;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  inset: 0;
-  object-position: bottom;
-}
-
-.crew-photo > div {
-  background: radial-gradient(ellipse 32% 5% at 50% 94%, #291c36bf 36%, transparent);
-  filter: drop-shadow(2px 2px #31193380);
-}
-
-.crew-photo time {
-  position: absolute;
-  right: 5px;
-  top: 4px;
-  color: var(--gold);
-  text-shadow: 2px 1px var(--ink), -1px -1px var(--ink);
-  font: 17px var(--label);
-  text-transform: uppercase;
 }
 
 .gameover h1 {
@@ -3843,7 +3820,7 @@ button:focus-visible {
   background: rgba(13, 10, 18, 0.8);
 }
 
-.menu-links button {
+.menu-links > button {
   border: 0;
   padding: 8px 16px;
   background: none;
@@ -3852,11 +3829,11 @@ button:focus-visible {
   font-weight: 600;
 }
 
-.menu-links button + button {
+.menu-links > button + button {
   position: relative;
 }
 
-.menu-links button + button::before {
+.menu-links > button + button::before {
   content: '';
   position: absolute;
   inset: calc(50% - 2px) auto auto -2px;
@@ -3865,7 +3842,7 @@ button:focus-visible {
   background: var(--pink-3);
 }
 
-.menu-links button:is(:hover, :focus-visible) {
+.menu-links > button:is(:hover, :focus-visible) {
   color: var(--neon);
   background: var(--plum-2);
 }
@@ -4984,3 +4961,62 @@ button.radio-row:is(:hover,:focus-visible) .over-budget { color: #381f12; backgr
   box-shadow: var(--outline), inset 0 3px #181720;
 }
 .radio-keys button:hover { color: #ffca64; }
+
+#startup {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  color: var(--teal-4);
+  font: 22px var(--label);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  background: var(--ink);
+}
+
+#startup b {
+  color: var(--cream);
+  font: 54px/1 var(--display);
+  text-shadow: -3px 2px var(--pink-2), 3px -2px var(--teal-2);
+}
+
+#startup a {
+  color: var(--gold);
+  animation: retry 8s step-end;
+}
+
+@keyframes retry {
+  from { visibility: hidden; }
+}
+
+.settings .options {
+  display: grid;
+  gap: 9px;
+  padding: 14px 0;
+  margin-bottom: 10px;
+  border-block: 2px solid var(--plum-3);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cream);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.option input {
+  accent-color: var(--teal-3);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.low-motion :is(.vapor-grid, .stat.empty b, .alert .meter-head b, .paused-banner::before, .crew.fleeing, .modal-wrap,
+  .modal, .toast, .levelup-rays, .levelup-card, .levelup-card::after, .levelup-kicker, .deltas i, .cut-art, .cutscene, .pocket) {
+  animation: none !important;
+  transition: none !important;
+}

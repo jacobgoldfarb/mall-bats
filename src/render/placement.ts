@@ -1,11 +1,18 @@
 import { visitDrag } from '../game/rules/drag';
 export { visitDrag };
-import { BUILD, type BuildId } from '../game/defs';
+import { BUILD, mirroredRotation, type BuildId, type Rotation } from '../game/defs';
 import { canAfford } from '../game/ops';
 import { idx } from '../game/layout';
+import { hash2 } from '../game/rng';
 import { buildCost, moveBlocked, moveCost } from '../game/sim';
 import type { GameState } from '../game/state';
 import { canPlace } from '../game/world';
+
+export const furnitureSeed = (x: number, y: number) => Math.floor(hash2(x, y) * 4);
+
+export function furnitureView(type: BuildId, rotation: Rotation) {
+  return { mirror: rotation % 2 === 1, rear: rotation !== 0 && rotation !== mirroredRotation(type) };
+}
 
 export function previewPlacement(s: GameState, type: BuildId, x: number, y: number, movingId: number | null) {
   const moving = movingId === null ? undefined : s.objects.find((o) => o.id === movingId);

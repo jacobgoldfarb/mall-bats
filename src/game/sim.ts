@@ -129,7 +129,7 @@ function reportStore(s: GameState, ri: number, reason: string) {
   strainStore(s, ri);
   if (lockdown) {
     if (!s.inspections.some((i) => i.kind === 'sweep' && i.state !== 'done'))
-      scheduleInspection(s, ri, 'sweep', 'Management called it in. Saw the desk log.');
+      scheduleInspection(s, ri, 'sweep', 'management called them.');
     return;
   }
   scheduleInspection(s, ri, 'complaint', reason);
@@ -246,13 +246,13 @@ function complaints(s: GameState, dt: number) {
     }
     if (rs.complaint >= 90 && !rs.managerWarned) {
       rs.managerWarned = true;
-      const warning = `${roomLabel(s, ri)} asked for Ms. Pruitt.`;
+      const warning = `${roomLabel(s, ri)} asked for the mall manager.`;
       log(s, warning, 'warn', { x: rs.hotW ? rs.hotX : r.x0, y: rs.hotW ? rs.hotY : r.y0, layer: 1 });
       notify(s, warning);
     }
     if (rs.complaint >= 100) {
       rs.complaint = COMPLAINT_AFTER_REPORT;
-      reportStore(s, ri, `Work order says “${what}”.`);
+      reportStore(s, ri, what === 'noises' ? 'they heard us.' : `they called about ${what}.`);
     }
   }
 }
@@ -352,7 +352,8 @@ function billReview(s: GameState) {
   transmit(s, 'maintenance',
     worst ? `Send an electrician to ${worst.name}. The meter’s way up.` : 'Meters look fine this week. File the bills.');
   if (worst) {
-    scheduleInspection(s, worst.ri, 'power', `Saw the bill. ${Math.round(worst.ratio * 100)}% of normal.`, biggestTap(s, worst.ri));
+    scheduleInspection(s, worst.ri, 'power', `we ran their bill up to ${Math.round(worst.ratio * 100)}% of budget.`,
+      biggestTap(s, worst.ri));
     strainStore(s, worst.ri);
   }
   for (const rs of s.rooms) {
@@ -400,10 +401,9 @@ function ebay(s: GameState, dt: number) {
   s.stats.ebaySold += lot;
   mailedParcel(s);
   if (s.stats.ebaySold >= 50) unlock(s, 'POWERSELLER');
-  log(s,
-    `eBay: "VINTAGE ${
-      rand(s).pick(['WALKMAN', 'TAMAGOTCHI', 'GAME BOY COLOR', 'DISCMAN', 'FURBY', 'PALM PILOT', 'ZIP DRIVE', 'BOOMBOX'])
-    } L@@K!! RARE" (lot of ${lot}) sold for $${price}.`, 'good');
+  const item = rand(s).pick(['Walkman', 'Tamagotchi', 'Game Boy Color', 'Discman', 'Furby', 'Palm Pilot', 'Zip Drive', 'Boombox']);
+  const listing = s.stats.ebaySold === lot ? `“VINTAGE ${item.toUpperCase()} L@@K!! RARE”` : item;
+  log(s, `eBay · ${listing} ×${lot} sold for $${price}.`, 'good');
   sfx(s, 'cash');
 }
 
@@ -547,7 +547,7 @@ function heistAftermath(s: GameState) {
   const ri = LAYOUT.roomIndex['zalez'];
   pa(s, 'Attention staff: Charm Diamond Centres will open late today. Police are on site.');
   raiseSuspicion(s, 15, 'Charm Diamond Centres reported a break-in');
-  scheduleInspection(s, ri, 'sweep', 'Someone came through the ceiling at Charm.');
+  scheduleInspection(s, ri, 'sweep', 'they know we came through the ceiling.');
 }
 
 export const PREMIUM_PER_DAY = [0, 0, 0, 250, 500];
@@ -630,10 +630,20 @@ const NOVEMBER_OPENINGS: Record<number, string> = {
   29: 'Our holiday hours start Wednesday. Northgate will stay open until 10 PM Monday through Saturday.',
 };
 
+const DECEMBER_OPENINGS: Record<number, string> = {
+  2: 'Would the person wrapping gifts in the Food Court please return the scissors to Customer Service.',
+  8: 'The choir left a red scarf in the Food Court. It’s at Customer Service.',
+  15: 'A reminder to staff. The name on the lunch bag is the person the lunch belongs to.',
+  21: 'Lost and Found has seven left mittens and one right. All children’s sizes.',
+  27: 'Merchants, please bring your garlands to Receiving. Leave the bulbs in this year.',
+  31: 'Good morning, shoppers. The auction begins at noon in Center Court.',
+};
+
 function announceOpening(s: GameState) {
   if (campaignDay(s) === 1) return pa(s, 'Good morning, shoppers! Welcome to Northgate Mall, where the fun never ends.');
   const [month, date] = md(dayOf(s.time));
   if (month === 11 && NOVEMBER_OPENINGS[date]) return pa(s, NOVEMBER_OPENINGS[date]);
+  if (month === 12 && DECEMBER_OPENINGS[date] && !s.flags.owner) return pa(s, DECEMBER_OPENINGS[date], 'routine');
   pa(s, 'Good morning, shoppers! Northgate Mall is now open.', 'routine');
 }
 

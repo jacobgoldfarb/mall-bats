@@ -18,7 +18,7 @@ export function kingdomTrial() {
   warpToDay(s, 62, 16);
   s.cash = s.parts = 100000;
   const build = (id: BuildId, x: number, y: number, colour = 0) => {
-    const error = placeObject(s, id, x, y, false, colour);
+    const error = placeObject(s, id, x, y, 0, colour);
     if (error) throw Error([id, x, y, error].join(' '));
   };
   for (let x = 10; x <= 39; x++) build('deck', x, 3);

@@ -1,9 +1,9 @@
 import { BUILD } from '../game/defs';
-import { hash2 } from '../game/rng';
 import type { Crew, GameState } from '../game/state';
-import { box, ellipse, type Ctx } from './draw';
+import { ellipse, type Ctx } from './draw';
 import { isoX, isoY, TW } from './iso';
 import { drawBuildable } from './objects';
+import { furnitureSeed, furnitureView } from './placement';
 import { propSprite } from './sprites';
 
 function ease(n: number) {
@@ -31,8 +31,9 @@ export function haulPose(s: GameState, c: Crew) {
 export function drawDolly(ctx: Ctx, pose: NonNullable<ReturnType<typeof haulPose>>, t: number) {
   const { x, y, item, side, spread, lift } = pose;
   const gap = 31 * spread;
-  const seed = Math.floor(hash2(item.x, item.y) * 4);
-  const sprite = propSprite('build.' + item.type, seed, !!BUILD[item.type].power && !item.powered);
+  const seed = furnitureSeed(item.x, item.y);
+  const { mirror, rear } = furnitureView(item.type, item.rotation);
+  const sprite = propSprite('build.' + item.type, seed, !!BUILD[item.type].power && !item.powered, rear);
   const fit = sprite ? Math.min(1, 35 / sprite.w, 42 / sprite.h) : 0.7;
   const scale = 1 + lift * (fit - 1);
   const px = isoX(x, y) - side * gap;
@@ -43,32 +44,24 @@ export function drawDolly(ctx: Ctx, pose: NonNullable<ReturnType<typeof haulPose
   if (lift > 0) {
     ctx.save();
     ctx.globalAlpha *= lift;
-    // Rubber casters under a red steel platform.
-    const angle = px / 2.5;
-    const rimX = Math.round(Math.cos(angle));
-    const rimY = Math.round(Math.sin(angle));
-    for (const dx of [-13, 0, 13]) {
-      const dy = dx === 0 ? 6 : -1;
-      ellipse(ctx, dx, dy, 2.5, 2.5, '#1b1622');
-      ctx.fillStyle = '#7e8a96';
-      ctx.fillRect(dx - 1, dy - 1, 2, 2);
+    const platform = propSprite('fixture.trolley');
+    if (platform) {
+      ctx.drawImage(platform.img, -20, -18);
       ctx.fillStyle = '#cbd3d8';
-      ctx.fillRect(dx + rimX, dy + rimY, 1, 1);
-    }
-    box(ctx, -0.3, -0.3, 0.6, 0.6, 3, '#c4302e', 5, { top: '#3d4655', left: '#ec5b3c', right: '#a32130', stroke: true });
-    for (const dx of [-1, 1]) {
-      ctx.fillStyle = '#ffc93e';
-      ctx.fillRect(dx * 4 - 1, 0, 2, 2);
-      ctx.fillRect(dx * 7 - 1, -1, 2, 2);
+      for (const dx of [-15, 0, 16]) {
+        ctx.fillRect(dx + Math.round(Math.cos(px / 2.5)), (dx === 0 ? 5 : -1) + Math.round(Math.sin(px / 2.5)), 1, 1);
+      }
     }
     ctx.restore();
   }
 
   ctx.save();
   ctx.translate(0, -8 * lift);
-  ctx.scale(item.flipped ? -scale : scale, scale);
+  ctx.scale(sprite && mirror ? -scale : scale, scale);
   if (sprite) ctx.drawImage(sprite.img, Math.round(-sprite.w / 2), Math.round(sprite.base / 4 - sprite.h));
-  else drawBuildable(ctx, item.type, -0.5, -0.5, t, { powered: false, inUse: false });
+  else
+    drawBuildable(ctx, item.type, -0.5, -0.5, t, { powered: false, inUse: false, rotation: item.rotation,
+      portraitSprite: item.portrait?.sprite });
   ctx.restore();
 
   if (spread > 0.55) {

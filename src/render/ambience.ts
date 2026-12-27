@@ -2,9 +2,9 @@ import { LAYOUT, idx, type Fixture } from '../game/layout';
 import { isCooking } from '../game/retail';
 import { hash2 } from '../game/rng';
 import type { Npc } from '../game/state';
-import { characterSprite, drawCharacterFrame } from './sprites';
+import { characterSprite, drawCharacterFrame, propSprite } from './sprites';
 import type { Ctx } from './draw';
-import { isoX, isoY, shade } from './iso';
+import { isoX, isoY } from './iso';
 
 // All loops use the renderer clock, so pausing freezes even the smallest bits of spray.
 function glint(ctx: Ctx, x: number, y: number, phase: number, color = '#fbf6ec') {
@@ -178,27 +178,6 @@ export function npcDetails(ctx: Ctx, n: Npc, px: number, py: number, t: number) 
   const y = Math.round(py);
   const side = Math.cos(n.facing) > Math.sin(n.facing) ? 1 : -1;
   if (n.kind === 'clerk') {
-    const shop = LAYOUT.rooms[n.route];
-    const front = Math.cos(n.facing) + Math.sin(n.facing) > 0;
-    if (front) {
-      // Store-coloured aprons and clipped name tags.
-      if (shop.kind === 'food') {
-        ctx.fillStyle = shade(shop.accent, -0.42);
-        ctx.fillRect(x - 5, y - 22, 11, 10);
-        ctx.fillStyle = shop.accent;
-        ctx.fillRect(x - 4, y - 25, 8, 12);
-        ctx.fillRect(x - 5, y - 18, 10, 4);
-        ctx.fillStyle = shade(shop.accent, 0.4);
-        ctx.fillRect(x - 4, y - 19, 8, 1);
-        ctx.fillRect(x - 3, y - 17, 4, 1);
-      }
-      ctx.fillStyle = '#1b1622';
-      ctx.fillRect(x - 3 + side * 2, y - 26, 7, 5);
-      ctx.fillStyle = '#fbf6ec';
-      ctx.fillRect(x - 2 + side * 2, y - 25, 5, 3);
-      ctx.fillStyle = shop.accent;
-      ctx.fillRect(x - 2 + side * 2, y - 25, 5, 1);
-    }
     if (n.state === 'serving' && n.timer < 6) glint(ctx, x + side * 12, y - 24, (6 - n.timer) * 0.036, '#fff27d');
   }
   if (n.kind === 'janitor' && n.moving) glint(ctx, x - side * 12, y - 1, (t * 0.035 + n.route / 2) % 1, '#a9eedf');
@@ -225,60 +204,35 @@ export function npcDetails(ctx: Ctx, n: Npc, px: number, py: number, t: number) 
       ctx.fillRect(x + side * 8 - 2, y - 17 - Math.round(bite * 10), 4, 3);
     }
   } else if (n.bag) {
-    const bx = x + side * 10;
-    const by = y - 14 + bob;
-    ctx.fillStyle = '#2e2734';
-    ctx.fillRect(bx - 3, by - 4, 6, 1);
-    ctx.fillRect(bx - 3, by - 3, 1, 3);
-    ctx.fillRect(bx + 2, by - 3, 1, 3);
-    ctx.fillRect(bx - 6, by, 12, 12);
-    ctx.fillStyle = n.bag;
-    ctx.fillRect(bx - 5, by + 1, 10, 10);
-    ctx.fillStyle = shade(n.bag, -0.4);
-    ctx.fillRect(bx + 2, by + 1, 3, 10);
-    ctx.fillStyle = '#fbf6ec';
-    ctx.fillRect(bx - 5, by + 3, 7, 2);
-    ctx.fillRect(bx - 3, by + 7, 3, 1);
+    const bag = shoppingBag(n.bag);
+    if (bag) ctx.drawImage(bag, x + side * 10 - 6, y - 17 + bob);
   }
+}
+
+const bags = new Map<string, HTMLCanvasElement>();
+
+function shoppingBag(color: string) {
+  const cached = bags.get(color);
+  if (cached) return cached;
+  const sprite = propSprite('fixture.bag');
+  if (!sprite) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = sprite.w;
+  canvas.height = sprite.h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(sprite.img, 0, 0);
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = color;
+  ctx.fillRect(1, 5, sprite.w - 2, sprite.h - 6);
+  bags.set(color, canvas);
+  return canvas;
 }
 
 function tray(ctx: Ctx, x: number, y: number, meal?: number) {
   const id = meal === undefined ? 'sbarrito' : LAYOUT.rooms[meal].id;
-  ctx.fillStyle = '#463d48';
-  ctx.fillRect(x - 9, y, 18, 3);
-  ctx.fillStyle = '#2aa6a0';
-  ctx.fillRect(x - 8, y, 16, 1);
-  if (id === 'jubilee') {
-    ctx.fillStyle = '#c99b5e';
-    ctx.fillRect(x - 6, y - 5, 5, 5);
-    ctx.fillStyle = '#ffb4d7';
-    ctx.fillRect(x - 7, y - 8, 7, 4);
-    ctx.fillStyle = '#fbf6ec';
-    ctx.fillRect(x - 5, y - 10, 3, 4);
-  } else if (id === 'teriyaki') {
-    ctx.fillStyle = '#fbf6ec';
-    ctx.fillRect(x - 7, y - 5, 7, 5);
-    ctx.fillStyle = '#cf781a';
-    ctx.fillRect(x - 8, y - 6, 9, 2);
-    ctx.fillRect(x - 6, y - 10, 1, 5);
-    ctx.fillRect(x - 4, y - 9, 1, 4);
-  } else if (id === 'cinnabomb') {
-    ctx.fillStyle = '#ffc93e';
-    ctx.fillRect(x - 7, y - 8, 7, 5);
-    ctx.fillRect(x - 5, y - 10, 2, 3);
-    ctx.fillStyle = '#c4302e';
-    ctx.fillRect(x - 7, y - 5, 7, 5);
-  } else {
-    ctx.fillStyle = '#ffc93e';
-    ctx.fillRect(x - 8, y - 5, 9, 5);
-    ctx.fillStyle = '#5b3924';
-    ctx.fillRect(x - 8, y - 3, 9, 2);
-  }
-  ctx.fillStyle = '#c4302e';
-  ctx.fillRect(x + 3, y - 8, 5, 8);
-  ctx.fillStyle = '#fbf6ec';
-  ctx.fillRect(x + 2, y - 8, 7, 2);
-  ctx.fillRect(x + 5, y - 11, 1, 4);
+  const food = propSprite('fixture.meal_' + id) ?? propSprite('fixture.meal_sbarrito');
+  if (food) ctx.drawImage(food.img, Math.round(x) - 10, Math.round(y) - 11);
 }
 
 export function tableMeals(ctx: Ctx, f: Fixture, diners: Map<number, Npc>, t: number) {
@@ -370,35 +324,16 @@ export function dozingGuard(ctx: Ctx, x: number, y: number, t: number) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   };
-  const ink = '#191832';
-  rect(-10, -26, 17, 21, ink);
-  rect(-9, -24, 15, 18, '#784246');
-  rect(-8, -7, 3, 8, ink);
-  rect(4, -7, 3, 8, ink);
-  const guard = characterSprite('char.npc.guard');
-  if (guard) {
-    // Fold the southeast pose at the hips and tuck the chin into the collar.
-    const f = guard.frame;
-    const sy = f + guard.footY;
-    const left = -f / 2;
-    ctx.drawImage(guard.img, 0, sy - 10, f, 11, left + 7, -9, f, 11);
-    ctx.drawImage(guard.img, 0, sy - 25, f, 15, left, -22, f, 14);
-    const nod = Math.round(Math.sin(t / 27));
-    const headHeight = guard.footY - 24;
-    ctx.drawImage(guard.img, 0, f, f, headHeight, left + 2, -15 - headHeight + nod, f, headHeight);
-    rect(1, -25 + nod, 3, 1, ink);
-    rect(7, -25 + nod, 3, 1, ink);
-  } else {
-    rect(-6, -22, 14, 16, '#ffc93e');
-    rect(-4, -31, 13, 11, '#dda273');
-    rect(-4, -32, 6, 4, '#5b3924');
-    rect(2, -31, 5, 2, '#5b3924');
-    rect(1, -23, 7, 2, '#5b3924');
-    rect(0, -26, 3, 1, ink);
-    rect(6, -26, 3, 1, ink);
+  const seat = propSprite('fixture.nap');
+  if (seat) {
+    const { img, w, h } = seat;
+    const left = -Math.floor(w / 2);
+    const nod = Math.round(Math.max(0, Math.sin(t / 27)) * 2);
+    // The top of the backrest stays still as Gary's chin drops into his collar.
+    ctx.drawImage(img, 0, 12, w, h - 12, left, 12 - h, w, h - 12);
+    ctx.drawImage(img, 23, 0, w - 23, 12, left + 23, -h, w - 23, 12);
+    ctx.drawImage(img, 0, 0, 23, 12, left, nod - h, 23, 12);
   }
-  rect(-9, -12, 8, 3, '#b28b71');
-  rect(-9, -10, 8, 2, '#553645');
   const z = Math.floor(t / 12) % 9;
   ctx.globalAlpha = (9 - z) / 9;
   for (const [a, b, w] of [[0, 0, 5], [3, 1, 2], [2, 2, 1], [0, 3, 2], [0, 4, 5]])
@@ -407,25 +342,14 @@ export function dozingGuard(ctx: Ctx, x: number, y: number, t: number) {
 }
 
 export function inspectionLadder(ctx: Ctx, n: Npc, x: number, y: number, t: number) {
+  const climb = n.state === 'climb';
+  const ladder = propSprite(climb ? 'fixture.climb' : 'fixture.carried');
+  if (!ladder) return;
   ctx.save();
-  ctx.translate(x, y);
-  if (n.state === 'climb') ctx.translate(-11, -24);
-  else {
-    ctx.translate(0, -18 + Math.round(Math.sin(t * 0.66)));
-    ctx.rotate(Math.cos(n.facing) > Math.sin(n.facing) ? 1.1 : -1.1);
-  }
-  for (let i = -20; i <= 20; i += 8) {
-    ctx.fillStyle = '#657587';
-    ctx.fillRect(-6, i, 12, 3);
-    ctx.fillStyle = '#deeaf1';
-    ctx.fillRect(-6, i, 12, 1);
-  }
-  for (const side of [-7, 5]) {
-    ctx.fillStyle = '#5a3928';
-    ctx.fillRect(side, -25, 4, 50);
-    ctx.fillStyle = '#f6b245';
-    ctx.fillRect(side, -24, 3, 46);
-  }
+  ctx.translate(Math.round(x), Math.round(y));
+  if (!climb && Math.cos(n.facing) > Math.sin(n.facing)) ctx.scale(-1, 1);
+  const dy = climb ? 1 - ladder.h : -18 - Math.floor(ladder.h / 2) + Math.round(Math.sin(t * 0.66));
+  ctx.drawImage(ladder.img, -Math.floor(ladder.w / 2) - (climb ? 11 : 0), dy);
   ctx.restore();
 }
 

@@ -98,7 +98,7 @@ The mall is dying. Stores close. The developer wants the land for condos. On Dec
 - Build a hidden home above the stores, and mind what they can hear.
 - Run day jobs in the crowd and night jobs in the dark.
 - Recruit a crew of mall rats, mallwalkers, and one very tired Santa.
-- Keep Heat off your Bats and Suspicion off the mall. Buy decoy raccoons.
+- Keep Heat off your Bats and Suspicion off the mall.
 - Buy the building before New Year's Eve.
 
 ### Social posts
@@ -109,7 +109,7 @@ One per GIF. Post them on separate days.
 - `cutaway.gif`: Twelve people live in the ceiling of Northgate Mall.
 - `kingdom-reveal.gif`: My crew's base after a few in-game months, including three hot tubs and a throne.
 - `chase.gif`: Gary has a flashlight and a lot of free time.
-- `it-was-raccoons.gif`: The inspector found a raccoon. It was a decoy raccoon. It cost $25.
+- `it-was-raccoons.gif`: Dale found a raccoon. We paid $60 for it.
 - `hot-dog.gif`: Nobody recognizes a hot dog.
 - `build.gif`: Laying plywood over the ceiling tiles and wiring power from the stores below.
 - `frozen.gif`: "...did that ceiling just creak?"

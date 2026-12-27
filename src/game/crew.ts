@@ -1,3 +1,4 @@
+import { homeActivity, idleThought } from './downtime';
 import { countingStock, fountainDrained, fountainReopening, inventoryStores } from './rules/nightClosures';
 import { floorExposure, recordFloorShift } from './rules/familiarity';
 import { moveAgent } from './engine/movement';
@@ -14,7 +15,7 @@ import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SP
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { nextCatch, recordRaid, PROBATION_HEAT, SPOTTED_HEAT } from './security';
 import { canAffordFood, spendFood, securityStress, remember, addMood, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
-import { notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
+import { worldCue, notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
 import type { Crew, GameState, Npc, Placed } from './state';
 import { formatDeadline, dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
 import { agentNode, goTo, ACCESS_HOME, originalStoreOpen, besideTiles, blocksWalking, cameraWatching, getDerived, lineOfSight, mallWalkable,
@@ -313,10 +314,6 @@ function bankCash(s: GameState, c: Crew, amount: number, job: JobId): number {
   earn(s, got);
   c.earned += got;
   if (JOB[job].shift === 'night' && !isHomeJob(job)) {
-    if (!s.flags.firstHaul) {
-      s.flags.firstPay = got;
-      s.flags.firstPayBat = c.id;
-    }
     s.flags.firstHaul = 1;
     unlock(s, 'FIRST_NIGHT');
   }
@@ -429,8 +426,10 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
           layer: 0 });
       }
       if (s.stats.fountainCash >= 100) unlock(s, 'WISHING_WELL');
-      if (got) c.bubble = { text: `+$${got}`, until: s.time + 8, tone: 'happy' };
-      sfx(s, 'coin');
+      if (got) {
+        worldCue(s, { kind: 'fountain', x: c.x, y: c.y, layer: 0, cash: got });
+        sfx(s, 'splash');
+      }
       return { more: raw > 0, cash: banked };
     }
     case 'dumpster': {
@@ -813,19 +812,18 @@ function startLeisure(s: GameState, c: Crew) {
   }
   c.state = 'leisure';
   c.timer = 30;
-  setThought(c, rand(s).pick(IDLE_THOUGHTS));
+  setThought(c, idleThought(s, c));
+}
+
+export function crewThought(s: GameState, c: Crew) {
+  if (c.state !== 'leisure') return c.thought;
+  const job = assignedJob(s, c);
+  if (job !== 'rest' && jobUnavailable(s, c, job)) return c.thought;
+  return homeActivity(s, c)?.text ?? c.thought;
 }
 
 const STROLL_RADIUS = 5;
 const HANGOUT_RADIUS = 1.6;
-const IDLE_THOUGHTS = [
-  'Pacing the plywood',
-  'Writing in a LiveJournal',
-  'Listening to the muzak below',
-  'Counting ceiling tiles',
-  'Playing Snake on a Nokia',
-];
-
 const lounging = (c: Crew) => c.layer === 1 && c.state === 'leisure';
 
 function strollTarget(s: GameState, c: Crew): { node: number; thought: string } | null {
@@ -836,7 +834,7 @@ function strollTarget(s: GameState, c: Crew): { node: number; thought: string } 
     if (spot !== null) return { node: spot, thought: `Hanging out with ${pal.name}` };
   }
   const spot = openDeckNear(s, c, c.x, c.y, STROLL_RADIUS, 1.5);
-  return spot === null ? null : { node: spot, thought: rand(s).pick(IDLE_THOUGHTS) };
+  return spot === null ? null : { node: spot, thought: idleThought(s, c) };
 }
 
 function openDeckNear(s: GameState, c: Crew, x: number, y: number, maxR: number, minR: number): number | null {
@@ -1205,7 +1203,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
           recordRaid(s, job);
         }
         if (!more && (isTipJob(job) || job === 'breakers')) finishNightOrder(s, job);
-        rewardBubble(s, c, before, cash);
+        if (job !== 'fountain') rewardBubble(s, c, before, cash);
         if (!more || planJob(s, c) !== job) {
           c.useObj = -1;
           return decide(s, c);
