@@ -85,6 +85,67 @@ function corruptStates() {
   assert.throws(() => assertInvariants(s), /workstation/);
 }
 
+function balancePlayer() {
+  const s = opening();
+  const bat = s.crew[0];
+  const play = seededPlayer(autopilot, 'good', 7);
+  s.time = 14 * 1440 + 22 * 60;
+  assert.deepEqual(play(s), { shift: 'night', changed: 1, kept: 0 });
+  assert.equal(s.deck.filter(Boolean).length, 6);
+  assert(s.objects.some((o) => o.type === 'sleeping_bag'));
+  assert.equal(bat.nightJob, 'fountain');
+  assert.equal(bat.dayJob, 'rest');
+  assert.equal(play(s), undefined, 'a second planning pass in the same hour would reset the shift');
+
+  s.time = 15 * 1440 + 7 * 60;
+  s.food = 0;
+  play(s);
+  assert(s.food >= 2, 'stock up before breakfast');
+  const copy = forkGame(s);
+  s.time = copy.time = 15 * 1440 + 10 * 60;
+  assert.equal(play(s)?.shift, 'day');
+  seededPlayer(autopilot, 'good', 7)(copy);
+  assert.equal(serializeGame(s), serializeGame(copy), 'a reloaded game plans the same shift');
+  assert.equal(bat.dayJob, 'busk');
+  assert.equal(bat.nightJob, 'fountain');
+
+  s.time += 60;
+  bat.energy = 5;
+  const midday = serializeGame(s);
+  assert.equal(play(s), undefined);
+  assert.equal(serializeGame(s), midday, 'leave the roster alone during work');
+  s.time = 15 * 1440 + 21 * 60;
+  assert.equal(play(s)?.shift, 'night');
+  assert.equal(bat.nightJob, 'rest');
+  assert.equal(bat.dayJob, 'busk');
+
+  bat.energy = 90;
+  s.time = 16 * 1440 + 10 * 60;
+  assert.equal(play(s), undefined, 'Sunday opens late');
+  s.time += 60;
+  assert.deepEqual(play(s), { shift: 'day', changed: 0, kept: 1 });
+  s.time = 16 * 1440 + 18 * 60;
+  bat.guardRecord = { at: s.time, offences: 2 };
+  assert.equal(play(s)?.shift, 'night');
+  assert.equal(bat.nightJob, 'rest', 'avoid a third run-in');
+
+  const watched = opening();
+  watched.time = 15 * 1440 + 21 * 60;
+  watched.crew[0].nightJob = 'fountain';
+  watched.raids = { fountain: { last: 14, previous: 13 } };
+  watched.food = 1;
+  autopilot.manage(watched, 'good');
+  assert.equal(watched.crew[0].nightJob, 'dumpster', 'leave a watched fountain for a food run');
+
+  const alarm = opening();
+  alarm.time = 17 * 1440 + 60;
+  alarm.suspicion = 60;
+  Object.assign(alarm.crew[0], { state: 'working', layer: 0, x: 10.5, y: 3.5, nightJob: 'fountain' });
+  autopilot.manage(alarm, 'good');
+  assert.equal(alarm.crew[0].calledOff, '16:night');
+  assert.equal(alarm.crew[0].nightJob, 'fountain', 'recall keeps the next night’s routine');
+}
+
 function randomizedRuns() {
   const stepsPerHour = 60 / 5;
   for (const [i, difficulty] of (['easy', 'normal', 'hard'] as const).entries()) {
@@ -125,6 +186,7 @@ export function checkDiagnostics() {
   construction();
   decisions();
   corruptStates();
+  balancePlayer();
   randomizedRuns();
   compareIdenticalGames();
   console.log('ok  construction rewards, crew traces and randomized simulation invariants');

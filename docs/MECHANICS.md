@@ -6,6 +6,7 @@ Start with the row for the behavior you want to change. Search for the symbol in
 | --- | --- | --- |
 | Time step or pause | `engine/clock.ts` advances time in fixed steps. `sim.ts` orders each step. | `check-architecture.ts`, `check-transitions.ts` |
 | Search or movement | `engine/navigation.ts` searches. `world.ts` supplies edges, access and costs. `engine/movement.ts` follows the path. | `check-transitions.ts` |
+| Balance bot | `manageGood` in `src/dev/autopilot.ts` stocks up before meals, calls Bats home under alarm and uses `planningShift`, `furnish` and `pickJob` to plan one shift at a time. | `balancePlayer` in `check-diagnostics.ts` covers the first night, rest, recall, Sunday hours and reload. |
 | Opening tutorial | `guideStep` in `objectives.ts` selects the next prompt. `guideAction` and `assignJob` in `commands.ts` record progress. `updateObjectives` in `sim.ts` settles rewards and reveals the auction. | `check.ts` → `guide` covers saves, early building, both shifts, cash and Day 4. |
 | Job unlocks | `JOBS` and `unlocksAt` in `defs.ts` supply the [level menu](../src/ui/panels/Levels.tsx) and level-up banner. Check `execute` in `commands.ts` and `jobBlocked` in `crew.ts` for assignment and work. | `jobs()` in `check.ts`, `campaignPacing()` in `check-transitions.ts`. Compare both shifts against the level list in play. |
 | Job duration | `defs.ts` defines cycles. `crew.ts` applies modifiers in `baseCycle`. | `check.ts` |
@@ -83,7 +84,9 @@ bun scripts/compare.ts --baseline HEAD --seeds 6
 bun scripts/compare.ts --baseline HEAD --seeds 2 --styles good,bad,chaotic --minutes 1440 --json
 ```
 
-The bot report samples the crew at noon on November 22 and separates sightings, escorts, probations and arrests.
+The bot report samples the crew at noon on November 22 and separates sightings, escorts, probations and arrests. Its `planning` field counts day and night reviews and how many assignments the bot changed or kept, including Rest. Away Bats are excluded.
+
+The Good player checks the board at opening and closing, with a night review on closed days. It compares skills, existing routines, available slots, food, Heat and patrol risk. It uses a fixed home layout and checks supplies and security on the game clock. Win rates describe this one simulated playstyle.
 
 The comparison runner extracts the chosen revision's simulation and autopilot into a temporary directory. It leaves your checkout alone. Use a trusted commit with the same game and autopilot entry points, or pass `--baseline-dir /path/to/snapshot` for an uncommitted baseline. Each side runs its own autopilot with the same seeds from 1 through N. Random planning choices use a separate seeded stream. Difficulty defaults to normal.
 

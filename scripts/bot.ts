@@ -1,11 +1,11 @@
 import { assertInvariants } from './invariants';
 import { newGame } from '../src/game/create';
-import { manage } from '../src/dev/autopilot';
-import { execute } from '../src/game/commands';
+import * as autopilot from '../src/dev/autopilot';
+import { seededPlayer } from './play';
 import { LAYOUT } from '../src/game/layout';
 import { auctionBid, levelOf } from '../src/game/ops';
 import { tick } from '../src/game/sim';
-import { dayOf, formatDate, minuteOfDay } from '../src/game/time';
+import { dayOf, formatDate } from '../src/game/time';
 import type { Difficulty } from '../src/game/state';
 
 const difficulty = (process.argv[2] ?? 'normal') as Difficulty;
@@ -21,15 +21,16 @@ let nov22: { cash: number; level: number; crew: number; mood: number; suspicion:
 
 let lastDay = -1;
 let logSeen = 0; // LOGALL
+const play = seededPlayer(autopilot, 'good', seed, verbose ? (title, choice) => console.log(`  [modal] ${title} -> ${choice}`) : undefined);
+const planning = { day: 0, night: 0, changed: 0, kept: 0 };
 while (!s.over) {
-  while (s.modals.length) {
-    const m = s.modals[0];
-    const c = m.choices.find((x) => !x.disabled && x.action !== 'gary_insider') ?? m.choices.find((x) => !x.disabled)!;
-    if (verbose) console.log(`  [modal] ${m.title} -> ${c.label}`);
-    const err = execute(s, { type: 'resolveChoice', modalId: m.id, choice: c.action });
-    if (err) throw new Error(err);
+  const plan = play(s);
+  if (plan) {
+    planning[plan.shift]++;
+    planning.changed += plan.changed;
+    planning.kept += plan.kept;
   }
-  if (minuteOfDay(s.time) % 60 < 5) manage(s, 'good');
+  if (s.over) break;
   tick(s, 5);
   assertInvariants(s);
   if (report) {
@@ -97,6 +98,7 @@ if (report)
     cash: s.cash,
     margin: s.over.margin,
     nov22,
+    planning,
     spotted: s.stats.spotted,
     escorts: s.stats.escorts ?? 0,
     probations: s.stats.probations ?? 0,

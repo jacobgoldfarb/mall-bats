@@ -1,19 +1,25 @@
-import { execute } from '../game/commands';
+import { execute, offered, staffing } from '../game/commands';
 // Dev-only autopilot: plays the game in a given style so you can reach realistic states fast.
 // 'good' follows the same plan as scripts/bot.ts (the balance bot).
-import { BUILD, BUILDS, inBuildCatalogue, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
-import { jobBlocked } from '../game/crew';
+import { BUILD, BUILDS, JOB, inBuildCatalogue, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId } from '../game/defs';
+import { bedCapacity, HEAT_WANTED, jobBlocked, jobUnavailable, shiftNow } from '../game/crew';
 import { recruitBlocked } from '../game/events';
 import { N, W, idx, inBounds } from '../game/layout';
-import { levelOf } from '../game/ops';
-import { tick } from '../game/sim';
-import type { GameState } from '../game/state';
-import { dayOf, minuteOfDay } from '../game/time';
+import { FOOD_PRICE, MEAL_HOURS, mealNeed, stat } from '../game/needs';
+import { scheduledJob, type Shift } from '../game/orders';
+import { floorExposure } from '../game/rules/familiarity';
+import { nextCatch, nightRisk, watchedSpot } from '../game/security';
+import { canPlace } from '../game/world';
+import { levelOf, suspicionLevel } from '../game/ops';
+import { buildCost, tick } from '../game/sim';
+import type { Crew, GameState } from '../game/state';
+import { campaignDay, dayOf, mallHours, minuteOfDay } from '../game/time';
 
 export type Playstyle = 'good' | 'bad' | 'chaotic';
+export type OnChoice = (title: string, choice: string) => void;
 
 export const PLAYSTYLES: { id: Playstyle; name: string; desc: string }[] = [
-  { id: 'good', name: 'Good', desc: 'The balance bot: quiet build, feeds the crew, rotates jobs.' },
+  { id: 'good', name: 'Good', desc: 'Plans each shift, stocks up for meals and lies low when security gets tight.' },
   { id: 'bad', name: 'Bad', desc: 'Careless: no food runs, few beds, everyone on the riskiest jobs, ignores inspections.' },
   { id: 'chaotic', name: 'Chaotic', desc: 'Random builds anywhere, random jobs every hour, random demolitions and modal picks.' },
 ];
@@ -77,56 +83,174 @@ export const OBJ_PLAN: { type: BuildId; x: number; y: number; minCash: number }[
 ];
 
 const NIGHT_JOBS: JobId[] = ['fountain', 'radiohut', 'arcade', 'pallets', 'stockroom', 'dumpster', 'lostfound', 'gary'];
-const DAY_JOBS: JobId[] = ['busk', 'tinker', 'kiosk', 'popup', 'samples', 'busk', 'tinker', 'returns'];
+const DAY_JOBS: JobId[] = ['busk', 'tinker', 'kiosk', 'popup', 'samples', 'returns'];
 const RISKY_NIGHT: JobId[] = ['zalez', 'lostfound', 'arcade', 'radiohut', 'stockroom', 'fountain'];
 const RISKY_DAY: JobId[] = ['returns', 'busk', 'samples'];
 const ALL_JOBS: JobId[] = [...new Set([...NIGHT_JOBS, ...DAY_JOBS, ...RISKY_NIGHT, 'rig', 'listings', 'boundaries', 'rest'] as JobId[])];
 
 /** Answer every open modal the way this playstyle would. */
-export function resolveModals(s: GameState, style: Playstyle) {
+export function resolveModals(s: GameState, style: Playstyle, onChoice?: OnChoice) {
   for (let guard = 0; s.modals.length && guard < 20; guard++) {
     const m = s.modals[0];
     const open = m.choices.filter((c) => !c.disabled);
     const choice = style === 'good'
-      ? (open.find((c) => c.action !== 'gary_insider') ?? open[0])
+      ? open.find(({ action }) => {
+        if (action === 'feast') return s.food >= 10 + mealNeed(s);
+        if (action === 'xmasgary') return s.food >= 5 + mealNeed(s);
+        return action !== 'gary_insider';
+      }) ?? open[0]
       : style === 'bad'
       // takes on mouths it can't feed, leaves jailed Bats to rot, otherwise the last (usually worst) option
       ? (open.find((c) => typeof c.action !== 'string' && (c.action.type === 'recruit' || c.action.type === 'wait'))
         ?? open[open.length - 1])
       : pick(open.length ? open : m.choices);
-    execute(s, { type: 'resolveChoice', modalId: m.id, choice: (choice ?? m.choices[0]).action });
+    const selected = choice ?? m.choices[0];
+    onChoice?.(m.title, selected.label);
+    const error = execute(s, { type: 'resolveChoice', modalId: m.id, choice: selected.action });
+    if (error) throw new Error(error);
   }
 }
 
-function manageGood(s: GameState) {
-  const r = levelOf(s);
-  if (s.food < 8) execute(s, { type: 'buyFood', quantity: 10 });
-  const reserve = s.crew.length < 3 ? 60 : 20;
-  for (const [x, y] of DECK_PLAN) if (s.cash > reserve) execute(s, { type: 'build', item: 'deck', x, y });
-  for (const o of OBJ_PLAN) {
-    if (!inBuildCatalogue(s, BUILD[o.type]) || r < BUILD[o.type].level || s.cash < o.minCash + reserve) continue;
-    if (s.objects.some((p) => p.x === o.x && p.y === o.y)) continue;
-    execute(s, { type: 'build', item: o.type, x: o.x, y: o.y });
+const STARTER_DECK = DECK_PLAN.filter(([x, y]) => x >= 10 && x <= 12 && y <= 3);
+const BEDS_FIRST = [...OBJ_PLAN].sort((a, b) => Number(!!BUILD[b.type].beds) - Number(!!BUILD[a.type].beds));
+
+// A small extension and a few purchases per visit. Keep enough for the next
+// meal even if the shift earns nothing.
+function furnish(s: GameState) {
+  const reserve = Math.max(20, mealNeed(s) * FOOD_PRICE);
+  const beds = bedCapacity(s);
+  const deckBudget = s.cash - reserve - (beds < s.crew.length ? BUILD.sleeping_bag.cost : 0);
+  let boards = Math.min(8, Math.floor(deckBudget / BUILD.deck.cost));
+  if (s.objective === 0 && boards >= STARTER_DECK.length) {
+    execute(s, { type: 'buildArea', item: 'deck', tiles: STARTER_DECK });
+    boards = 0;
   }
-  if (r >= KIOSK_LEVEL && s.cash > 1500 && !s.business.kiosk) execute(s, { type: 'leaseKiosk' });
-  if (r >= POPUP_LEVEL && s.cash > 4000 && s.business.popupRoom < 0) {
+  for (const [x, y] of DECK_PLAN) {
+    if (boards <= 0 || s.modals.length) break;
+    if (canPlace(s, 'deck', x, y)) continue;
+    if (!execute(s, { type: 'build', item: 'deck', x, y })) boards--;
+  }
+  const level = levelOf(s);
+  let purchases = 0;
+  const needsBed = beds < s.crew.length + Number(s.ladder.length > 0);
+  const furniture = needsBed ? BEDS_FIRST : OBJ_PLAN;
+  for (const { type, x, y, minCash } of furniture) {
+    if (purchases >= 3 || s.modals.length) break;
+    const def = BUILD[type];
+    if (type === 'lamp' && !s.objects.some((o) => o.type === 'splice')) continue;
+    if (def.level > level || !inBuildCatalogue(s, def) || (def.parts ?? 0) > s.parts) continue;
+    if (s.cash < reserve + Math.max(minCash, buildCost(s, type, x, y)) || canPlace(s, type, x, y)) continue;
+    if (!execute(s, { type: 'build', item: type, x, y })) purchases++;
+  }
+  if (s.modals.length) return;
+  if (level >= KIOSK_LEVEL && s.cash > 1500 && !s.business.kiosk) execute(s, { type: 'leaseKiosk' });
+  if (level >= POPUP_LEVEL && s.cash > 4000 && s.business.popupRoom < 0) {
     const vacant = s.rooms.findIndex((x) => x.vacant && !x.popup);
     if (vacant >= 0) execute(s, { type: 'openPopup', room: vacant });
   }
-  const rotation = Math.floor(dayOf(s.time) / 4);
-  s.crew.forEach((c, i) => {
-    const open = (jobs: JobId[]) => jobs.filter((j) => !jobBlocked(s, c, j));
-    const nights = open(NIGHT_JOBS);
-    const days = open(DAY_JOBS);
-    const night = nights[(i + rotation) % nights.length] ?? 'rest';
-    const day = days[(i + rotation) % days.length] ?? 'rest';
-    const lyingLow = s.suspicion > 45 && i >= 2;
-    const m = minuteOfDay(s.time);
-    execute(s, { type: 'assignJob', crewId: c.id, shift: 'night',
-      job: lyingLow || (c.energy < 25 && m < 20 * 60 && m > 8 * 60) ? 'rest' : night });
-    execute(s, { type: 'assignJob', crewId: c.id, shift: 'day', job: c.energy < 35 || c.heat > 70 ? 'rest' : day });
-  });
-  for (const v of [...s.ladder]) if (!recruitBlocked(s)) execute(s, { type: 'visit', visitorId: v.id });
+}
+
+const DAY_BOARD: JobId[] = ['doorbuster', 'busk', 'samples', 'returns', 'kiosk', 'popup', 'tinker', 'listings', 'boundaries'];
+const NIGHT_BOARD: JobId[] = [...NIGHT_JOBS, 'vending', 'score'];
+
+// Compare the visible choices on the board. A small advantage isn't worth
+// breaking a routine, but repeated Heat or a watched spot can be.
+function pickJob(s: GameState, c: Crew, shift: Shift, outside: number): JobId {
+  const night = shift === 'night';
+  const alert = suspicionLevel(s.suspicion);
+  if (c.energy < 20) return 'rest';
+  if (night && (alert >= 3 || (alert >= 2 && outside >= 2))) return 'rest';
+  if (night && (c.heat >= HEAT_WANTED || nextCatch(s, c) === 'arrest')) return 'rest';
+  const current = scheduledJob(s, c, shift);
+  const lowFood = s.food < 3 * mealNeed(s);
+  let best: JobId = 'rest';
+  let bestScore = 0;
+  for (const job of night ? NIGHT_BOARD : DAY_BOARD) {
+    if (!offered(s, shift, job) || jobUnavailable(s, c, job)) continue;
+    const { staff, unavailable } = staffing(s, c, shift, job);
+    if (unavailable && current !== job) continue;
+    const def = JOB[job];
+    const others = staff.length - Number(current === job);
+    const skill = job === 'score' && s.score ? s.score.stat : def.stat;
+    let score = 4 + stat(s, c, skill) + (current === job ? 2 : 0) - 3 * others;
+    if (night) {
+      if (watchedSpot(s, job)) score -= 4;
+      if (nightRisk(s, job) === 'high') score -= alert + 1;
+    } else {
+      if (c.heat >= HEAT_WANTED && def.heatPerHour) continue;
+      score -= 3 * floorExposure(c, job, dayOf(s.time)).tier;
+    }
+    switch (job) {
+      case 'samples':
+      case 'dumpster':
+        score += lowFood ? 3 : -5;
+        break;
+      case 'vending':
+        score += lowFood ? 1 : -2;
+        break;
+      case 'gary':
+        score -= lowFood ? 8 : 3;
+        break;
+      case 'boundaries':
+        score += s.mood < 40 || c.heat >= HEAT_WANTED ? 1 : -6;
+        break;
+      case 'score':
+      case 'doorbuster':
+        score += 3;
+        break;
+      case 'kiosk':
+      case 'popup':
+        score += 2;
+        break;
+    }
+    if (score > bestScore) {
+      best = job;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function planningShift(s: GameState, hour: number): Shift | null {
+  // The first game begins during closing. On holidays the mall never opens.
+  if (campaignDay(s) === 0) return s.objective === 0 ? 'night' : null;
+  const hours = mallHours(dayOf(s.time));
+  if (!hours) return hour === 18 ? 'night' : null;
+  if (hour * 60 === hours.open) return 'day';
+  if (hour * 60 === hours.close) return 'night';
+  return null;
+}
+
+function manageGood(s: GameState, onChoice?: OnChoice) {
+  const hour = Math.floor(minuteOfDay(s.time) / 60);
+  const shift = planningShift(s, hour);
+  if (MEAL_HOURS.includes(hour + 1)) {
+    const meal = mealNeed(s);
+    if (s.food < 2 * meal && s.cash >= FOOD_PRICE) execute(s, { type: 'buyFood', quantity: Math.max(5, 3 * meal - s.food) });
+  }
+  if (!shift) {
+    if (suspicionLevel(s.suspicion) >= 3 && shiftNow(s) === 'night'
+      && s.crew.some((c) => c.layer === 0 && (c.state === 'working' || c.state === 'toWork')))
+      execute(s, { type: 'callAllHome' });
+    return;
+  }
+  furnish(s);
+  if (s.modals.length) resolveModals(s, 'good', onChoice);
+  const visitor = s.ladder[0];
+  if (visitor && !recruitBlocked(s) && bedCapacity(s) > s.crew.length) {
+    execute(s, { type: 'visit', visitorId: visitor.id });
+    resolveModals(s, 'good', onChoice);
+  }
+  const plan = { shift, changed: 0, kept: 0 };
+  let outside = 0;
+  for (const c of s.crew) {
+    if (c.state === 'away') continue;
+    const job = pickJob(s, c, shift, outside);
+    if (job === scheduledJob(s, c, shift)) plan.kept++;
+    else if (!execute(s, { type: 'assignJob', crewId: c.id, shift, job })) plan.changed++;
+    if (scheduledJob(s, c, shift) !== 'rest') outside++;
+  }
+  return plan;
 }
 
 const BAD_BUILDS: BuildId[] = ['sleeping_bag', 'splice', 'lamp', 'crate', 'splice', 'tv', 'hot_plate', 'workbench', 'arcade'];
@@ -204,9 +328,9 @@ function placeAnywhere(s: GameState, type: BuildId, tries: number): boolean {
 }
 
 /** One planning pass. Call about once per game hour. */
-export function manage(s: GameState, style: Playstyle) {
-  if (style === 'good') manageGood(s);
-  else if (style === 'bad') manageBad(s);
+export function manage(s: GameState, style: Playstyle, onChoice?: OnChoice) {
+  if (style === 'good') return manageGood(s, onChoice);
+  if (style === 'bad') manageBad(s);
   else manageChaotic(s);
 }
 
