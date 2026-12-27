@@ -1895,13 +1895,14 @@ function gameplayChecks() {
   const available = 8;
   samples.pools.samples = available;
   updateCrew(samples, bat, 0.5);
-  check('unfinished work leaves the last slot free',
-    freeSpace(samples, 'food') === 1 && jobEstimate(samples, bat, 'samples').limit === '1 fits at home');
+  check('sample supply stays visible with one slot free',
+    freeSpace(samples, 'food') === 1 && jobEstimate(samples, bat, 'samples').limit === '8 food left today');
   updateCrew(samples, bat, 0.5);
   check('samples fill the last slot downstairs and leave excess at the counter',
     bat.layer === 0 && samples.food === 12 && samples.pools.samples === available - 1 && bat.bubble?.text === '+1 food');
   check('day jobs do not complete a night objective', !samples.flags.firstHaul);
-  check('a full stash blocks another trip', !!jobBlocked(samples, bat, 'samples'));
+  check('a full stash blocks another trip without hiding the remaining samples',
+    jobBlocked(samples, bat, 'samples') === 'Food storage full' && jobEstimate(samples, bat, 'samples').limit === '7 food left today');
   serveMeal(samples);
   check('collection resumes when space opens', !jobBlocked(samples, bat, 'samples'));
 

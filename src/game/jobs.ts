@@ -31,7 +31,6 @@ export interface JobEstimate {
   yields: string;
   darkYield?: string;
   limit: string | null;
-  returnsStock?: number;
   risk: JobDef['risk'];
   stat: { name: string; value: number };
   blocked: string | null;
@@ -126,7 +125,7 @@ export function jobLimitLabel(n: number, unit: PoolUnit | 'hauls', shift: JobDef
   return `${amount} left ${shift === 'night' ? 'tonight' : 'today'}`;
 }
 
-function limitText(s: GameState, job: JobId, returnsStock?: number): string | null {
+function limitText(s: GameState, job: JobId): string | null {
   if (job === 'score' && s.score) {
     const short = (['goods', 'parts'] as const).filter((k) => s.score![k] > freeSpace(s, k));
     if (short.length) return `Not enough space for all ${short.join(' and ')}`;
@@ -138,13 +137,7 @@ function limitText(s: GameState, job: JobId, returnsStock?: number): string | nu
   if (unit) {
     const remaining = s.pools[job] ?? 0;
     if (remaining <= 0) return null;
-    const left = Math.floor(remaining);
-    if (job === 'samples' || job === 'pallets') {
-      const space = freeSpace(s, job === 'samples' ? 'food' : 'parts');
-      if (space < remaining) return space ? `${space} ${space === 1 ? 'fits' : 'fit'} at home` : null;
-      if (returnsStock !== undefined) return null;
-    }
-    return jobLimitLabel(left, unit, JOB[job].shift);
+    return jobLimitLabel(Math.floor(remaining), unit, JOB[job].shift);
   }
   if (job === 'returns' || job === 'kiosk' || job === 'popup' || job === 'listings')
     return s.goods >= 1 ? `${Math.floor(s.goods)} goods in stash` : null;
@@ -177,15 +170,13 @@ export function blackoutPlan(s: GameState) {
 export function jobEstimate(s: GameState, c: Crew, job: JobId): JobEstimate {
   const def = JOB[job];
   const skill = jobSkill(s, c, job);
-  const returnsStock = job === 'pallets' && activeReturnsPageId(s) ? Math.floor(s.pools.pallets) : undefined;
   return {
     yields: yieldText(s, c, job,
       (60 / baseCycle(s, c, job)) * (fastRaid(job) && (s.flags.blackoutUntil ?? 0) > s.time ? 1 + RAID_BONUS : 1)),
     darkYield: fastRaid(job) && !((s.flags.blackoutUntil ?? 0) > s.time) && blackoutPlan(s)?.overlap
       ? yieldText(s, c, job, 60 * (1 + RAID_BONUS) / baseCycle(s, c, job))
       : undefined,
-    limit: limitText(s, job, returnsStock),
-    returnsStock,
+    limit: limitText(s, job),
     risk: def.risk,
     stat: { name: skill.key.toUpperCase(), value: skill.rank },
     blocked: job === 'rest' ? null : jobUnavailable(s, c, job),
