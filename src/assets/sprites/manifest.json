@@ -1593,9 +1593,9 @@
   "build.floor_sleeper": [
    {
     "file": "build.floor_sleeper.png",
-    "w": 44,
-    "h": 26,
-    "base": 44
+    "w": 40,
+    "h": 22,
+    "base": 40
    }
   ],
   "build.ac": [

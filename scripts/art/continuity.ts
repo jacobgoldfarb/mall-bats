@@ -7,7 +7,7 @@ import { readImg } from './image';
 type Region = [left: number, top: number, right: number, bottom: number];
 const poses: { from: string; to: string; front: Region; rear: Region }[] = [
   { from: 'sleeping_bag', to: 'sleeping_bag.sleeper', front: [3, 0, 21, 15], rear: [22, 6, 42, 23] },
-  { from: 'futon', to: 'futon.sleeper', front: [5, 1, 42, 24], rear: [6, 4, 40, 23] },
+  { from: 'futon', to: 'futon.sleeper', front: [4, 1, 43, 26], rear: [6, 4, 41, 25] },
   { from: 'hammock', to: 'hammock.sleeper', front: [15, 16, 31, 28], rear: [15, 18, 35, 28] },
   { from: 'bunk', to: 'bunk.sleeper', front: [5, 21, 23, 34], rear: [26, 25, 42, 39] },
   { from: 'bunk.sleeper', to: 'bunk.sleeper2', front: [5, 3, 23, 16], rear: [26, 7, 42, 21] },
