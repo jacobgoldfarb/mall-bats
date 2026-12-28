@@ -4,6 +4,7 @@ import soundCredits from '../audio/credits.txt?raw';
 import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
 import { newGame } from '../game/create';
+import { analytics } from '../platform/analytics';
 import { saveOnExit, firstEmptySlot, latestSlot, listSlots, loadGame, saveGame, replaceSave, slotContents,
   trackSave } from '../platform/saves';
 import { PLAYER_BODIES } from '../game/defs';
@@ -21,7 +22,7 @@ import { DIFFICULTIES, SlotCard, LoadMenu, SaveProblem, showSaveError, exportSav
 import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject,
   StashCard, Toasts, Tooltip, TopBar } from './hud';
 
-export function startGame(s: GameState, slot = app.slot) {
+export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' = 'load') {
   trackSave(s, slot);
   clearFeedback(s, { keepAchievements: true });
   resetView();
@@ -43,6 +44,7 @@ export function startGame(s: GameState, slot = app.slot) {
   app.crewExpanded = s.crew[0]?.id ?? null;
   app.renderer!.cam.zoom = 1.25;
   app.renderer!.centerOn(LAYOUT.hatch.x + 4, LAYOUT.hatch.y + 3);
+  analytics?.start(s, source);
   refresh();
 }
 
@@ -52,6 +54,7 @@ function quitToTitle(menu: 'none' | 'newgame' = 'none') {
 }
 
 function returnToTitle(menu: 'none' | 'newgame' = 'none') {
+  analytics?.end('menu');
   resetView();
   app.toasts = [];
   app.screen = 'title';
@@ -269,7 +272,7 @@ function NewGame() {
                 toast("Couldn't save. Check storage space and permissions.", 'bad', 4500);
                 return;
               }
-              startGame(s, slot);
+              startGame(s, slot, 'new');
             }}
           >
             {taken ? 'Replace and start' : 'Start'}

@@ -9,6 +9,7 @@ import { app, ceilingInspection, currentSpeed, followBat, selectBuild, selectObj
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
 import { newGame } from './game/create';
+import { analytics, installUmami } from './platform/analytics';
 import { firstEmptySlot, loadGame, saveGame, slotChanged } from './platform/saves';
 import { showSaveError } from './ui/saves';
 import { auctionBid, ACHIEVEMENTS, clearFeedback } from './game/ops';
@@ -30,11 +31,7 @@ import './ui/styles.css';
 
 if (location.protocol === 'https:') {
   inject();
-  const umami = document.createElement('script');
-  umami.defer = true;
-  umami.src = 'https://cloud.umami.is/script.js';
-  umami.dataset.websiteId = '306fb361-a730-4164-82a3-e320b28e7d73';
-  document.head.append(umami);
+  installUmami({ gameplay: !__DEV_TOOLS__ });
 }
 
 document.documentElement.style.setProperty('--menu-scale', String(app.hudSize / 100));
@@ -203,6 +200,7 @@ function frame(now: number) {
         && app.view.layer === 1 && !visit && !panning && !app.advancing && cameraIsFree(s)) followBat(solo, 'trip');
       animationClock += (dt * 1000) / 33;
     }
+    analytics?.frame(running);
     if (app.view.selectedCrew !== null && !s.crew.some((c) => c.id === app.view.selectedCrew && c.state !== 'away')) {
       app.view.selectedCrew = null;
     }

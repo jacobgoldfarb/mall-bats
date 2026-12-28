@@ -50,7 +50,16 @@ Start with the row for the behavior you want to change. Search for the symbol in
 | Choices and callbacks | `startHijinx` and `resolveHijinx` in `hijinx.ts` handle gifts and skill practice. Only stories with an `encore` can return after `ENCOUNTER_GAP_DAYS`. Arrest warnings and outcomes share `heatGain` in `crew.ts`. `patrolNote` runs at dawn and `pretzelDelivery` at closing. `choices.ts` encodes decisions. | `encounterRotation`, `eventChoices`, `hijinxWarnings` and `favors` in `check-encounters.ts`, `check-gary.ts` |
 | Crew photo | [CrewPhoto](../src/ui/CrewPhoto.tsx) opens the print from Pause and the results. [drawCrewPhoto](../src/render/crewPhoto.ts) frames the most furnished area with `Renderer.drawHome` and poses the whole crew. | In `?try=kingdom`, open Menu → Crew photo → Save photo. Check all six Bats, their names, the date and the furniture in the PNG. Close with Esc and compare the paused view. |
 | Auction and ownership | `ending.ts`, `storefronts.ts` | `check-transitions.ts` |
+| Web analytics | [`startGame` and `returnToTitle`](../src/ui/App.tsx) open and close a play session. [`frame`](../src/main.tsx) reports progress after simulation. [`createAnalytics`](../src/platform/analytics.ts) measures time and sends changes to Umami. | [`checkAnalytics`](../scripts/check-analytics.ts) covers timing, saves, multiple levels, achievements and both endings. |
 | Saves | `state.ts` and `serialization.ts` handle the save format and migration. In `../platform/saves.ts`, `trackSave` remembers the loaded slot, `writeSlot` checks for conflicts and backs up the last distinct save, and `readSave` checks portable files. See `SaveProblem` and `LoadMenu` in `../ui/saves.tsx`. | `check-architecture.ts`, `check.ts`, `checkSaveRecovery` in `check-saves.ts`. Open the same save in two tabs, save in one and reload the other. The newer save must survive. |
+
+## Read play sessions in Umami
+
+In Events → Properties, filter to `session-end` for one duration per completed play session. A session starts at `game-start` or `game-load` and ends on return to title, replacement by another game or leaving the page. `durationSeconds` counts visible time including planning and pauses. `runningSeconds` counts only visible time with the simulation running, regardless of speed.
+
+Every five visible minutes and when the tab goes into the background, `session-checkpoint` records the cumulative times in case the browser closes without sending the final event. Don't add checkpoints together. A tab restored from the back/forward cache resumes its session.
+
+`level-up`, `achievement`, `victory`, `defeat` and `keep-playing` include both clocks, difficulty, campaign day, level, crew size and ownership. Filter outcomes by `ending` and unlocks by `achievement`. Gameplay events run on HTTPS builds with developer tools disabled and exclude preview trials.
 
 ## Reproduce a run
 
