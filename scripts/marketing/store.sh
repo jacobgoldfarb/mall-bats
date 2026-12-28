@@ -17,4 +17,4 @@ poster tall 600 900 library-capsule
 poster logo 1280 720 library-logo
 poster social 1200 630 social-card
 poster wide 1500 500 twitter-header
-poster wide 630 500 itch-cover
+cp art/itch-cover.png marketing/store/itch-cover.png
