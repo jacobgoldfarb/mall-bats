@@ -4,9 +4,9 @@ import { bootprints, mopAt } from '../game/slush';
 import type { GameState } from '../game/state';
 import { dayOf, phaseAt } from '../game/time';
 import type { Weather } from '../game/weather';
-import { BODY_FONT, diamondPath, ellipse, type Ctx } from './draw';
+import { BODY_FONT, diamondPath, DISPLAY_FONT, ellipse, type Ctx } from './draw';
 import { isoX, isoY } from './iso';
-import { characterSprite, drawCharacterFrame } from './sprites';
+import { characterSprite, drawCharacterFrame, drawPixelPatch } from './sprites';
 
 export { lightsOutForGood } from '../game/lastShift';
 
@@ -45,7 +45,7 @@ function sunfireOwner(ctx: Ctx, items: Drawable[], t: number, age: number) {
 }
 
 function headlights(ctx: Ctx, x: number, y: number) {
-  for (const [px, py] of [[x - 29, y - 1], [x - 16, y + 5]]) {
+  for (const [px, py] of [[x - 35, y], [x - 17, y + 9]]) {
     ctx.save();
     ctx.translate(px, py);
     ctx.transform(1, -0.5, 0, 1, 0, 0);
@@ -87,11 +87,14 @@ function ventKid(ctx: Ctx, items: Drawable[], s: GameState, t: number) {
     // Raise the chin and pivot the free arm around the shoulder. Keep
     // the balloon still in the other hand.
     const lift = Math.min(1, visit - 9, 21 - visit);
-    ctx.drawImage(kid.img, 0, 0, 48, 22, -24, -46 - Math.round(2 * lift), 48, 22);
-    ctx.drawImage(kid.img, 0, 22, 31, 24, -24, -24 - Math.round(2 * lift), 31, 24 + Math.round(2 * lift));
-    ctx.translate(7, -24);
-    ctx.rotate(-lift * (2.3 + Math.sin(t * 0.27) * 0.44));
-    ctx.drawImage(kid.img, 31, 22, 6, 14, 0, 0, 6, 14);
+    drawPixelPatch(ctx, 0, -24, 32, (local) => {
+      const rise = Math.round(2 * lift);
+      local.drawImage(kid.img, 0, 0, 48, 22, -24, -22 - rise, 48, 22);
+      local.drawImage(kid.img, 0, 22, 31, 24, -24, -rise, 31, 24 + rise);
+      local.translate(7, 0);
+      local.rotate(-lift * (2.3 + Math.sin(t * 0.27) * 0.44));
+      local.drawImage(kid.img, 31, 22, 6, 14, 0, 0, 6, 14);
+    });
     ctx.restore();
   } });
 }
@@ -182,9 +185,10 @@ function serviceBoard(ctx: Ctx, f: Fixture) {
   ctx.fillRect(-9, -25, 18, 15);
   ctx.fillStyle = '#4a1d48';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 6px monospace';
-  ctx.fillText('OUT OF', 0, -19, 16);
-  ctx.fillText('ORDER', 0, -12, 16);
+  ctx.textBaseline = 'middle';
+  ctx.font = `10px ${DISPLAY_FONT}`;
+  ctx.fillText('OUT OF', 0, -21, 16);
+  ctx.fillText('ORDER', 0, -14, 16);
   ctx.restore();
 }
 export function borrowedCabinet(s: GameState, f: Fixture) {
@@ -238,15 +242,19 @@ export function mallFixtureDetails(ctx: Ctx, s: GameState, f: Fixture, t: number
   }
   if (f.kind === 'directory') {
     ctx.save();
-    ctx.transform(1, 0.5, 0, 1, x - 8, y - 42);
+    ctx.translate(x - 8, y - 34);
     stores.forEach((room, i) => {
       if (!s.rooms[room].vacant) return;
       const dx = (i % 2) * 6;
       const dy = Math.floor(i / 2) * 3;
-      ctx.fillStyle = '#463d48';
-      ctx.fillRect(dx, dy + 1, 5, 2);
-      ctx.fillStyle = i % 3 ? '#fbf6ec' : '#fff27d';
-      ctx.fillRect(dx, dy, 5, 2);
+      for (let col = 0; col < 2; col++) {
+        const left = dx + col * 2;
+        const top = dy + left / 2;
+        ctx.fillStyle = '#463d48';
+        ctx.fillRect(left, top + 1, 2, 2);
+        ctx.fillStyle = i % 3 ? '#fbf6ec' : '#fff27d';
+        ctx.fillRect(left, top, 2, 2);
+      }
     });
     ctx.restore();
   }

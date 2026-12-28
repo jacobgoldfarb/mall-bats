@@ -1,3 +1,4 @@
+import { pixelZoom } from '../render/iso';
 import { options, rememberPreference } from '../platform/preferences';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import soundCredits from '../audio/credits.txt?raw';
@@ -42,7 +43,7 @@ export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' 
   app.speed = 1;
   app.view.selectedCrew = s.crew[0]?.id ?? null;
   app.crewExpanded = s.crew[0]?.id ?? null;
-  app.renderer!.cam.zoom = 1.25;
+  app.renderer!.cam.zoom = pixelZoom(1.25, app.renderer!.dpr);
   app.renderer!.centerOn(LAYOUT.hatch.x + 4, LAYOUT.hatch.y + 3);
   analytics?.start(s, source);
   refresh();
@@ -133,7 +134,7 @@ function Title() {
   const latest = latestSlot();
   return (
     <div class="title-screen" onClickCapture={() => audio.start()}>
-      <div class="vapor-grid" />
+      <div class="atrium-floor" aria-hidden="true" />
       <div class="title-card" inert={app.menu !== 'none'}>
         <h1 class="title-logo">
           MALL

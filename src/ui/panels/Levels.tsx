@@ -57,7 +57,7 @@ function LevelRow({ title, rank, current }: { title: string; rank: number; curre
             u.kind === 'item'
               ? (
                 <span class="level-item" key={u.name} tabIndex={0} role="img" aria-label={u.name}>
-                  {u.sprite ? <BuildIcon type={u.sprite} size={34} fit /> : '?'}
+                  {u.sprite ? <BuildIcon type={u.sprite} size={34} /> : '?'}
                   <span class="level-item-name">{u.name}</span>
                 </span>
               )

@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "One straight blue toy shop display shelf with three neat rows of toy boxes in mustard yellow, brick red and sky blue. One teddy bear. Flat clear top. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647363,
+  "width": 48,
+  "height": 64,
+  "requested": {
+    "width": 48,
+    "height": 64
+  },
+  "reference": "src/assets/sprites/fixture.shelf.radiohut.png",
+  "finish": "Golden toy boxes beside faded blue toys."
+}

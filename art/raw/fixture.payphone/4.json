@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Tall 2000s public payphone on a steel pedestal with a blue metal hood, large black receiver hanging beside white keypad, looping curly cord. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647745,
+  "width": 32,
+  "height": 72,
+  "requested": {
+    "width": 32,
+    "height": 72
+  },
+  "reference": "src/assets/sprites/fixture.shelf.radiohut.png"
+}

@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Low broad industrial dark green steel garbage dumpster on casters, open black ribbed lid, cardboard and one pizza box sticking out. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647516,
+  "width": 80,
+  "height": 64,
+  "requested": {
+    "width": 80,
+    "height": 64
+  },
+  "reference": "src/assets/sprites/fixture.car.3.png"
+}

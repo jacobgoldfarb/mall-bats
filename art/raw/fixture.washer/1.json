@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "One ivory front loading washing machine, round dark blue tinted glass porthole with chunky chrome trim, two dials on top front edge. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647374,
+  "width": 48,
+  "height": 56,
+  "requested": {
+    "width": 48,
+    "height": 56
+  },
+  "reference": "src/assets/sprites/fixture.car.3.png"
+}

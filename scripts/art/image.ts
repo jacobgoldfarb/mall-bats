@@ -155,18 +155,6 @@ export function trim(img: Img): Img {
   return b ? crop(img, b.x, b.y, b.w, b.h) : blank(1, 1);
 }
 
-export function scaleNearest(img: Img, w: number, h: number): Img {
-  const out = blank(w, h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const sx = Math.min(img.width - 1, Math.floor(((x + 0.5) * img.width) / w));
-      const sy = Math.min(img.height - 1, Math.floor(((y + 0.5) * img.height) / h));
-      const si = (sy * img.width + sx) * 4;
-      out.data.set(img.data.subarray(si, si + 4), (y * w + x) * 4);
-    }
-  return out;
-}
-
 export function flipX(img: Img): Img {
   const out = blank(img.width, img.height);
   for (let y = 0; y < img.height; y++)

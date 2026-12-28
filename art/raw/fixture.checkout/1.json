@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "Compact supermarket checkout lane, red base, cream edge, black conveyor belt and chunky cream cash register. One tall thin steel pole with small blank coral square light on top. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647742,
+  "width": 76,
+  "height": 74,
+  "requested": {
+    "width": 76,
+    "height": 74
+  },
+  "reference": "src/assets/sprites/fixture.counter.wide.png",
+  "finish": "Remove gumball vendor. Pair discount store lanes and change beacon and register state."
+}

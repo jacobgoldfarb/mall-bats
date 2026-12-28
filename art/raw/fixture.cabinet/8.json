@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "Upright chunky arcade machine. Deep purple cabinet, blue trim, blank backlit violet marquee, luminous cyan convex CRT and a red joystick. Solid dark purple side with a simple lightning bolt. No writing. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647502,
+  "width": 48,
+  "height": 80,
+  "requested": {
+    "width": 48,
+    "height": 80
+  },
+  "reference": "src/assets/sprites/build.arcade.png",
+  "finish": "Marquee and CRT colourway 3 on the same shell."
+}

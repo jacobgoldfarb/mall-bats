@@ -56,7 +56,14 @@ function freshView(): ViewState {
   return {
     layer: 1,
     overlay: 'none',
-    hover: null,
+    // The camera can move without a mouse event. Pick from the live view
+    // so the ghost, quote and release all refer to the same tile.
+    get hover() {
+      const p = this.hoverScreen;
+      if (!p || !app.renderer) return null;
+      const { x, y } = app.renderer.screenToTile(p.x, p.y);
+      return { x, y };
+    },
     hoverScreen: null,
     build: null,
     moving: null,

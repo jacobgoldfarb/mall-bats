@@ -22,6 +22,7 @@ import { AUCTION_DAY, dayOf, phaseAt } from './game/time';
 import { LAYOUT } from './game/layout';
 import { attachInput, updateKeyboardPan } from './input';
 import { BODY_FONT, DISPLAY_FONT } from './render/draw';
+import { pixelZoom } from './render/iso';
 import { Renderer } from './render/renderer';
 import { loadSprites } from './render/sprites';
 import { App, startGame } from './ui/App';
@@ -138,7 +139,7 @@ function frame(now: number) {
     titleT += dt;
     tick(app.demo, dt * MINUTES_PER_SECOND * 2);
     app.demo.suspicion = 0;
-    renderer.cam.zoom = 1.15;
+    renderer.cam.zoom = pixelZoom(1.15, renderer.dpr);
     if (options.effects) renderer.centerOn(24 + Math.sin(titleT * 0.05) * 9, 8 + Math.cos(titleT * 0.04) * 3);
     else renderer.centerOn(24, 10);
     renderer.draw(app.demo, { ...app.view, layer: !options.effects || Math.floor(titleT / 14) % 2 === 0 ? 0 : 1, hover: null, build: null,

@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "Tall compact square public mall trash bin with dark teal swinging flap in a cream plastic lid, vertical walnut wood slats and a brass trim. Clean. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647370,
+  "width": 32,
+  "height": 44,
+  "requested": {
+    "width": 32,
+    "height": 44
+  },
+  "reference": "src/assets/sprites/fixture.car.3.png",
+  "finish": "Restore the abandoned orange drink from the previous bin."
+}

@@ -1,0 +1,17 @@
+{
+  "prompt": "square inflatable kiddie pool overflowing with colorful plastic ball pit balls, a single sneaker poking out of the balls. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 507629782,
+  "width": 58,
+  "height": 40,
+  "style": {
+    "outline": "selective outline",
+    "shading": "medium shading",
+    "detail": "medium detail",
+    "isometric": true
+  },
+  "generated": {
+    "width": 64,
+    "height": 48
+  },
+  "retouch": "Rebuild the loose fill as round colored balls. Keep the rim and turn the contents with the pool."
+}

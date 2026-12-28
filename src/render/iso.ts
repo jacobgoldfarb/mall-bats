@@ -21,6 +21,16 @@ export interface Camera {
   zoom: number;
 }
 
+export const MIN_ZOOM = 0.45, MAX_ZOOM = 2.6;
+
+// One art pixel spans a whole number of backing pixels at each stop.
+export function pixelZoom(zoom: number, density: number, step: -1 | 0 | 1 = 0) {
+  const pixels = zoom * density;
+  const next = step > 0 ? Math.floor(pixels + 1e-8) + 1 : step < 0 ? Math.ceil(pixels - 1e-8) - 1 : Math.round(pixels);
+  const target = next / density;
+  return target < MIN_ZOOM || target > MAX_ZOOM ? zoom : target;
+}
+
 export function shade(hex: string, amt: number): string {
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255;

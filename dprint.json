@@ -1,5 +1,5 @@
 {
-  "includes": ["{src,scripts,electron}/**/*.{ts,tsx,js,jsx,cjs,mjs}", "art/assets.ts", "vite.config.ts"],
+  "includes": ["{src,scripts,electron}/**/*.{ts,tsx,js,jsx,cjs,mjs}", "art/*.ts", "vite.config.ts"],
   "lineWidth": 140,
   "indentWidth": 2,
   "typescript": {

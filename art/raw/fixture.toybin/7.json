@@ -1,0 +1,14 @@
+{
+  "model": "pro",
+  "prompt": "low square wooden toy store bin matching reference proportions with colourful large rubber playground balls, faded mustard and teal and red, one cream stripe, a navy blue ball at the front. one isolated 2004 American mall prop, cozy GBA pixel art, 2:1 isometric, upper-left light, lineless silhouettes with edges shaded in local material colours, no black borders, broad connected shapes, three flat tones per material, muted colours, no dithering, no lettering, no cast shadow or floor, transparent background",
+  "seed": 89146,
+  "width": 64,
+  "height": 48,
+  "requested": {
+    "width": 64,
+    "height": 48
+  },
+  "reference": "src/assets/sprites/fixture.toybin.png",
+  "source": "fixture.toybin/6",
+  "finish": "Give the rear ball a cream stripe on faded red, the right ball a teal finish."
+}

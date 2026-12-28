@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "A single cozy plump coral armchair in three-quarter view with one little golden reading lamp rising behind its right arm. Squat and welcoming. Two big rounded arms, one light warm cushion. Lamp and chair touch in one simple silhouette. Thick cream highlight along top. A 2004 shopping mall game inventory icon. Bold bright chunky silhouette readable on a dark purple background. Flat clusters of 3 shades, selective dark outline, light upper left. Centered, fills the square with slight clear margin all around. Single isolated sprite, transparent background. No texture, gradients, text, border, backdrop or ground shadow.",
+  "seed": 722132,
+  "width": 32,
+  "height": 32,
+  "requested": {
+    "width": 32,
+    "height": 32
+  },
+  "reference": "src/assets/icons/food.png"
+}

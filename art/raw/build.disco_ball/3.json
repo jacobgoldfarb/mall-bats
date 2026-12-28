@@ -1,0 +1,17 @@
+{
+  "prompt": "mirrored disco ball hanging from a bent coat hanger on a pole stand, little light sparkles on the mirror tiles. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 981366720,
+  "width": 24,
+  "height": 53,
+  "style": {
+    "outline": "selective outline",
+    "shading": "medium shading",
+    "detail": "medium detail",
+    "isometric": true
+  },
+  "generated": {
+    "width": 32,
+    "height": 56
+  },
+  "retouch": "Replace mirror noise with cool connected facets and move the highlights to the left in both views."
+}

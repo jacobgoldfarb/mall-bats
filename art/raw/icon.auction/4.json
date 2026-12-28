@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "A large wooden auction gavel raised at a jaunty angle above a bright cherry wood striking block, gleaming brass band across its chunky honey-oak head on the upper left. Brown handle extends diagonally down to right. Very simple bold distinct shapes, warm golden highlights and clear silhouette. A 2004 shopping mall game inventory icon. Bold bright chunky silhouette readable on a dark purple background. Flat clusters of 3 shades, selective dark outline, light upper left. Centered, fills the square with slight clear margin all around. Single isolated sprite, transparent background. No texture, gradients, text, border, backdrop or ground shadow.",
+  "seed": 722134,
+  "width": 32,
+  "height": 32,
+  "requested": {
+    "width": 32,
+    "height": 32
+  },
+  "reference": "src/assets/icons/trophy.png"
+}

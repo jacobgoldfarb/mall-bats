@@ -1,0 +1,9 @@
+{
+  "model": "style",
+  "prompt": "Very dark muted deep violet patterned arcade carpet. Small sparse muted indigo saturns and dusty mauve comets. Quiet flat background. Low contrast, no bright spots.. top-down seamless floor texture, flat, no perspective, no objects, pixel art",
+  "seed": 498648,
+  "width": 64,
+  "height": 64,
+  "reference": "floor.arcade",
+  "finish": "Violet and muted grey ramps"
+}

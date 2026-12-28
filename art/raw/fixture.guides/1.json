@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "One narrow turquoise newspaper dispenser with a glass panel and a stack of apartment guides in pale cream and faded coral. No numbers. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647506,
+  "width": 40,
+  "height": 64,
+  "requested": {
+    "width": 40,
+    "height": 64
+  },
+  "reference": "src/assets/sprites/fixture.shelf.radiohut.png",
+  "finish": "Remove side lettering and use a worn blue-green enamel case."
+}

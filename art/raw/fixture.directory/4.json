@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "Freestanding shopping mall directory on a broad dark pewter pedestal. Slightly tilted upright teal framed cream map, simple pastel rectangles in a horseshoe around one coral dot, blank teal header. No lettering. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647352,
+  "width": 36,
+  "height": 62,
+  "requested": {
+    "width": 36,
+    "height": 62
+  },
+  "reference": "src/assets/sprites/fixture.shelf.radiohut.png",
+  "finish": "Add one red location pin inside the mall map."
+}

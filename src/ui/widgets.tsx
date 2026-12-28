@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { BUILD, type BuildId, type Stat } from '../game/defs';
+import type { BuildId, Stat } from '../game/defs';
 import { moodStatBonus, statWithMood } from '../game/needs';
 import type { Crew, GameState, Look, Placed } from '../game/state';
 import { SkillIcon } from './icons';
-import { drawPerson } from '../render/draw';
-import { isoX, isoY } from '../render/iso';
+import { diamondPath, drawPerson } from '../render/draw';
+import { TW } from '../render/iso';
 import { furnitureSeed, furnitureView } from '../render/placement';
 import { drawBuildable } from '../render/objects';
 import { characterSprite, drawCharacterFrame, drawPortrait, propSprite } from '../render/sprites';
@@ -46,8 +46,7 @@ export function Portrait(
 }
 
 export function BuildIcon(
-  { type, size = 40, portraitSprite, fit, placed }: { type: BuildId; placed?: Placed; size?: number; portraitSprite?: string;
-    fit?: boolean },
+  { type, size = 40, portraitSprite, placed }: { type: BuildId; placed?: Placed; size?: number; portraitSprite?: string },
 ) {
   const ref = useRef<HTMLCanvasElement>(null);
   const rotation = placed?.rotation ?? 0;
@@ -58,39 +57,37 @@ export function BuildIcon(
     c.width = size * dpr;
     c.height = size * dpr;
     const ctx = c.getContext('2d')!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false;
+    const side = c.width;
+    const space = side - 2 * Math.ceil(dpr);
     const { mirror, rear } = furnitureView(type, rotation);
-    const sprite = (fit || BUILD[type].category === 'stealth') && propSprite(`build.${type}`, seed, false, rear);
+    const sprite = propSprite(`build.${type}`, seed, false, rear);
     if (sprite) {
       if (mirror) {
-        ctx.translate(size, 0);
+        ctx.translate(side, 0);
         ctx.scale(-1, 1);
       }
-      const scale = (fit ? size : size * 0.85) / Math.max(sprite.w, sprite.h);
+      const scale = space / Math.max(sprite.w, sprite.h);
       const w = Math.round(sprite.w * scale);
       const h = Math.round(sprite.h * scale);
-      ctx.drawImage(sprite.img, Math.floor((size - w) / 2), Math.floor((size - h) / 2), w, h);
+      ctx.drawImage(sprite.img, Math.floor((side - w) / 2), Math.floor((side - h) / 2), w, h);
       return;
     }
-    const scale = size / 52;
-    ctx.save();
-    ctx.translate(size / 2, size * (type === 'portrait' ? 0.8 : type === 'pc' || type === 'lamp' ? 0.65 : 0.42));
+    // Portraits composite a Bat into the frame. Deck and carpet use the full tile.
+    const frame = type === 'portrait' && propSprite('fixture.frame', seed, false, rear);
+    const scale = space / (frame ? Math.max(frame.w, frame.h) : TW);
+    ctx.translate(side / 2, side / 2);
     ctx.scale(scale, scale);
-    ctx.translate(-isoX(0.5, 0.5), -isoY(0.5, 0.5));
-    ctx.fillStyle = type === 'deck' ? '#c49a68' : 'rgba(255,255,255,0.08)';
-    ctx.beginPath();
-    ctx.moveTo(isoX(0, 0), isoY(0, 0));
-    ctx.lineTo(isoX(1, 0), isoY(1, 0));
-    ctx.lineTo(isoX(1, 1), isoY(1, 1));
-    ctx.lineTo(isoX(0, 1), isoY(0, 1));
-    ctx.closePath();
-    ctx.fill();
-    drawBuildable(ctx, type, 0, 0, 10, { powered: true, portraitSprite, rotation, inUse: type === 'tv' || type === 'hot_plate' });
-    ctx.restore();
-  }, [type, size, portraitSprite, fit, rotation, seed]);
-  return <canvas ref={ref} style={{ width: `${size}px`, height: `${size}px` }} />;
+    if (frame) ctx.translate(0, frame.h / 2 - frame.base / 4);
+    if (type === 'deck') {
+      ctx.fillStyle = '#c49a68';
+      ctx.beginPath();
+      diamondPath(ctx, -0.5, -0.5);
+      ctx.fill();
+    }
+    drawBuildable(ctx, type, -0.5, -0.5, 10, { powered: true, portraitSprite, rotation, inUse: type === 'tv' || type === 'hot_plate' });
+  }, [type, size, portraitSprite, rotation, seed]);
+  return <canvas ref={ref} class="icon" style={{ width: `${size}px`, height: `${size}px` }} />;
 }
 
 export function Bar({ value, color, label, title }: { value: number; color: string; label?: string; title?: string }) {

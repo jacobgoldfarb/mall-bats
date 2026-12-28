@@ -2,7 +2,7 @@ import type { AssetSpec } from '../../art/assets';
 import type { StyleParams } from './pixellab';
 
 const PROP_SUFFIX =
-  'isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text';
+  'one isolated 2004 American mall prop, cozy GBA pixel art, 2:1 isometric, upper-left light, lineless silhouettes with edges shaded in local material colours, no black borders, broad connected shapes, three flat tones per material, muted colours, no dithering, no lettering, no cast shadow or floor, transparent background';
 const CEILING_SUFFIX = `${PROP_SUFFIX}, scavenged, makeshift, lived-in`;
 const CHARACTER_SUFFIX = 'pixel art game character, full body, 2004 fashion, cozy quirky';
 const FLOOR_SUFFIX = 'top-down seamless floor texture, flat, no perspective, no objects, pixel art';
@@ -14,7 +14,7 @@ export const STYLE: Record<AssetSpec['category'], StyleParams> = {
   ceiling: { outline: 'selective outline', shading: 'medium shading', detail: 'medium detail', isometric: true },
   floor: { outline: 'lineless', shading: 'basic shading', detail: 'medium detail', view: 'high top-down', isometric: false },
   character: { outline: 'selective outline', detail: 'medium detail', view: 'low top-down' },
-  icon: { outline: 'single color black outline', shading: 'medium shading', detail: 'medium detail', view: 'side', isometric: false },
+  icon: { outline: 'selective outline', shading: 'medium shading', detail: 'medium detail', view: 'side', isometric: false },
 };
 
 export function promptFor(spec: AssetSpec): string {

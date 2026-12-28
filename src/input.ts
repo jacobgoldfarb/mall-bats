@@ -101,7 +101,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
   });
 
   window.addEventListener('mousemove', (e) => {
-    app.view.hoverScreen = { x: e.clientX, y: e.clientY };
+    app.view.hoverScreen = worldActive() && e.target === canvas && !panning ? { x: e.clientX, y: e.clientY } : null;
     if (!worldActive() || !app.renderer) return;
     if (panning) {
       const dx = e.clientX - last.x;
@@ -114,13 +114,6 @@ export function attachInput(canvas: HTMLCanvasElement) {
       last = { x: e.clientX, y: e.clientY };
       return;
     }
-    const overUi = (e.target as HTMLElement) !== canvas;
-    if (overUi) {
-      app.view.hover = null;
-      return;
-    }
-    const t = app.renderer.screenToTile(e.clientX, e.clientY);
-    app.view.hover = { x: t.x, y: t.y };
   });
 
   window.addEventListener('mouseup', (e) => {
@@ -218,7 +211,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
       return;
     }
     if (app.view.hideUI
-      && !['h', 'home', 'w', 'a', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'tab'].includes(e.key.toLowerCase()))
+      && !['h', 'home', '+', '=', '-', 'w', 'a', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'tab'].includes(
+        e.key.toLowerCase(),
+      ))
     {
       app.view.hideUI = false;
       e.preventDefault();
@@ -229,6 +224,13 @@ export function attachInput(canvas: HTMLCanvasElement) {
     audio.start();
     if (app.menu === 'none' && ['Escape', 'o', 'O', '[', ']'].includes(e.key)) app.follow = null;
     switch (e.key) {
+      case '+':
+      case '=':
+      case '-':
+        e.preventDefault();
+        app.follow = null;
+        app.renderer!.stepZoom(e.key === '-' ? -1 : 1);
+        break;
       case 'h':
       case 'H':
       case 'Home':
@@ -393,6 +395,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     panning = false;
     canvas.style.cursor = '';
     app.view.dragStart = null;
+    app.view.hoverScreen = null;
     keys.clear();
     setXrayPeek(false);
     refresh();

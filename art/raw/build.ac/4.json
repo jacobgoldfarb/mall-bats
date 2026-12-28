@@ -1,0 +1,17 @@
+{
+  "prompt": "large gray rooftop hvac air handler unit with a big round fan grille on top, a pigeon feather. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 875369483,
+  "width": 81,
+  "height": 90,
+  "style": {
+    "outline": "selective outline",
+    "shading": "medium shading",
+    "detail": "medium detail",
+    "isometric": true
+  },
+  "generated": {
+    "width": 128,
+    "height": 96
+  },
+  "retouch": "Retain the original metal fan, replace the noisy side panels with stepped 2-to-1 steel faces, four vents, rubber feet and a service door. Light falls from upper left."
+}

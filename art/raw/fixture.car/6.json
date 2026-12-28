@@ -1,0 +1,8 @@
+{
+  "model": "pro",
+  "prompt": "Completely fill the canvas with one single small amber yellow American coupe with a sunroof, 2002 commuter car. Nose points toward lower left, hood points lower left and trunk upper right, viewed from above and in front at 2:1 isometric angle. Sprite occupies the full 100 pixels wide frame with two visible black tires with clear silver rims. Light hits from upper left. Large clean pixel clusters, selective dark outline, navy windows. No shadow, empty transparent background. No lettering or logos.",
+  "width": 104,
+  "height": 80,
+  "seed": 882340,
+  "reference": "fixture.booth"
+}

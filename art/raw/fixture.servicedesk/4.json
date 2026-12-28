@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "Wide L shaped mall reception desk. Warm pale cream laminate desk with faded teal front panel and brass kick plate. Small chunky beige CRT terminal and coral desk bell. No stool. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647351,
+  "width": 88,
+  "height": 66,
+  "requested": {
+    "width": 88,
+    "height": 66
+  },
+  "reference": "src/assets/sprites/fixture.counter.wide.png",
+  "finish": "Use the mall teal laminate ramp below the counter."
+}

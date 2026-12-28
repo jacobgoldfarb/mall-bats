@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "small wood-base glass jewellery showcase matching the reference shape with one gold necklace on a cream necklace bust at the center of a ruby velvet base, small glint on the gold. one isolated 2004 American mall prop, cozy GBA pixel art, 2:1 isometric, upper-left light, lineless silhouettes with edges shaded in local material colours, no black borders, broad connected shapes, three flat tones per material, muted colours, no dithering, no lettering, no cast shadow or floor, transparent background",
+  "seed": 89148,
+  "width": 48,
+  "height": 48,
+  "requested": {
+    "width": 48,
+    "height": 48
+  },
+  "reference": "src/assets/sprites/fixture.case.png"
+}

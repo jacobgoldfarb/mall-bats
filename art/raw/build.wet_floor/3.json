@@ -1,0 +1,17 @@
+{
+  "prompt": "yellow plastic a-frame wet floor caution sign standing on the floor, a tiny slipping stick figure printed on it. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 93552455,
+  "width": 27,
+  "height": 40,
+  "style": {
+    "outline": "selective outline",
+    "shading": "medium shading",
+    "detail": "medium detail",
+    "isometric": true
+  },
+  "generated": {
+    "width": 32,
+    "height": 48
+  },
+  "retouch": "Restore an unbroken dark rim, make the falling figure legible and add one tape patch to the other face."
+}

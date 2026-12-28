@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "Square store bargain bin, red planked sides with cream stripe, heaped with colorful folded clothes and one teddy bear. Small blank tilted yellow price placard on a stick behind. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647379,
+  "width": 64,
+  "height": 80,
+  "requested": {
+    "width": 64,
+    "height": 80
+  },
+  "reference": "src/assets/sprites/fixture.counter.png",
+  "finish": "Empty the matching bin. One leftover teddy bear and two balls."
+}

@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "One straight video rental store display shelf in deep navy with yellow shelf lips and three shelves full of grouped vertical spines of VHS tapes in muted blue, warm cream and red. Flat clear top. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647360,
+  "width": 48,
+  "height": 64,
+  "requested": {
+    "width": 48,
+    "height": 64
+  },
+  "reference": "src/assets/sprites/fixture.shelf.ebgamez.png",
+  "finish": "Deep navy and gold video boxes in groups."
+}

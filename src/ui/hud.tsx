@@ -917,7 +917,7 @@ export function SelectedObject({ s }: { s: GameState }) {
         </button>
       </div>
       <div class="selobj-body">
-        <BuildIcon type={o.type} placed={o} fit size={56} portraitSprite={o.portrait?.sprite} />
+        <BuildIcon type={o.type} placed={o} size={56} portraitSprite={o.portrait?.sprite} />
         <div>
           {!def.beds && !def.drop && <div>{o.portrait?.name ?? def.desc}</div>}
           <div class="muted">

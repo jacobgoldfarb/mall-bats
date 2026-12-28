@@ -1,6 +1,5 @@
 const BASE = 'https://api.pixellab.ai/v2';
 const SECRET = process.env.PIXELLAB_SECRET;
-if (!SECRET) throw new Error('PIXELLAB_SECRET missing: add it to .env');
 
 export type Direction = 'south' | 'south-east' | 'east' | 'north-east' | 'north' | 'north-west' | 'west' | 'south-west';
 export const DIRECTIONS: Direction[] = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
@@ -23,6 +22,7 @@ async function withJobSlot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, attempt = 0): Promise<T> {
+  if (!SECRET) throw new Error('PIXELLAB_SECRET missing: add it to .env');
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
@@ -97,7 +97,8 @@ interface CharacterDetail {
 }
 
 export async function createCharacter(
-  opts: { description: string; size: number; outline: string; detail: string; view: string; template?: string; seed?: number },
+  opts: { description: string; size: number; outline: string; detail: string; view: string; template?: string; seed?: number;
+    reference?: Buffer },
 ) {
   return withJobSlot(async () => {
     const res = await api.post<{ background_job_id: string; character_id: string }>('/create-character-v3', {
@@ -107,6 +108,7 @@ export async function createCharacter(
       outline: opts.outline,
       detail: opts.detail,
       template_id: opts.template ?? 'mannequin',
+      reference_image: opts.reference ? base64(opts.reference) : undefined,
       seed: opts.seed,
     });
     await waitJob(res.background_job_id);
@@ -144,4 +146,50 @@ export async function pool<T>(items: T[], limit: number, fn: (item: T) => Promis
       while (queue.length) await fn(queue.shift()!);
     }),
   );
+}
+
+export type ImageModel = 'pro' | 'style' | 'edit' | 'pixflux';
+export interface Reference {
+  png: Buffer;
+  width: number;
+  height: number;
+}
+const base64 = (png: Buffer) => ({ type: 'base64', base64: png.toString('base64') });
+
+export function referenceImage(model: Exclude<ImageModel, 'pixflux'>, opts: {
+  description: string;
+  width: number;
+  height: number;
+  seed: number;
+  noBackground: boolean;
+  reference: Reference;
+}) {
+  const { description, width, height, seed, noBackground, reference } = opts;
+  const image = base64(reference.png);
+  const size = { width: reference.width, height: reference.height };
+  const common = { description, seed, no_background: noBackground };
+  const style =
+    'Match the reference pixel size, limited palette, material-coloured edges without continuous dark outlines and crisp clusters of flat shading. Light from upper left.';
+  const [endpoint, settings]: [string, object] = model === 'pro'
+    ? ['/generate-image-v2', {
+      image_size: { width, height },
+      style_image: { image, size, usage_description: style },
+      style_options: { color_palette: true, outline: true, detail: true, shading: true },
+    }]
+    : model === 'style'
+    ? ['/generate-with-style-v2', {
+      style_images: [{ image, ...size }],
+      style_description: style,
+    }]
+    : ['/edit-images-v2', {
+      edit_images: [{ image, ...size }],
+      image_size: { width, height },
+    }];
+  return withJobSlot(async () => {
+    const job = await api.post<{ background_job_id: string }>(endpoint, { ...common, ...settings });
+    const response = await waitJob(job.background_job_id);
+    const png = (response.images as { base64?: string }[] | undefined)?.[0]?.base64;
+    if (!png) throw new Error(`${model} returned no image (${Object.keys(response).join(', ')})`);
+    return Buffer.from(png.replace(/^data:image\/png;base64,/, ''), 'base64');
+  });
 }

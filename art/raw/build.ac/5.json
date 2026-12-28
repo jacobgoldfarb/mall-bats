@@ -1,0 +1,17 @@
+{
+  "model": "pro",
+  "prompt": "Squat indoor HVAC condenser, industrial square box with a large round exhaust fan grille inset into its broad flat diamond top, a few big dark charcoal fan blades and a small hub. Cool steel blue painted sheet metal, one clean louvered air vent and a pair of brass fasteners. Low broad machine. Single isolated isometric pixel art game prop, Northgate Mall in 2004. Cozy and a little scuffed. True 2:1 isometric view from above, clean hard pixel clusters and selective dark plum outlines, 3 tones per material, lit from upper left. Transparent background. No ground, no cast shadow, no text or logos. Show entire object.",
+  "seed": 723441,
+  "width": 77,
+  "height": 67,
+  "requested": {
+    "width": 100,
+    "height": 80
+  },
+  "reference": "src/assets/sprites/fixture.car.4.png",
+  "generated": {
+    "width": 100,
+    "height": 80
+  },
+  "retouch": "Align the four vents to the 2-to-1 side face, add one amber warning label, and keep the center of the fan 29 pixels above the floor."
+}

@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Glossy ivory plastic faceless store window mannequin with a smooth bald blank head. Stiff contrapposto shop display pose, hand on hip. Wearing teal sleeveless summer top, baggy tan cargo shorts and white shoes, big rectangular bright red price tag hanging on string round neck. Blank tag, NO letters, logos, numbers, or symbols. Show the entire mannequin against transparency. A 2004 shopping mall game inventory icon. Bold bright chunky silhouette readable on a dark purple background. Flat clusters of 3 shades, selective dark outline, light upper left. Centered, fills the square with slight clear margin all around. Single isolated sprite, transparent background. No texture, gradients, text, border, backdrop or ground shadow.",
+  "seed": 722131,
+  "width": 64,
+  "height": 64,
+  "requested": {
+    "width": 64,
+    "height": 64
+  },
+  "reference": "src/assets/icons/art.mallwalkers.png"
+}

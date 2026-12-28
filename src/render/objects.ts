@@ -2,12 +2,12 @@ import { BUILD, type BuildId, type Rotation } from '../game/defs';
 import type { GameState, Placed } from '../game/state';
 import { furnitureSeed, furnitureView } from './placement';
 import { appliance } from './homeDetails';
-import { LAYOUT, type Fixture } from '../game/layout';
-import type { Stock } from './departments';
+import type { Fixture } from '../game/layout';
+import { fixtureSprite, fixtureVariant, type Stock } from './departments';
 import { hash2 } from '../game/rng';
 import { box, centeredBox, departmentSign, diamondPath, ellipse, faceQuad, isoText, rectBox, type Ctx } from './draw';
 import { isoX, isoY, rgba, shade } from './iso';
-import { characterSprite, drawPortrait, drawPropSprite, hasProp } from './sprites';
+import { characterSprite, drawPixelPatch, drawPortrait, drawPropSprite, hasProp } from './sprites';
 
 function cx(x: number, y: number) {
   return isoX(x + 0.5, y + 0.5);
@@ -24,23 +24,6 @@ function glowScreen(ctx: Ctx, x: number, y: number, z0: number, z1: number, inse
   ctx.restore();
 }
 
-const KIOSK_SPRITES: Record<string, string> = {
-  'CELL-U-LAR': 'fixture.kiosk.cellular',
-  'SHADES HUT': 'fixture.kiosk.shades',
-  'PHONE CHARMZ': 'fixture.kiosk.charmz',
-};
-
-function fixtureSprite(f: Fixture, stock: Stock): string | null {
-  if (f.kind === 'seasonal' || f.kind === 'clearance' || f.kind === 'giftspot') return 'fixture.' + stock[f.kind];
-  const room = f.room >= 0 ? LAYOUT.rooms[f.room] : null;
-  const options = f.kind === 'kiosk'
-    ? [KIOSK_SPRITES[f.label ?? ''], 'fixture.kiosk.charmz']
-    : f.kind === 'counter'
-    ? [room?.kind === 'food' && `fixture.counter.${room.id}`, f.w > 1 ? 'fixture.counter.wide' : 'fixture.counter']
-    : [room && `fixture.${f.kind}.${room.id}`, `fixture.${f.kind}`];
-  return options.find((id): id is string => !!id && hasProp(id)) ?? null;
-}
-
 export function dryFountain(ctx: Ctx, x: number, y: number) {
   drawPropSprite(ctx, 'fixture.dry', x, y, { w: 2, d: 2 });
   drawPropSprite(ctx, 'build.wet_floor', x + 1.15, y + 0.36, { z: 9 });
@@ -50,11 +33,24 @@ export function drawFixture(ctx: Ctx, f: Fixture, t: number, night: boolean, vac
   const { x, y } = f;
   const r = hash2(x, y, f.seed);
   if (vacant && !['ladder', 'car', 'lamppost', 'boxes'].includes(f.kind)) {
-    if (r < 0.5 && !drawPropSprite(ctx, 'fixture.vacant', x, y, { seed: f.seed })) rectBox(ctx, x, y, 0.5, 0.5, 6, '#6a645a');
+    if (r < 0.12) drawPropSprite(ctx, 'fixture.vacant', x, y, { seed: f.seed });
+    else if (r < 0.36) {
+      // The glue and dust stop where a shelving unit stood.
+      ctx.beginPath();
+      diamondPath(ctx, x + 0.15, y + 0.1, f.w - 0.3, f.d - 0.2);
+      ctx.fillStyle = 'rgba(70,61,72,0.18)';
+      ctx.fill();
+      ctx.beginPath();
+      diamondPath(ctx, x + 0.18, y + 0.13, f.w - 0.36, f.d - 0.26);
+      ctx.fillStyle = 'rgba(236,226,210,0.24)';
+      ctx.fill();
+    }
     return;
   }
-  const sprite = fixtureSprite(f, stock);
-  if (sprite && drawPropSprite(ctx, sprite, x, y, { w: f.w, d: f.d, seed: f.seed })) {
+  const sprite = fixtureSprite(f, stock, hasProp);
+  // Leave the cart handles clear of the camera over the aisle.
+  const left = f.kind === 'carts' ? x + 0.25 : x;
+  if (sprite && drawPropSprite(ctx, sprite, left, y, { w: f.w, d: f.d, seed: fixtureVariant(f, sprite) })) {
     if (f.kind === 'servicedesk' && f.label) departmentSign(ctx, f.label, x + f.w / 2, y + 0.4, 46, 'x', 2.2, f.color);
     return;
   }
@@ -504,7 +500,7 @@ function drawFurniture(ctx: Ctx, type: BuildId, x: number, y: number, t: number,
     const px = cx(x, y) + dx;
     const py = cy(x, y, z);
     const g = ctx.createRadialGradient(px, py, 0, px, py, r);
-    g.addColorStop(0, rgba(c, 0.9));
+    g.addColorStop(0, rgba(c, type === 'disco_ball' || type === 'throne' ? 0.32 : 0.9));
     g.addColorStop(1, rgba(c, 0));
     ctx.fillStyle = g;
     ctx.fillRect(px - r, py - r, r * 2, r * 2);
@@ -534,11 +530,11 @@ function drawFurniture(ctx: Ctx, type: BuildId, x: number, y: number, t: number,
     case 'portrait': {
       const bat = characterSprite(opts.portraitSprite ?? home?.o.portrait?.sprite ?? 'char.crew.drifter');
       const frame = drawPropSprite(ctx, 'fixture.frame', x, y, { rear });
-      if (!frame || rear) return;
-      ctx.save();
-      ctx.transform(1, 0.5, 0, 1, cx(x, y) - 10, cy(x, y, 32));
-      if (bat) drawPortrait(ctx, bat, 16);
-      ctx.restore();
+      if (!frame || rear || !bat) return;
+      drawPixelPatch(ctx, cx(x, y), cy(x, y, 32), 32, (local) => {
+        local.transform(1, 0.5, 0, 1, -10, 0);
+        drawPortrait(local, bat, 16);
+      });
       return;
     }
     case 'sleeping_bag': {

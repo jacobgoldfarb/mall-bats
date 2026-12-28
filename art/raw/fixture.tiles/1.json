@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Compact square stack of pale cream acoustic drop ceiling panels tied together with two brown straps. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647386,
+  "width": 56,
+  "height": 48,
+  "requested": {
+    "width": 56,
+    "height": 48
+  },
+  "reference": "src/assets/sprites/fixture.pallet.png"
+}

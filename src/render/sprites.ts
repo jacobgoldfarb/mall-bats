@@ -103,13 +103,6 @@ function dim(entry: PropEntry, img: HTMLImageElement) {
   return c;
 }
 
-// Keep the showroom pieces on the same scale as people and existing stock.
-const propScale: Record<string, number> = {
-  'fixture.pegbench': 0.88,
-  'fixture.toolchest': 0.88,
-  'fixture.carts': 0.85,
-};
-
 export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number,
   opts: { w?: number; d?: number; seed?: number; dim?: boolean; rear?: boolean; z?: number } = {}): PropSprite | null
 {
@@ -119,10 +112,6 @@ export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number,
   const d = opts.d ?? 1;
   const cx = isoX(x + w / 2, y + d / 2);
   const cy = isoY(x + w / 2, y + d / 2, opts.z ?? 0);
-  const scale = propScale[id] ?? 1;
-  const base = s.base * scale;
-  const width = Math.round(s.w * scale);
-  const height = Math.round(s.h * scale);
   ctx.fillStyle = 'rgba(20,14,30,0.22)';
   ctx.beginPath();
   if (w !== d) {
@@ -132,11 +121,11 @@ export function drawPropSprite(ctx: Ctx, id: string, x: number, y: number,
     ctx.arc(0, 0, 0.47, 0, Math.PI * 2);
     ctx.restore();
   } else {
-    const radius = Math.min(21 * w, base * 0.46);
+    const radius = Math.min(21 * w, s.base * 0.46);
     ctx.ellipse(cx, cy, radius, radius / 2, 0, 0, Math.PI * 2);
   }
   ctx.fill();
-  ctx.drawImage(s.img, Math.round(cx - width / 2), Math.round(cy + base / 4 - height), width, height);
+  ctx.drawImage(s.img, Math.round(cx - s.w / 2), Math.round(cy + s.base / 4 - s.h));
   return s;
 }
 
@@ -155,6 +144,27 @@ export function screenDirection(facing: number) {
   const sy = (Math.cos(facing) + Math.sin(facing)) / 2;
   const step = Math.round((Math.PI / 2 - Math.atan2(sy, sx)) / (Math.PI / 4));
   return ((step % 8) + 8) % 8;
+}
+
+// Rasterize small rotated or resized props before the camera magnifies them.
+// A portrait can itself be riding on the dolly, so keep separate buffers by size.
+const patches = new Map<number, Ctx>();
+
+export function drawPixelPatch(ctx: Ctx, x: number, y: number, radius: number, paint: (local: Ctx) => void) {
+  let local = patches.get(radius);
+  if (!local) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = radius * 2;
+    local = canvas.getContext('2d')!;
+    patches.set(radius, local);
+  }
+  local.clearRect(0, 0, radius * 2, radius * 2);
+  local.save();
+  local.imageSmoothingEnabled = false;
+  local.translate(radius, radius);
+  paint(local);
+  local.restore();
+  ctx.drawImage(local.canvas, Math.round(x) - radius, Math.round(y) - radius);
 }
 
 export function drawPortrait(ctx: Ctx, s: CharacterSprite, size: number) {

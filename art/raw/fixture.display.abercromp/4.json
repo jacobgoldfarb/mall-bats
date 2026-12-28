@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Rectangular dark oak clothing display table with two low stacks of folded denim and muted coral sweaters. Cream headless bust wearing a navy polo on one corner. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647518,
+  "width": 64,
+  "height": 64,
+  "requested": {
+    "width": 64,
+    "height": 64
+  },
+  "reference": "src/assets/sprites/fixture.counter.png"
+}

@@ -210,6 +210,22 @@ function zellersWall(special: boolean) {
   });
 }
 
+// A strip of unfaded paint, two fixing holes and the torn end of a foam mounting pad.
+const strippedWall = [false, true].map((scar) => panel(WALL_H, (rect, band) => {
+  band(WALL_H, WALL_H, '#ab9d8d');
+  band(3, 3, '#685b5a');
+  band(3, 1, '#887a70');
+  if (!scar) return;
+  rect(3, -16, 26, 9, '#c7baa8');
+  rect(3, -7, 26, 1, '#988877');
+  for (const x of [5, 25]) {
+    rect(x, -13, 2, 2, '#e0d2c0');
+    rect(x, -14, 2, 2, '#6e625f');
+  }
+  rect(18, -10, 5, 2, '#e1d6c3');
+  rect(21, -8, 2, 2, '#918279');
+}));
+
 const redStripe = zellersWall(false);
 const specials = zellersWall(true);
 const rooms = LAYOUT.roomIndex;
@@ -226,6 +242,11 @@ export function wallFinish(s: GameState, x: number, y: number, dir: 'N' | 'W', h
     return originalStoreOpen(s, here) ? searsDisplays.get(y) ?? material : material;
   }
   if (height !== WALL_H) return;
+  if (s.rooms[here]?.vacant && !s.rooms[here].popup) {
+    const r = LAYOUT.rooms[here];
+    const centre = dir === 'N' ? x === Math.floor((r.x0 + r.x1) / 2) : y === Math.floor((r.y0 + r.y1) / 2);
+    return strippedWall[centre ? 1 : 0];
+  }
   if (here === rooms.hall || other === rooms.hall) {
     return here === rooms.hall && dir === 'W' && y === 6 ? phoneTile : hallTile;
   }

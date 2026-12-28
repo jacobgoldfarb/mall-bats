@@ -1,0 +1,13 @@
+{
+  "model": "pro",
+  "prompt": "Square 2004 mall jewellery cart, honey wood lower cabinets with a mauve kickboard, glass showcase with necklaces on cream busts, slim brass corner posts and a flat dusty pink canopy. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647355,
+  "width": 64,
+  "height": 78,
+  "requested": {
+    "width": 64,
+    "height": 78
+  },
+  "reference": "src/assets/sprites/fixture.counter.wide.png",
+  "finish": "Common cart from the jewellery kiosk. Rebuild canopy on the 2:1 grid, restore brand colour, draw stock and clean the front case."
+}

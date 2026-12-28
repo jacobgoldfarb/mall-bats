@@ -4,7 +4,7 @@ import { LAYOUT, W } from '../game/layout';
 import type { Crew, GameState, Placed } from '../game/state';
 import { AUCTION_DAY, dateOf } from '../game/time';
 import { getDerived } from '../game/world';
-import { diamondPath, ellipse, type Ctx } from './draw';
+import { BODY_FONT, diamondPath, DISPLAY_FONT, ellipse, type Ctx } from './draw';
 import { isoX, isoY } from './iso';
 
 function scratchedDate(ctx: Ctx, tile: number, day: number) {
@@ -14,7 +14,7 @@ function scratchedDate(ctx: Ctx, tile: number, day: number) {
   const date = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
   ctx.save();
   ctx.transform(1, 0.5, -0.7, 0.5, isoX(x, y), isoY(x, y, 1));
-  ctx.font = 'bold 7px monospace';
+  ctx.font = `600 7px ${BODY_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#e6c48c';
@@ -118,18 +118,18 @@ export function appliance(ctx: Ctx, s: GameState, o: Placed, t: number, mirror: 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = Math.floor(t / 16) % 2 ? '#ec5b3c' : '#45101c';
-      ctx.font = 'bold 4px monospace';
+      ctx.font = `6px ${DISPLAY_FONT}`;
       ctx.fillText('12:00', 4, 3, 8);
     }
   } else if (!powered && blackout && age < 45) {
     const heat = 1 - age / 45;
     ctx.globalCompositeOperation = 'lighter';
-    const glow = ctx.createRadialGradient(0, -21, 1, 0, -21, 17);
+    const glow = ctx.createRadialGradient(0, -12, 1, 0, -12, 14);
     glow.addColorStop(0, `rgba(255,109,179,${heat})`);
     glow.addColorStop(1, 'rgba(220,52,140,0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(-17, -38, 34, 34);
-    ellipse(ctx, 0, -16 - heat * 13, 3, 4, `rgba(255,180,215,${heat})`);
+    ctx.fillRect(-14, -26, 28, 28);
+    ellipse(ctx, 0, -8 - heat * 8, 2, 3, `rgba(255,180,215,${heat})`);
   }
   ctx.restore();
 }

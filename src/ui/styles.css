@@ -47,8 +47,8 @@
 
   --body: 'Pixelify Bats', 'Trebuchet MS', sans-serif;
   --display: 'Jersey 10', 'Pixelify Bats', sans-serif;
-  --label: 'VT323', 'Courier New', monospace;
-  --led: 'VT323', 'Courier New', monospace;
+  --label: 'VT323', 'Pixelify Bats', 'Courier New', monospace;
+  --led: var(--label);
 
   --outline: 0 -2px 0 0 var(--ink), 0 2px 0 0 var(--ink), -2px 0 0 0 var(--ink), 2px 0 0 0 var(--ink);
   --outline-3: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink);
@@ -3837,25 +3837,14 @@ button:focus-visible {
   pointer-events: none;
 }
 
-.vapor-grid {
+.atrium-floor {
   position: absolute;
-  left: -50%;
-  right: -50%;
-  bottom: 0;
-  height: 40%;
-  background-image: linear-gradient(rgba(255, 43, 214, 0.45) 2px, transparent 2px), linear-gradient(90deg, rgba(255, 43, 214, 0.45) 2px, transparent 2px);
-  background-size: 60px 60px;
-  transform: perspective(300px) rotateX(60deg);
-  transform-origin: bottom;
-  mask-image: linear-gradient(transparent, black 60%);
-  animation: gridmove 3s linear infinite;
+  inset: auto 0 0;
+  height: 38%;
+  background: url('../assets/atrium.svg') center bottom / 256px 128px repeat;
+  mask-image: linear-gradient(transparent, #0009 75%, #000b);
+  image-rendering: pixelated;
   pointer-events: none;
-}
-
-@keyframes gridmove {
-  to {
-    background-position: 0 60px;
-  }
 }
 
 .title-card {
@@ -4706,7 +4695,7 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vapor-grid, .stat.empty b, .alert.lvl3 .meter-head b, .alert.lvl4 .meter-head b,
+  .stat.empty b, .alert.lvl3 .meter-head b, .alert.lvl4 .meter-head b,
   .paused-banner::before, .crew.fleeing, .modal-wrap, .modal, .toast,
   .levelup-rays, .levelup-card, .levelup-card::after, .levelup-kicker {
     animation: none;
@@ -5101,7 +5090,7 @@ button.radio-row:is(:hover,:focus-visible) .over-budget { color: #381f12; backgr
   margin: 0;
 }
 
-.low-motion :is(.vapor-grid, .stat.empty b, .alert .meter-head b, .paused-banner::before, .crew.fleeing, .modal-wrap,
+.low-motion :is(.stat.empty b, .alert .meter-head b, .paused-banner::before, .crew.fleeing, .modal-wrap,
   .modal, .toast, .levelup-rays, .levelup-card, .levelup-card::after, .levelup-kicker, .deltas i, .cut-art, .cutscene, .pocket) {
   animation: none !important;
   transition: none !important;

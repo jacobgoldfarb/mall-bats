@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Charcoal rectangular low metal display table with three lava lamps, one pink one violet one orange. Small black magic eight ball. Rich muted purple accents. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647512,
+  "width": 56,
+  "height": 60,
+  "requested": {
+    "width": 56,
+    "height": 60
+  },
+  "reference": "src/assets/sprites/fixture.counter.png"
+}

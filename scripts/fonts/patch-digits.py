@@ -1,4 +1,4 @@
-"""Redraws the 2 and 5 in Pixelify Sans so they stop reading as mirror images.
+"""Redraws 2 and 5 in Pixelify Sans and adds the game's missing symbols.
 
 pip install fonttools brotli skia-pathops
 python scripts/fonts/patch-digits.py
@@ -34,6 +34,38 @@ FIVE = [
     '#...#',
     '.###.',
 ]
+
+# Keep inline symbols on the same grid as the letters, including in canvas text.
+SYMBOLS = {
+    '→': ['.......', '....#..', '.....#.', '#######', '.....#.', '....#..', '.......'],
+    '↑': ['...#...', '..###..', '.#.#.#.', '...#...', '...#...', '...#...', '...#...'],
+    '↗': ['.#####', '....##', '...#.#', '..#..#', '.#...#', '#.....', '......'],
+    '▾': ['.......', '.......', '#######', '.#####.', '..###..', '...#...', '.......'],
+    '▸': ['...', '#..', '##.', '###', '##.', '#..', '...'],
+    '▶': ['#....', '##...', '####.', '#####', '####.', '##...', '#....'],
+    '✓': ['.......', '......#', '.....##', '....##.', '#..##..', '.###...', '..#....'],
+    '✕': ['#.....#', '.#...#.', '..#.#..', '...#...', '..#.#..', '.#...#.', '#.....#'],
+    '♥': ['.......', '.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'],
+    '★': ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '.#...#.'],
+    '♪': ['..#..', '..##.', '..#.#', '..#..', '..#..', '###..', '##...'],
+    '♫': ['..#####', '..#####', '..#...#', '..#...#', '..#.###', '###.##.', '##.....'],
+    '⚡': ['...###.', '..###..', '.###...', '#######', '...###.', '..###..', '..##...', '.##....', '.#.....'],
+    '⚠': [
+        '.....#.....',
+        '....###....',
+        '....###....',
+        '...##.##...',
+        '...##.##...',
+        '..###.###..',
+        '..#######..',
+        '.####.####.',
+        '###########',
+    ],
+}
+SYMBOLS['←'] = [row[::-1] for row in SYMBOLS['→']]
+SYMBOLS['◀'] = [row[::-1] for row in SYMBOLS['▶']]
+SYMBOLS['↓'] = SYMBOLS['↑'][::-1]
+SYMBOLS['▴'] = SYMBOLS['▾'][::-1]
 
 GRID = {
     400: dict(x0=60, gx=91, sx=101, y0=-12, gy=90.3, sy=100),
@@ -71,13 +103,22 @@ def rename(font):
 
 
 def patch(weight):
-    font = TTFont(SOURCE / f'pixelify-sans-latin-{weight}-normal.woff2')
+    font = TTFont(SOURCE / f'pixelify-sans-latin-{weight}-normal.woff2', recalcTimestamp=False)
     glyf = font['glyf']
     for name, rows in (('two', TWO), ('five', FIVE)):
         glyf[name] = draw(rows, GRID[weight])
         glyf[name].recalcBounds(glyf)
         advance, _ = font['hmtx'][name]
         font['hmtx'][name] = (advance, glyf[name].xMin)
+    for symbol, rows in SYMBOLS.items():
+        name = f'uni{ord(symbol):04X}'
+        glyph = draw(rows, GRID[weight])
+        glyf[name] = glyph
+        glyph.recalcBounds(glyf)
+        font['hmtx'][name] = (glyph.xMax + glyph.xMin, glyph.xMin)
+        for table in font['cmap'].tables:
+            if table.isUnicode():
+                table.cmap[ord(symbol)] = name
     rename(font)
     OUT.mkdir(parents=True, exist_ok=True)
     font.flavor = 'woff2'

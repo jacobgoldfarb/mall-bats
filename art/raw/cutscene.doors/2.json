@@ -1,0 +1,13 @@
+{
+  "model": "edit",
+  "prompt": "Only change the uniform of the security guard. Rich yellow gold SECURITY shirt with shoulder loops, dark navy tie and small gold shield on chest. Small brown moustache. Keep the exact same man, full body, pose, navy peaked cap, navy trousers, brass door handle, glass doorway background. Keep this exact crisp pixel art style.",
+  "seed": 270041,
+  "reference": "cutscene.doors/1.png",
+  "crop": [
+    320,
+    72,
+    72,
+    128
+  ],
+  "finish": "Mask to uniform and face, preserve entrance and trousers"
+}

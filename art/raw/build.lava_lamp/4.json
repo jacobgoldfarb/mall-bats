@@ -1,0 +1,9 @@
+{
+  "model": "pro",
+  "prompt": "Tiny hot pink lava lamp. Two glowing coral wax blobs suspended in magenta glass, brushed silver base and cap. Bold readable chunky geometric silhouette., clean distinct shapes, no cast shadow. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 498647,
+  "width": 24,
+  "height": 32,
+  "reference": "build.lava_lamp",
+  "finish": "27px lamp, metal base, gold sticker and wax highlights"
+}

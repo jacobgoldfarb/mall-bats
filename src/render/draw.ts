@@ -109,6 +109,7 @@ export interface PersonOpts {
   facing?: number;
   sprite?: string | CharacterSprite;
   crouch?: boolean;
+  lift?: number;
   sleeping?: boolean;
   alpha?: number;
   segway?: boolean;
@@ -139,17 +140,33 @@ const WALK_FPS = 0.3;
 function workPose(motion: WorkMotion | undefined, t: number) {
   switch (motion) {
     case 'rummage':
-      return { squash: 1 - 0.16 * Math.max(0, Math.sin(t * 0.12)), tilt: 0, shift: 0 };
+      return { bend: Math.round(6 * Math.max(0, Math.sin(t * 0.12))), lean: 0, shift: 0 };
     case 'jiggle':
-      return { squash: 1, tilt: 0, shift: Math.sin(t * 0.08) > 0.2 ? Math.round(Math.sin(t * 1.3) * 1.5) : 0 };
+      return { bend: 0, lean: 0, shift: Math.sin(t * 0.08) > 0.2 ? Math.round(Math.sin(t * 1.3) * 1.5) : 0 };
     case 'sway':
-      return { squash: 1, tilt: Math.sin(t * 0.14) * 0.09, shift: 0 };
+      return { bend: 0, lean: Math.round(Math.sin(t * 0.14) * 3), shift: 0 };
     case 'hammer':
-      return { squash: 1 - 0.06 * Math.abs(Math.sin(t * 0.35)), tilt: 0, shift: 0 };
+      return { bend: Math.round(2 * Math.abs(Math.sin(t * 0.35))), lean: 0, shift: 0 };
     case 'pitch':
-      return { squash: 1 - 0.03 * Math.max(0, Math.sin(t * 0.09)), tilt: Math.sin(t * 0.045) * 0.03, shift: 0 };
+      return { bend: Math.round(Math.max(0, Math.sin(t * 0.09))), lean: Math.round(Math.sin(t * 0.045)), shift: 0 };
     default:
-      return { squash: 1, tilt: 0, shift: 0 };
+      return { bend: 0, lean: 0, shift: 0 };
+  }
+}
+
+// Fold a few rows at the knees and waist. Keep the face and shoes at their native resolution.
+function drawBentFrame(ctx: Ctx, sprite: CharacterSprite, px: number, py: number, dir: number, col: number, bend: number, lean: number) {
+  const { frame, footY, img } = sprite;
+  const x = Math.round(px - frame / 2);
+  const y = Math.round(py - footY);
+  let bottom = frame;
+  for (let i = 0; i <= 4; i++) {
+    const top = i === 4 ? 0 : footY - 7 - i * 5;
+    const drop = Math.round(bend * i / 4);
+    const dx = Math.round(lean * i / 4);
+    const h = bottom - top - drop;
+    ctx.drawImage(img, col * frame, dir * frame + top, frame, h, x + dx, y + top + drop, frame, h);
+    bottom = top + drop;
   }
 }
 
@@ -173,7 +190,7 @@ function drawSpritePerson(ctx: Ctx, sprite: CharacterSprite, px: number, py: num
   ctx.globalAlpha = o.alpha ?? 1;
   ellipse(ctx, px, py, 9, 4, 'rgba(0,0,0,0.28)');
   if (o.sleeping) {
-    ctx.translate(px, py - 6);
+    ctx.translate(Math.round(px), Math.round(py) - 6);
     ctx.rotate(-Math.PI / 2);
     drawCharacterFrame(ctx, sprite, 0, sprite.footY - sprite.frame / 2, 0, 0);
     ctx.restore();
@@ -184,13 +201,11 @@ function drawSpritePerson(ctx: Ctx, sprite: CharacterSprite, px: number, py: num
   const col = sneaking ? 1 + sprite.walk + (frame % sprite.sneak) : o.walking && sprite.walk ? 1 + (frame % sprite.walk) : 0;
   const motion = o.walking ? undefined : o.work;
   const pose = workPose(motion, o.t);
-  const squash = (o.crouch && !sneaking ? 0.82 : 1) * pose.squash;
-  if (squash !== 1 || pose.tilt || pose.shift) {
-    ctx.translate(px + pose.shift, py);
-    ctx.rotate(pose.tilt);
-    ctx.scale(1, squash);
-    drawCharacterFrame(ctx, sprite, 0, 0, dir, col);
-  } else drawCharacterFrame(ctx, sprite, px, py, dir, col);
+  const crouch = o.lift !== undefined ? 1 - o.lift : o.crouch && !sneaking ? 1 : 0;
+  const bend = Math.min(10, Math.round(crouch * 6) + pose.bend);
+  const lean = pose.lean + Math.round((o.lift ?? 0) * o.facingScreen * 2);
+  if (bend || lean) drawBentFrame(ctx, sprite, px + pose.shift, py, dir, col, bend, lean);
+  else drawCharacterFrame(ctx, sprite, px + pose.shift, py, dir, col);
   ctx.restore();
   if (motion === 'sway') drawNote(ctx, px, py, o.t);
   if (o.ladder) drawLadder(ctx, px, py);
@@ -400,7 +415,7 @@ export function drawDog(ctx: Ctx, px: number, py: number, t: number, walking: bo
 }
 
 export const BODY_FONT = '"Pixelify Bats", Verdana, sans-serif';
-export const DISPLAY_FONT = '"Jersey 10", "Arial Black", sans-serif';
+export const DISPLAY_FONT = '"Jersey 10", "Pixelify Bats", "Arial Black", sans-serif';
 
 export function bubble(ctx: Ctx, px: number, py: number, text: string, tone?: 'alert' | 'info' | 'happy') {
   ctx.font = `600 10px ${BODY_FONT}`;

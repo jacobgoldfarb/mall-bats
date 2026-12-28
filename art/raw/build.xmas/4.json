@@ -1,0 +1,17 @@
+{
+  "model": "pro",
+  "prompt": "ONE gently sagging dark green cord with a row of seven hanging Christmas bulbs, alternating warm yellow, pink, teal, attached between two upright broom handles, small wooden orange broom heads at the bottom of each post. Cozy secondhand festive DIY decoration. Open space with no object between the two posts. Single isolated isometric pixel art game prop, Northgate Mall in 2004. Cozy and a little scuffed. True 2:1 isometric view from above, clean hard pixel clusters and selective dark plum outlines, 3 tones per material, lit from upper left. Transparent background. No ground, no cast shadow, no text or logos. Show entire object.",
+  "seed": 723447,
+  "width": 42,
+  "height": 39,
+  "requested": {
+    "width": 58,
+    "height": 42
+  },
+  "reference": "src/assets/sprites/fixture.bench.png",
+  "generated": {
+    "width": 58,
+    "height": 42
+  },
+  "retouch": "Hang five individually outlined jewel bulbs from a continuous sagging cable and match the anchor positions on the opposite side."
+}

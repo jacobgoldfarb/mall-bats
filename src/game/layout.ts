@@ -144,6 +144,7 @@ export interface Fixture {
   color: string;
   color2: string;
   seed: number;
+  variant?: number;
   label?: string;
 }
 
@@ -688,7 +689,7 @@ function furnish(layout: Layout) {
     [21, 16],
     [26, 16],
   ])
-    add('palm', x, y, { color: '#c4a57a', color2: '#2f8f4e' });
+    add('palm', x, y, { variant: x === 21 && y === 16 ? 1 : 0, color: '#c4a57a', color2: '#2f8f4e' });
   for (const [x, y] of [
     [8, 13],
     [33, 13],
@@ -755,9 +756,11 @@ function furnish(layout: Layout) {
   add('tokens', 36, 9, { color: '#ffb000', color2: '#ff2bd6' });
 
   const sp = R('spenceleys');
-  for (let y = 5; y <= 9; y += 2) add('shelf', sp.x0, y, { color: '#221133', color2: rng.pick(['#a24bff', '#39ff14', '#ff2bd6']) });
-  for (let y = 6; y <= 9; y++)
-    add('display', sp.x1, y, { color: '#221133', color2: rng.pick(['#a24bff', '#39ff14', '#ff6600', '#ff2bd6']) });
+  for (let y = 5; y <= 9; y += 2)
+    add('shelf', sp.x0, y, { variant: y === 7 ? 1 : 0, color: '#221133', color2: rng.pick(['#a24bff', '#39ff14', '#ff2bd6']) });
+  // Leave the tall lava lamp nearest the entrance.
+  for (const [y, variant] of [[6, 2], [7, 1], [8, 2], [9, 0]])
+    add('display', sp.x1, y, { variant, color: '#221133', color2: rng.pick(['#a24bff', '#39ff14', '#ff6600', '#ff2bd6']) });
   add('counter', sp.x0 + 2, 5, { color: '#221133', color2: '#a24bff' });
 
   const ab = R('abercromp');
@@ -780,12 +783,13 @@ function furnish(layout: Layout) {
 
   const bb = R('blockbusted');
   for (const y of [18, 20])
-    for (const x of [16, 17, 18]) add('shelf', x, y, { color: '#1747a6', color2: rng.pick(['#ffd000', '#ff3355', '#2a2a2a']) });
-  for (let y = 17; y <= 22; y++) add('shelf', bb.x1, y, { color: '#1747a6', color2: '#ffd000' });
+    for (const x of [16, 17, 18])
+      add('shelf', x, y, { variant: (x + y) % 3, color: '#1747a6', color2: rng.pick(['#ffd000', '#ff3355', '#2a2a2a']) });
+  for (let y = 17; y <= 22; y++) add('shelf', bb.x1, y, { variant: y === 21 ? 3 : y % 3, color: '#1747a6', color2: '#ffd000' });
   add('counter', 15, 22, { w: 2, color: '#ffd000', color2: '#1747a6' });
 
-  add('display', 20, 20, { color: '#ff5fa8', color2: '#fff0f8' });
-  add('display', 21, 22, { color: '#ff5fa8', color2: '#c9a2ff' });
+  add('display', 20, 20, { variant: 0, color: '#ff5fa8', color2: '#fff0f8' });
+  add('display', 21, 22, { variant: 1, color: '#ff5fa8', color2: '#c9a2ff' });
   add('counter', 20, 22, { color: '#ff5fa8', color2: '#fff' });
 
   add('cage', 27, 19, { color: '#bbb', color2: '#2fae66' });
@@ -800,16 +804,20 @@ function furnish(layout: Layout) {
     add('display', x, y, { color: '#e8d8c0', color2: rng.pick(['#9ae6a0', '#ffb0c0', '#a0d0ff']) });
   for (let y = 17; y <= 22; y++) add('shelf', 31, y, { color: '#f2ece0', color2: rng.pick(['#9ae6a0', '#ffb0c0', '#a0d0ff', '#ffe08a']) });
 
-  for (const [x, y] of [
-    [33, 18],
-    [35, 18],
-    [33, 21],
-    [35, 21],
+  const bears = 0, plush = 1, balls = 2, trucks = 3;
+  for (const [x, y, variant] of [
+    [33, 18, bears],
+    [35, 18, plush],
+    [33, 21, trucks],
+    [35, 21, balls],
   ])
-    add('toybin', x, y, { color: '#ffb000', color2: rng.pick(['#ff3355', '#2a7fff', '#2fd17a']) });
+    add('toybin', x, y, { variant, color: '#ffb000', color2: rng.pick(['#ff3355', '#2a7fff', '#2fd17a']) });
   // Low displays break up the two banks of shelving on this shared wall.
-  for (let y = 17; y <= 22; y++)
-    add(y === 19 || y === 22 ? 'toybin' : 'shelf', 32, y, { color: '#ddd', color2: rng.pick(['#ff3355', '#2a7fff', '#ffd000']) });
+  for (let y = 17; y <= 22; y++) {
+    const colours = { color: '#ddd', color2: rng.pick(['#ff3355', '#2a7fff', '#ffd000']) };
+    if (y === 19 || y === 22) add('toybin', 32, y, { ...colours, variant: y === 19 ? balls : bears });
+    else add('shelf', 32, y, colours);
+  }
 
   for (const [x, y] of [
     [38, 18],
@@ -817,15 +825,16 @@ function furnish(layout: Layout) {
     [38, 20],
     [40, 20],
   ])
-    add('case', x, y, { color: '#d9d2c2', color2: '#c9a23a' });
+    add('case', x, y, { variant: x === 40 && y === 18 ? 1 : 0, color: '#d9d2c2', color2: '#c9a23a' });
   add('counter', 39, 22, { w: 2, color: '#2a2a2a', color2: '#c9a23a' });
 
+  const linens = 0, taggedLinens = 1, appliances = 2, boxedAppliances = 3;
   // Sears. Keep the centre cross-aisle clear from the returns desk to the gate.
   for (const x of [1, 2]) add('fridge', x, 4);
   for (const x of [3, 4]) add('washer', x, 4);
   for (const y of [7, 8, 9]) add('tvstack', 0, y, { color2: '#4f8ae6' });
-  add('shelf', 4, 7);
-  add('shelf', 4, 8);
+  add('shelf', 4, 7, { variant: appliances });
+  add('shelf', 4, 8, { variant: boxedAppliances });
   add('boxes', 1, 11);
   add('desk', 2, 11);
   add('servicedesk', 3, 11, { w: 2, color: '#1c4fa0', color2: '#ffffff', label: 'CUSTOMER SERVICE' });
@@ -833,40 +842,40 @@ function furnish(layout: Layout) {
   add('showlamp', 0, 15);
   add('showsofa', 1, 15, { w: 2 });
   add('coffeetable', 2, 16);
-  add('palm', 0, 17);
+  add('palm', 0, 17, { variant: 0 });
   // Keep a browsing aisle between the Sears racks and the shared wall.
-  add('rack', 4, 15);
-  add('rack', 4, 17);
+  add('rack', 4, 15, { variant: 1 });
+  add('rack', 4, 17, { variant: 0 });
   add('bluebed', 0, 19, { w: 2, d: 2 });
   add('rosebed', 3, 19, { w: 2, d: 2 });
-  add('shelf', 1, 22);
-  add('shelf', 2, 22);
+  add('shelf', 1, 22, { variant: taggedLinens });
+  add('shelf', 2, 22, { variant: linens });
 
   // Zellers. The restaurant and the seasonal endcap bookend the two tills.
   add('piecase', 42, 4, { w: 2 });
   for (const x of [45, 47]) add('booth', x, 5, { d: 2 });
   for (const x of [43, 46]) {
-    add('shelf', x, 8);
-    add('shelf', x, 9);
+    add('shelf', x, 8, { variant: x === 43 ? linens : taggedLinens });
+    add('shelf', x, 9, { variant: x === 43 ? taggedLinens : linens });
   }
   add('checkout', 43, 11, { w: 2 });
   add('closedlane', 46, 11, { w: 2 });
   add('carts', 42, 15);
   add('clearance', 44, 15);
-  add('toybin', 45, 15);
-  add('rack', 47, 15);
-  add('rack', 47, 17);
-  add('rack', 43, 18);
-  add('rack', 44, 18);
-  add('shelf', 46, 19);
-  add('seasonal', 43, 21);
-  add('giftspot', 44, 21);
-  add('toybin', 46, 21);
+  add('toybin', 45, 15, { variant: bears });
+  add('rack', 47, 15, { variant: 0 });
+  add('rack', 47, 17, { variant: 1 });
+  add('rack', 43, 18, { variant: 1 });
+  add('rack', 44, 18, { variant: 0 });
+  add('shelf', 46, 19, { variant: linens });
+  add('seasonal', 43, 21, { variant: 0 });
+  add('giftspot', 44, 21, { variant: linens });
+  add('toybin', 46, 21, { variant: trucks });
 
   // Keep the front row of each service room open for staff.
   add('mopsink', 6, 0, { color: '#bbb', color2: '#6a8aa0' });
   add('mopcart', 7, 0);
-  add('shelf', 8, 0, { color: '#8a8a8a', color2: '#c84b3a' });
+  add('shelf', 8, 0, { variant: 1, color: '#8a8a8a', color2: '#c84b3a' });
   add('pegbench', 9, 0, { w: 2 });
   add('toolchest', 11, 0);
   add('steps', 12, 0);

@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "A single large angled steel claw hammer with shiny silver head at upper left and orange wood handle diagonally down right, resting in front of three stacked chunky short golden plywood planks. Very simple bold distinct tool shape, restrained shading, clean planes. A 2004 shopping mall game inventory icon. Bold bright chunky silhouette readable on a dark purple background. Flat clusters of 3 shades, selective dark outline, light upper left. Centered, fills the square with slight clear margin all around. Single isolated sprite, transparent background. No texture, gradients, text, border, backdrop or ground shadow.",
+  "seed": 722133,
+  "width": 32,
+  "height": 32,
+  "requested": {
+    "width": 32,
+    "height": 32
+  },
+  "reference": "src/assets/icons/goods.png"
+}

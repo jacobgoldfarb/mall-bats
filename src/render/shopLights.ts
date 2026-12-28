@@ -46,15 +46,11 @@ function phoneHood(ctx: Ctx, lit: boolean) {
   ctx.fillRect(-10, -49, 19, 1);
 }
 
-function warmingRail(ctx: Ctx, powered: boolean) {
-  ctx.transform(1, 0.5, 0, 1, 0, 0);
-  ctx.fillStyle = steel;
-  ctx.fillRect(-13, -42, 3, 16);
-  ctx.fillRect(14, -42, 3, 16);
-  ctx.fillStyle = '#a6733f';
-  ctx.fillRect(-16, -45, 35, 5);
-  ctx.fillStyle = powered ? ivory : '#463d48';
-  ctx.fillRect(-15, -40, 33, 2);
+// Both warming hoods share a strip along the raised back edge, clear of the food.
+function caseLight(ctx: Ctx, powered: boolean) {
+  if (!powered) return;
+  ctx.fillStyle = ivory;
+  for (let i = 0; i < 10; i++) ctx.fillRect(-19 + i * 2, -35 + i, 2, 1);
 }
 
 function accent(f: Fixture): Accent | undefined {
@@ -64,8 +60,8 @@ function accent(f: Fixture): Accent | undefined {
       return {
         paint(ctx, powered) {
           if (!powered) return;
-          ellipse(ctx, 0, -33, 12, 2, '#ffe69088');
-          ellipse(ctx, 0, -33, 5, 1.5, ivory);
+          ellipse(ctx, 0, -32, 9, 2, '#ffe69088');
+          ellipse(ctx, 0, -32, 4, 1, ivory);
         },
         glow(light, strength) {
           spill(light, strength, x, y, 40, 1.55, '#ffba55', 1, 0.38, 1);
@@ -85,7 +81,7 @@ function accent(f: Fixture): Accent | undefined {
           if (!powered) return;
           ctx.transform(1, 0.5, 0, 1, 0, 0);
           ctx.fillStyle = ivory;
-          ctx.fillRect(-28, -33, 22, 2);
+          ctx.fillRect(-28, -18, 22, 1);
         },
         glow(light, strength) {
           spill(light, strength, x, y, 28, 2.15, '#ffcd79', 0.89, 0.28, 0.95);
@@ -97,10 +93,10 @@ function accent(f: Fixture): Accent | undefined {
           if (!powered) return;
           ctx.transform(1, 0.5, 0, 1, 0, 0);
           ctx.fillStyle = '#ffc467';
-          ctx.fillRect(-28, 9, 22, 2);
+          ctx.fillRect(-11, 2, 15, 1);
           ctx.fillStyle = ivory;
-          ctx.fillRect(-21, 9, 10, 1);
-          ctx.fillRect(-29, -45, 29, 1);
+          ctx.fillRect(-7, 2, 7, 1);
+          ctx.fillRect(-16, -40, 20, 1);
         },
         glow(light, strength) {
           spill(light, strength, x, y, 49, 1.42, '#ffe0ca', 0.75, 0.12, 0.92);
@@ -121,23 +117,14 @@ function accent(f: Fixture): Accent | undefined {
     case 'counter':
       if (f.room === LAYOUT.roomIndex.cinnabomb) {
         return {
-          paint: warmingRail,
+          paint: caseLight,
           closesWithMall: true,
           glow: (light, strength) => spill(light, strength, x, y, 31, 1.7, '#ffbe61', 0.84, 0.26),
         };
       }
       if (f.room !== LAYOUT.roomIndex.sbarrito) return;
       return {
-        paint(ctx, powered) {
-          if (!powered) return;
-          ctx.strokeStyle = ivory;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(-22, -33);
-          ctx.lineTo(-10, -27);
-          ctx.lineTo(21, -42);
-          ctx.stroke();
-        },
+        paint: caseLight,
         glow(light, strength) {
           spill(light, strength, x, y, 32, 2.15, '#ffab47', 0.82, 0.28);
           spill(light, strength, x, y + 0.9, 2, 1.96, '#ffac5a', 0.49, 0.15);

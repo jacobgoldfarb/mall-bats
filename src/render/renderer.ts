@@ -1,8 +1,9 @@
 import { clearanceSign } from '../game/lastShift';
 import { WorldFeedback } from './feedback';
+import { placeNameTags, TAG_HEIGHT, type NameTag } from './roster';
 import { drawSearchArea, drawEvidence } from './inspection';
 import { visitQueue, visitColor } from './visitPreview';
-import { inspectorSprite } from './uniforms';
+import { clerkSprite, inspectorSprite } from './uniforms';
 import { Motion } from './motion';
 import { runtime } from '../game/engine/runtime';
 import { hotDogAd, lampAsleep, shopperRole, tiptoeing } from '../game/encounters';
@@ -44,7 +45,7 @@ import { popupName } from '../game/storefronts';
 import { noiseCoverFactor, powerProjectRatio, presence } from '../game/sim';
 import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx,
   type WorkMotion } from './draw';
-import { TH, TW, isoX, isoY, mix, screenToWorld, shade, type Camera } from './iso';
+import { TH, TW, MIN_ZOOM, MAX_ZOOM, isoX, isoY, mix, pixelZoom, screenToWorld, shade, type Camera } from './iso';
 import { drawBuildable, drawFixture, dryFountain, drawFloorSleeper, sleeperSprite } from './objects';
 import { drawPropSprite, propSprite, screenDirection, texture, type Texture } from './sprites';
 
@@ -56,7 +57,7 @@ export interface ViewState {
   inspectionId?: number;
   layer: 0 | 1;
   overlay: Overlay;
-  hover: { x: number; y: number } | null;
+  readonly hover: { x: number; y: number } | null;
   hoverScreen?: { x: number; y: number } | null;
   build: BuildId | null;
   moving: number | null;
@@ -176,6 +177,17 @@ function roomScreenRect(r: RoomDef) {
   return { left, top, width: right - left, height: bottom - top };
 }
 
+const foodCounters = new Map(
+  LAYOUT.fixtures.filter((f) => f.kind === 'counter' && LAYOUT.rooms[f.room]?.kind === 'food').map((f) => [f.room, f]),
+);
+
+function openCounter(s: GameState, room: number) {
+  const counter = foodCounters.get(room);
+  if (!counter || phaseAt(s.time) !== 'open') return;
+  const { tenant, vacant, popup } = s.rooms[room];
+  if (!tenant && !vacant && !popup) return counter;
+}
+
 export class Renderer {
   ctx: Ctx;
   cam: Camera = { x: 0, y: 0, zoom: 1 };
@@ -252,15 +264,24 @@ export class Renderer {
     this.cam.y = this.height / 2 - isoY(x, y) * this.cam.zoom;
   }
 
+  // Draw and pick at the same physical pixel, even on fractional-density displays.
+  private get originX() {
+    return Math.round(this.cam.x * this.dpr);
+  }
+
+  private get originY() {
+    return Math.round(this.cam.y * this.dpr);
+  }
+
   screenToTile(sx: number, sy: number) {
-    const wx = (sx - this.cam.x) / this.cam.zoom;
-    const wy = (sy - this.cam.y) / this.cam.zoom;
+    const wx = (sx - this.originX / this.dpr) / this.cam.zoom;
+    const wy = (sy - this.originY / this.dpr) / this.cam.zoom;
     const w = screenToWorld(wx, wy);
     return { x: Math.floor(w.x), y: Math.floor(w.y), fx: w.x, fy: w.y };
   }
 
   worldToScreen(x: number, y: number, z = 0) {
-    return { x: isoX(x, y) * this.cam.zoom + this.cam.x, y: isoY(x, y, z) * this.cam.zoom + this.cam.y };
+    return { x: isoX(x, y) * this.cam.zoom + this.originX / this.dpr, y: isoY(x, y, z) * this.cam.zoom + this.originY / this.dpr };
   }
 
   frameHome(s: GameState, uiScale: number) {
@@ -281,9 +302,15 @@ export class Renderer {
     this.cam.y = (this.height - z * (top + bottom - 32)) / 2;
   }
 
+  stepZoom(step: -1 | 1) {
+    const z = pixelZoom(this.cam.zoom, this.dpr, step);
+    this.zoomAt(this.width / 2, this.height / 2, z / this.cam.zoom);
+    this.clampCamera();
+  }
+
   zoomAt(sx: number, sy: number, factor: number) {
     const z0 = this.cam.zoom;
-    const z1 = Math.max(Math.min(z0, 0.45), Math.min(2.6, z0 * factor));
+    const z1 = Math.max(Math.min(z0, MIN_ZOOM), Math.min(MAX_ZOOM, z0 * factor));
     this.cam.x = sx - ((sx - this.cam.x) * z1) / z0;
     this.cam.y = sy - ((sy - this.cam.y) * z1) / z0;
     this.cam.zoom = z1;
@@ -606,7 +633,7 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     drawSky(ctx, sky, this.width, this.height, t, s.time, weather.cloud);
     const z = this.cam.zoom * this.dpr;
-    ctx.setTransform(z, 0, 0, z, this.cam.x * this.dpr, this.cam.y * this.dpr);
+    ctx.setTransform(z, 0, 0, z, this.originX, this.originY);
     ctx.imageSmoothingEnabled = false;
     verge(ctx, s.time, weather, t, this.lotSurface, sky);
     ctx.drawImage(this.floorCanvas, MAP_X, 0);
@@ -670,8 +697,8 @@ export class Renderer {
       this.drawCeiling(s, v, t, sky, !blackout && !activeDale(s)?.lightsOut);
     }
     if (effects) precipitation(ctx, weather, t);
+    this.feedback.draw(ctx, s, v.hideUI ? null : v.layer, effects);
     if (v.hideUI) return;
-    this.feedback.draw(ctx, s, v.layer, effects);
     this.drawKnockRipple(s, t);
     this.drawCursor(s, v, t);
   }
@@ -733,6 +760,7 @@ export class Renderer {
               if (e === E_GATE) {
                 const vacant = gateRoom >= 0 && s.rooms[gateRoom].vacant && !s.rooms[gateRoom].popup;
                 const gr = gateRoom >= 0 ? LAYOUT.rooms[gateRoom] : null;
+                if (openCounter(s, gateRoom)) return;
                 const accent = gr && !vacant ? mix(gr.accent, '#837b72', 0.42) : '#666666';
                 faceQuad(ctx, x0, y0, x1, y1, 28, 34, shade(accent, dim ? -0.4 : 0));
                 const closed = !open || vacant;
@@ -840,13 +868,13 @@ export class Renderer {
     for (const f of LAYOUT.fixtures) {
       if (!this.visible(f.x + f.w / 2, f.y + f.d / 2, 128)) continue;
       if (f.kind === 'ladder') {
-        // Tuck the ladder behind maintenance supplies, inside the cutaway corridor wall.
+        // Keep the hooked rails visible from the aisle. The shelf sits behind the ladder.
         const { x, y } = f;
         items.push({ depth: x + y + 0.4, order: 1, fn: () => {
           drawFixture(ctx, f, t, dark, false, stock);
-          drawPropSprite(ctx, 'fixture.shelf.maint', x - 0.55, y - 0.05);
+          drawPropSprite(ctx, 'fixture.shelf.maint', x - 0.86, y + 0.05);
         } });
-        items.push({ depth: x + y + 1.4, order: 1, fn: () => drawPropSprite(ctx, 'fixture.boxes', x + 0.37, y + 0.03) });
+        items.push({ depth: x + y + 1.4, order: 1, fn: () => drawPropSprite(ctx, 'fixture.boxes', x + 0.74, y + 0.03) });
         continue;
       }
       const rs = f.room >= 0 ? s.rooms[f.room] : null;
@@ -861,7 +889,7 @@ export class Renderer {
           drawFixture(ctx, f, t, dark, vacant, stock);
           mallFixtureDetails(ctx, s, f, t);
           if (f.kind === 'lostfound' && s.flags.dogCard) thankYouCard(ctx, f.x + 0.5, f.y + 0.5);
-          if (f.kind === 'table' && f.room === LAYOUT.roomIndex.foodcourt && diners.size) tableMeals(ctx, f, diners, t);
+          if (f.kind === 'table' && f.room === LAYOUT.roomIndex.foodcourt && !vacant) tableMeals(ctx, f, diners, t);
           if (vacant) return;
           const accent = shopAccents[f.id];
           if (accent && !rs?.tenant) {
@@ -909,7 +937,7 @@ export class Renderer {
     });
   }
 
-  private collectAgents(s: GameState, items: Drawable[], t: number, layer: 0 | 1) {
+  private collectAgents(s: GameState, items: Drawable[], t: number, layer: 0 | 1, stashed: Placed[] = []) {
     const ctx = this.ctx;
     const night = phaseAt(s.time) !== 'open' && phaseAt(s.time) !== 'morning';
     const pet = visibleBandit(s);
@@ -928,7 +956,7 @@ export class Renderer {
     for (const actor of s.crew) {
       const c = this.motion.pose(s, actor);
       if (c.layer !== layer || c.state === 'away') continue;
-      items.push({ depth: c.x + c.y, order: 4, fn: () => this.drawCrew(ctx, s, c, t) });
+      items.push({ depth: c.x + c.y, order: 4, fn: () => this.drawCrew(ctx, s, c, t, stashed) });
     }
     if (pet && pet.layer === layer) {
       items.push({
@@ -958,13 +986,6 @@ export class Renderer {
     const jump = raidAge >= 0 && raidAge < 2 ? 5 * Math.sin(raidAge * Math.PI / 2) : 0;
     const py = isoY(n.x + shift, n.y, jump);
     if (n.state === 'asleep') return dozingGuard(ctx, px, py, t);
-    const cook = n.kind === 'clerk' && LAYOUT.rooms[n.route].kind === 'food';
-    if (cook) {
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.scale(0.82, 0.82);
-      ctx.translate(-px, -py);
-    }
     if (n.kind === 'inspector' && n.state === 'climb') inspectionLadder(ctx, n, px, py, t);
     drawPerson(ctx, px, py, n.look, {
       crouch: seated,
@@ -980,11 +1001,10 @@ export class Renderer {
       work: raidAge >= 0 ? undefined : cooking ? 'hammer' : NPC_MOTION[n.state],
     });
     npcDetails(ctx, n, px, py, t);
-    if (cook) ctx.restore();
     if (n.kind === 'inspector' && n.state !== 'climb') inspectionLadder(ctx, n, px, py, t);
   }
 
-  private drawCrew(ctx: Ctx, s: GameState, c: Crew, t: number) {
+  private drawCrew(ctx: Ctx, s: GameState, c: Crew, t: number, stashed: Placed[]) {
     const haul = haulPose(s, c);
     const pos = haul ?? c;
     if (haul) drawDolly(ctx, haul, t);
@@ -997,12 +1017,17 @@ export class Renderer {
     ctx.stroke();
     const sleeping = c.state === 'sleeping' && c.layer === 1;
     if (sleeping) {
-      const bed = bedUnder(s, c);
-      if (bed) {
-        const first = s.crew.find((bat) => bat.state === 'sleeping' && bat.bedId === bed.id);
-        besideBed(ctx, pastime(c).item, px, py, first?.id === c.id ? 1 : -1);
+      const bed = s.objects.find((o) => atBed(o, c));
+      const sleepers = bed ? sleepersIn(s, bed) : [];
+      const side = sleepers[0]?.id === c.id ? 1 : -1;
+      if (bed && onDeck(bed, stashed)) {
+        besideBed(ctx, pastime(c).item, px, py, side);
+        if (sleeperSprite(bed.type, sleepers.length)) return;
+      } else {
+        // Bunk mates share one tile even after the bed leaves on the dolly.
+        const offset = sleepers.length > 1 ? side * 0.32 : 0;
+        if (drawFloorSleeper(ctx, c.x - offset, c.y)) return;
       }
-      if (bed ? sleeperSprite(bed.type, sleepersIn(s, bed)) : drawFloorSleeper(ctx, c.x, c.y)) return;
     }
     const shushing = c.archetype === 'santa' && c.layer === 0 && s.time - (s.flags.shushAt ?? NaN) < 12;
     const posing = c.id === s.flags.mascot && s.time - (s.flags.photoAt ?? NaN) < 6;
@@ -1010,12 +1035,8 @@ export class Renderer {
     const sprite = crewSprite(c);
     const facing = activity?.facing ?? c.facing;
     const facingScreen = this.facingScreen({ facing });
-    if (haul) {
-      // Rise from the upstairs crouch and lean into the weight, feet anchored.
-      ctx.save();
-      ctx.transform(1, 0, -0.055 * facingScreen * haul.lift, 0.82 + 0.18 * haul.lift, Math.round(px), Math.round(py));
-    }
-    drawPerson(ctx, haul ? 0 : px, haul ? 0 : py, c.look, {
+    drawPerson(ctx, px, py, c.look, {
+      lift: haul?.lift,
       walking: c.moving,
       t: (haul ? t * 0.7 : t) + c.id * 5,
       facingScreen,
@@ -1026,7 +1047,6 @@ export class Renderer {
       alpha: c.hiding ? 0.65 : 1,
       work: c.state === 'working' ? WORK_MOTION[c.activeJob] : undefined,
     });
-    if (haul) ctx.restore();
     // The skater's regular outfit already includes a board.
     const carryingBoard = activity?.item === 'board' && sprite === 'char.crew.skater';
     if (activity?.item && !carryingBoard && !cakeDay(s)) {
@@ -1039,6 +1059,15 @@ export class Renderer {
 
   private drawAgentHud(s: GameState, v: ViewState, layer: 0 | 1) {
     const ctx = this.ctx;
+    const tags: NameTag[] = [];
+    const addTag = (id: RosterId, label: string, pos: { x: number; y: number }, sleeping = false) => {
+      if (layer === 1 && (v.overlay === 'noise' || v.overlay === 'smell')) return;
+      const selected = v.selectedCrew === id;
+      if (!selected && this.cam.zoom <= 1.3) return;
+      ctx.font = `600 10px ${BODY_FONT}`;
+      tags.push({ label, selected, x: Math.round(isoX(pos.x, pos.y)), y: Math.round(isoY(pos.x, pos.y)) + (sleeping ? 16 : 6),
+        width: Math.ceil(ctx.measureText(label).width / 2) * 2 + 6 });
+    };
     for (const actor of s.npcs) {
       const n = this.motion.pose(s, actor);
       if (n.layer !== layer || n.state === 'asleep' || !n.bubble || n.bubble.until < s.time) continue;
@@ -1087,28 +1116,21 @@ export class Renderer {
       } else if (c.bubble && c.bubble.until > s.time) {
         bubble(ctx, px, py, c.bubble.text, c.bubble.tone);
       }
-      if (c.state !== 'evacuating') this.drawRosterName(v, layer, c.id, c.name, pos);
+      if (c.state !== 'evacuating') addTag(c.id, c.name, pos, c.state === 'sleeping');
     }
     const pet = visibleBandit(s);
-    if (pet?.layer === layer) this.drawRosterName(v, layer, 'bandit', pet.name, pet);
-  }
-
-  private drawRosterName(v: ViewState, layer: 0 | 1, id: RosterId, label: string, pos: { x: number; y: number }) {
-    if (layer === 1 && (v.overlay === 'noise' || v.overlay === 'smell')) return;
-    const selected = v.selectedCrew === id;
-    if (!selected && this.cam.zoom <= 1.3) return;
-    const ctx = this.ctx;
-    const px = isoX(pos.x, pos.y);
-    const py = isoY(pos.x, pos.y);
+    if (pet?.layer === layer) addTag('bandit', pet.name, pet);
+    if (!tags.length) return;
     ctx.font = `600 10px ${BODY_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    const w = ctx.measureText(label).width + 6;
-    ctx.fillStyle = selected ? 'rgba(42,212,200,0.95)' : 'rgba(10,10,20,0.7)';
-    roundRect(ctx, px - w / 2, py + 6, w, 12, 4);
-    ctx.fill();
-    ctx.fillStyle = selected ? '#06141a' : '#fff';
-    ctx.fillText(label, px, py + 15);
+    for (const { label, selected, x, y, width } of placeNameTags(tags)) {
+      ctx.fillStyle = selected ? 'rgba(42,212,200,0.95)' : 'rgba(10,10,20,0.7)';
+      roundRect(ctx, x - width / 2, y, width, TAG_HEIGHT, 4);
+      ctx.fill();
+      ctx.fillStyle = selected ? '#06141a' : '#fff';
+      ctx.fillText(label, x, y + 9);
+    }
   }
 
   private conePath(ctx: Ctx | Path2D, x: number, y: number, facing: number, fov: number, range: number) {
@@ -1271,7 +1293,10 @@ export class Renderer {
 
   private drawSigns(s: GameState, night: boolean, t: number, blackout: boolean, stock: Stock) {
     const ctx = this.ctx;
-    for (const sg of this.signs) {
+    for (const front of this.signs) {
+      const counter = openCounter(s, front.room);
+      // The front panel is nine pixels left of the sprite's bottom centre.
+      const sg = counter ? { ...front, x: counter.x + counter.w / 2, y: counter.y + counter.d / 2 + 9 / 32 } : front;
       if (!this.visible(sg.x, sg.y, 128)) continue;
       const r = LAYOUT.rooms[sg.room];
       const rs = s.rooms[sg.room];
@@ -1287,8 +1312,8 @@ export class Renderer {
       const accent = tenantName ? '#5ccfc2' : r.accent;
       const neon = r.kind === 'store' && r.floor === 'arcade' && !tenantName && !vacant;
       const size = r.kind === 'anchor' ? 13 : r.kind === 'food' ? 6 : name.length > 12 ? 7 : 9;
-      const z = r.kind === 'food' ? 31 : 44;
-      const len = r.kind === 'food' ? 1.6 : Math.min(3.6, name.length * 0.24 + 0.6);
+      const z = counter ? 6 : r.kind === 'food' ? 31 : 44;
+      const len = counter ? 1.375 : r.kind === 'food' ? 1.6 : Math.min(3.6, name.length * 0.24 + 0.6);
       const ax = sg.dir === 'x' ? sg.x - len / 2 : sg.x;
       const ay = sg.dir === 'x' ? sg.y : sg.y - len / 2;
       const bx = sg.dir === 'x' ? sg.x + len / 2 : sg.x;
@@ -1308,7 +1333,8 @@ export class Renderer {
           shopGarland(ctx, sg.x, sg.y, z - size, sg.dir, len, !powerFlicker && !blackout && !night);
         }
       }
-      faceQuad(ctx, ax, ay, bx, by, z - size * 0.9, z + size * 0.9, panel);
+      const halfHeight = counter ? 4 : size * 0.9;
+      faceQuad(ctx, ax, ay, bx, by, z - halfHeight, z + halfHeight, panel);
       isoText(ctx, name.toUpperCase(), sg.x, sg.y, z, sg.dir, size, letters, {
         glow: neon && !blackout && !powerFlicker ? accent : undefined,
         maxWidth: len * 40,
@@ -1353,14 +1379,14 @@ export class Renderer {
     flyingPillow(ctx, s);
     this.drawCeilingLighting(s, sky, stashed, hatchLit);
     if (v.hideUI) return;
-    this.drawCeilingSignals(s, t, phase);
+    this.drawCeilingSignals(s, t, phase, stashed);
     if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
     this.drawCrewAndTipBelow(s);
     if (!searching || v.build || v.overlay !== 'none') this.drawRoomLabels(s, v);
     if (visit && forecast) this.drawInspection(s, visit, forecast, t);
     this.drawAgentHud(s, v, 1);
 
-    if (v.overlay === 'power') this.drawPowerOverlay(s);
+    if (v.overlay === 'power') this.drawPowerOverlay(s, stashed);
   }
 
   // The print uses the same furniture and floor, with a posed crew in place of live activity.
@@ -1473,7 +1499,7 @@ export class Renderer {
       }
     }
     for (const o of s.objects) {
-      if (BUILD[o.type].floor || live?.stashed.includes(o)) continue;
+      if (BUILD[o.type].floor) continue;
       const target = o.haul;
       if (live && target) {
         const mover = target.lifting && s.crew.find((c) => c.id === target.bat);
@@ -1482,18 +1508,19 @@ export class Renderer {
           items.push({ depth: target.x + target.y + 1, order: 2, fn: () => {
             ctx.save();
             ctx.globalAlpha = 0.42 * Math.min(1, distance - 1);
-            drawBuildable(ctx, o.type, target.x, target.y, t, { powered: o.powered, inUse: false, rotation: o.rotation });
+            drawBuildable(ctx, o.type, target.x, target.y, t, { powered: false, inUse: false, rotation: o.rotation,
+              portraitSprite: o.portrait?.sprite });
             ctx.restore();
           } });
-        if (target.lifting) continue;
       }
+      if (live && !onDeck(o, live.stashed)) continue;
       const inUse = o.usedUntil > s.time;
       items.push({ depth: o.x + o.y + 1, order: 2,
         fn: () =>
           drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered && !lampAsleep(s, o), inUse, rotation: o.rotation,
-            alert: live && o.jammed, sleepers: live ? sleepersIn(s, o) : 0, upgraded: live && o.upgraded, home: { s, o } }) });
+            alert: live && o.jammed, sleepers: live ? sleepersIn(s, o).length : 0, upgraded: live && o.upgraded, home: { s, o } }) });
     }
-    if (live) this.collectAgents(s, items, t, 1);
+    if (live) this.collectAgents(s, items, t, 1, live.stashed);
     items.sort((a, b) => a.depth - b.depth || a.order - b.order);
     for (const it of items) it.fn();
   }
@@ -1529,9 +1556,10 @@ export class Renderer {
     }
   }
 
-  private drawPowerOverlay(s: GameState) {
+  private drawPowerOverlay(s: GameState, stashed: Placed[]) {
     const ctx = this.ctx;
     for (const o of s.objects) {
+      if (!onDeck(o, stashed)) continue;
       const def = BUILD[o.type];
       if (def.supply) {
         ctx.strokeStyle = o.powered ? 'rgba(255,214,60,0.9)' : 'rgba(255,60,60,0.9)';
@@ -1575,14 +1603,14 @@ export class Renderer {
     for (const c of s.crew) if (c.layer === 1 && c.state !== 'away' && !c.hiding) light.pool(c.x, c.y, 1.7, 0.58);
     for (const o of s.objects) {
       const def = BUILD[o.type];
-      if (!def.light || !o.powered || stashed.includes(o) || lampAsleep(s, o)) continue;
+      if (!def.light || !o.powered || !onDeck(o, stashed) || lampAsleep(s, o)) continue;
       light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.3, 0.95);
       light.pool(o.x + 0.5, o.y + 0.5, def.light * 1.2, 0.34, `rgb(${def.lightColor})`, o.type === 'pc' ? 21 : 8);
     }
     light.end(this.ctx, this.dpr);
   }
 
-  private drawCeilingSignals(s: GameState, t: number, phase: ReturnType<typeof phaseAt>) {
+  private drawCeilingSignals(s: GameState, t: number, phase: ReturnType<typeof phaseAt>, stashed: Placed[]) {
     const ctx = this.ctx;
     ctx.save();
     for (let y = 0; y < H; y++) {
@@ -1642,7 +1670,7 @@ export class Renderer {
     }
 
     for (const o of s.objects) {
-      if (o.type !== 'splice' || !o.powered || o.tapRoom < 0) continue;
+      if (o.type !== 'splice' || !o.powered || o.tapRoom < 0 || !onDeck(o, stashed)) continue;
       const ratio = powerProjectRatio(s, o.tapRoom);
       if (ratio < 0.9) continue;
       const px = isoX(o.x + 0.5, o.y + 0.5);
@@ -2032,9 +2060,10 @@ export class Renderer {
   }
 }
 
-const bedUnder = (s: GameState, c: Crew) => s.objects.find((o) => o.id === c.bedId && o.x === Math.floor(c.x) && o.y === Math.floor(c.y));
-const sleepersIn = (s: GameState, bed: Placed) =>
-  s.crew.filter((c) => c.state === 'sleeping' && c.layer === 1 && bedUnder(s, c) === bed).length;
+// The simulation retains an item's source tile until the move completes.
+const onDeck = (o: Placed, stashed: Placed[]) => !o.haul?.lifting && !stashed.includes(o);
+const atBed = (bed: Placed, c: Crew) => bed.id === c.bedId && bed.x === Math.floor(c.x) && bed.y === Math.floor(c.y);
+const sleepersIn = (s: GameState, bed: Placed) => s.crew.filter((c) => c.state === 'sleeping' && c.layer === 1 && atBed(bed, c));
 
 export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) =>
   (c.costume && COSTUMES[c.costume.id].sprite) || c.sprite || `char.crew.${c.archetype}`;
@@ -2042,9 +2071,7 @@ export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) =>
 function npcSprite(n: Npc) {
   if (n.kind === 'inspector') return inspectorSprite(n.name);
   if (n.kind === 'guard' && !n.isGary) return 'char.npc.officer';
-  if (n.kind === 'clerk') {
-    return LAYOUT.rooms[n.route].kind === 'food' ? 'char.npc.cook' : 'char.npc.retail';
-  }
+  if (n.kind === 'clerk') return clerkSprite(LAYOUT.rooms[n.route]);
   if (n.kind !== 'shopper') return `char.npc.${n.kind}`;
   return `char.shopper.${shopperRole(n)}`;
 }

@@ -1,0 +1,17 @@
+{
+  "prompt": "square sheet of yellow egg crate acoustic foam lying flat, bumpy egg crate texture, nothing on top of it, one torn corner patched with silver duct tape. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 821817923,
+  "width": 58,
+  "height": 36,
+  "style": {
+    "outline": "selective outline",
+    "shading": "medium shading",
+    "detail": "medium detail",
+    "isometric": true
+  },
+  "generated": {
+    "width": 64,
+    "height": 40
+  },
+  "retouch": "Align the acoustic foam peaks to two-to-one diagonals, simplify the wide edge and retain one duct-tape patch at the same corner of the turned sheet."
+}

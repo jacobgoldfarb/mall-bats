@@ -1,0 +1,17 @@
+{
+  "id": "4c1f0cc5-fbcb-4524-afba-9009f62f8988",
+  "prompt": "Fit adult aerobics enthusiast in a bright teal nylon tracksuit with crisp white racing stripes, matching bright teal sports visor over short brown hair, bubblegum pink fanny pack at the waist, white trainers. Two empty bare hands, arms relaxed at sides. Clean compact silhouette, 2004 fashion. Pixel art game character, full body, cozy quirky.",
+  "model": "create-character-v3",
+  "size": 48,
+  "template": "mannequin",
+  "outline": "selective outline",
+  "detail": "medium detail",
+  "view": "low top-down",
+  "animations": [
+    {
+      "animation_type": "walking-6-frames",
+      "animation_group_id": "0c179a91-eda3-45cf-9d53-d8640e9fabbb"
+    }
+  ],
+  "reference": "reference.png"
+}

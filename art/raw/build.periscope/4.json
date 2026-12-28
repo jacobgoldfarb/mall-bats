@@ -1,0 +1,17 @@
+{
+  "prompt": "homemade periscope made of cardboard paper towel tubes and silver duct tape, standing upright, a tiny mirror glinting at the top. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 519437813,
+  "width": 28,
+  "height": 49,
+  "style": {
+    "outline": "selective outline",
+    "shading": "medium shading",
+    "detail": "medium detail",
+    "isometric": true
+  },
+  "generated": {
+    "width": 32,
+    "height": 64
+  },
+  "retouch": "Remove the baked cast shadow from both views and key the lower cardboard tube from the upper left."
+}

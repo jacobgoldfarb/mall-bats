@@ -1,0 +1,9 @@
+{
+  "model": "pro",
+  "prompt": "One straight video game shop display shelf in dark charcoal with three shelves full of tidy vertical spines of game cases. Group coloured spines into runs of violet, warm cream and teal. Clear top, no posters, no characters., clean distinct shapes, no cast shadow. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text",
+  "seed": 498645,
+  "width": 48,
+  "height": 64,
+  "reference": "fixture.shelf.ebgamez",
+  "finish": "Hand-drawn cardboard robot mascot"
+}

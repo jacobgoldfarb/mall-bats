@@ -1,0 +1,8 @@
+{
+  "model": "style",
+  "prompt": "Low dark grey electronics store display shelf, neat boxes of portable radios on two rows, cream shelf lips and one red price card., clean distinct shapes, no cast shadow. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text",
+  "seed": 498650,
+  "width": 48,
+  "height": 64,
+  "reference": "fixture.shelf.radiohut"
+}

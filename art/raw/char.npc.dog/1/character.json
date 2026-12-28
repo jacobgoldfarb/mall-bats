@@ -1,0 +1,16 @@
+{
+  "id": "d9c0e531-9cc8-43a2-ba8c-22d09236ee24",
+  "model": "create-character-v3",
+  "prompt": "lean, athletic sable german shepherd police dog in a dark navy tactical harness with one gold badge. Black pointed ears, alert confident stance, tan legs, dark brown saddle, lowered long tail. Chunky arcade pixel art, limited colors.",
+  "size": 36,
+  "outline": "selective outline",
+  "detail": "medium detail",
+  "view": "low top-down",
+  "template": "dog",
+  "animations": [
+    {
+      "animation_type": "walk-6-frames",
+      "animation_group_id": "3109324a-40a0-4bd1-a654-46cad462c143"
+    }
+  ]
+}

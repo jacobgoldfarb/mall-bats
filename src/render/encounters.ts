@@ -1,4 +1,4 @@
-import { drawPropSprite, propSprite } from './sprites';
+import { drawPixelPatch, drawPropSprite, propSprite } from './sprites';
 import { hotDogAd } from '../game/encounters';
 import { W } from '../game/layout';
 import type { Crew, GameState, Npc } from '../game/state';
@@ -14,12 +14,12 @@ export function flyingPillow(ctx: Ctx, s: GameState) {
   const x = (1 - p) * (pillowFrom % W) + p * (pillowTo % W) + 0.5;
   const y = (1 - p) * Math.floor(pillowFrom / W) + p * Math.floor(pillowTo / W) + 0.5;
   const height = 11 + 88 * p * (1 - p) + (age > 4 ? 3 * Math.sin((age - 4) * Math.PI / 2) : 0);
-  ctx.save();
-  ctx.translate(Math.round(isoX(x, y)), Math.round(isoY(x, y, height)));
-  ctx.rotate(0.2 + p * Math.PI);
   const pillow = propSprite('build.pillow');
-  if (pillow) ctx.drawImage(pillow.img, -Math.floor(pillow.w / 2), -Math.floor(pillow.h / 2));
-  ctx.restore();
+  if (!pillow) return;
+  drawPixelPatch(ctx, isoX(x, y), isoY(x, y, height), 16, (local) => {
+    local.rotate(0.2 + p * Math.PI);
+    local.drawImage(pillow.img, -Math.floor(pillow.w / 2), -Math.floor(pillow.h / 2));
+  });
 }
 
 export function hotDogPoster(ctx: Ctx) {
@@ -62,9 +62,8 @@ export function shush(ctx: Ctx, s: GameState, c: Crew, px: number, py: number) {
 export function thankYouCard(ctx: Ctx, x: number, y: number) {
   const card = propSprite('fixture.photo');
   if (!card) return;
-  ctx.save();
-  ctx.translate(Math.round(isoX(x, y)), Math.round(isoY(x, y)) - 20);
-  ctx.transform(1, 0.4, 0, 1, 0, 0);
-  ctx.drawImage(card.img, -7, -8, 14, 17);
-  ctx.restore();
+  drawPixelPatch(ctx, isoX(x, y), isoY(x, y) - 20, 16, (local) => {
+    local.transform(1, 0.4, 0, 1, 0, 0);
+    local.drawImage(card.img, -7, -8, 14, 17);
+  });
 }

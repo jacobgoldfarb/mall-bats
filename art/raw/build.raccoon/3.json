@@ -1,0 +1,17 @@
+{
+  "model": "pro",
+  "prompt": "A single goofy stuffed raccoon taxidermy decoy, awkwardly upright on its hind legs, two little dark front paws at its chest. Dusty charcoal gray fur, black bandit mask, cream eyebrows and muzzle, tiny round black eyes, and a clearly striped fluffy ring tail resting at one side. Single isolated isometric pixel art game prop, Northgate Mall in 2004. Cozy and a little scuffed. True 2:1 isometric view from above, clean hard pixel clusters and selective dark plum outlines, 3 tones per material, lit from upper left. Transparent background. No ground, no cast shadow, no text or logos. Show entire object.",
+  "seed": 723443,
+  "width": 23,
+  "height": 33,
+  "requested": {
+    "width": 30,
+    "height": 36
+  },
+  "reference": "src/assets/sprites/fixture.nap.png",
+  "generated": {
+    "width": 30,
+    "height": 36
+  },
+  "retouch": "Add one glass eye and a button eye, brighten the ringed tail, clean the muzzle, and draw the opposite view over the matching turned silhouette."
+}

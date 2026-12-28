@@ -20,6 +20,7 @@ const STUCK = [
 const CONTROLS: [string[], string][] = [
   [['WASD'], 'Pan, or right-drag'],
   [['Wheel'], 'Zoom'],
+  [['+', '−'], 'Zoom in steps'],
   [['Home'], 'Frame home'],
   [['H'], 'Hide or show controls'],
   [['Tab'], 'Ceiling or mall'],

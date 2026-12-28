@@ -95,9 +95,11 @@ export function fixtureEffects(ctx: Ctx, f: Fixture, t: number, cook?: Npc) {
       const cooking = isCooking(cook);
       const id = LAYOUT.rooms[f.room].id;
       if (id === 'jubilee') {
-        halo(ctx, x, y - 30, cooking ? 42 : 25, '#9dc9ff88');
-        for (let i = 0; i < (cooking ? 6 : 3); i++)
-          glint(ctx, x - 10 + (i % 3) * 9, y - 38 - (i % 2) * 8 - Math.floor(i / 3) * 10, (t * 0.021 + i / 3) % 1, '#a9eedf');
+        // The freezer's two blue displays sit just above the dispensing levers.
+        halo(ctx, x - 9, y - 18, cooking ? 28 : 16, '#9dc9ff55');
+        const blink = t * (cooking ? 0.032 : 0.014);
+        glint(ctx, x - 13, y - 20, blink % 1, '#a9eedf');
+        glint(ctx, x - 6, y - 16, (blink + 0.5) % 1, '#a9eedf');
       } else grill(ctx, x, y - 31, t + offset * 60, id === 'cinnabomb' || id === 'teriyaki', cooking);
       break;
     }
@@ -113,16 +115,15 @@ export function fixtureEffects(ctx: Ctx, f: Fixture, t: number, cook?: Npc) {
     case 'ventfan': {
       // The motor sits in the dark opening, behind a fixed grille.
       ctx.save();
-      ctx.translate(x - 9, y - 18);
-      ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.translate(x, y - 26);
       ctx.fillStyle = '#7e8a96';
       for (let blade = 0; blade < 4; blade++) {
         const a = t * 0.1 + blade * Math.PI / 2;
-        for (let r = 1; r < 7; r++)
-          ctx.fillRect(Math.round(Math.cos(a) * r) - 1, Math.round(Math.sin(a) * r) - 1, 3, 3);
+        for (let r = 1; r < 11; r++)
+          ctx.fillRect(Math.round(Math.cos(a) * r) - 1, Math.round(Math.sin(a) * r / 2) - 1, 3, 2);
       }
       ctx.fillStyle = '#262c38';
-      for (let line = -4; line <= 4; line += 4) ctx.fillRect(-7, line, 14, 1);
+      for (let line = -3; line <= 3; line += 3) ctx.fillRect(-10, line, 20, 1);
       ctx.fillStyle = '#cbd3d8';
       ctx.fillRect(-1, -1, 3, 3);
       ctx.restore();
@@ -133,7 +134,7 @@ export function fixtureEffects(ctx: Ctx, f: Fixture, t: number, cook?: Npc) {
       ctx.fillRect(x - 4, y - 42, 2, 2);
       break;
     case 'case':
-      glint(ctx, x + Math.round(20 * offset - 10), y - 26, (t * 0.011 + offset) % 1, '#fff27d');
+      glint(ctx, x + Math.round(20 * offset - 10), y - 11, (t * 0.011 + offset) % 1, '#fff27d');
       break;
     case 'cabinet':
     case 'ddr': {
@@ -238,6 +239,15 @@ function tray(ctx: Ctx, x: number, y: number, meal?: number) {
 export function tableMeals(ctx: Ctx, f: Fixture, diners: Map<number, Npc>, t: number) {
   const x = isoX(f.x + 0.5, f.y + 0.5);
   const y = isoY(f.x + 0.5, f.y + 0.5);
+  // Clear the table when either chair is in use.
+  if (!diners.has(idx(f.x - 1, f.y)) && !diners.has(idx(f.x + 1, f.y))) {
+    if (f.x === 21 && f.y === 9) {
+      const snack = propSprite('fixture.pretzel');
+      if (snack) ctx.drawImage(snack.img, Math.round(x) - 6, Math.round(y) - 19);
+    }
+    if (f.x === 26 && f.y === 7) tray(ctx, x, y - 14, LAYOUT.roomIndex.cinnabomb);
+    return;
+  }
   for (const side of [-1, 1]) {
     const guest = diners.get(idx(f.x + side, f.y));
     if (!guest) continue;

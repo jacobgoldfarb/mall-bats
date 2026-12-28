@@ -1,0 +1,8 @@
+{
+  "model": "edit",
+  "prompt": "Keep exactly the same angle, proportions, palette and outline. Empty perfectly clean white round laminate tabletop with teal molded plastic food court seats and chrome pedestal. Bare flat tabletop, no objects on it.",
+  "seed": 498644,
+  "width": 64,
+  "height": 64,
+  "reference": "fixture.table"
+}

@@ -48,6 +48,14 @@
     "base": 13
    }
   ],
+  "fixture.pretzel": [
+   {
+    "file": "fixture.pretzel.png",
+    "w": 12,
+    "h": 9,
+    "base": 12
+   }
+  ],
   "fixture.slice": [
    {
     "file": "fixture.slice.png",
@@ -293,11 +301,23 @@
     "w": 45,
     "h": 78,
     "base": 29
+   },
+   {
+    "file": "fixture.palm.1.png",
+    "w": 45,
+    "h": 78,
+    "base": 29
    }
   ],
   "fixture.bench": [
    {
     "file": "fixture.bench.png",
+    "w": 38,
+    "h": 36,
+    "base": 38
+   },
+   {
+    "file": "fixture.bench.1.png",
     "w": 38,
     "h": 36,
     "base": 38
@@ -307,24 +327,24 @@
    {
     "file": "fixture.kiosk.cellular.png",
     "w": 54,
-    "h": 74,
+    "h": 75,
     "base": 54
    }
   ],
   "fixture.kiosk.shades": [
    {
     "file": "fixture.kiosk.shades.png",
-    "w": 47,
-    "h": 84,
-    "base": 47
+    "w": 54,
+    "h": 89,
+    "base": 54
    }
   ],
   "fixture.kiosk.charmz": [
    {
     "file": "fixture.kiosk.charmz.png",
-    "w": 51,
-    "h": 66,
-    "base": 51
+    "w": 54,
+    "h": 75,
+    "base": 54
    }
   ],
   "fixture.table": [
@@ -338,37 +358,37 @@
   "fixture.table.boundaries": [
    {
     "file": "fixture.table.boundaries.png",
-    "w": 58,
-    "h": 43,
-    "base": 58
+    "w": 46,
+    "h": 49,
+    "base": 46
    }
   ],
   "fixture.trash": [
    {
     "file": "fixture.trash.png",
-    "w": 24,
-    "h": 45,
-    "base": 24
+    "w": 21,
+    "h": 47,
+    "base": 21
    }
   ],
   "fixture.cabinet": [
    {
     "file": "fixture.cabinet.png",
     "w": 39,
-    "h": 75,
+    "h": 77,
     "base": 39
    },
    {
     "file": "fixture.cabinet.1.png",
-    "w": 38,
-    "h": 74,
-    "base": 38
+    "w": 39,
+    "h": 77,
+    "base": 39
    },
    {
     "file": "fixture.cabinet.2.png",
-    "w": 38,
-    "h": 76,
-    "base": 38
+    "w": 39,
+    "h": 77,
+    "base": 39
    }
   ],
   "fixture.cabinet.ebgamez": [
@@ -382,9 +402,9 @@
   "fixture.ddr": [
    {
     "file": "fixture.ddr.png",
-    "w": 71,
-    "h": 87,
-    "base": 71
+    "w": 54,
+    "h": 86,
+    "base": 54
    }
   ],
   "fixture.airhockey": [
@@ -407,24 +427,24 @@
    {
     "file": "fixture.tokens.png",
     "w": 24,
-    "h": 54,
+    "h": 46,
     "base": 24
    }
   ],
   "fixture.spruce": [
    {
     "file": "fixture.spruce.png",
-    "w": 47,
-    "h": 68,
-    "base": 47
+    "w": 43,
+    "h": 67,
+    "base": 43
    }
   ],
   "fixture.snowpine": [
    {
     "file": "fixture.snowpine.png",
-    "w": 47,
-    "h": 68,
-    "base": 47
+    "w": 43,
+    "h": 67,
+    "base": 43
    }
   ],
   "fixture.delivery": [
@@ -446,17 +466,17 @@
   "fixture.fridge": [
    {
     "file": "fixture.fridge.png",
-    "w": 39,
-    "h": 61,
-    "base": 39
+    "w": 48,
+    "h": 71,
+    "base": 48
    }
   ],
   "fixture.washer": [
    {
     "file": "fixture.washer.png",
-    "w": 37,
-    "h": 46,
-    "base": 37
+    "w": 36,
+    "h": 48,
+    "base": 36
    }
   ],
   "fixture.tvstack": [
@@ -470,238 +490,262 @@
   "fixture.showsofa": [
    {
     "file": "fixture.showsofa.png",
-    "w": 77,
-    "h": 61,
-    "base": 72
+    "w": 71,
+    "h": 56,
+    "base": 67
    }
   ],
   "fixture.showlamp": [
    {
     "file": "fixture.showlamp.png",
-    "w": 37,
-    "h": 60,
-    "base": 32
+    "w": 22,
+    "h": 54,
+    "base": 19
    }
   ],
   "fixture.coffeetable": [
    {
     "file": "fixture.coffeetable.png",
-    "w": 57,
-    "h": 40,
-    "base": 57
+    "w": 44,
+    "h": 35,
+    "base": 44
    }
   ],
   "fixture.bluebed": [
    {
     "file": "fixture.bluebed.png",
-    "w": 82,
-    "h": 68,
-    "base": 76
+    "w": 68,
+    "h": 60,
+    "base": 63
    }
   ],
   "fixture.rosebed": [
    {
     "file": "fixture.rosebed.png",
-    "w": 82,
-    "h": 68,
-    "base": 76
+    "w": 68,
+    "h": 60,
+    "base": 63
    }
   ],
   "fixture.booth": [
    {
     "file": "fixture.booth.png",
-    "w": 69,
-    "h": 60,
-    "base": 66
+    "w": 67,
+    "h": 58,
+    "base": 64
    }
   ],
   "fixture.piecase": [
    {
     "file": "fixture.piecase.png",
-    "w": 73,
-    "h": 75,
-    "base": 68
+    "w": 70,
+    "h": 54,
+    "base": 65
    }
   ],
   "fixture.checkout": [
    {
     "file": "fixture.checkout.png",
-    "w": 69,
-    "h": 81,
-    "base": 64
+    "w": 68,
+    "h": 61,
+    "base": 63
    }
   ],
   "fixture.closedlane": [
    {
     "file": "fixture.closedlane.png",
-    "w": 69,
-    "h": 81,
-    "base": 64
+    "w": 68,
+    "h": 61,
+    "base": 63
    }
   ],
   "fixture.carts": [
    {
     "file": "fixture.carts.png",
-    "w": 60,
-    "h": 53,
-    "base": 52
+    "w": 64,
+    "h": 56,
+    "base": 55
    }
   ],
   "fixture.clearance": [
    {
     "file": "fixture.clearance.png",
-    "w": 57,
-    "h": 79,
-    "base": 56
+    "w": 50,
+    "h": 60,
+    "base": 49
    }
   ],
   "fixture.pickedover": [
    {
     "file": "fixture.pickedover.png",
-    "w": 57,
-    "h": 79,
-    "base": 56
+    "w": 50,
+    "h": 60,
+    "base": 49
    }
   ],
   "fixture.presents": [
    {
     "file": "fixture.presents.png",
-    "w": 55,
-    "h": 71,
-    "base": 54
+    "w": 52,
+    "h": 43,
+    "base": 51
    }
   ],
   "fixture.tree": [
    {
     "file": "fixture.tree.png",
-    "w": 47,
-    "h": 83,
-    "base": 40
+    "w": 38,
+    "h": 73,
+    "base": 32
    }
   ],
   "fixture.pumpkins": [
    {
     "file": "fixture.pumpkins.png",
-    "w": 55,
-    "h": 40,
-    "base": 55
+    "w": 42,
+    "h": 34,
+    "base": 42
    }
   ],
   "fixture.toolchest": [
    {
     "file": "fixture.toolchest.png",
-    "w": 55,
-    "h": 62,
-    "base": 50
+    "w": 41,
+    "h": 63,
+    "base": 37
    }
   ],
   "fixture.pegbench": [
    {
     "file": "fixture.pegbench.png",
-    "w": 72,
-    "h": 90,
-    "base": 70
+    "w": 44,
+    "h": 63,
+    "base": 43
    }
   ],
   "fixture.steps": [
    {
     "file": "fixture.steps.png",
-    "w": 34,
-    "h": 67,
-    "base": 30
+    "w": 32,
+    "h": 50,
+    "base": 28
    }
   ],
   "fixture.tiles": [
    {
     "file": "fixture.tiles.png",
-    "w": 53,
-    "h": 44,
-    "base": 53
+    "w": 48,
+    "h": 43,
+    "base": 48
    }
   ],
   "fixture.mopcart": [
    {
     "file": "fixture.mopcart.png",
-    "w": 46,
-    "h": 60,
-    "base": 36
+    "w": 26,
+    "h": 42,
+    "base": 20
    }
   ],
   "fixture.dolly": [
    {
     "file": "fixture.dolly.png",
-    "w": 38,
-    "h": 56,
-    "base": 32
+    "w": 30,
+    "h": 48,
+    "base": 25
    }
   ],
   "fixture.gumball": [
    {
     "file": "fixture.gumball.png",
-    "w": 43,
-    "h": 66,
-    "base": 32
+    "w": 20,
+    "h": 50,
+    "base": 15
    }
   ],
   "fixture.photobooth": [
    {
     "file": "fixture.photobooth.png",
-    "w": 67,
-    "h": 94,
-    "base": 67
+    "w": 44,
+    "h": 65,
+    "base": 44
    }
   ],
   "fixture.guides": [
    {
     "file": "fixture.guides.png",
-    "w": 39,
-    "h": 64,
-    "base": 39
+    "w": 30,
+    "h": 53,
+    "base": 30
    }
   ],
   "fixture.files": [
    {
     "file": "fixture.files.png",
-    "w": 53,
-    "h": 79,
-    "base": 50
+    "w": 48,
+    "h": 61,
+    "base": 45
    }
   ],
   "fixture.ventfan": [
    {
     "file": "fixture.ventfan.png",
-    "w": 46,
-    "h": 66,
-    "base": 40
+    "w": 48,
+    "h": 50,
+    "base": 42
    }
   ],
   "fixture.rack": [
    {
     "file": "fixture.rack.png",
-    "w": 32,
-    "h": 42,
-    "base": 32
+    "w": 37,
+    "h": 41,
+    "base": 37
+   },
+   {
+    "file": "fixture.rack.1.png",
+    "w": 37,
+    "h": 41,
+    "base": 37
    }
   ],
   "fixture.rack.hotspot": [
    {
     "file": "fixture.rack.hotspot.png",
-    "w": 40,
-    "h": 46,
-    "base": 40
+    "w": 39,
+    "h": 42,
+    "base": 39
    }
   ],
   "fixture.rack.abercromp": [
    {
     "file": "fixture.rack.abercromp.png",
-    "w": 40,
-    "h": 44,
-    "base": 40
+    "w": 37,
+    "h": 39,
+    "base": 37
    }
   ],
   "fixture.shelf": [
    {
     "file": "fixture.shelf.png",
+    "w": 41,
+    "h": 61,
+    "base": 41
+   },
+   {
+    "file": "fixture.shelf.1.png",
+    "w": 41,
+    "h": 61,
+    "base": 41
+   },
+   {
+    "file": "fixture.shelf.2.png",
+    "w": 36,
+    "h": 55,
+    "base": 36
+   },
+   {
+    "file": "fixture.shelf.3.png",
     "w": 36,
     "h": 58,
     "base": 36
@@ -711,53 +755,95 @@
    {
     "file": "fixture.shelf.radiohut.png",
     "w": 41,
-    "h": 61,
+    "h": 62,
     "base": 41
    }
   ],
   "fixture.shelf.ebgamez": [
    {
     "file": "fixture.shelf.ebgamez.png",
-    "w": 39,
+    "w": 37,
     "h": 56,
-    "base": 39
+    "base": 37
+   },
+   {
+    "file": "fixture.shelf.ebgamez.1.png",
+    "w": 37,
+    "h": 56,
+    "base": 37
+   },
+   {
+    "file": "fixture.shelf.ebgamez.2.png",
+    "w": 47,
+    "h": 56,
+    "base": 47
    }
   ],
   "fixture.shelf.spenceleys": [
    {
     "file": "fixture.shelf.spenceleys.png",
     "w": 37,
-    "h": 62,
+    "h": 56,
+    "base": 37
+   },
+   {
+    "file": "fixture.shelf.spenceleys.1.png",
+    "w": 37,
+    "h": 56,
     "base": 37
    }
   ],
   "fixture.shelf.blockbusted": [
    {
     "file": "fixture.shelf.blockbusted.png",
-    "w": 43,
-    "h": 62,
-    "base": 43
+    "w": 37,
+    "h": 56,
+    "base": 37
+   },
+   {
+    "file": "fixture.shelf.blockbusted.1.png",
+    "w": 37,
+    "h": 56,
+    "base": 37
+   },
+   {
+    "file": "fixture.shelf.blockbusted.2.png",
+    "w": 37,
+    "h": 56,
+    "base": 37
+   },
+   {
+    "file": "fixture.shelf.blockbusted.3.png",
+    "w": 37,
+    "h": 56,
+    "base": 37
    }
   ],
   "fixture.shelf.bbw": [
    {
     "file": "fixture.shelf.bbw.png",
-    "w": 38,
-    "h": 61,
-    "base": 38
+    "w": 41,
+    "h": 62,
+    "base": 41
    }
   ],
   "fixture.shelf.kbtoyz": [
    {
     "file": "fixture.shelf.kbtoyz.png",
     "w": 40,
-    "h": 58,
+    "h": 62,
     "base": 40
    }
   ],
   "fixture.shelf.maint": [
    {
     "file": "fixture.shelf.maint.png",
+    "w": 41,
+    "h": 62,
+    "base": 41
+   },
+   {
+    "file": "fixture.shelf.maint.1.png",
     "w": 42,
     "h": 60,
     "base": 42
@@ -790,57 +876,69 @@
   "fixture.counter.sbarrito": [
    {
     "file": "fixture.counter.sbarrito.png",
-    "w": 91,
-    "h": 81,
-    "base": 91
+    "w": 70,
+    "h": 55,
+    "base": 70
    }
   ],
   "fixture.counter.teriyaki": [
    {
     "file": "fixture.counter.teriyaki.png",
-    "w": 85,
-    "h": 62,
-    "base": 85
+    "w": 70,
+    "h": 55,
+    "base": 70
    }
   ],
   "fixture.counter.jubilee": [
    {
     "file": "fixture.counter.jubilee.png",
-    "w": 59,
-    "h": 59,
-    "base": 59
+    "w": 70,
+    "h": 55,
+    "base": 70
    }
   ],
   "fixture.counter.cinnabomb": [
    {
     "file": "fixture.counter.cinnabomb.png",
-    "w": 71,
-    "h": 60,
-    "base": 71
+    "w": 70,
+    "h": 55,
+    "base": 70
    }
   ],
   "fixture.cdbin": [
    {
     "file": "fixture.cdbin.png",
-    "w": 39,
-    "h": 38,
-    "base": 39
+    "w": 44,
+    "h": 39,
+    "base": 44
    }
   ],
   "fixture.display.spenceleys": [
    {
     "file": "fixture.display.spenceleys.png",
-    "w": 56,
-    "h": 59,
-    "base": 56
+    "w": 50,
+    "h": 62,
+    "base": 50
+   },
+   {
+    "file": "fixture.display.spenceleys.1.png",
+    "w": 50,
+    "h": 45,
+    "base": 50
+   },
+   {
+    "file": "fixture.display.spenceleys.2.png",
+    "w": 50,
+    "h": 51,
+    "base": 50
    }
   ],
   "fixture.display.abercromp": [
    {
     "file": "fixture.display.abercromp.png",
-    "w": 50,
-    "h": 56,
-    "base": 50
+    "w": 49,
+    "h": 44,
+    "base": 49
    }
   ],
   "fixture.display.claire": [
@@ -849,30 +947,42 @@
     "w": 32,
     "h": 55,
     "base": 32
+   },
+   {
+    "file": "fixture.display.claire.1.png",
+    "w": 48,
+    "h": 44,
+    "base": 48
    }
   ],
   "fixture.display.bbw": [
    {
     "file": "fixture.display.bbw.png",
-    "w": 52,
-    "h": 55,
-    "base": 52
+    "w": 48,
+    "h": 49,
+    "base": 48
    }
   ],
   "fixture.display": [
    {
     "file": "fixture.display.png",
-    "w": 42,
-    "h": 43,
-    "base": 42
+    "w": 48,
+    "h": 47,
+    "base": 48
    }
   ],
   "fixture.case": [
    {
     "file": "fixture.case.png",
-    "w": 44,
-    "h": 46,
-    "base": 44
+    "w": 34,
+    "h": 32,
+    "base": 34
+   },
+   {
+    "file": "fixture.case.1.png",
+    "w": 34,
+    "h": 32,
+    "base": 34
    }
   ],
   "fixture.cage": [
@@ -895,38 +1005,56 @@
     "w": 48,
     "h": 43,
     "base": 48
+   },
+   {
+    "file": "fixture.toybin.1.png",
+    "w": 48,
+    "h": 43,
+    "base": 48
+   },
+   {
+    "file": "fixture.toybin.2.png",
+    "w": 48,
+    "h": 42,
+    "base": 48
+   },
+   {
+    "file": "fixture.toybin.3.png",
+    "w": 48,
+    "h": 41,
+    "base": 48
    }
   ],
   "fixture.desk": [
    {
     "file": "fixture.desk.png",
-    "w": 39,
-    "h": 45,
-    "base": 39
+    "w": 36,
+    "h": 34,
+    "base": 36
    }
   ],
   "fixture.monitors": [
    {
     "file": "fixture.monitors.png",
-    "w": 44,
-    "h": 52,
-    "base": 44
+    "w": 46,
+    "h": 60,
+    "base": 46
    }
   ],
   "fixture.lostfound": [
    {
     "file": "fixture.lostfound.png",
-    "w": 40,
-    "h": 44,
-    "base": 40
+    "w": 34,
+    "h": 33,
+    "base": 34
    }
   ],
   "fixture.dumpster": [
    {
     "file": "fixture.dumpster.png",
-    "w": 51,
-    "h": 51,
-    "base": 51
+    "w": 76,
+    "h": 64,
+    "base": 76
    }
   ],
   "fixture.pallet": [
@@ -940,45 +1068,57 @@
   "fixture.ladder": [
    {
     "file": "fixture.ladder.png",
-    "w": 15,
-    "h": 74,
-    "base": 14
+    "w": 25,
+    "h": 75,
+    "base": 18
    }
   ],
   "fixture.vending": [
    {
     "file": "fixture.vending.png",
-    "w": 36,
-    "h": 73,
-    "base": 36
+    "w": 39,
+    "h": 61,
+    "base": 39
    }
   ],
   "fixture.payphone": [
    {
     "file": "fixture.payphone.png",
-    "w": 16,
-    "h": 59,
-    "base": 16
+    "w": 28,
+    "h": 68,
+    "base": 28
    }
   ],
   "fixture.car": [
    {
     "file": "fixture.car.png",
-    "w": 66,
-    "h": 55,
-    "base": 66
+    "w": 79,
+    "h": 51,
+    "base": 79
    },
    {
     "file": "fixture.car.1.png",
-    "w": 65,
-    "h": 51,
-    "base": 65
+    "w": 80,
+    "h": 58,
+    "base": 80
    },
    {
     "file": "fixture.car.2.png",
-    "w": 64,
+    "w": 78,
+    "h": 59,
+    "base": 78
+   },
+   {
+    "file": "fixture.car.3.png",
+    "w": 80,
+    "h": 58,
+    "base": 80
+   },
+   {
+    "file": "fixture.car.4.png",
+    "w": 79,
     "h": 51,
-    "base": 64
+    "base": 79
    }
   ],
   "fixture.lamppost": [
@@ -992,17 +1132,25 @@
   "fixture.boxes": [
    {
     "file": "fixture.boxes.png",
-    "w": 29,
-    "h": 42,
-    "base": 29
+    "w": 38,
+    "h": 33,
+    "base": 38
    }
   ],
   "fixture.oven": [
    {
     "file": "fixture.oven.png",
-    "w": 44,
-    "h": 46,
-    "base": 44
+    "w": 33,
+    "h": 40,
+    "base": 33
+   }
+  ],
+  "fixture.oven.jubilee": [
+   {
+    "file": "fixture.oven.jubilee.png",
+    "w": 36,
+    "h": 44,
+    "base": 36
    }
   ],
   "fixture.panel": [
@@ -1016,40 +1164,40 @@
   "fixture.boiler": [
    {
     "file": "fixture.boiler.png",
-    "w": 47,
-    "h": 74,
-    "base": 47
+    "w": 31,
+    "h": 67,
+    "base": 31
    }
   ],
   "fixture.directory": [
    {
     "file": "fixture.directory.png",
     "w": 27,
-    "h": 62,
+    "h": 51,
     "base": 27
    }
   ],
   "fixture.servicedesk": [
    {
     "file": "fixture.servicedesk.png",
-    "w": 58,
-    "h": 46,
-    "base": 58
+    "w": 72,
+    "h": 50,
+    "base": 72
    }
   ],
   "fixture.mopsink": [
    {
     "file": "fixture.mopsink.png",
-    "w": 41,
-    "h": 35,
-    "base": 41
+    "w": 36,
+    "h": 38,
+    "base": 36
    }
   ],
   "fixture.vacant": [
    {
     "file": "fixture.vacant.png",
     "w": 42,
-    "h": 36,
+    "h": 35,
     "base": 42
    }
   ],
@@ -1099,7 +1247,7 @@
    {
     "file": "build.lamp.png",
     "rear": "build.lamp.rear.png",
-    "w": 18,
+    "w": 19,
     "h": 27,
     "base": 18
    }
@@ -1154,7 +1302,7 @@
     "file": "build.tv.png",
     "rear": "build.tv.rear.png",
     "w": 40,
-    "h": 43,
+    "h": 44,
     "base": 40
    }
   ],
@@ -1171,7 +1319,7 @@
     "file": "build.lava_lamp.png",
     "rear": "build.lava_lamp.rear.png",
     "w": 14,
-    "h": 42,
+    "h": 27,
     "base": 14
    }
   ],
@@ -1198,7 +1346,7 @@
     "file": "build.raccoon.png",
     "rear": "build.raccoon.rear.png",
     "w": 23,
-    "h": 36,
+    "h": 33,
     "base": 23
    }
   ],
@@ -1279,7 +1427,7 @@
     "file": "build.bunk.png",
     "rear": "build.bunk.rear.png",
     "w": 48,
-    "h": 51,
+    "h": 52,
     "base": 48
    }
   ],
@@ -1287,9 +1435,9 @@
    {
     "file": "build.xmas.png",
     "rear": "build.xmas.rear.png",
-    "w": 54,
-    "h": 44,
-    "base": 54
+    "w": 42,
+    "h": 39,
+    "base": 42
    }
   ],
   "build.heater": [
@@ -1306,7 +1454,7 @@
     "file": "build.scanner.png",
     "rear": "build.scanner.rear.png",
     "w": 28,
-    "h": 28,
+    "h": 29,
     "base": 28
    }
   ],
@@ -1350,7 +1498,7 @@
     "file": "build.hot_tub.png",
     "rear": "build.hot_tub.rear.png",
     "w": 54,
-    "h": 35,
+    "h": 36,
     "base": 54
    }
   ],
@@ -1367,7 +1515,7 @@
    {
     "file": "build.siphon.png",
     "rear": "build.siphon.rear.png",
-    "w": 24,
+    "w": 25,
     "h": 35,
     "base": 24
    }
@@ -1394,27 +1542,34 @@
    {
     "file": "build.sleeping_bag.sleeper.png",
     "rear": "build.sleeping_bag.sleeper.rear.png",
-    "w": 43,
+    "w": 46,
+    "h": 28,
+    "base": 46
+   },
+   {
+    "file": "build.sleeping_bag.sleeper.1.png",
+    "rear": "build.sleeping_bag.sleeper.1.rear.png",
+    "w": 44,
     "h": 26,
-    "base": 43
+    "base": 44
    }
   ],
   "build.futon.sleeper": [
    {
     "file": "build.futon.sleeper.png",
     "rear": "build.futon.sleeper.rear.png",
-    "w": 56,
+    "w": 48,
     "h": 36,
-    "base": 56
+    "base": 48
    }
   ],
   "build.bunk.sleeper": [
    {
     "file": "build.bunk.sleeper.png",
     "rear": "build.bunk.sleeper.rear.png",
-    "w": 47,
-    "h": 53,
-    "base": 47
+    "w": 48,
+    "h": 52,
+    "base": 48
    }
   ],
   "build.bunk.sleeper2": [
@@ -1422,7 +1577,7 @@
     "file": "build.bunk.sleeper2.png",
     "rear": "build.bunk.sleeper2.rear.png",
     "w": 48,
-    "h": 54,
+    "h": 52,
     "base": 48
    }
   ],
@@ -1430,9 +1585,9 @@
    {
     "file": "build.hammock.sleeper.png",
     "rear": "build.hammock.sleeper.rear.png",
-    "w": 42,
+    "w": 48,
     "h": 44,
-    "base": 42
+    "base": 48
    }
   ],
   "build.floor_sleeper": [
@@ -1446,9 +1601,9 @@
   "build.ac": [
    {
     "file": "build.ac.png",
-    "w": 81,
-    "h": 90,
-    "base": 81
+    "w": 77,
+    "h": 67,
+    "base": 77
    }
   ],
   "build.hotdog": [
@@ -1537,9 +1692,9 @@
    "size": 64,
    "tint": false,
    "avg": [
-    69,
-    42,
-    61
+    43,
+    24,
+    82
    ]
   },
   "floor.luxe": {
@@ -1977,7 +2132,7 @@
   },
   "char.npc.dog": {
    "file": "char.npc.dog.png",
-   "frame": 48,
+   "frame": 46,
    "dirs": [
     "south",
     "south-east",
@@ -1990,7 +2145,7 @@
    ],
    "walk": 6,
    "sneak": 0,
-   "footY": 47
+   "footY": 40
   },
   "char.npc.bandit": {
    "file": "char.npc.bandit.png",

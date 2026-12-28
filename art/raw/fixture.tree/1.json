@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Single festive mall Christmas tree with thick sweeping tiers of pine green boughs and large cherry red and golden ball ornaments. Gold star on top and two wrapped presents at its foot. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647511,
+  "width": 48,
+  "height": 88,
+  "requested": {
+    "width": 48,
+    "height": 88
+  },
+  "reference": "src/assets/sprites/fixture.bench.png"
+}

@@ -65,7 +65,8 @@ function drawCue(ctx: Ctx, cue: WorldCue, p: number, effects: boolean, row: numb
 export class WorldFeedback {
   private playing: { cue: WorldCue; start: number; row: number }[] = [];
   private game?: GameState;
-  draw(ctx: Ctx, s: GameState, layer: number, effects: boolean) {
+  // A hidden HUD has no visible layer. Consume its cues like offscreen events.
+  draw(ctx: Ctx, s: GameState, layer: 0 | 1 | null, effects: boolean) {
     if (this.game !== s) {
       this.playing = [];
       this.game = s;

@@ -1,0 +1,17 @@
+{
+  "prompt": "massage chair turned into a throne with a paper burger king crown on top, christmas lights wrapped around. isometric pixel art game prop, 2004 american shopping mall, cozy quirky, light from upper left, transparent background, no text, scavenged, makeshift, lived-in",
+  "seed": 826956536,
+  "width": 35,
+  "height": 58,
+  "style": {
+    "outline": "selective outline",
+    "shading": "medium shading",
+    "detail": "medium detail",
+    "isometric": true
+  },
+  "generated": {
+    "width": 48,
+    "height": 64
+  },
+  "retouch": "Deepen the leather, add four seat buttons and six small holiday bulbs, reduce flecks in the dark panels."
+}

@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Three round burnt orange pumpkins with dark curled stems, one has a smiling carved jack o lantern face. Clustered on a very low wooden pallet. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647381,
+  "width": 56,
+  "height": 40,
+  "requested": {
+    "width": 56,
+    "height": 40
+  },
+  "reference": "src/assets/sprites/fixture.bench.png"
+}

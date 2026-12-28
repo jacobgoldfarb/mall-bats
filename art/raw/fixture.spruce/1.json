@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "One stylized outdoor wild evergreen conifer with a short rustic trunk. Broad dark forest and spruce green sweeping branches in four tiered clusters high to low. One tree alone with NO planter NO pot. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647744,
+  "width": 56,
+  "height": 80,
+  "requested": {
+    "width": 56,
+    "height": 80
+  },
+  "reference": "src/assets/sprites/build.futon.png"
+}

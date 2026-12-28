@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "Wide plush three seat caramel tan sofa with three thick box cushions. Low rolled arms, two square mall teal scatter pillows and four stubby wooden feet. Seen from the front. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647743,
+  "width": 96,
+  "height": 76,
+  "requested": {
+    "width": 96,
+    "height": 76
+  },
+  "reference": "src/assets/sprites/fixture.counter.wide.png"
+}

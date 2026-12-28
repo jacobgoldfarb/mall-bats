@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "One abandoned low rectangular cabinet completely shrouded under a dusty ivory dropcloth, with three broad heavy angular folds draping down all the way to the floor, nothing visible through the fabric, a tiny torn strip of mauve tape. 2:1 isometric game prop, transparent background. Warm light from upper left. Chunky clean pixel art with few colours. No legs or shelves, no floor, no ground shadow or text.",
+  "seed": 29057,
+  "width": 48,
+  "height": 40,
+  "requested": {
+    "width": 48,
+    "height": 40
+  },
+  "reference": "src/assets/sprites/fixture.vacant.png"
+}

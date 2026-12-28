@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "A single vintage enclosed instant photo booth. Boxy dark teal casing with cream trim, draped cranberry curtain pulled aside to reveal a small stool, a strip of four tiny portraits pinned to the side, blank pink header. One isolated 2004 American mall prop. 2:1 isometric pixel art, viewed from above with front facing down-left, two pixels across one up. Cozy GBA sim. Upper left lighting, dark plum single pixel outline, large connected clusters of 3 flat shades per material. Muted warm colors, no gradients, dithering, speckles or shine. Transparent background, no shadow, floor, people, letters or numbers.",
+  "seed": 647505,
+  "width": 72,
+  "height": 96,
+  "requested": {
+    "width": 72,
+    "height": 96
+  },
+  "reference": "src/assets/sprites/fixture.shelf.radiohut.png"
+}

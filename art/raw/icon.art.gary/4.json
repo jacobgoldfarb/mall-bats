@@ -1,0 +1,12 @@
+{
+  "model": "pro",
+  "prompt": "A single bold large head-and-shoulders HUD portrait of the exact same shopping mall security guard from the reference, close-up. Warm peach skin, round stocky middle-aged face, bald shiny top with two tufts of short brown hair on the sides, thick drooping dark brown walrus mustache, tired kind eyes. Wearing a bright golden-yellow polo shirt with black collar and black shoulder patches. Friendly resigned expression. Big face, centered and facing forward. No cap, no hat. Only the face, neck and shoulders, like a character-select icon, no arms or hands, no text. Keep the details very simple and chunky, needs to read at 16 x 16 pixels. A 2004 shopping mall game inventory icon. Bold bright chunky silhouette readable on a dark purple background. Flat clusters of 3 shades, selective dark outline, light upper left. Centered, fills the square with slight clear margin all around. Single isolated sprite, transparent background. No texture, gradients, text, border, backdrop or ground shadow.",
+  "seed": 722135,
+  "width": 64,
+  "height": 64,
+  "requested": {
+    "width": 64,
+    "height": 64
+  },
+  "reference": "art/raw/char.npc.guard/1/rotations/south.png"
+}

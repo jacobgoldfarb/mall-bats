@@ -4,7 +4,7 @@ import { ellipse, type Ctx } from './draw';
 import { isoX, isoY, TW } from './iso';
 import { drawBuildable } from './objects';
 import { furnitureSeed, furnitureView } from './placement';
-import { propSprite } from './sprites';
+import { drawPixelPatch, propSprite } from './sprites';
 
 function ease(n: number) {
   const t = Math.min(1, n);
@@ -33,7 +33,7 @@ export function drawDolly(ctx: Ctx, pose: NonNullable<ReturnType<typeof haulPose
   const gap = 31 * spread;
   const seed = furnitureSeed(item.x, item.y);
   const { mirror, rear } = furnitureView(item.type, item.rotation);
-  const sprite = propSprite('build.' + item.type, seed, !!BUILD[item.type].power && !item.powered, rear);
+  const sprite = propSprite('build.' + item.type, seed, !!BUILD[item.type].power, rear);
   const fit = sprite ? Math.min(1, 35 / sprite.w, 42 / sprite.h) : 0.7;
   const scale = 1 + lift * (fit - 1);
   const px = isoX(x, y) - side * gap;
@@ -55,14 +55,14 @@ export function drawDolly(ctx: Ctx, pose: NonNullable<ReturnType<typeof haulPose
     ctx.restore();
   }
 
-  ctx.save();
-  ctx.translate(0, -8 * lift);
-  ctx.scale(sprite && mirror ? -scale : scale, scale);
-  if (sprite) ctx.drawImage(sprite.img, Math.round(-sprite.w / 2), Math.round(sprite.base / 4 - sprite.h));
-  else
-    drawBuildable(ctx, item.type, -0.5, -0.5, t, { powered: false, inUse: false, rotation: item.rotation,
-      portraitSprite: item.portrait?.sprite });
-  ctx.restore();
+  drawPixelPatch(ctx, 0, -24, 64, (local) => {
+    local.translate(0, 24 - Math.round(8 * lift));
+    local.scale(sprite && mirror ? -scale : scale, scale);
+    if (sprite) local.drawImage(sprite.img, Math.round(-sprite.w / 2), Math.round(sprite.base / 4 - sprite.h));
+    else
+      drawBuildable(local, item.type, -0.5, -0.5, t, { powered: false, inUse: false, rotation: item.rotation,
+        portraitSprite: item.portrait?.sprite });
+  });
 
   if (spread > 0.55) {
     ctx.scale(side, 1);
