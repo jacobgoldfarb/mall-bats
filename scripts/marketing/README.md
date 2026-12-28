@@ -71,7 +71,7 @@ All loop, 480–540px wide, 2–7 MB.
 | `store/library-hero.png` | 3840×1240 | Steam library hero (no text, as Steam requires) |
 | `store/library-logo.png` | 1280×720 | Transparent logo for the library hero, and for press |
 | `store/page-background.png` | 1438×810 | Steam page background |
-| `store/social-card.png` | 1200×630 | Link previews (Open Graph, Bluesky, Discord) |
+| `store/social-card.png` | 630×500 | Same art as the itch.io cover and mallbats.ca link preview (`public/og.png`) |
 | `store/twitter-header.png` | 1500×500 | X / Bluesky header |
 | `store/itch-cover.png` | 630×500 | itch.io cover image |
 
