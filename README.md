@@ -55,7 +55,9 @@ The sprites were generated with [PixelLab](https://pixellab.ai), then curated by
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a PR, run `npm run build`, `npm run check`, and a few bot seeds to check that balance hasn't shifted:
+Issues and pull requests are welcome. Before opening a PR, run `npm run build` and `npm run check`.
+
+Run the six balance bot seeds below only when a change affects gameplay rules, simulation logic, or the economy. Skip them for art, rendering, UI layout, copy, or documentation changes alone.
 
 ```sh
 for s in 1 2 3 4 5 6; do bun scripts/bot.ts normal $s & done; wait
