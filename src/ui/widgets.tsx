@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { BUILD, type BuildId } from '../game/defs';
+import { BUILD, type BuildId, type Stat } from '../game/defs';
 import { moodStatBonus, statWithMood } from '../game/needs';
-import type { Candidate, Crew, GameState, Look, Placed } from '../game/state';
+import type { Crew, GameState, Look, Placed } from '../game/state';
 import { SkillIcon } from './icons';
 import { drawPerson } from '../render/draw';
 import { isoX, isoY } from '../render/iso';
@@ -107,14 +107,13 @@ export function Bar({ value, color, label, title }: { value: number; color: stri
 export const STAT_COLOR = { stealth: '#b28dff', charm: '#ff6db3', handy: '#ffc93e' };
 const STATS = ['stealth', 'charm', 'handy'] as const;
 
-export function SkillRow(props: { candidate: Candidate } | { s: GameState; crew: Crew; compact?: boolean }) {
-  const person = 'crew' in props ? props.crew : props.candidate;
+export function SkillRow(props: ({ stats: Record<Stat, number> } | { s: GameState; crew: Crew }) & { compact?: boolean }) {
+  const person = 'crew' in props ? props.crew : props.stats;
   return (
-    <div class={'compact' in props && props.compact ? 'chip-stats' : 'statline'}>
+    <div class={props.compact ? 'chip-stats' : 'statline'}>
       {STATS.map((stat) => {
         const n = person[stat];
-        const bonus = 'crew' in props ? moodStatBonus(props.s, props.crew, stat) : 0;
-        const shown = statWithMood(n, bonus);
+        const shown = 'crew' in props ? statWithMood(n, moodStatBonus(props.s, props.crew, stat)) : n;
         const mood = shown > n ? ' · +1 from great mood' : shown < n ? ' · −1 from low mood' : '';
         const title = `${stat[0].toUpperCase()}${stat.slice(1)} ${shown}/5${mood}`;
         return (

@@ -2,7 +2,7 @@ import { exposedStash } from './game/homeDetails';
 import { options } from './platform/preferences';
 import { execute, executeDrag } from './game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
-  recordGuideAction, switchLayer, selectSpeed, SPEEDS, toggleFollow } from './app';
+  recordGuideAction, rosterId, rosterMember, switchLayer, selectSpeed, SPEEDS, toggleFollow } from './app';
 import { audio } from './audio/audio';
 import { BUILD, CARPETS, canRotate, nextRotation } from './game/defs';
 import { openJobs } from './ui/jobs';
@@ -10,6 +10,7 @@ import { openPhone, closePhone } from './ui/panels/LogPanel';
 import { allHome } from './ui/hud';
 import { LAYOUT, idx, inBounds } from './game/layout';
 import { getDerived } from './game/world';
+import type { RosterId } from './render/renderer';
 
 const keys = new Set<string>();
 let panning = false;
@@ -78,8 +79,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
     }
     const crew = app.renderer!.pickCrew(app.state, app.view, e.clientX, e.clientY);
     if (crew) {
-      app.view.selectedCrew = crew.id;
-      app.crewExpanded = crew.id;
+      app.view.selectedCrew = app.crewExpanded = rosterId(crew);
       selectObject(null);
       audio.play('click');
       refresh();
@@ -282,15 +282,16 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case '[':
       case ']': {
         const dir = e.key === 'ArrowLeft' || e.key === '[' ? -1 : 1;
-        const crew = app.state.crew.filter((c) => c.state !== 'away');
-        if (!crew.length) break;
         const jobs = app.menu === 'jobs';
         if (!jobs && e.key.startsWith('Arrow')) break;
+        const ids: RosterId[] = app.state.crew.filter((c) => c.state !== 'away').map((c) => c.id);
+        if (!jobs && app.state.flags.ferret) ids.push('bandit');
+        if (!ids.length) break;
         e.preventDefault();
-        const cur = crew.findIndex((c) => c.id === (jobs ? app.jobsCrew : app.view.selectedCrew));
-        const next = cur < 0 ? (dir > 0 ? 0 : crew.length - 1) : (cur + dir + crew.length) % crew.length;
-        if (jobs) app.jobsCrew = crew[next].id;
-        else app.view.selectedCrew = app.crewExpanded = crew[next].id;
+        const cur = ids.findIndex((id) => id === (jobs ? app.jobsCrew : app.view.selectedCrew));
+        const next = ids[cur < 0 ? (dir > 0 ? 0 : ids.length - 1) : (cur + dir + ids.length) % ids.length];
+        if (jobs && next !== 'bandit') app.jobsCrew = next;
+        else app.view.selectedCrew = app.crewExpanded = next;
         audio.play('click');
         break;
       }
@@ -344,8 +345,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
         break;
       case 'f':
       case 'F': {
-        const c = app.state.crew.find((x) => x.id === (app.view.selectedCrew ?? app.crewExpanded));
-        if (c && c.state !== 'away') toggleFollow(c);
+        const id = app.view.selectedCrew ?? app.crewExpanded;
+        const c = id === null ? null : rosterMember(app.state, id);
+        if (c) toggleFollow(c);
         break;
       }
       case 'r':

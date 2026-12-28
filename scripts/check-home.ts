@@ -12,7 +12,7 @@ import { idx, LAYOUT } from '../src/game/layout';
 import { moodReport, securityStress, trackWorkload } from '../src/game/needs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
-import { demolishAt, moveObject, placeObject, removalCash } from '../src/game/sim';
+import { demolishAt, moveObject, placeObject, powerProjectRatio, removalCash } from '../src/game/sim';
 import { addObject, getDerived } from '../src/game/world';
 
 function livingStandards() {
@@ -253,7 +253,38 @@ function furnishingPrices() {
   }
 }
 
+function equipmentUpgrades() {
+  const s = newGame({ name: 'Pat' }, 'normal', 25);
+  s.modals = [];
+  s.cash = 75;
+  s.parts = 65;
+  const splice = addObject(s, 'splice', 10, 4);
+  const siphon = addObject(s, 'siphon', 11, 4);
+  getDerived(s);
+  const room = splice.tapRoom;
+  s.rooms[room].power = 1.5;
+  const before = powerProjectRatio(s, room);
+  const projected = powerProjectRatio(s, room, [{ ...splice, upgraded: true }, siphon]);
+  assert.ok(projected < before);
+  assert.equal(execute(s, { type: 'upgrade', objectId: splice.id }), null);
+  assert.equal(powerProjectRatio(s, room), projected);
+  assert.equal(s.rooms[room].power, 1.5);
+  assert.equal(splice.supplyLoad, BUILD.siphon.power);
+  assert.deepEqual([s.cash, s.parts], [50, 40]);
+
+  siphon.jammed = true;
+  assert.equal(execute(s, { type: 'clearJam', objectId: siphon.id }), null);
+  assert.ok(!siphon.jammed && !siphon.upgraded);
+  assert.deepEqual([s.cash, s.parts], [50, 35]);
+  assert.equal(execute(s, { type: 'upgrade', objectId: siphon.id }), null);
+  assert.deepEqual([s.cash, s.parts], [0, 0]);
+  const loaded = deserializeGame(serializeGame(s))!;
+  assert.ok(loaded.objects.find((o) => o.id === siphon.id)?.upgraded);
+  assert.equal(execute(loaded, { type: 'upgrade', objectId: siphon.id }), 'Already upgraded');
+}
+
 export function checkHomeDetails() {
+  equipmentUpgrades();
   livingStandards();
   downtime();
   sharedGames();

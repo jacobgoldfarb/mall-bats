@@ -13,10 +13,11 @@ import { BUILD, JOB, JOBS, isTipJob, type JobDef, type JobId } from '../game/def
 import { powerLoss } from '../game/world';
 import { formatClock } from '../game/time';
 import { activeReturnsPageId, blackoutPlan, jobEstimate, jobLimitLabel, shiftHours, shiftStatus } from '../game/jobs';
+import { ZELLERS_RETURN_PARTS } from '../game/rules/rewards';
 import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
 import { crewSprite } from '../render/renderer';
-import { ShiftIcon, SkillIcon } from './icons';
+import { Icon, ShiftIcon, SkillIcon } from './icons';
 import { Bar, LockedLevel, Portrait, SkillRow } from './widgets';
 import { routine, scheduledJob, upcomingShift, type Shift } from '../game/orders';
 
@@ -61,10 +62,10 @@ function cancelLabel(c: Crew, once: boolean, shift: Shift) {
   return once ? `${c.name} returns to ${JOB[routine(c, shift)].name}` : `${c.name} will rest every ${shift}.`;
 }
 
-export function openJobs(crewId: number | null, shift?: Shift, scrollToJob?: JobId) {
+export function openJobs(crewId: typeof app.view.selectedCrew, shift?: Shift, scrollToJob?: JobId) {
   if (app.view.build || app.view.knock || app.view.demolish) selectBuild(null);
   draggedCrew = null;
-  app.jobsCrew = crewId;
+  app.jobsCrew = crewId === 'bandit' ? null : crewId;
   const step = guideStep(app.state!)?.id;
   app.jobsShift = shift ?? (step === 'day' || step === 'night' ? step : app.jobsShift) ?? upcomingShift(app.state!);
   app.menu = 'jobs';
@@ -359,11 +360,13 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
             </span>
           )}
         </div>
-        {e?.limit && (
-          <div class="jc-limit">
-            {def.id === 'pallets' && activeReturnsPageId(s) ? <span class="good">{e.limit}</span> : e.limit}
+        {def.id === 'pallets' && activeReturnsPageId(s) != null && (
+          <div class="dock-delivery">
+            <Icon name="parts" size={18} />
+            Extra {ZELLERS_RETURN_PARTS} parts tonight
           </div>
         )}
+        {e?.limit && <div class="jc-limit">{e.limit}</div>}
         {def.id === 'breakers' && <BreakerEffects s={s} />}
         {def.id === 'zalez' && <div class="jc-blocked">Police sweep after a break-in</div>}
         {waiting

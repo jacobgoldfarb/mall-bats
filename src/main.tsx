@@ -4,7 +4,7 @@ import { runtime } from './game/engine/runtime';
 import { inject } from '@vercel/analytics';
 import { render } from 'preact';
 
-import { app, ceilingInspection, currentSpeed, followBat, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh,
+import { app, ceilingInspection, currentSpeed, followBat, rosterMember, selectBuild, selectObject, LEVEL_UP_MS, MINUTES_PER_SECOND, refresh,
   toast } from './app';
 import { audio } from './audio/audio';
 import { TITLE, gameScene } from './audio/score';
@@ -110,15 +110,15 @@ function cameraIsFree(s: GameState) {
 }
 
 function updateFollow(s: GameState, dt: number) {
-  const target = app.follow;
-  if (!target) return;
-  const c = s.crew.find((b) => b.id === target.crewId);
-  if (!c || c.state === 'away') {
+  if (!app.follow) return;
+  const { target, mode } = app.follow;
+  const c = rosterMember(s, target);
+  if (!c) {
     app.follow = null;
     return;
   }
   app.view.layer = c.layer;
-  if (target.mode === 'trip' && c.layer === 1) app.follow = null;
+  if (mode === 'trip' && c.layer === 1) app.follow = null;
   const p = renderer.worldToScreen(c.x, c.y);
   const smooth = 1 - Math.exp(-9 * dt);
   renderer.cam.x += (innerWidth / 2 - p.x) * smooth;
@@ -201,10 +201,10 @@ function frame(now: number) {
       animationClock += (dt * 1000) / 33;
     }
     analytics?.frame(running);
-    if (app.view.selectedCrew !== null && !s.crew.some((c) => c.id === app.view.selectedCrew && c.state !== 'away')) {
+    if (app.view.selectedCrew !== null && !rosterMember(s, app.view.selectedCrew)) {
       app.view.selectedCrew = null;
     }
-    if (app.crewExpanded !== null && !s.crew.some((c) => c.id === app.crewExpanded && c.state !== 'away')) {
+    if (app.crewExpanded !== null && !rosterMember(s, app.crewExpanded)) {
       app.crewExpanded = null;
     }
     updateFollow(s, dt);

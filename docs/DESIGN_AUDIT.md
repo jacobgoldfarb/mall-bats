@@ -307,7 +307,7 @@ Every item below follows four rules:
   - **The Zalez Jewelers job:** a one-night heist that needs the blackout, a bagged camera and Gary's nap. Big payout, and Suspicion goes to Lockdown.
   - **Black Friday as a festival day:** extra jobs, double sales, a crowd that hides everything.
   - **Countdown pressure:** the developer's bid can *rise* if Suspicion stays high ("Prestige hears there are squatters; they want the building cleared, not sold").
-- [x] **Let the player trigger the Tamagotchi.** Add a "Feed it" button on the selected floor item that starts the beeping, so it becomes a planned distraction during a Lost & Found raid. Make floor items selectable and removable while you're at it (B9).
+- [x] **Let the player trigger the Tamagotchi.** “Lure guard” starts the beeping during a night raid. Floor items can be selected and sold (B9).
 - [x] **Make Gary's insider choice tangible.** As an insider, Gary marks his route on the map each night, cancels one inspection a week ("Dale's ladder is broken"), or both. Block gifts once he's an insider (B12).
 - [x] **Recruits wait at the ladder.** Declined or unaffordable recruits wait 3 days before moving on. A visible "someone's at the ladder" badge turns recruiting into a plan instead of a gotcha.
 - [x] **Make random events a daily deck.** Replace the 3%/hour roll with "1–2 events a day, drawn from what's eligible", so Gary's nap, the Crackdown and dock clearance actually appear. Set hijinx where the chosen Bat actually is, and only pick Bats who are awake.

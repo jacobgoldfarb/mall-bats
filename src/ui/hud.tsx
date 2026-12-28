@@ -4,11 +4,10 @@ import { execute } from '../game/commands';
 import { runtime } from '../game/engine/runtime';
 import { app, buildLayer, followBat, refresh, selectObject, startMove, currentSpeed, selectSpeed, SPEEDS, toast, toggleKnock, toggleOverlay,
   switchLayer, toggleXray, toggleFollow } from '../app';
-import { visibleBandit } from '../game/bandit';
 import { deskBreak } from '../game/downtime';
 import { crewThought, shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
-import { BUILD, CARPETS, NOOKS, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
+import { BUILD, CARPETS, CLEAR_JAM_PARTS, NOOKS, TENANT_BY_ID, UPGRADES, canRotate, levelInfo, unlocksAt } from '../game/defs';
 import { dailyTenantRent, isOwner, tenantRent, tenants } from '../game/ending';
 import { visitQueue, tileWarning } from '../render/visitPreview';
 import { VisitNotice } from './visit';
@@ -326,7 +325,7 @@ export function MallNotices({ s }: { s: GameState }) {
 export function NightWatch({ s }: { s: GameState }) {
   const bat = s.crew.find((c) => c.id === app.closeCall);
   if (!bat || bat.state === 'away' || app.view.knock || s.over) return null;
-  const following = app.follow?.crewId === bat.id;
+  const following = app.follow?.target === bat.id;
   const knock = !knockBlocked(s);
   return (
     <div class="score-banner panel close-call">
@@ -533,8 +532,8 @@ const activity: Record<string, string> = {
   investigate: 'Investigating a noise',
 };
 
-function moveLabel(cost: number) {
-  return cost ? `Move · ${money(cost)} + ${MOVE_ENERGY} energy` : 'Move · Free';
+function movePrice(cost: number) {
+  return cost ? `${money(cost)} + ${MOVE_ENERGY} energy` : 'Free';
 }
 
 export function Tooltip({ s }: { s: GameState }) {
@@ -553,7 +552,7 @@ export function Tooltip({ s }: { s: GameState }) {
         <div class="tt-head">
           <b>{bat.name}</b> · {crewThought(s, bat)}
         </div>
-        <div class="tt-line">{energyReading(bat)} · Heat {heatReading(bat)}</div>
+        {'id' in bat && <div class="tt-line">{energyReading(bat)} · Heat {heatReading(bat)}</div>}
       </div>
     );
   }
@@ -594,8 +593,6 @@ export function Tooltip({ s }: { s: GameState }) {
   const obj = (app.view.layer === 1 ? d.objAt : d.floorAt).get(idx(h.x, h.y));
   const deck = app.view.layer === 1 ? s.deck[idx(h.x, h.y)] : 0;
   const ck = LAYOUT.ceilingKind[idx(h.x, h.y)];
-  const bandit = visibleBandit(s);
-  const pet = bandit?.layer === app.view.layer && Math.floor(bandit.x) === h.x && Math.floor(bandit.y) === h.y ? bandit : null;
   const lines: string[] = [];
   if (app.view.layer === 1 && s.inspections.length) {
     const { visit } = visitQueue(s, app.view.inspectionId);
@@ -676,7 +673,7 @@ export function Tooltip({ s }: { s: GameState }) {
       {placement && type && (
         <div class={`tt-action ${placement.error ? 'invalid' : placement.short ? 'warn' : 'good'}`}>
           {placement.error || (app.view.moving !== null
-            ? moveLabel(placement.cost)
+            ? `Move · ${movePrice(placement.cost)}`
             : `${placement.short ? 'Cost' : 'Place for'} ${money(placement.cost)}${placement.parts ? ` + ${placement.parts} parts` : ''}`)}
         </div>
       )}
@@ -779,12 +776,6 @@ export function Tooltip({ s }: { s: GameState }) {
           </div>
         )
         : null}
-      {pet && (
-        <div class="tt-line">
-          <b>Bandit</b>{' '}
-          {pet.layer === 0 ? 'is getting takeout.' : pet.napping ? 'is asleep in a Pringles can.' : 'brings home a snack every morning.'}
-        </div>
-      )}
     </div>
   );
 }
@@ -799,7 +790,7 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
   if (o.type === 'workbench') {
     if (!o.powered) return [];
     const user = s.crew.find((c) => c.useObj === o.id && c.state === 'working');
-    return [user ? `${user.name} is tinkering.` : 'Free.', '10 Parts → 5 Goods'];
+    return [user ? `${user.name} is tinkering.` : 'Idle', '10 Parts → 5 Goods'];
   }
   if (def.sabotage) {
     const room = s.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
@@ -814,10 +805,10 @@ function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
   if (def.racket) {
     const room = s.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
     if (room.vacant || room.popup) return ['No registers to skim.'];
-    if (o.jammed) return ['Jammed.'];
+    if (o.jammed) return [];
     if (!o.powered) return [];
     if (phaseAt(s.time) !== 'open') return ['Waiting for the mall to open.'];
-    return [`Skimming ${roomName}'s registers.`];
+    return ['Skimming registers'];
   }
   if (def.deterUses) return [`Uses left · ${signUsesLeft(o)}`];
   const users = s.crew.filter((c) => c.useObj === o.id);
@@ -863,6 +854,49 @@ export function StashCard() {
   );
 }
 
+function SpliceBill({ s, o }: { s: GameState; o: Placed }) {
+  const room = LAYOUT.roomAt[idx(o.x, o.y)];
+  const now = Math.round(100 * powerProjectRatio(s, room));
+  const after = o.upgraded || !o.supplyLoad
+    ? now
+    : Math.round(100 * powerProjectRatio(s, room, s.objects.map((item) => item === o ? { ...item, upgraded: true } : item)));
+  return (
+    <div>
+      Monday bill · {now}%{after !== now && <b class={after > 100 ? 'warn' : 'good'}> → {after}%</b>} of budget
+    </div>
+  );
+}
+
+function EquipmentUpgrade({ s, o }: { s: GameState; o: Placed }) {
+  const upgrade = UPGRADES[o.type];
+  if (!upgrade) return null;
+  return (
+    <section class={`equipment-upgrade ${o.upgraded ? 'installed' : ''}`} aria-label="Upgrade">
+      <div class="upgrade-name">{upgrade.name}</div>
+      <div>{upgrade.desc}</div>
+      {o.type === 'splice' && <SpliceBill s={s} o={o} />}
+      {o.upgraded
+        ? <div class="upgrade-installed good">Installed</div>
+        : (
+          <PurchaseButton stock={s} cost={upgrade.cash} parts={upgrade.parts}
+            onClick={() => {
+              const err = execute(s, { type: 'upgrade', objectId: o.id });
+              if (err) toast(err, 'bad');
+              refresh();
+            }}
+          >
+            <span>Upgrade</span>
+            <span>
+              <span class={s.cash < upgrade.cash ? 'short' : ''}>{money(upgrade.cash)}</span>
+              {' + '}
+              <span class={s.parts < upgrade.parts ? 'short' : ''}>{upgrade.parts} Parts</span>
+            </span>
+          </PurchaseButton>
+        )}
+    </section>
+  );
+}
+
 export function SelectedObject({ s }: { s: GameState }) {
   if (app.selectedStore !== undefined) return <StoreComplaint s={s} ri={app.selectedStore} />;
   if (typeof app.selectedObj !== 'number') return null;
@@ -873,10 +907,9 @@ export function SelectedObject({ s }: { s: GameState }) {
   const rs = s.rooms[ri];
   const roomName = roomLabel(s, ri);
   const layer = def.floor ? 0 : 1;
-  const upgrade = UPGRADES[o.type];
   const feedError = o.type === 'tamagotchi' ? feedBlocked(s, o) : null;
   return (
-    <div class="selobj panel">
+    <div class="selobj panel equipment">
       <div class="panel-head">
         <span>{def.name}</span>
         <button class="btn small ghost icon-btn" onClick={() => (selectObject(null), refresh())} title="Close (Esc)">
@@ -888,7 +921,7 @@ export function SelectedObject({ s }: { s: GameState }) {
         <div>
           {!def.beds && !def.drop && <div>{o.portrait?.name ?? def.desc}</div>}
           <div class="muted">
-            {def.drop ? 'Drops into' : layer ? 'Above' : 'In'} {roomName}
+            {def.drop ? 'Drops into' : o.type === 'splice' && o.powered ? 'Billed to' : layer ? 'Above' : 'In'} {roomName}
           </div>
           {def.power && <div class={o.powered ? 'good' : 'bad'}>{o.powered ? 'Powered' : 'No power'}</div>}
           {def.supply && (
@@ -897,86 +930,76 @@ export function SelectedObject({ s }: { s: GameState }) {
                 ? (rs.vacant && !rs.popup && !def.offGrid ? '· store closed' : '· lights out')
                 : def.offGrid
                 ? '· off-grid'
-                : `· billed to ${roomName}`}
+                : ''}
             </div>
           )}
           {o.type === 'splice' && (
             <div class="usage">
-              Monday bill · {Math.round(100 * powerProjectRatio(s, ri))}% of budget
-              <div>Without it · {powerLoss(s, o.id).map((p) => BUILD[p.type].name).join(', ') || 'all equipment stays on'}</div>
+              Without it · {powerLoss(s, o.id).map((p) => BUILD[p.type].name).join(', ') || 'all equipment stays on'}
             </div>
           )}
           {getDerived(s).nooks.filter((n) => n.members.some((item) => item.id === o.id)).map((n) => (
             <div class="good">{n.def.name} · {n.def.bonus}</div>
           ))}
           {objectUsage(s, o, roomName).map((line) => <div class="usage">{line}</div>)}
-          <div class="flavor">"{def.flavor}"</div>
-          {upgrade
-            && (o.upgraded
-              ? (
-                <div class="good">
-                  {upgrade.name}: {upgrade.desc}
-                </div>
-              )
-              : (
-                <PurchaseButton small stock={s} cost={upgrade.cash} parts={upgrade.parts} title={upgrade.desc}
-                  onClick={() => {
-                    const err = execute(s, { type: 'upgrade', objectId: o.id });
-                    if (err) toast(err, 'bad');
-                    refresh();
-                  }}
-                >
-                  {upgrade.action} (${upgrade.cash} + {upgrade.parts}
-                  <Icon name="parts" size={14} />)
-                </PurchaseButton>
-              ))}
+
           {o.jammed && (
-            <PurchaseButton small stock={s} cost={0} parts={5}
-              onClick={() => {
-                const err = execute(s, { type: 'clearJam', objectId: o.id });
-                if (err) toast(err, 'bad');
-                else audio.play('build');
-                refresh();
-              }}
-            >
-              Clear jam (5
-              <Icon name="parts" size={14} />)
-            </PurchaseButton>
+            <div class="equipment-jam">
+              <b>Jammed</b>
+              <PurchaseButton small stock={s} cost={0} parts={CLEAR_JAM_PARTS}
+                onClick={() => {
+                  const err = execute(s, { type: 'clearJam', objectId: o.id });
+                  if (err) toast(err, 'bad');
+                  else audio.play('build');
+                  refresh();
+                }}
+              >
+                Clear jam · {CLEAR_JAM_PARTS} Parts
+              </PurchaseButton>
+            </div>
           )}
           {o.type === 'scanner' && o.powered && <button class="btn small" onClick={() => toggleReport('security')}>Listen in</button>}
           {o.type === 'tamagotchi' && (
             <button class="btn small" disabled={!!feedError} onClick={() => (execute(s, { type: 'feed', objectId: o.id }), refresh())}>
-              Feed it{feedError && <small>{feedError}</small>}
+              Lure guard{feedError && <small>{feedError}</small>}
             </button>
           )}
-          {canRotate(o.type) && (
-            <button class="btn small" disabled={!!o.haul}
-              onClick={() => (execute(s, { type: 'rotate', objectId: o.id }), audio.play('click'), refresh())}
-            >
-              Rotate<kbd>R</kbd>
-            </button>
-          )}
-          {!def.floor && (
-            <button class="btn small" disabled={!!o.haul} onClick={() => (startMove(o), refresh())}>
-              {o.haul ? 'Moving' : moveLabel(moveCost(s, o))}
-              <kbd>M</kbd>
-            </button>
-          )}
-          <button
-            class="btn small danger"
-            disabled={!!o.haul}
-            onClick={() => {
-              if (!s.objects.includes(o)) return;
-              const err = execute(s, { type: 'demolish', x: o.x, y: o.y, layer: layer });
-              if (err) return toast(err, 'bad');
-              selectObject(null);
-              audio.play('demolish');
-              refresh();
-            }}
-          >
-            Sell (+${removalCash(o)})
-          </button>
         </div>
+      </div>
+      <div class="flavor">"{def.flavor}"</div>
+      <EquipmentUpgrade s={s} o={o} />
+      <div class="equipment-tools" role="group" aria-label="Placement and sale">
+        {canRotate(o.type) && (
+          <button class="btn small ghost" disabled={!!o.haul}
+            onClick={() => (execute(s, { type: 'rotate', objectId: o.id }), audio.play('click'), refresh())}
+          >
+            Rotate<kbd>R</kbd>
+          </button>
+        )}
+        {!def.floor && (
+          <button class="btn small ghost" disabled={!!o.haul} onClick={() => (startMove(o), refresh())}>
+            {o.haul ? 'Moving' : (
+              <>
+                Move<kbd>M</kbd>
+                <small>{movePrice(moveCost(s, o))}</small>
+              </>
+            )}
+          </button>
+        )}
+        <button
+          class="btn small danger"
+          disabled={!!o.haul}
+          onClick={() => {
+            if (!s.objects.includes(o)) return;
+            const err = execute(s, { type: 'demolish', x: o.x, y: o.y, layer: layer });
+            if (err) return toast(err, 'bad');
+            selectObject(null);
+            audio.play('demolish');
+            refresh();
+          }}
+        >
+          Sell<small>+{money(removalCash(o))}</small>
+        </button>
       </div>
     </div>
   );
@@ -1000,7 +1023,7 @@ export function ModalView({ s }: { s: GameState }) {
       <div class="modal panel story-modal" key={m.id}>
         <StoryArt s={s} modal={m} />
         <h2>{m.title}</h2>
-        {visitor && <SkillRow candidate={visitor.candidate} />}
+        {visitor && <SkillRow stats={visitor.candidate} />}
         <div class="modal-body">{m.body.split('\n').map((p) => (p ? <p>{p}</p> : <br />))}</div>
         <div class="modal-choices">
           {m.choices.map((c) => (

@@ -1900,6 +1900,18 @@ button:focus-visible {
   color: var(--muted);
 }
 
+.dock-delivery {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 2px 8px 2px 4px;
+  border-left: 3px solid var(--teal-3);
+  background: var(--teal-0);
+  color: var(--teal-4);
+  font: 18px/1 var(--label);
+}
+
 .jc-blocked {
   font-size: 14px;
   color: #ffb298;
@@ -2965,9 +2977,94 @@ button:focus-visible {
   margin-top: 8px;
 }
 
-.selobj-body .flavor {
-  padding: 6px 0 0;
-  margin-top: 6px;
+.equipment {
+  width: 308px;
+  max-height: calc(100cqh - 90px);
+  overflow-y: auto;
+}
+
+.equipment .selobj-body {
+  padding: 6px 12px 8px;
+  gap: 10px;
+}
+
+.equipment-jam {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: #ff9983;
+}
+
+.equipment-jam .btn {
+  margin-top: 2px;
+}
+
+.equipment .flavor {
+  margin: 0 12px;
+  padding: 6px 0 9px;
+}
+
+.equipment-upgrade {
+  margin: 0 10px 10px;
+  padding: 8px 10px 9px 12px;
+  background: #382b26;
+  box-shadow: inset 3px 0 var(--gold), inset 0 0 0 1px #80532f;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.upgrade-name {
+  color: var(--gold);
+  font: 20px/1 var(--display);
+  margin-bottom: 3px;
+}
+
+/* Keep Sell out of the path of a second click when the upgrade is installed. */
+.equipment-upgrade .btn, .upgrade-installed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0 0;
+  width: 100%;
+  height: 28px;
+}
+
+.equipment-upgrade .btn:enabled {
+  --face: var(--gold);
+  --hi: #fff27d;
+  --lo: var(--gold-lo);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.equipment-upgrade.installed {
+  background: var(--plum-0);
+  box-shadow: inset 3px 0 var(--green);
+}
+
+.equipment-upgrade.installed .upgrade-name {
+  color: var(--green-hi);
+}
+
+.upgrade-installed {
+  justify-content: center;
+  background: #243727;
+  font: 17px var(--label);
+  text-transform: uppercase;
+}
+
+.equipment-tools {
+  display: flex;
+  gap: 5px;
+  padding: 9px 10px 10px;
+  border-top: 2px solid var(--ink);
+  background: var(--plum-0);
+}
+
+.equipment-tools .btn {
+  flex: 1 0 auto;
+  white-space: nowrap;
 }
 
 /* modal */
@@ -4310,7 +4407,7 @@ button:focus-visible {
   color: var(--cream);
 }
 
-.item-name .short, .wish-pick .price-short {
+.item-name .short, .equipment-upgrade .short, .wish-pick .price-short {
   color: var(--gold);
 }
 

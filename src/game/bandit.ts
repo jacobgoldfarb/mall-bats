@@ -7,6 +7,8 @@ import { dayOf, mallHours, minuteOfDay } from './time';
 import type { GameState, Npc, Pet } from './state';
 import { blocksWalking, getDerived } from './world';
 
+export const BANDIT_SKILLS = { stealth: 5, charm: 5, handy: 0 } as const;
+
 const SCURRY_SPEED = 0.5;
 const WANDER_RADIUS = 6;
 const HEEL_RADIUS = 1.5;
@@ -51,9 +53,10 @@ export function raidTray(s: GameState, n: Npc) {
 // Show the dash out from under the chair without disturbing the ceiling
 // path, wander timers or simulation random stream.
 export function visibleBandit(s: GameState): Pet | undefined {
-  const pet = s.flags.ferret ? s.pet : undefined;
-  const raid = pet?.raid;
-  if (!pet || !raid || s.time >= raid.at + RAID_DURATION) return pet;
+  if (!s.flags.ferret) return;
+  const pet = s.pet ?? atHatch();
+  const raid = pet.raid;
+  if (!raid || s.time >= raid.at + RAID_DURATION) return pet;
   const age = s.time - raid.at;
   const dash = Math.min(1, age / 2);
   const run = Math.max(0, (age - 7) / (RAID_DURATION - 7));

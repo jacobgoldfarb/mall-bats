@@ -36,7 +36,7 @@ import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails
 import { previewDrag, previewPlacement } from './placement';
 import { drawDolly, haulPose } from './haul';
 import { drawHeatMap } from './heat';
-import type { Crew, GameState, Inspection, Npc, Placed } from '../game/state';
+import type { Crew, GameState, Inspection, Npc, Pet, Placed } from '../game/state';
 import { dayOf, minuteOfDay, phaseAt } from '../game/time';
 import { type InspectionForecast, SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, getDerived, previewPower, sightPolygon } from '../game/world';
@@ -49,6 +49,7 @@ import { drawBuildable, drawFixture, dryFountain, drawFloorSleeper, sleeperSprit
 import { drawPropSprite, propSprite, screenDirection, texture, type Texture } from './sprites';
 
 export type Overlay = 'none' | 'noise' | 'smell' | 'power';
+export type RosterId = number | 'bandit';
 
 export interface ViewState {
   hideUI?: boolean;
@@ -62,7 +63,7 @@ export interface ViewState {
   demolish: boolean;
   knock: boolean;
   dragStart: { x: number; y: number } | null;
-  selectedCrew: number | null;
+  selectedCrew: RosterId | null;
   xray: boolean;
   rotation: Rotation;
   carpet?: number;
@@ -1086,20 +1087,28 @@ export class Renderer {
       } else if (c.bubble && c.bubble.until > s.time) {
         bubble(ctx, px, py, c.bubble.text, c.bubble.tone);
       }
-      const readingRoom = layer === 1 && (v.overlay === 'noise' || v.overlay === 'smell');
-      if (!readingRoom && c.state !== 'evacuating' && (v.selectedCrew === c.id || this.cam.zoom > 1.3)) {
-        ctx.font = `600 10px ${BODY_FONT}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'alphabetic';
-        const label = c.name;
-        const w = ctx.measureText(label).width + 6;
-        ctx.fillStyle = v.selectedCrew === c.id ? 'rgba(42,212,200,0.95)' : 'rgba(10,10,20,0.7)';
-        roundRect(ctx, px - w / 2, isoY(pos.x, pos.y) + 6, w, 12, 4);
-        ctx.fill();
-        ctx.fillStyle = v.selectedCrew === c.id ? '#06141a' : '#fff';
-        ctx.fillText(label, px, isoY(pos.x, pos.y) + 15);
-      }
+      if (c.state !== 'evacuating') this.drawRosterName(v, layer, c.id, c.name, pos);
     }
+    const pet = visibleBandit(s);
+    if (pet?.layer === layer) this.drawRosterName(v, layer, 'bandit', pet.name, pet);
+  }
+
+  private drawRosterName(v: ViewState, layer: 0 | 1, id: RosterId, label: string, pos: { x: number; y: number }) {
+    if (layer === 1 && (v.overlay === 'noise' || v.overlay === 'smell')) return;
+    const selected = v.selectedCrew === id;
+    if (!selected && this.cam.zoom <= 1.3) return;
+    const ctx = this.ctx;
+    const px = isoX(pos.x, pos.y);
+    const py = isoY(pos.x, pos.y);
+    ctx.font = `600 10px ${BODY_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    const w = ctx.measureText(label).width + 6;
+    ctx.fillStyle = selected ? 'rgba(42,212,200,0.95)' : 'rgba(10,10,20,0.7)';
+    roundRect(ctx, px - w / 2, py + 6, w, 12, 4);
+    ctx.fill();
+    ctx.fillStyle = selected ? '#06141a' : '#fff';
+    ctx.fillText(label, px, py + 15);
   }
 
   private conePath(ctx: Ctx | Path2D, x: number, y: number, facing: number, fov: number, range: number) {
@@ -1847,7 +1856,7 @@ export class Renderer {
   }
 
   pickCrew(s: GameState, v: ViewState, sx: number, sy: number) {
-    let nearest: Crew | undefined;
+    let nearest: Crew | Pet | undefined;
     let distance = 1;
     const width = Math.max(10, 15 * this.cam.zoom);
     for (const c of s.crew) {
@@ -1861,6 +1870,13 @@ export class Renderer {
         nearest = c;
         distance = d;
       }
+    }
+    const pet = visibleBandit(s);
+    if (pet?.layer === v.layer) {
+      const p = this.worldToScreen(pet.x, pet.y, 6);
+      const height = Math.max(8, 9 * this.cam.zoom);
+      const d = ((p.x - sx) / width) ** 2 + ((p.y - sy) / height) ** 2;
+      if (d < distance) return pet;
     }
     return nearest;
   }

@@ -1,15 +1,16 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { execute } from '../../game/commands';
 import { Icon } from '../icons';
-import { app, refresh, toast, toggleFollow } from '../../app';
+import { app, refresh, rosterId, toast, toggleFollow } from '../../app';
 import { audio } from '../../audio/audio';
+import { BANDIT_SKILLS, visibleBandit } from '../../game/bandit';
 import { crewThought, assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
 import { BUILD, MAX_BATS, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { garyCanCover } from '../../game/inspect';
 import { levelOf } from '../../game/ops';
-import type { Crew, GameState } from '../../game/state';
+import type { Crew, GameState, Pet } from '../../game/state';
 import { AwayBat, SecurityBadge } from '../BatStatus';
 import { crewSprite } from '../../render/renderer';
 import { openJobs } from '../jobs';
@@ -24,6 +25,7 @@ export function allHome(s: GameState) {
 }
 
 export function CrewPanel({ s }: { s: GameState }) {
+  const pet = visibleBandit(s);
   const beds = bedCapacity(s);
   const shortBeds = s.crew.length > beds;
   const out = s.crew.filter(outInTheMall).length;
@@ -44,9 +46,8 @@ export function CrewPanel({ s }: { s: GameState }) {
         </small>
       </div>
       <div class="crew-list">
-        {s.crew.map((c) =>
-          c.state === 'away' ? <AwayBat key={c.id} s={s} c={c} /> : <CrewCard key={c.id} s={s} c={c} expanded={app.crewExpanded === c.id} />
-        )}
+        {s.crew.map((c) => c.state === 'away' ? <AwayBat key={c.id} s={s} c={c} /> : <CrewCard key={c.id} s={s} bat={c} />)}
+        {pet && <CrewCard key="bandit" s={s} bat={pet} />}
       </div>
       {levelOf(s) >= JOB.gary.level && !s.gary.recruited && <GaryRow s={s} />}
     </div>
@@ -98,50 +99,46 @@ function CostumeChip({ s, costume }: { s: GameState; costume: NonNullable<Crew['
   );
 }
 
-function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean }) {
+function CrewCard({ s, bat }: { s: GameState; bat: Crew | Pet }) {
   const card = useRef<HTMLDivElement>(null);
+  const id = rosterId(bat);
+  const selected = app.view.selectedCrew === id;
+  const expanded = app.crewExpanded === id;
+  const c = 'id' in bat ? bat : null;
   useLayoutEffect(() => {
     if (expanded) card.current?.scrollIntoView({ block: 'nearest' });
   }, [expanded, app.hudSize]);
-  const thought = crewThought(s, c);
-  const where = c.layer === 0 ? 'In the mall' : 'In the ceiling';
-  const selected = app.view.selectedCrew === c.id;
-  const level = levelOf(s);
-  const cover = coverState(c);
-  const free = shiftNow(s) && assignedJob(s, c) === 'rest' && c.calledOff !== shiftKey(s) && (c.state === 'idle' || c.state === 'leisure');
-  const badge = c.state === 'fleeing'
-    ? <i class="crew-state chased">Chase</i>
-    : c.energy < 25
-    ? <i class="crew-state">Tired</i>
-    : free
-    ? <i class="crew-state free">Chilling</i>
-    : null;
+  const thought = crewThought(s, bat);
+  const where = bat.layer === 0 ? 'In the mall' : 'In the ceiling';
   return (
-    <div
-      ref={card}
-      class={`crew ${selected ? 'sel' : ''} ${c.state === 'fleeing' ? 'fleeing' : ''}`}
+    <div ref={card} class={`crew ${selected ? 'sel' : ''} ${c?.state === 'fleeing' ? 'fleeing' : ''}`}
       onClick={() => {
         if (!selected) app.follow = null;
-        app.view.selectedCrew = c.id;
-        app.crewExpanded = expanded ? null : c.id;
+        app.view.selectedCrew = id;
+        app.crewExpanded = expanded ? null : id;
         refresh();
       }}
     >
       <div class="crew-top">
-        <Portrait look={c.look} sprite={crewSprite(c)} size={40} bg={c.layer === 0 ? '#3a1a2a' : '#1a2040'} />
+        <Portrait look={c?.look} sprite={c ? crewSprite(c) : 'char.npc.bandit'} size={40} bg={bat.layer === 0 ? '#3a1a2a' : '#1a2040'} />
         <div class="crew-id">
-          <div class="crew-name" title={`${c.name} · ${c.title} · Heat ${heatReading(c)}\n“${c.bio}”`}>
-            <b>{c.name}</b> {badge ?? <small>{c.title}</small>}
-            <SecurityBadge s={s} c={c} />
+          <div class="crew-name"
+            title={c
+              ? `${c.name} · ${c.title} · Heat ${heatReading(c)}\n“${c.bio}”`
+              : 'Bandit · Ferret\nBrings home a snack every morning.'}
+          >
+            <b>{bat.name}</b> {c ? <CrewBadges s={s} c={c} /> : <small>Ferret</small>}
           </div>
           <div class="crew-thought" title={`${where} · ${thought}`}>
-            <span class={c.layer === 0 ? 'in-mall' : ''}>{where}</span> · {thought}
+            <span class={bat.layer === 0 ? 'in-mall' : ''}>{where}</span> · {thought}
           </div>
-          <div class="crew-bars">
-            <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title={energyReading(c)} />
-          </div>
+          {c && (
+            <div class="crew-bars">
+              <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title={energyReading(c)} />
+            </div>
+          )}
         </div>
-        {c.detect > 0.05 && c.layer === 0
+        {c && c.detect > 0.05 && c.layer === 0
           ? (
             <div class="detect" title={detectionReading(s, c)}
               style={{ '--d': `${Math.min(1, c.detect) * 360}deg` } as Record<string, string>}
@@ -149,36 +146,16 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
           )
           : <span class="crew-toggle" aria-hidden="true">{expanded ? '▴' : '▾'}</span>}
       </div>
-      <JobSummary s={s} c={c} />
+      {c && <JobSummary s={s} c={c} />}
       {expanded && (
         <div class="crew-detail" onClick={(e) => e.stopPropagation()}>
-          <div class="cover-bar">
-            <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label="HEAT" />
-            <small>{heatReading(c)}</small>
-          </div>
-          <SkillRow s={s} crew={c} />
-          {(c.traits.length > 0 || c.costume) && (
-            <div class="traits">
-              {c.costume && <CostumeChip s={s} costume={c.costume} />}
-              {c.traits.map((t) => (
-                <i class={`trait ${TRAITS[t].good ? 'good' : 'bad'}`} title={TRAITS[t].desc}>
-                  {TRAITS[t].name}
-                </i>
-              ))}
-            </div>
-          )}
-          {s.crew.length < 5 && <div class="bio">"{c.bio}"</div>}
-          {c.wish && (c.wishDone || (inBuildCatalogue(s, BUILD[c.wish]) && level >= BUILD[c.wish].level - 1)) && (
-            <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
-              {c.wishDone ? `Got a ${BUILD[c.wish].name}` : `Wants a ${buildName(BUILD[c.wish], level)}.`}
-            </div>
-          )}
+          {c ? <CrewDetails s={s} c={c} /> : <SkillRow stats={BANDIT_SKILLS} />}
           <div class="row">
-            <button class="btn small" onClick={() => toggleFollow(c)}>
-              {app.follow?.crewId === c.id ? 'Stop following' : 'Follow'}
-              <kbd>F</kbd>
+            <button class="btn small" onClick={() => toggleFollow(bat)}>
+              {app.follow?.target === id ? 'Stop following' : 'Follow'}
+              {(app.view.selectedCrew ?? app.crewExpanded) === id && <kbd>F</kbd>}
             </button>
-            {shiftNow(s) && c.calledOff !== shiftKey(s) && (c.layer === 0 || assignedJob(s, c) !== 'rest') && (
+            {c && shiftNow(s) && c.calledOff !== shiftKey(s) && (c.layer === 0 || assignedJob(s, c) !== 'rest') && (
               <button class="btn small danger" onClick={() => (execute(s, { type: 'callHome', crewId: c.id }), refresh())}
                 title="Sits out this shift. Keeps the regular job."
               >
@@ -189,5 +166,52 @@ function CrewCard({ s, c, expanded }: { s: GameState; c: Crew; expanded: boolean
         </div>
       )}
     </div>
+  );
+}
+
+function CrewBadges({ s, c }: { s: GameState; c: Crew }) {
+  const free = shiftNow(s) && assignedJob(s, c) === 'rest' && c.calledOff !== shiftKey(s) && (c.state === 'idle' || c.state === 'leisure');
+  const badge = c.state === 'fleeing'
+    ? <i class="crew-state chased">Chase</i>
+    : c.energy < 25
+    ? <i class="crew-state">Tired</i>
+    : free
+    ? <i class="crew-state free">Chilling</i>
+    : null;
+  return (
+    <>
+      {badge ?? <small>{c.title}</small>}
+      <SecurityBadge s={s} c={c} />
+    </>
+  );
+}
+
+function CrewDetails({ s, c }: { s: GameState; c: Crew }) {
+  const level = levelOf(s);
+  const cover = coverState(c);
+  return (
+    <>
+      <div class="cover-bar">
+        <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label="HEAT" />
+        <small>{heatReading(c)}</small>
+      </div>
+      <SkillRow s={s} crew={c} />
+      {(c.traits.length > 0 || c.costume) && (
+        <div class="traits">
+          {c.costume && <CostumeChip s={s} costume={c.costume} />}
+          {c.traits.map((t) => (
+            <i class={`trait ${TRAITS[t].good ? 'good' : 'bad'}`} title={TRAITS[t].desc}>
+              {TRAITS[t].name}
+            </i>
+          ))}
+        </div>
+      )}
+      {s.crew.length < 5 && <div class="bio">"{c.bio}"</div>}
+      {c.wish && (c.wishDone || (inBuildCatalogue(s, BUILD[c.wish]) && level >= BUILD[c.wish].level - 1)) && (
+        <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
+          {c.wishDone ? `Got a ${BUILD[c.wish].name}` : `Wants a ${buildName(BUILD[c.wish], level)}.`}
+        </div>
+      )}
+    </>
   );
 }

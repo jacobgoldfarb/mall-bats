@@ -16,7 +16,7 @@ function incomingTextId() {
   return app.phoneBuzz && performance.now() < app.phoneBuzz.until ? app.phoneBuzz.id : undefined;
 }
 
-export function openPhone(id = incomingTextId()) {
+export function openPhone(id?: number) {
   audio.play(app.phoneView ? 'click' : 'phoneOpen');
   app.phoneView = { id };
   app.phoneBuzz = null;
@@ -67,8 +67,7 @@ function PhoneLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: L
 
 function FlipPhone({ s, pages, fresh, tip }: Mail) {
   const incoming = incomingTextId() != null;
-  const id = app.phoneView?.id ?? fresh[fresh.length - 1]?.id;
-  const index = pages.findIndex((p) => p.id === id);
+  const index = pages.findIndex((p) => p.id === app.phoneView?.id);
   const i = index < 0 ? pages.length - 1 : index;
   const page = pages[i];
   const returns = page && page.id === activeReturnsPageId(s);
@@ -93,7 +92,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
           <div class="phone-status">
             <i class="phone-signal" />
             <span>Messages</span>
-            {page && <span>{pages.length - i}/{pages.length}</span>}
+            {page && <span>{i + 1}/{pages.length}</span>}
             <i class="phone-battery" />
           </div>
           {page

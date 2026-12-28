@@ -158,8 +158,12 @@ export function screenDirection(facing: number) {
 }
 
 export function drawPortrait(ctx: Ctx, s: CharacterSprite, size: number) {
-  const crop = 30;
   ctx.imageSmoothingEnabled = false;
+  if (s.file === 'char.npc.bandit.png') {
+    ctx.drawImage(s.img, 10, 11, 16, 16, size * 0.1, size * 0.2, size * 0.8, size * 0.8);
+    return;
+  }
+  const crop = 30;
   ctx.drawImage(s.img, s.frame / 2 - crop / 2, Math.max(0, s.footY - 46), crop, crop, 0, size * 0.12, size, size);
 }
 

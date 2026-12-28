@@ -1,5 +1,5 @@
 import { markDeck, uncover } from '../homeDetails';
-import { BUILD, CARPETS, UPGRADES, canRotate, nextRotation, type Rotation, type BuildId } from '../defs';
+import { BUILD, CARPETS, CLEAR_JAM_PARTS, UPGRADES, canRotate, nextRotation, type Rotation, type BuildId } from '../defs';
 import { goTo, moveAgent, freeSpace } from '../crew';
 import { decoyPrice, inActiveInspection, isInspecting, signUsesLeft } from '../inspect';
 import { C_OPEN, LAYOUT, N, W, H, idx, inBounds } from '../layout';
@@ -52,8 +52,8 @@ export function checkWishes(s: GameState) {
 }
 
 export function clearJam(s: GameState, o: Placed): string | null {
-  if (s.parts < 5) return 'Needs 5 parts';
-  s.parts -= 5;
+  if (s.parts < CLEAR_JAM_PARTS) return `Needs ${CLEAR_JAM_PARTS} parts`;
+  s.parts -= CLEAR_JAM_PARTS;
   o.jammed = false;
   return null;
 }

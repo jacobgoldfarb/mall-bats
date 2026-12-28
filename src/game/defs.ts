@@ -546,16 +546,21 @@ export const NOOKS: NookDef[] = [
 
 export interface UpgradeDef {
   name: string;
-  action: string;
   cash: number;
   parts: number;
   desc: string;
 }
 
+export const TOOL_SPEED_BONUS = 0.4;
+export const WIRE_SAVINGS = 0.3;
+export const SKIM_BONUS = 0.35;
+export const JAM_REDUCTION = 0.5;
+export const CLEAR_JAM_PARTS = 5;
+
 export const UPGRADES: Partial<Record<BuildId, UpgradeDef>> = {
-  workbench: { name: 'Power tools', action: 'Add power tools', cash: 40, parts: 35, desc: 'Tinkers faster.' },
-  splice: { name: 'Heavy-gauge wire', action: 'Rewire', cash: 25, parts: 25, desc: 'Draws less on the bill.' },
-  siphon: { name: 'Greased chute', action: 'Grease chute', cash: 50, parts: 35, desc: 'Skims more, jams less.' },
+  workbench: { name: 'Power tools', cash: 40, parts: 35, desc: `Tinkering speed +${TOOL_SPEED_BONUS * 100}%` },
+  splice: { name: 'Heavy-gauge wire', cash: 25, parts: 25, desc: `${WIRE_SAVINGS * 100}% less metered at this splice` },
+  siphon: { name: 'Greased chute', cash: 50, parts: 35, desc: `+${SKIM_BONUS * 100}% per skim · Jam risk −${JAM_REDUCTION * 100}%` },
 };
 
 export interface TenantDef {

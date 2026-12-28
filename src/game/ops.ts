@@ -89,8 +89,7 @@ export function transmit(s: GameState, channel: RadioChannel, text: string) {
 export function phone(s: GameState, from: string, text: string, focus?: GameState['log'][number]['focus']) {
   const id = log(s, text, 'phone', focus, from);
   const feedback = runtime(s);
-  // A visitor can text on the same morning tick as the tip. Keep the tip on the outer screen.
-  if (feedback.incomingTextId == null || feedback.incomingTextId !== s.score?.pageId) feedback.incomingTextId = id;
+  feedback.incomingTextId = id;
   if (!feedback.sfxQueue.includes('phone')) sfx(s, 'phone');
   return id;
 }

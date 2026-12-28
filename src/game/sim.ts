@@ -5,7 +5,7 @@ import { homeMinute } from './homeDetails';
 import { garyBreakfast } from './gary';
 import { checkCeiling } from './retail';
 import { trackSlush } from './slush';
-import { BUILD, LOT, NOOK_SMELL, TENANT_BY_ID } from './defs';
+import { BUILD, JAM_REDUCTION, LOT, NOOK_SMELL, SKIM_BONUS, TENANT_BY_ID, WIRE_SAVINGS } from './defs';
 import { agentNode, coolHeat, freeSpace, crewLeaves, crowdNow, idleBubble, noiseFromCrew, sendCrewHome, updateCrew } from './crew';
 import { collectRent, evict, isOwner } from './ending';
 import { SALVAGE_STOCK, closeStore, dailyCandidates, planDay, randomHourly, revealAuction, rollNightScore, runScript, salvaging,
@@ -273,8 +273,8 @@ function skimRackets(s: GameState) {
   for (const o of s.objects) {
     if (!isSkimming(s, o)) continue;
     const r = LAYOUT.rooms[LAYOUT.roomAt[idx(o.x, o.y)]];
-    earn(s, Math.round(rand(s).range(4, 9) * (r.traffic ?? 0.6) * crowd * (o.upgraded ? 1.35 : 1)));
-    if (rand(s).chance(o.upgraded ? JAM_CHANCE * 0.5 : JAM_CHANCE)) {
+    earn(s, Math.round(rand(s).range(4, 9) * (r.traffic ?? 0.6) * crowd * (o.upgraded ? 1 + SKIM_BONUS : 1)));
+    if (rand(s).chance(JAM_CHANCE * (o.upgraded ? 1 - JAM_REDUCTION : 1))) {
       o.jammed = true;
       log(s, `The Coin Siphon above ${r.name} jammed on a Canadian quarter.`, 'warn', { x: o.x, y: o.y, layer: 1 });
     }
@@ -300,13 +300,14 @@ function dripSabotage(s: GameState) {
   }
 }
 
+const meteredWatts = (o: Placed) => o.supplyLoad * (o.upgraded ? 1 - WIRE_SAVINGS : 1);
+
 function powerAccrual(s: GameState, dt: number) {
   if ((s.flags.blackoutUntil ?? 0) > s.time) return;
   for (const o of s.objects) {
     const def = BUILD[o.type];
     if (!def.supply || def.offGrid || !o.powered || o.tapRoom < 0) continue;
-    const mult = o.upgraded ? 0.7 : 1;
-    s.rooms[o.tapRoom].power += (o.supplyLoad * mult * dt) / 60 / 1000;
+    s.rooms[o.tapRoom].power += (meteredWatts(o) * dt) / 60 / 1000;
   }
 }
 
@@ -321,7 +322,7 @@ export function powerProjected(s: GameState, ri: number, objects = s.objects): n
   for (const o of objects) {
     const def = BUILD[o.type];
     if (!def.supply || def.offGrid || !o.powered || o.tapRoom !== ri) continue;
-    liveKw += (o.supplyLoad * (o.upgraded ? 0.7 : 1)) / 1000;
+    liveKw += meteredWatts(o) / 1000;
   }
   const dayFromMon = (weekday(dayOf(s.time)) + 6) % 7;
   const elapsed = (dayFromMon * 24 + (minuteOfDay(s.time) - 480) / 60 + 168) % 168;
@@ -329,9 +330,9 @@ export function powerProjected(s: GameState, ri: number, objects = s.objects): n
   return rs.power + liveKw * remaining;
 }
 
-export const powerProjectRatio = (s: GameState, ri: number): number => {
+export const powerProjectRatio = (s: GameState, ri: number, objects = s.objects): number => {
   const cap = powerCap(s, ri);
-  return cap > 0 ? powerProjected(s, ri) / cap : 0;
+  return cap > 0 ? powerProjected(s, ri, objects) / cap : 0;
 };
 
 export function biggestTap(s: GameState, ri: number) {

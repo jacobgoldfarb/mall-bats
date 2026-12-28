@@ -11,12 +11,13 @@ import { type CashJob, DUMPSTER, VENDING, RADIO_BONUS, PALLET_PARTS, STOCKROOM_G
 export { has, costumeOf, saleTerms, jobSkill, LOST_FOUND, charmValue } from './rules/rewards';
 import { inActiveInspection, activeDale, forecastInspection } from './inspect';
 import { finishNightOrder, orderDay, scheduledJob, setAssignment } from './orders';
-import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, isHomeJob, isTipJob, type JobId } from './defs';
+import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, TOOL_SPEED_BONUS, isHomeJob, isTipJob,
+  type JobId } from './defs';
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { nextCatch, recordRaid, PROBATION_HEAT, SPOTTED_HEAT } from './security';
 import { canAffordFood, spendFood, securityStress, remember, addMood, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
 import { worldCue, notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
-import type { Crew, GameState, Npc, Placed } from './state';
+import type { Crew, GameState, Npc, Pet, Placed } from './state';
 import { formatDeadline, dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
 import { agentNode, goTo, ACCESS_HOME, originalStoreOpen, besideTiles, blocksWalking, cameraWatching, getDerived, lineOfSight, mallWalkable,
   markDirty, nodeOf, roomTiles } from './world';
@@ -623,7 +624,7 @@ export function baseCycle(s: GameState, c: Crew, job: JobId): number {
       / (0.6 + stat(s, c, 'handy') * 0.2)
       / (has(c, 'gearhead') ? 1.5 : 1)
       / (getDerived(s).nookOf.get(c.useObj) === 'workshop' ? NOOK_TINKER_SPEED : 1)
-      / (station?.upgraded ? 1.4 : 1);
+      / (station?.upgraded ? 1 + TOOL_SPEED_BONUS : 1);
   }
   if (JOB[job].shift === 'night' && s.gary.recruited) len *= 0.85;
   if (c.wishDone) len *= 0.9;
@@ -815,7 +816,12 @@ function startLeisure(s: GameState, c: Crew) {
   setThought(c, idleThought(s, c));
 }
 
-export function crewThought(s: GameState, c: Crew) {
+export function crewThought(s: GameState, c: Crew | Pet) {
+  if (!('id' in c)) {
+    if (c.layer === 0) return 'Getting takeout';
+    if (c.napping) return 'Napping in a Pringles can';
+    return c.moving ? 'Scurrying around' : 'Sniffing the air';
+  }
   if (c.state !== 'leisure') return c.thought;
   const job = assignedJob(s, c);
   if (job !== 'rest' && jobUnavailable(s, c, job)) return c.thought;

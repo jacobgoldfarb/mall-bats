@@ -1460,9 +1460,10 @@ function newSystems() {
   check('a new Hot Tip buzzes the phone once without a banner',
     runtime(sc).incomingTextId === sc.score?.pageId && runtime(sc).sfxQueue.filter((sound) => sound === 'phone').length === 1
       && !runtime(sc).momentQueue.length);
-  phone(sc, 'Receiving', 'Same morning');
-  check('simultaneous texts share one vibration alert and keep the Hot Tip visible',
-    runtime(sc).incomingTextId === sc.score?.pageId && runtime(sc).sfxQueue.filter((sound) => sound === 'phone').length === 1);
+  const newest = phone(sc, 'Receiving', 'Same morning');
+  check('simultaneous texts share one vibration and preview the newest message',
+    runtime(sc).incomingTextId === newest && sc.pager?.at(-1)?.id === newest
+      && runtime(sc).sfxQueue.filter((sound) => sound === 'phone').length === 1);
   runtime(sc).incomingTextId = undefined;
   rollNightScore(sc);
   check('the same Hot Tip does not buzz again', runtime(sc).incomingTextId === undefined);

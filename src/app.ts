@@ -3,8 +3,9 @@ import { execute } from './game/commands';
 import { knockBlocked } from './game/npc';
 import { BUILD, type BuildCategory, type BuildId } from './game/defs';
 import type { Moment } from './game/ops';
-import type { Crew, GameState, Placed } from './game/state';
-import type { Overlay, Renderer, ViewState } from './render/renderer';
+import type { Crew, GameState, Pet, Placed } from './game/state';
+import { visibleBandit } from './game/bandit';
+import type { Overlay, Renderer, RosterId, ViewState } from './render/renderer';
 
 export type Screen = 'title' | 'game';
 
@@ -40,8 +41,8 @@ export interface AppState {
   phoneView: { id?: number } | null;
   objectiveOpen: boolean;
   report?: 'mood' | 'security' | 'stock' | 'levels';
-  crewExpanded: number | null;
-  follow: { crewId: number; mode: 'manual' | 'trip' } | null;
+  crewExpanded: RosterId | null;
+  follow: { target: RosterId; mode: 'manual' | 'trip' } | null;
   closeCall: number | null;
   manualSpeedInspectionId: number | null;
   slowUntil: number;
@@ -258,18 +259,25 @@ export function setXrayPeek(on: boolean) {
   }
 }
 
-export function followBat(c: Crew, mode: 'manual' | 'trip' = 'manual') {
+export const rosterId = (c: Crew | Pet): RosterId => 'id' in c ? c.id : 'bandit';
+
+export function rosterMember(s: GameState, id: RosterId) {
+  return id === 'bandit' ? visibleBandit(s) : s.crew.find((c) => c.id === id && c.state !== 'away');
+}
+
+export function followBat(c: Crew | Pet, mode: 'manual' | 'trip' = 'manual') {
   selectBuild(null);
   selectObject(null);
-  app.follow = { crewId: c.id, mode };
-  app.view.selectedCrew = c.id;
+  const target = rosterId(c);
+  app.follow = { target, mode };
+  app.view.selectedCrew = target;
   app.view.layer = c.layer;
   app.renderer?.centerOn(c.x, c.y);
   refresh();
 }
 
-export function toggleFollow(c: Crew) {
-  if (app.follow?.crewId !== c.id) return followBat(c);
+export function toggleFollow(c: Crew | Pet) {
+  if (app.follow?.target !== rosterId(c)) return followBat(c);
   app.follow = null;
   refresh();
 }
