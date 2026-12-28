@@ -10,7 +10,7 @@ import { type CashJob, DUMPSTER, VENDING, RADIO_BONUS, PALLET_PARTS, STOCKROOM_G
   rigSavings, radioParts, goodwill, scoreCash, has, costumeOf, saleTerms, jobSkill, LOST_FOUND } from './rules/rewards';
 export { has, costumeOf, saleTerms, jobSkill, LOST_FOUND, charmValue } from './rules/rewards';
 import { inActiveInspection, activeDale, forecastInspection } from './inspect';
-import { finishNightOrder, orderDay, scheduledJob, setAssignment } from './orders';
+import { finishNightOrder, hotTipTarget, orderDay, scheduledJob, setAssignment } from './orders';
 import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SPEED, TOOL_SPEED_BONUS, isHomeJob, isTipJob,
   type JobId } from './defs';
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
@@ -413,7 +413,10 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
   };
   switch (job) {
     case 'fountain': {
-      const raw = take('fountain', rollCash('fountain'));
+      const catchCash = rollCash('fountain');
+      const charity = hotTipTarget(s) === 'fountain';
+      const raw = take('fountain', charity ? Math.round(catchCash) : catchCash);
+      if (charity && !s.pools.fountain) s.score = null;
       const got = bank(raw);
       s.stats.fountainCash += got;
       const night = nightKey(s);

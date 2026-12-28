@@ -5,6 +5,7 @@ import { app, focusTile, refresh } from '../../app';
 import { audio } from '../../audio/audio';
 import { garyCanCover } from '../../game/inspect';
 import { activeReturnsPageId } from '../../game/jobs';
+import { hotTipTarget } from '../../game/orders';
 import { campaignDay, dayOf, formatClock, formatDate, formatDeadline } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs';
@@ -135,7 +136,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
           {page && (page === tip || returns) && (
             <button class="phone-action" onClick={() => {
               closePhone();
-              openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night', returns ? 'pallets' : undefined);
+              openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night', returns ? 'pallets' : hotTipTarget(s));
             }}>
               {page === tip && s.score?.id === 'zalez' ? 'Plan' : 'Assign'}
             </button>

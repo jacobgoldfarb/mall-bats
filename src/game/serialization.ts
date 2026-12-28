@@ -3,7 +3,7 @@ import { decodeChoice, encodeChoice } from './choices';
 import { SAVE_VERSION } from './create';
 import { runtime } from './engine/runtime';
 import { closeLadder, crewFull, repairRecruitNames } from './recruit';
-import { DECLINE_VISITOR_LABEL, refreshFoodChoice, restoreEventHistory, visitorBody } from './events';
+import { DECLINE_VISITOR_LABEL, poolCharityCash, refreshFoodChoice, restoreEventHistory, visitorBody } from './events';
 import { earn, log } from './ops';
 import { clearFriesAssignments, migrateAssignment } from './orders';
 import { checkWallToWall } from './rules/construction';
@@ -132,6 +132,7 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     if (!validRotation(o.rotation)) return null;
   }
   restoreEventHistory(s);
+  poolCharityCash(s);
   // Earlier saves only kept cash. Leave the bid absent until its first observation.
   if (!s.auctionHistory) {
     const balances = s.morningBalances ?? [];

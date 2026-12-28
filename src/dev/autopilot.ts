@@ -6,7 +6,7 @@ import { bedCapacity, HEAT_WANTED, jobBlocked, jobUnavailable, shiftNow } from '
 import { FOOD_CHOICES, recruitBlocked } from '../game/events';
 import { N, W, idx, inBounds } from '../game/layout';
 import { FOOD_PRICE, MEAL_HOURS, canAffordFood, mealNeed, stat } from '../game/needs';
-import { scheduledJob, type Shift } from '../game/orders';
+import { scheduledJob, hotTipTarget, type Shift } from '../game/orders';
 import { floorExposure } from '../game/rules/familiarity';
 import { nextCatch, nightRisk, watchedSpot } from '../game/security';
 import { canPlace } from '../game/world';
@@ -179,6 +179,7 @@ function pickJob(s: GameState, c: Crew, shift: Shift, outside: number): JobId {
       if (c.heat >= HEAT_WANTED && def.heatPerHour) continue;
       score -= 3 * floorExposure(c, job, dayOf(s.time)).tier;
     }
+    if (job === hotTipTarget(s) || job === 'doorbuster') score += 3;
     switch (job) {
       case 'samples':
       case 'dumpster':
@@ -192,10 +193,6 @@ function pickJob(s: GameState, c: Crew, shift: Shift, outside: number): JobId {
         break;
       case 'boundaries':
         score += s.mood < 40 || c.heat >= HEAT_WANTED ? 1 : -6;
-        break;
-      case 'score':
-      case 'doorbuster':
-        score += 3;
         break;
       case 'kiosk':
       case 'popup':

@@ -651,13 +651,13 @@ const SCORE_SPECS: ScoreSpec[] = [
     name: 'Charity Wishing Well',
     text: 'Lions Club had a fundraiser. you should see the bottom of the fountain.',
     desc: 'A Lions Club fundraiser filled the Center Court fountain with loonies.',
-    stat: 'handy',
+    stat: JOB.fountain.stat,
     roomId: 'court',
-    spot: { x: 22, y: 14 },
-    cash: [110, 190],
+    spot: LAYOUT.spots.fountain,
+    cash: [220, 380],
     goods: 0,
     parts: 0,
-    uses: 2,
+    uses: 1,
   },
   {
     id: 'unlocked',
@@ -750,6 +750,15 @@ export function restoreEventHistory(s: GameState) {
   }
 }
 
+// Older tips paid per haul. Move only unclaimed money into the shared fountain, once.
+export function poolCharityCash(s: GameState) {
+  const tip = s.score;
+  if (tip?.id !== 'charity' || !tip.cash) return;
+  s.pools.fountain += tip.cash * tip.usesLeft;
+  tip.cash = 0;
+  tip.usesLeft = 1;
+}
+
 export function rollNightScore(s: GameState) {
   const day = dayOf(s.time);
   if (s.score && day >= s.score.expiresDay) s.score = null;
@@ -785,6 +794,7 @@ export function rollNightScore(s: GameState) {
     needsRope: pick.needsRope,
   };
   s.score = score;
+  poolCharityCash(s);
   s.recentScoreIds = [pick.id, ...s.recentScoreIds].slice(0, RECENT_TIPS);
   s.flags.lastScoreDay = day;
   const ropeNote = pick.needsRope && pick.id !== 'zalez' && !s.gary.recruited ? ' we’ll need a Rope Drop inside.' : '';

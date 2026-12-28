@@ -3,8 +3,8 @@ import { jobArt } from './art';
 import { GUIDE_LEN, guideStep } from '../game/objectives';
 import { dayHeatLabel } from '../game/rules/familiarity';
 import { nightRisk, watchedSpot } from '../game/security';
-import { awayStatus, energyReading, heatReading } from './format';
-import { AwayBat, SecurityBadge } from './BatStatus';
+import { awayStatus, heatReading } from './format';
+import { AwayBat, BatMeters, SecurityBadge } from './BatStatus';
 import { useState } from 'preact/hooks';
 import { app, refresh, selectBuild } from '../app';
 import { audio } from '../audio/audio';
@@ -18,8 +18,8 @@ import { levelOf } from '../game/ops';
 import type { Crew, GameState } from '../game/state';
 import { crewSprite } from '../render/renderer';
 import { Icon, ShiftIcon, SkillIcon } from './icons';
-import { Bar, LockedLevel, Portrait, SkillRow } from './widgets';
-import { routine, scheduledJob, upcomingShift, type Shift } from '../game/orders';
+import { LockedLevel, Portrait, SkillRow } from './widgets';
+import { routine, scheduledJob, hotTipTarget, upcomingShift, type Shift } from '../game/orders';
 
 const RISK_TEXT: Record<JobDef['risk'], string> = { none: 'Safe', low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
 
@@ -81,8 +81,8 @@ function shiftJobs(s: GameState, shift: Shift): JobDef[] {
   return JOBS.filter((j) => j.id !== 'rest' && offered(s, shift, j.id));
 }
 
-function eventLabel(def: JobDef) {
-  if (isTipJob(def.id)) return 'Hot tip';
+function eventLabel(s: GameState, def: JobDef) {
+  if (def.id === hotTipTarget(s)) return 'Hot tip';
   if (def.id === 'doorbuster') return 'Black Friday';
   return null;
 }
@@ -95,12 +95,12 @@ export function JobsMenu({ s }: { s: GameState }) {
   const level = levelOf(s);
   const jobs = shiftJobs(s, shift);
   const unlocked = (j: JobDef) => level >= j.level || isTipJob(j.id);
-  const open = jobs.filter(unlocked).sort((a, b) => Number(!!eventLabel(b)) - Number(!!eventLabel(a)));
+  const open = jobs.filter(unlocked).sort((a, b) => Number(!!eventLabel(s, b)) - Number(!!eventLabel(s, a)));
   const paired = open.includes(JOB.zalez) && open.includes(JOB.breakers);
   const regular = paired ? open.filter((j) => j.id !== 'zalez' && j.id !== 'breakers') : open;
   const locked = jobs.filter((j) => !unlocked(j));
   const nextLevel = Math.min(...locked.map((j) => j.level));
-  const otherEvent = shiftJobs(s, shift === 'day' ? 'night' : 'day').find((j) => unlocked(j) && eventLabel(j));
+  const otherEvent = shiftJobs(s, shift === 'day' ? 'night' : 'day').find((j) => unlocked(j) && eventLabel(s, j));
   const close = () => ((app.menu = 'none'), (draggedCrew = null), refresh());
   return (
     <div class="modal-wrap" onClick={close}>
@@ -115,7 +115,7 @@ export function JobsMenu({ s }: { s: GameState }) {
                 <b>
                   {sh === 'day' ? 'Day shift' : 'Night shift'}
                   {shift !== sh && <kbd>Tab</kbd>}
-                  {shift !== sh && otherEvent && <span class="event-tag">{eventLabel(otherEvent)}</span>}
+                  {shift !== sh && otherEvent && <span class="event-tag">{eventLabel(s, otherEvent)}</span>}
                 </b>
                 <small>{shiftHours(s, sh)}</small>
               </button>
@@ -275,7 +275,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
                   {status ?? JOB[job].name}
                 </small>
                 <SkillRow s={s} crew={c} compact />
-                <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} title={energyReading(c)} />
+                <BatMeters c={c} />
               </div>
             </div>
           );
@@ -287,7 +287,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
 
 function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobDef; shift: Shift; paired?: boolean }) {
   const [over, setOver] = useState(false);
-  const { staff, cap, reserved, once, off, unavailable: reason } = staffing(s, selected, shift, def.id);
+  const { staff, cap, reserved, off, unavailable: reason } = staffing(s, selected, shift, def.id);
   const otherRole = def.id === 'zalez' ? 'breakers' : 'zalez';
   const partner = paired && selected && scheduledJob(s, selected, shift) === otherRole;
   const unavailable = reason ?? (partner ? 'Pick another Bat' : null);
@@ -297,9 +297,10 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
   const waiting = paired && blocked === LIVE_SENSORS && !!blackoutPlan(s)?.overlap;
   const assigned = !!selected && staff.includes(selected);
   const canAdd = !!selected && !assigned && !unavailable;
-  const score = isTipJob(def.id) ? s.score : null;
-  const event = eventLabel(def);
-  const { name: title, desc, stat: statKey } = score ?? def;
+  const score = def.id === hotTipTarget(s) ? s.score : null;
+  const event = eventLabel(s, def);
+  const { desc, stat: statKey } = score ?? def;
+  const title = def.id === 'score' && score ? score.name : def.name;
   const schedule = blocked || off;
   const prompt = paired && staff.length
     ? null
@@ -330,7 +331,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
       {event && !paired && (
         <div class="event-strip">
           <span class="event-tag">{event}</span>
-          {score ? jobLimitLabel(score.usesLeft, 'hauls', shift) : 'Until closing'}
+          {score ? def.id === 'fountain' ? score.name : jobLimitLabel(score.usesLeft, 'hauls', shift) : 'Until closing'}
         </div>
       )}
       <div class="jc-top">
@@ -381,7 +382,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
             onDragStart={(ev) => (ev.stopPropagation(), startDrag(ev, c))}
             onDragEnd={() => ((draggedCrew = null), refresh())}
             onClick={(ev) => (ev.stopPropagation(), cancelJobs(s, [c], shift))}
-            title={cancelLabel(c, once, shift)}
+            title={cancelLabel(c, def.id !== routine(c, shift), shift)}
           >
             <Portrait look={c.look} sprite={crewSprite(c)} size={22} />
             <span>{c.name}</span>

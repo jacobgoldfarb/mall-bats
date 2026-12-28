@@ -1834,7 +1834,7 @@ function charmTipChecks() {
 }
 
 function gameplayChecks() {
-  const s = game();
+  const s = game(3); // The Zellers trailer uses the generic two-haul order.
   const c = s.crew[0];
   check('closing opens the night board', upcomingShift(s) === 'night');
   s.time = (startDay(s) + 6) * 1440 + 6 * 60;

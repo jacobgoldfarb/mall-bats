@@ -17,6 +17,12 @@ export function nightOrderDay(s: GameState) {
   return minuteOfDay(s.time) < (hours ? nightEnd(hours.open) : 360) ? day - 1 : day;
 }
 
+export function hotTipTarget(s: GameState) {
+  if (!s.score || s.score.usesLeft <= 0) return;
+  if (s.score.id === 'charity') return 'fountain';
+  return s.score.id === 'zalez' ? 'zalez' : 'score';
+}
+
 export function orderDay(s: GameState, job: JobId) {
   const only = JOB[job].only;
   if (only) {
@@ -24,18 +30,14 @@ export function orderDay(s: GameState, job: JobId) {
     const [month, date] = md(day);
     return month === only[0] && date === only[1] && phaseAt(s.time) === 'open' ? day : null;
   }
-  if (isTipJob(job) && s.score && s.score.usesLeft > 0) {
-    // Charm uses its own work cycle and payout in place of the generic score.
-    const active = s.score.id === 'zalez' ? 'zalez' : 'score';
-    if (job === active) return s.score.expiresDay - 1;
-  }
+  if (isTipJob(job) && s.score && job === hotTipTarget(s)) return s.score.expiresDay - 1;
   if (job === 'breakers') return nightOrderDay(s);
   return null;
 }
 
 export function scheduledJob(s: GameState, c: Crew, shift: Shift): JobId {
   const order = shift === 'day' ? c.dayOrder : c.nightOrder;
-  if (shift === 'night' && order?.job === 'rest' && order.day === nightOrderDay(s)) return 'rest';
+  if (shift === 'night' && (order?.job === 'rest' || order?.job === 'fountain') && order.day === nightOrderDay(s)) return order.job;
   if (order && order.day === orderDay(s, order.job)) return order.job;
   return routine(c, shift);
 }
@@ -66,8 +68,21 @@ export function clearFriesAssignments(s: GameState) {
   for (const c of s.crew) if (c.nightJob === 'gary') c.nightJob = 'rest';
 }
 
-// Old saves had no underlying routine for one-off jobs.
 export function migrateAssignment(s: GameState, c: Crew) {
+  // Preserve tonight's old charity order without replacing tomorrow's routine.
+  if (s.score && hotTipTarget(s) === 'fountain') {
+    if (c.nightJob === 'score') {
+      c.nightJob = 'rest';
+      c.nightOrder = { job: 'fountain', day: s.score.expiresDay - 1 };
+    }
+    if (c.nightOrder?.job === 'score') c.nightOrder.job = 'fountain';
+    if (c.activeJob === 'score') {
+      c.activeJob = 'fountain';
+      if (c.state === 'working') c.thought = JOB.fountain.name;
+      if (c.state === 'toWork') c.thought = `Off to ${JOB.fountain.name}`;
+    }
+  }
+  // Old saves had no underlying routine for one-off jobs.
   for (const shift of ['day', 'night'] as const) {
     const job = routine(c, shift);
     if (!isTipJob(job) && job !== 'doorbuster' && job !== 'breakers') continue;

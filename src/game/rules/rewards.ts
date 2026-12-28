@@ -1,5 +1,6 @@
 import { LOT, COSTUMES, JOB, type JobId, type TraitId } from '../defs';
 import { stat, moodSalesMult } from '../needs';
+import { hotTipTarget } from '../orders';
 import { dayOf, md } from '../time';
 import { storefront } from '../storefronts';
 import type { GameState, Crew, NightScore } from '../state';
@@ -50,6 +51,7 @@ export const VENDING = { food: 2, cash: roll(3, 6) };
 export const RADIO_BONUS = { goods: 5, chance: 0.2 };
 export const PALLET_PARTS = roll(5, 10);
 export const ZELLERS_RETURN_PARTS = 50;
+const CHARITY_COIN_MULTIPLIER = 4;
 export const STOCKROOM_GOODS = 2;
 export const TINKER_PARTS = 2 * LOT;
 export const GARY_FOOD = 2;
@@ -71,8 +73,10 @@ export const scoreCash = (s: GameState, c: Crew, sc: NightScore) => sc.cash * (0
 export type CashJob = 'fountain' | 'arcade' | 'busk' | 'returns' | 'listings' | 'doorbuster' | 'zalez';
 export function cashTerms(s: GameState, c: Crew, job: CashJob, crowd: number, skill: ReturnType<typeof jobSkill>) {
   switch (job) {
-    case 'fountain':
-      return { base: 2.5 + stat(s, c, 'handy') * 1.2, low: 0.7, high: 1.3 };
+    case 'fountain': {
+      const coins = 2.5 + stat(s, c, 'handy') * 1.2;
+      return { base: hotTipTarget(s) === 'fountain' ? coins * CHARITY_COIN_MULTIPLIER : coins, low: 0.7, high: 1.3 };
+    }
     case 'arcade':
       return { base: 4 + stat(s, c, 'handy') * 2.2, low: 0.8, high: 1.2 };
     case 'busk':

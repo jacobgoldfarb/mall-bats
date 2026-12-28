@@ -3,8 +3,8 @@ import { probationUntil } from '../game/security';
 import type { Crew, GameState } from '../game/state';
 import { formatDeadline } from '../game/time';
 import { crewSprite } from '../render/renderer';
-import { awayStatus, heatReading, nightWarning } from './format';
-import { Portrait } from './widgets';
+import { awayStatus, energyReading, heatReading, nightWarning } from './format';
+import { Bar, Portrait } from './widgets';
 
 const signs = {
   escort: 'M1 1h8v3H7V3H3v10h4v-1h2v3H1zM5 7h6V4h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1V9H5z',
@@ -21,6 +21,17 @@ function StatusIcon({ kind }: { kind: keyof typeof signs }) {
 }
 
 type BatProps = { s: GameState; c: Crew; compact?: boolean };
+
+const heatColor = { clean: '#ded4cd', noticed: 'var(--gold)', wanted: '#ff7990' };
+
+export function BatMeters({ c }: { c: Crew }) {
+  return (
+    <div class="crew-bars">
+      <Bar value={c.energy} color={c.energy < 25 ? 'var(--red-hi)' : 'var(--teal-3)'} label="Energy" title={energyReading(c)} />
+      <Bar value={c.heat} color={heatColor[coverState(c)]} label="Heat" title={`Heat ${heatReading(c)}`} />
+    </div>
+  );
+}
 
 export function AwayBat({ s, c, compact }: BatProps) {
   const { label, icon, back, remaining, title } = awayStatus(s, c);

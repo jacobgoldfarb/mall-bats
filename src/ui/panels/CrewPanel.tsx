@@ -11,7 +11,7 @@ import { BUILD, MAX_BATS, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } f
 import { garyCanCover } from '../../game/inspect';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState, Pet } from '../../game/state';
-import { AwayBat, SecurityBadge } from '../BatStatus';
+import { AwayBat, BatMeters, SecurityBadge } from '../BatStatus';
 import { crewSprite } from '../../render/renderer';
 import { openJobs } from '../jobs';
 import { Bar, Portrait, SkillRow } from '../widgets';
@@ -132,11 +132,7 @@ function CrewCard({ s, bat }: { s: GameState; bat: Crew | Pet }) {
           <div class="crew-thought" title={`${where} · ${thought}`}>
             <span class={bat.layer === 0 ? 'in-mall' : ''}>{where}</span> · {thought}
           </div>
-          {c && (
-            <div class="crew-bars">
-              <Bar value={c.energy} color={c.energy < 25 ? '#ec5b3c' : '#5ccfc2'} label="ENERGY" title={energyReading(c)} />
-            </div>
-          )}
+          {c && <BatMeters c={c} />}
         </div>
         {c && c.detect > 0.05 && c.layer === 0
           ? (
@@ -188,12 +184,11 @@ function CrewBadges({ s, c }: { s: GameState; c: Crew }) {
 
 function CrewDetails({ s, c }: { s: GameState; c: Crew }) {
   const level = levelOf(s);
-  const cover = coverState(c);
   return (
     <>
-      <div class="cover-bar">
-        <Bar value={c.heat} color={cover === 'wanted' ? '#ff2d55' : '#ffb000'} label="HEAT" />
-        <small>{heatReading(c)}</small>
+      <div class="crew-readings">
+        <span>{energyReading(c)}</span>
+        <span class={coverState(c) === 'wanted' ? 'warn' : ''}>Heat {heatReading(c)}</span>
       </div>
       <SkillRow s={s} crew={c} />
       {(c.traits.length > 0 || c.costume) && (

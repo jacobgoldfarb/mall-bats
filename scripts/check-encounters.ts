@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { newGame } from '../src/game/create';
 import { loadGame, saveGame } from '../src/platform/saves';
-import { execute } from '../src/game/commands';
+import { execute, offered, staffing } from '../src/game/commands';
+import { scheduledJob, hotTipTarget } from '../src/game/orders';
 import { dailyCandidates, offerCandidate, recruitBlocked, runScript, planDay, randomHourly, rollNightScore } from '../src/game/events';
 import { activeReturnsPageId, jobEstimate } from '../src/game/jobs';
 import { JOB, levelInfo, MAX_BATS } from '../src/game/defs';
 import { updateClerk } from '../src/game/retail';
-import { deserializeGame, serializeGame } from '../src/game/serialization';
+import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
 import type { GameState } from '../src/game/state';
 import { dayOf, MALL_SANTA } from '../src/game/time';
 import { jobBlocked, planJob, updateCrew } from '../src/game/crew';
@@ -330,6 +331,72 @@ function tipRotation() {
   assert.equal(short.score?.id, 'docktruck');
 }
 
+function charityFountain() {
+  const s = newGame({ name: 'Ada' }, 'normal', 1);
+  s.modals = [];
+  s.time = 20 * 1440 + 360;
+  s.totalEarned = levelInfo(s, 10).earned;
+  s.level = 10;
+  const bat = s.crew[0];
+  const assign = (crewId: number) => execute(s, { type: 'assignJob', crewId, shift: 'night', job: 'fountain' });
+  assert.equal(assign(bat.id), null);
+  const normal = jobEstimate(s, bat, 'fountain');
+  const before = s.pools.fountain;
+  rollNightScore(s);
+  assert.equal(s.score?.id, 'charity');
+  assert.equal(hotTipTarget(s), 'fountain');
+  assert(!offered(s, 'night', 'score'));
+  assert.equal(execute(s, { type: 'assignJob', crewId: bat.id, shift: 'night', job: 'score' }), 'Unavailable');
+  assert(s.pools.fountain > before);
+  const boosted = jobEstimate(s, bat, 'fountain');
+  assert.equal(boosted.limit, '$' + s.pools.fountain + ' left tonight');
+  assert.deepEqual(boosted.stat, normal.stat);
+  assert.notEqual(boosted.yields, normal.yields);
+  assert.equal(assign(addCrew(s, makeCandidate(s)).id), null);
+  assert.equal(assign(addCrew(s, makeCandidate(s)).id), 'Full');
+  assert.equal(staffing(s, bat, 'night', 'fountain').once, false);
+
+  s.time = 21 * 1440 + 30;
+  Object.assign(bat, { layer: 0, state: 'working', activeJob: 'fountain', workTimer: 0 });
+  const ordinary = forkGame(s);
+  ordinary.score = null;
+  const pool = s.pools.fountain;
+  const cash = s.cash;
+  updateCrew(ordinary, ordinary.crew[0], 0.5);
+  updateCrew(s, bat, 0.5);
+  const caught = Math.round((pool - ordinary.pools.fountain) * 4);
+  assert.equal(s.cash - cash, caught);
+  assert.equal(s.stats.fountainCash, caught);
+  assert.equal(s.pools.fountain, pool - caught);
+  assert.equal(s.raids?.fountain?.last, 20);
+  const loaded = deserializeGame(serializeGame(s))!;
+  assert.equal(loaded.pools.fountain, s.pools.fountain);
+  assert.equal(hotTipTarget(loaded), 'fountain');
+  loaded.pools.fountain = 1;
+  loaded.crew[0].workTimer = 0;
+  updateCrew(loaded, loaded.crew[0], 0.5);
+  assert.equal(loaded.cash, s.cash + 1);
+  assert.equal(loaded.score, null);
+  assert.equal(loaded.crew[0].nightJob, 'fountain');
+  assert.equal(jobBlocked(loaded, loaded.crew[0], 'fountain'), 'Picked clean');
+  assert.equal(jobEstimate(loaded, loaded.crew[0], 'fountain').yields, normal.yields);
+
+  // A save halfway through the former two-haul tip has one unclaimed payout.
+  s.pools.fountain = 10;
+  Object.assign(s.score!, { cash: 150, usesLeft: 1 });
+  Object.assign(bat, { nightJob: 'arcade', nightOrder: { day: 20, job: 'score' }, activeJob: 'score' });
+  const old = deserializeGame(serializeGame(s))!;
+  assert.equal(old.pools.fountain, 160);
+  assert.equal(old.crew[0].activeJob, 'fountain');
+  assert.equal(scheduledJob(old, old.crew[0], 'night'), 'fountain');
+  old.lastDay = 20;
+  old.time = 21 * 1440 + 359.5;
+  tick(old, 0.5);
+  assert.equal(old.score, null);
+  assert.equal(scheduledJob(old, old.crew[0], 'night'), 'arcade');
+  assert.equal(scheduledJob(old, old.crew[1], 'night'), 'fountain');
+}
+
 function dockReturns() {
   const s = game();
   s.time = 22 * 1440 + 20 * 60;
@@ -580,6 +647,7 @@ export function checkEncounters() {
   fullHouse();
   nightClosures();
   tipRotation();
+  charityFountain();
   dockReturns();
   foodCosts();
   eventChoices();

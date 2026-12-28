@@ -1,6 +1,7 @@
 import { isInspecting, signCovers } from './inspections/types';
 import { shortestPath } from './engine/navigation';
 import { runtime } from './engine/runtime';
+import { hotTipTarget } from './orders';
 import { BUILD, NOOKS, NOOK_RADIUS, type Rotation, type BuildId, type NookDef, type NookId } from './defs';
 import { C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds } from './layout';
 import type { GameState, Mover, Placed } from './state';
@@ -424,7 +425,7 @@ function gatePass(ctx: PathCtx, ax: number, ay: number, bx: number, by: number, 
   if (access.keys) return true;
   const popup = ctx.s.business.popupRoom;
   if (popup >= 0 && access.ceiling && (LAYOUT.roomAt[idx(ax, ay)] === popup || LAYOUT.roomAt[idx(bx, by)] === popup)) return true;
-  if (access.ceiling && ctx.s.score && !ctx.s.score.needsRope && ctx.s.score.usesLeft > 0) {
+  if (access.ceiling && ctx.s.score && !ctx.s.score.needsRope && hotTipTarget(ctx.s) === 'score') {
     const sr = ctx.s.score.room;
     if (LAYOUT.roomAt[idx(ax, ay)] === sr || LAYOUT.roomAt[idx(bx, by)] === sr) return true;
   }
