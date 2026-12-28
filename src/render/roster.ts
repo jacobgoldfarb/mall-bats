@@ -4,6 +4,7 @@ export interface NameTag {
   x: number;
   y: number;
   width: number;
+  bed?: { top: number; bottom: number; width: number };
 }
 
 export const TAG_HEIGHT = 12;
@@ -14,13 +15,18 @@ export function placeNameTags(tags: NameTag[]) {
   const visible: NameTag[] = [];
   const gap = 2;
   const row = TAG_HEIGHT + gap;
+  const beds = tags.flatMap(({ x, bed }) => bed ? [{ x, ...bed }] : []);
   tags.sort((a, b) => Number(b.selected) - Number(a.selected) || a.y - b.y);
   for (const tag of tags) {
-    for (let y = tag.y; y <= tag.y + row; y++) {
-      if (visible.some((other) => Math.abs(y - other.y) < row && Math.abs(tag.x - other.x) < (tag.width + other.width) / 2 + gap)) continue;
-      visible.push({ ...tag, y });
-      break;
-    }
+    // A label below a bed can land on the pillow in the next row.
+    const free = (y: number) =>
+      !visible.some((other) => Math.abs(y - other.y) < row && Math.abs(tag.x - other.x) < (tag.width + other.width) / 2 + gap)
+      && !beds.some((bed) => y < bed.bottom && y + TAG_HEIGHT > bed.top && Math.abs(tag.x - bed.x) < (tag.width + bed.width) / 2);
+    let y = tag.y;
+    while (y <= tag.y + row && !free(y)) y++;
+    if (y <= tag.y + row) visible.push({ ...tag, y });
+    else if (tag.bed && free(tag.bed.top - row)) visible.push({ ...tag, y: tag.bed.top - row });
+    else if (tag.selected) visible.push(tag);
   }
   return visible;
 }

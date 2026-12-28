@@ -1,5 +1,6 @@
 import { execute } from '../../game/commands';
-import { useLayoutEffect } from 'preact/hooks';
+import type { GuideTarget } from '../opening';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { app, buildLayer, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
@@ -26,7 +27,8 @@ const CATS: { id: BuildCategory | 'sets'; label: string; short: string }[] = [
   { id: 'sets', label: 'Furniture sets', short: 'Sets' },
 ];
 
-export function BuildPanel({ s }: { s: GameState }) {
+export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget }) {
+  const [showLocked, setShowLocked] = useState(false);
   const level = levelOf(s);
   useLayoutEffect(() => {
     if (app.view.build) document.querySelector('.buildpanel .item.on')?.scrollIntoView({ block: 'nearest' });
@@ -34,13 +36,14 @@ export function BuildPanel({ s }: { s: GameState }) {
   if (!app.buildOpen) {
     return (
       <div class="buildpanel panel collapsed">
-        <button class="btn" onClick={() => ((app.buildOpen = true), refresh())} title="Open build menu (B)">
+        <button class="btn" data-guide={target === 'build'} onClick={() => ((app.buildOpen = true), refresh())} title="Open build menu (B)">
           <Icon name="structure" size={16} /> Build<kbd>B</kbd>
         </button>
       </div>
     );
   }
   const items = BUILDS.filter((b) => b.category === app.buildCategory && inBuildCatalogue(s, b));
+  const lockedCount = items.filter((b) => level < b.level).length;
   return (
     <div class="buildpanel panel">
       <div class="panel-head">
@@ -63,7 +66,8 @@ export function BuildPanel({ s }: { s: GameState }) {
       </div>
       <div class="cats">
         {CATS.map((c) => (
-          <button aria-pressed={app.buildCategory === c.id} class={`cat ${app.buildCategory === c.id ? 'on' : ''}`}
+          <button data-guide={target === c.id} aria-pressed={app.buildCategory === c.id}
+            class={`cat ${app.buildCategory === c.id ? 'on' : ''}`}
             onClick={() => ((app.buildCategory = c.id), audio.play('click'), refresh())} title={c.label}
           >
             <Icon name={c.id} />
@@ -78,6 +82,7 @@ export function BuildPanel({ s }: { s: GameState }) {
             {app.buildCategory === 'food' && <FoodCourtRun s={s} />}
             {items.map((b) => {
               const locked = level < b.level;
+              if (locked && !showLocked) return null;
               const on = app.view.build === b.id;
               const moving = on && app.view.moving !== null;
               const owned = b.unique && s.objects.some((o) => o.type === b.id);
@@ -87,6 +92,7 @@ export function BuildPanel({ s }: { s: GameState }) {
               return (
                 <button
                   key={b.id}
+                  data-guide={target === b.id}
                   class={`item ${on ? 'on' : ''} ${locked ? 'locked' : ''} ${missing ? 'underfunded' : ''}`}
                   disabled={locked || (owned && !on)}
                   aria-pressed={on}
@@ -125,6 +131,11 @@ export function BuildPanel({ s }: { s: GameState }) {
             {app.buildCategory === 'work' && <BusinessCards s={s} />}
           </div>
         )}
+      {lockedCount > 0 && (
+        <button class="locked-toggle" aria-expanded={showLocked} onClick={() => setShowLocked(!showLocked)}>
+          {showLocked ? 'Hide locked ▴' : `${lockedCount} locked ▾`}
+        </button>
+      )}
       {app.view.build && <div class="flavor">"{BUILD[app.view.build].flavor}"</div>}
     </div>
   );

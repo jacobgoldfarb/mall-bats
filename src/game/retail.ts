@@ -1,3 +1,4 @@
+import { counterTalk } from './dialogue';
 import { countingStock, fountainDrained } from './rules/nightClosures';
 import { agentNode, goTo, moveAgent } from './crew';
 import { LAYOUT, W, idx } from './layout';
@@ -155,7 +156,7 @@ export function updateClerk(s: GameState, n: Npc, dt: number, phase: Phase) {
   if (n.state === 'checkingCeiling') {
     if (!moveAgent(n, n.speed, dt)) return;
     n.moving = false;
-    if (n.timer === 8) n.bubble = { text: 'Right above here.', until: s.time + n.timer, tone: 'info' };
+    if (n.timer === 8) n.bubble = { text: 'Right above here.', until: s.time + n.timer, tone: 'info', overheard: job.room };
     n.timer -= dt;
     n.facing = n.timer > 4 ? 0 : Math.PI;
     if (n.timer <= 0) {
@@ -305,14 +306,16 @@ export function startVisit(s: GameState, shopper: Npc) {
   face(clerk, tile);
   face(shopper, job.post);
   const lines = (!s.rooms[job.room].tenant && exchanges[LAYOUT.rooms[job.room].id]) || standard;
-  const [ask, reply] = lines[Math.floor(hash2(shopper.id, job.room, s.seed) * lines.length)];
+  const exchange = counterTalk(s.rooms[job.room], shopper, s.seed);
+  const overheard = exchange ? job.room : undefined;
+  const [ask, reply] = exchange ?? lines[Math.floor(hash2(shopper.id, job.room, s.seed) * lines.length)];
   clerk.state = 'serving';
   clerk.timer = 18;
   const speaking = roomToTalk(s, shopper);
-  if (speaking) clerk.bubble = { text: ask, until: s.time + 8 };
+  if (speaking) clerk.bubble = { text: ask, until: s.time + 8, overheard };
   shopper.state = 'buying';
   shopper.timer = 18;
-  shopper.purchase = { room: job.room, reply: speaking ? reply : '' };
+  shopper.purchase = { room: job.room, reply: speaking ? reply : '', overheard };
   return true;
 }
 
@@ -349,10 +352,10 @@ export function sitDown(s: GameState, n: Npc) {
 
 // Returns true when the shopper is ready for their next destination.
 export function finishSale(s: GameState, n: Npc, dt: number) {
-  const { room, reply } = n.purchase!;
+  const { room, reply, overheard } = n.purchase!;
   n.timer -= dt;
   if (reply && n.timer < 10 && n.timer + dt >= 10 && (n.bubble?.until ?? 0) <= s.time) {
-    n.bubble = { text: reply, until: s.time + 8 };
+    n.bubble = { text: reply, until: s.time + 8, overheard };
   }
   if (n.timer > 0) return false;
   n.purchase = undefined;

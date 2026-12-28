@@ -4,7 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import soundCredits from '../audio/credits.txt?raw';
 import { app, HUD_SIZE, refresh, resetView, subscribe, toast } from '../app';
 import { audio } from '../audio/audio';
-import { newGame } from '../game/create';
+import { newGame, openingTime } from '../game/create';
+import { startDay } from '../game/time';
+import { guideStep } from '../game/objectives';
+import { openingPrompt } from './opening';
 import { analytics } from '../platform/analytics';
 import { saveOnExit, firstEmptySlot, latestSlot, listSlots, loadGame, saveGame, replaceSave, slotContents,
   trackSave } from '../platform/saves';
@@ -39,10 +42,12 @@ export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' 
   app.toasts = [];
   app.screen = 'game';
   app.menu = 'none';
-  app.paused = false;
+  const guiding = !!guideStep(s);
+  app.paused = source === 'new' || (guiding && s.time === openingTime(startDay(s)));
+  app.buildOpen = !guiding;
   app.speed = 1;
   app.view.selectedCrew = s.crew[0]?.id ?? null;
-  app.crewExpanded = s.crew[0]?.id ?? null;
+  app.crewExpanded = guiding ? null : app.view.selectedCrew;
   app.renderer!.cam.zoom = pixelZoom(1.25, app.renderer!.dpr);
   app.renderer!.centerOn(LAYOUT.hatch.x + 4, LAYOUT.hatch.y + 3);
   analytics?.start(s, source);
@@ -77,31 +82,33 @@ export function App() {
 
   if (app.screen === 'title') return <Title />;
   const s = app.state!;
+  const prompt = openingPrompt(s, app);
+  const target = prompt?.target ?? null;
   return (
     <>
       <div class="hud" hidden={app.view.hideUI && app.menu === 'none' && !s.modals.length && !s.over} style={{ zoom: app.hudSize / 100 }}
         inert={app.menu !== 'none' || !!s.over || s.modals.length > 0}
       >
-        <TopBar s={s} />
+        <TopBar s={s} target={target} />
         <div class="center-stack">
           {app.advancing && (
             <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>
               32× · Stop<kbd>Space</kbd>
             </button>
           )}
-          {app.selectedObj === 'stash' ? <StashCard /> : <ObjectiveCard s={s} />}
+          {app.selectedObj === 'stash' ? <StashCard /> : <ObjectiveCard s={s} prompt={prompt} />}
           <MallNotices s={s} />
           <NightWatch s={s} />
-          {app.paused && !s.modals.length && app.menu === 'none' && (
+          {!prompt && app.paused && !s.modals.length && app.menu === 'none' && (
             <div class="paused-banner">
               PAUSED<kbd>Space</kbd>
             </div>
           )}
         </div>
-        <BuildPanel s={s} />
-        <CrewPanel s={s} />
+        <BuildPanel s={s} target={target} />
+        <CrewPanel s={s} target={target} />
         <LogPanel s={s} />
-        <BottomBar s={s} />
+        <BottomBar s={s} target={target} />
         <SelectedObject s={s} />
         {!app.view.dragStart && app.menu === 'none' && !s.modals.length && <Tooltip s={s} />}
         <Toasts />

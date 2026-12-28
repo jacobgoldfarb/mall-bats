@@ -1,20 +1,27 @@
-import { propSprite } from './sprites';
+import { drawPixelPatch, propSprite } from './sprites';
 import { deskBreak, type Activity, type Keepsake } from '../game/downtime';
-import type { GameState, Npc } from '../game/state';
+import type { GameState, Npc, Placed } from '../game/state';
 import { type Ctx, ellipse } from './draw';
 import { isoX, isoY } from './iso';
 
 type Item = NonNullable<Activity['item']>;
 
-export function besideBed(ctx: Ctx, item: Keepsake, px: number, py: number, side: number) {
+export function besideBed(ctx: Ctx, item: Keepsake, bed: Placed, side: number) {
   const sprite = propSprite('fixture.' + item);
   if (!sprite) return;
-  ctx.save();
-  ctx.translate(Math.round(px) + side * 14, Math.round(py) + 3);
-  const w = sprite.w;
-  ellipse(ctx, 0, 0, w * 0.65, 2.5, '#1c16306b');
-  ctx.drawImage(sprite.img, -Math.floor(w / 2), 1 - sprite.h);
-  ctx.restore();
+  const x = isoX(bed.x + 0.5, bed.y + 0.5) + side * (bed.type === 'hammock' ? 10 : 15);
+  const y = isoY(bed.x + 0.5, bed.y + 0.5) + 12;
+  drawPixelPatch(ctx, x, y, 16, (local) => {
+    const { w, h, img } = sprite;
+    ellipse(local, 0, 1, w * 0.55, 2, '#1c16306b');
+    if (item === 'coffee' || item === 'board') {
+      local.drawImage(img, -Math.floor(w / 2), 1 - h);
+      return;
+    }
+    // Lay the handheld sprite flat on the deck.
+    local.transform(0.5, 0.25, -0.5, 0.25, 0, 0);
+    local.drawImage(img, -Math.floor(w / 2), -Math.floor(h / 2));
+  });
 }
 
 export function hold(ctx: Ctx, item: Item, px: number, py: number, facing: number, t: number, deal?: number) {

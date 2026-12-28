@@ -1,5 +1,6 @@
 import { execute, staffing, offered } from '../game/commands';
 import { jobArt } from './art';
+import { guideShift } from './opening';
 import { GUIDE_LEN, guideStep } from '../game/objectives';
 import { dayHeatLabel } from '../game/rules/familiarity';
 import { nightRisk, watchedSpot } from '../game/security';
@@ -65,9 +66,11 @@ function cancelLabel(c: Crew, once: boolean, shift: Shift) {
 export function openJobs(crewId: typeof app.view.selectedCrew, shift?: Shift, scrollToJob?: JobId) {
   if (app.view.build || app.view.knock || app.view.demolish) selectBuild(null);
   draggedCrew = null;
-  app.jobsCrew = crewId === 'bandit' ? null : crewId;
-  const step = guideStep(app.state!)?.id;
-  app.jobsShift = shift ?? (step === 'day' || step === 'night' ? step : app.jobsShift) ?? upcomingShift(app.state!);
+  const s = app.state!;
+  const solo = s.crew.length === 1 && s.crew[0].state !== 'away' ? s.crew[0].id : null;
+  app.jobsCrew = crewId === 'bandit' ? null : crewId ?? solo;
+  const guided = app.view.objectiveOpen ? guideShift(s, guideStep(s)) : null;
+  app.jobsShift = shift ?? guided ?? app.jobsShift ?? upcomingShift(s);
   app.menu = 'jobs';
   refresh();
   if (scrollToJob) {
@@ -91,7 +94,9 @@ export function JobsMenu({ s }: { s: GameState }) {
   const crew = s.crew.filter((c) => c.state !== 'away');
   const selected = crew.find((c) => c.id === (draggedCrew ?? app.jobsCrew)) ?? null;
   const shift = app.jobsShift!;
-  const step = guideStep(s);
+  const step = app.view.objectiveOpen ? guideStep(s) : null;
+  const guided = guideShift(s, step);
+  const suggested = guided === shift ? shift === 'night' ? 'fountain' : 'busk' : null;
   const level = levelOf(s);
   const jobs = shiftJobs(s, shift);
   const unlocked = (j: JobDef) => level >= j.level || isTipJob(j.id);
@@ -104,13 +109,15 @@ export function JobsMenu({ s }: { s: GameState }) {
   const close = () => ((app.menu = 'none'), (draggedCrew = null), refresh());
   return (
     <div class="modal-wrap" onClick={close}>
-      <div class={`modal panel jobs-menu shift-${shift}`} onClick={(e) => e.stopPropagation()}>
+      <div class={`modal panel jobs-menu shift-${shift} ${open.length === 2 && !paired ? 'two-jobs' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div class="jobs-title">
           <h2>Job Board</h2>
           <div class="shift-tabs" title="Switch shift (Tab)">
             {(['day', 'night'] as const).map((sh) => (
-              <button aria-pressed={shift === sh} class={`shift-tab ${sh} ${shift === sh ? 'on' : ''}`}
-                onClick={() => ((app.jobsShift = sh), audio.play('click'), refresh())}
+              <button data-guide={guided === sh && shift !== sh} aria-pressed={shift === sh}
+                class={`shift-tab ${sh} ${shift === sh ? 'on' : ''}`} onClick={() => ((app.jobsShift = sh), audio.play('click'), refresh())}
               >
                 <b>
                   {sh === 'day' ? 'Day shift' : 'Night shift'}
@@ -123,20 +130,22 @@ export function JobsMenu({ s }: { s: GameState }) {
           </div>
           {shift === 'day' && (s.flags.crackdownUntil ?? 0) > s.time
             && <span class="event-tag">Double Heat · {Math.ceil(((s.flags.crackdownUntil ?? 0) - s.time) / 60)}h left</span>}
-          <button class="btn small ghost" onClick={close}>
+          <button class="btn small ghost" data-guide={step?.id === 'pay' && !guided} onClick={close}>
             Done<kbd>J</kbd>
           </button>
         </div>
-        {(step?.id === 'day' || step?.id === 'night') && (
+        {step && guided && (
           <div class="job-guide">
             <b>TO-DO · {step.number}/{GUIDE_LEN}</b> {step.text}
-            {shift !== step.id && <kbd>Tab</kbd>}
+            {shift !== guided && <kbd>Tab</kbd>}
           </div>
         )}
         <CrewTray s={s} crew={crew} selected={selected} shift={shift} />
         <div class="staff-grid" key={shift}>
           {paired && <CharmPlan s={s} crew={crew} selected={selected} />}
-          {regular.map((def) => <StaffCard key={def.id} s={s} def={def} crew={crew} selected={selected} shift={shift} />)}
+          {regular.map((def) => (
+            <StaffCard key={def.id} s={s} def={def} suggested={suggested === def.id} crew={crew} selected={selected} shift={shift} />
+          ))}
           {locked.filter((j) => j.level === nextLevel).map((j) => (
             <div key={j.id} class="staff-card next-job" title={j.desc}>
               <b>{j.name}{j.shift === 'both' && <ShiftIcon shift={j.shift} />}</b>
@@ -145,14 +154,17 @@ export function JobsMenu({ s }: { s: GameState }) {
           ))}
         </div>
         {locked.some((j) => j.level > nextLevel) && (
-          <div class="locked-row">
-            {locked.filter((j) => j.level > nextLevel).map((def) => (
-              <span title={def.desc}>
-                {def.name}
-                {def.shift === 'both' && <ShiftIcon shift={def.shift} />} <i>· LV {def.level}</i>
-              </span>
-            ))}
-          </div>
+          <details class="later-jobs" key={`later-${shift}`}>
+            <summary>More jobs</summary>
+            <div class="locked-row">
+              {locked.filter((j) => j.level > nextLevel).map((def) => (
+                <span title={def.desc}>
+                  {def.name}
+                  {def.shift === 'both' && <ShiftIcon shift={def.shift} />} <i>· LV {def.level}</i>
+                </span>
+              ))}
+            </div>
+          </details>
         )}
       </div>
     </div>
@@ -285,7 +297,9 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
   );
 }
 
-function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobDef; shift: Shift; paired?: boolean }) {
+function StaffCard(
+  { s, def, crew, selected, shift, paired, suggested }: Team & { def: JobDef; shift: Shift; paired?: boolean; suggested?: boolean },
+) {
   const [over, setOver] = useState(false);
   const { staff, cap, reserved, off, unavailable: reason } = staffing(s, selected, shift, def.id);
   const otherRole = def.id === 'zalez' ? 'breakers' : 'zalez';
@@ -310,6 +324,7 @@ function StaffCard({ s, def, crew, selected, shift, paired }: Team & { def: JobD
   return (
     <div
       data-job={def.id}
+      data-guide={suggested && canAdd && !schedule}
       class={`staff-card ${risk ? `risk-${risk}` : ''} ${event || paired ? 'event-job' : ''} ${art ? 'has-art' : ''} ${
         over && draggedCrew !== null && canAdd ? 'over' : ''
       } ${canAdd ? 'can-add' : unavailable && !assigned ? 'closed' : ''} ${assigned ? 'has-pick' : ''}`}

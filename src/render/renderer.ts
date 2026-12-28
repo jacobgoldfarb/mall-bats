@@ -1,3 +1,5 @@
+import { homeLine, overheardRoom, type SpokenLine } from '../game/dialogue';
+import { SpeechTrack, type Speech } from './speech';
 import { clearanceSign } from '../game/lastShift';
 import { WorldFeedback } from './feedback';
 import { placeNameTags, TAG_HEIGHT, type NameTag } from './roster';
@@ -34,17 +36,17 @@ import { zellersStock, type Stock } from './departments';
 import { popupDisplay, popupGarland, popupPalette, popupRug, popupSign, type PopupPalette } from './popup';
 import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails, palmLights, tableMeals, treeLights,
   tvScreens } from './ambience';
-import { previewDrag, previewPlacement } from './placement';
+import { openingDeck, suggestDeck, previewDrag, previewPlacement } from './placement';
 import { drawDolly, haulPose } from './haul';
 import { drawHeatMap } from './heat';
 import type { Crew, GameState, Inspection, Npc, Pet, Placed } from '../game/state';
 import { dayOf, minuteOfDay, phaseAt } from '../game/time';
 import { type InspectionForecast, SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
 import { CAMERA_FOV, CAMERA_RANGE, cameraAngle, getDerived, previewPower, sightPolygon } from '../game/world';
-import { popupName } from '../game/storefronts';
+import { popupName, roomLabel } from '../game/storefronts';
 import { noiseCoverFactor, powerProjectRatio, presence } from '../game/sim';
-import { BODY_FONT, DISPLAY_FONT, bubble, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect, type Ctx,
-  type WorkMotion } from './draw';
+import { BODY_FONT, DISPLAY_FONT, bubble, drawSpeech, box, departmentSign, diamondPath, drawPerson, drawPet, faceQuad, isoText, roundRect,
+  type Ctx, type WorkMotion } from './draw';
 import { TH, TW, MIN_ZOOM, MAX_ZOOM, isoX, isoY, mix, pixelZoom, screenToWorld, shade, type Camera } from './iso';
 import { drawBuildable, drawFixture, dryFountain, drawFloorSleeper, sleeperSprite } from './objects';
 import { drawPropSprite, propSprite, screenDirection, texture, type Texture } from './sprites';
@@ -54,6 +56,7 @@ export type RosterId = number | 'bandit';
 
 export interface ViewState {
   hideUI?: boolean;
+  objectiveOpen?: boolean;
   inspectionId?: number;
   layer: 0 | 1;
   overlay: Overlay;
@@ -617,6 +620,10 @@ export class Renderer {
   }
 
   private motion = new Motion();
+  private voices = new WeakMap<GameState, {
+    crew: SpeechTrack<SpokenLine>;
+    below: SpeechTrack<NonNullable<Npc['bubble']>>;
+  }>();
 
   draw(s: GameState, v: ViewState, t: number, running = false, effects = true) {
     this.motion.running = running;
@@ -691,7 +698,7 @@ export class Renderer {
       this.drawCameras(s, t, !blackout);
       if (!v.hideUI) {
         this.drawMallOverlays(s, t);
-        this.drawAgentHud(s, v, 0);
+        this.drawAgentHud(s, v, 0, t * 33);
       }
     } else {
       this.drawCeiling(s, v, t, sky, !blackout && !activeDale(s)?.lightsOut);
@@ -1010,18 +1017,13 @@ export class Renderer {
     if (haul) drawDolly(ctx, haul, t);
     const px = isoX(pos.x, pos.y);
     const py = isoY(pos.x, pos.y);
-    ctx.strokeStyle = c.state === 'fleeing' ? '#ff2d55' : '#2ad4c8';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.ellipse(px, py, 9, 4.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
     const sleeping = c.state === 'sleeping' && c.layer === 1;
     if (sleeping) {
       const bed = s.objects.find((o) => atBed(o, c));
       const sleepers = bed ? sleepersIn(s, bed) : [];
       const side = sleepers[0]?.id === c.id ? 1 : -1;
       if (bed && onDeck(bed, stashed)) {
-        besideBed(ctx, pastime(c).item, px, py, side);
+        besideBed(ctx, pastime(c).item, bed, side);
         if (sleeperSprite(bed.type, sleepers.length)) return;
       } else {
         // Bunk mates share one tile even after the bed leaves on the dolly.
@@ -1029,6 +1031,11 @@ export class Renderer {
         if (drawFloorSleeper(ctx, c.x - offset, c.y)) return;
       }
     }
+    ctx.strokeStyle = c.state === 'fleeing' ? '#ff2d55' : '#2ad4c8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(px, py, 9, 4.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
     const shushing = c.archetype === 'santa' && c.layer === 0 && s.time - (s.flags.shushAt ?? NaN) < 12;
     const posing = c.id === s.flags.mascot && s.time - (s.flags.photoAt ?? NaN) < 6;
     const activity = homeActivity(s, c);
@@ -1057,24 +1064,54 @@ export class Renderer {
     drawTamagotchi(ctx, s, c, t);
   }
 
-  private drawAgentHud(s: GameState, v: ViewState, layer: 0 | 1) {
+  private drawAgentHud(s: GameState, v: ViewState, layer: 0 | 1, nowMs: number) {
     const ctx = this.ctx;
     const tags: NameTag[] = [];
-    const addTag = (id: RosterId, label: string, pos: { x: number; y: number }, sleeping = false) => {
+    const speech: Speech[] = [];
+    const occupied = [];
+    const quiet = v.build || v.demolish || v.knock || v.overlay !== 'none' || s.inspections.some((i) => i.state === 'climbing');
+    let voices = this.voices.get(s);
+    if (!voices) {
+      voices = { crew: new SpeechTrack(), below: new SpeechTrack() };
+      this.voices.set(s, voices);
+    }
+    const conversation = voices.crew.read(s.homeTalk?.line, nowMs);
+    const listen = layer === 1 && !quiet && this.cam.zoom >= 0.8;
+    let downstairs: Npc['bubble'];
+    const addTag = (id: RosterId, label: string, pos: { x: number; y: number }, sleeper?: Crew) => {
       if (layer === 1 && (v.overlay === 'noise' || v.overlay === 'smell')) return;
       const selected = v.selectedCrew === id;
       if (!selected && this.cam.zoom <= 1.3) return;
       ctx.font = `600 10px ${BODY_FONT}`;
-      tags.push({ label, selected, x: Math.round(isoX(pos.x, pos.y)), y: Math.round(isoY(pos.x, pos.y)) + (sleeping ? 16 : 6),
+      const y = Math.round(isoY(pos.x, pos.y));
+      const bed = sleeper && s.objects.find((o) => atBed(o, sleeper));
+      const sprite = sleeper && propSprite(bed ? `build.${bed.type}` : 'build.floor_sleeper');
+      const bottom = y + Math.round((sprite?.base ?? 0) / 4);
+      tags.push({ label, selected, x: Math.round(isoX(pos.x, pos.y)), y: y + (sleeper ? 16 : 6),
+        bed: sprite ? { top: bottom - sprite.h, bottom, width: sprite.w } : undefined,
         width: Math.ceil(ctx.measureText(label).width / 2) * 2 + 6 });
     };
     for (const actor of s.npcs) {
       const n = this.motion.pose(s, actor);
-      if (n.layer !== layer || n.state === 'asleep' || !n.bubble || n.bubble.until < s.time) continue;
+      if (n.state === 'asleep' || n.state === 'gone' || !n.bubble || n.bubble.until <= s.time) continue;
+      if (n.layer !== layer) {
+        if (listen && !downstairs && overheardRoom(n) !== undefined && this.visible(n.x, n.y, 0)) {
+          downstairs = n.bubble;
+        }
+        continue;
+      }
       const seated = n.state === 'eating';
       const x = seated ? n.x + 0.34 * Math.cos(n.facing) : n.x;
       const height = seated ? 40 : n.kind === 'shopper' || n.kind === 'clerk' ? 49 : 36;
-      bubble(ctx, isoX(x, n.y), isoY(x, n.y, height), n.bubble.text, n.bubble.tone);
+      speech.push({ x: isoX(x, n.y), y: isoY(x, n.y, height), text: n.bubble.text, tone: n.bubble.tone });
+    }
+    const heard = voices.below.read(downstairs, nowMs);
+    if (listen && heard) {
+      const speaker = s.npcs.find((n) => n.bubble === heard);
+      const room = speaker && overheardRoom(speaker);
+      if (speaker && room !== undefined) {
+        speech.push({ x: isoX(speaker.x, speaker.y), y: isoY(speaker.x, speaker.y), text: heard.text, below: roomLabel(s, room) });
+      }
     }
     for (const actor of s.crew) {
       const c = this.motion.pose(s, actor);
@@ -1083,7 +1120,8 @@ export class Renderer {
       const px = isoX(pos.x, pos.y);
       const py = isoY(pos.x, pos.y, c.state === 'sleeping' ? 14 : 36);
       const lit = layer === 1 && s.inspections.some((i) => i.state === 'climbing' && (i.exposure?.[c.id] ?? 0) > 0);
-      if (lit || (layer === 0 && c.detect <= 0.02 && (!c.bubble || c.bubble.until <= s.time))) {
+      const text = quiet || !conversation ? undefined : homeLine(s, c, conversation);
+      if (lit || (layer === 0 && !text && c.detect <= 0.02 && (!c.bubble || c.bubble.until <= s.time))) {
         ctx.save();
         ctx.translate(Math.round(px), Math.round(py - 11));
         ctx.fillStyle = '#142237';
@@ -1097,7 +1135,9 @@ export class Renderer {
         }
         ctx.restore();
       }
+      occupied.push({ x: px - 10, y: py, width: 20, height: 33 });
       if (c.detect > 0.02 && layer === 0) {
+        occupied.push({ x: px - 10, y: py - 16, width: 20, height: 20 });
         ctx.strokeStyle = 'rgba(0,0,0,0.5)';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -1114,13 +1154,12 @@ export class Renderer {
         ctx.textBaseline = 'middle';
         ctx.fillText(c.detect >= 1 ? '!' : '?', px, py - 6);
       } else if (c.bubble && c.bubble.until > s.time) {
-        bubble(ctx, px, py, c.bubble.text, c.bubble.tone);
-      }
-      if (c.state !== 'evacuating') addTag(c.id, c.name, pos, c.state === 'sleeping');
+        speech.push({ x: px, y: py, text: c.bubble.text, tone: c.bubble.tone });
+      } else if (text) speech.push({ x: px, y: py, text, tone: 'home' });
+      if (c.state !== 'evacuating') addTag(c.id, c.name, pos, c.state === 'sleeping' ? c : undefined);
     }
     const pet = visibleBandit(s);
     if (pet?.layer === layer) addTag('bandit', pet.name, pet);
-    if (!tags.length) return;
     ctx.font = `600 10px ${BODY_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -1130,7 +1169,9 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = selected ? '#06141a' : '#fff';
       ctx.fillText(label, x, y + 9);
+      occupied.push({ x: x - width / 2, y, width, height: TAG_HEIGHT });
     }
+    drawSpeech(ctx, speech, this.cam.zoom, occupied);
   }
 
   private conePath(ctx: Ctx | Path2D, x: number, y: number, facing: number, fov: number, range: number) {
@@ -1384,7 +1425,7 @@ export class Renderer {
     this.drawCrewAndTipBelow(s);
     if (!searching || v.build || v.overlay !== 'none') this.drawRoomLabels(s, v);
     if (visit && forecast) this.drawInspection(s, visit, forecast, t);
-    this.drawAgentHud(s, v, 1);
+    this.drawAgentHud(s, v, 1, t * 33);
 
     if (v.overlay === 'power') this.drawPowerOverlay(s, stashed);
   }
@@ -1712,6 +1753,10 @@ export class Renderer {
   private drawRoomLabels(s: GameState, v: ViewState) {
     const cover = v.overlay === 'noise' ? noiseCoverFactor(s) : 1;
     const ctx = this.ctx;
+    const hover = v.hover;
+    const buildingHome = v.objectiveOpen && !s.flags.auctionKnown && s.objective < 2 && !s.inspections.length && v.overlay === 'none'
+      && !v.xray && (!v.build || v.build === 'deck' || v.build === 'sleeping_bag');
+    const hoveredRoom = hover ? ceilingRoomAt[idx(Math.max(0, Math.min(W - 1, hover.x)), Math.max(0, Math.min(H - 1, hover.y)))] : -1;
     LAYOUT.rooms.forEach((r, ri) => {
       if (!r.ceiling || r.kind === 'court') return;
       const rs = s.rooms[ri];
@@ -1722,8 +1767,8 @@ export class Renderer {
       const small = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) < 12;
       const inspecting = v.overlay === 'noise' || v.overlay === 'smell';
       if (small && this.cam.zoom < 0.9 && !inspecting) return;
-      const hovered = !!v.hover
-        && ceilingRoomAt[idx(Math.max(0, Math.min(W - 1, v.hover.x)), Math.max(0, Math.min(H - 1, v.hover.y)))] === ri;
+      const hovered = hoveredRoom === ri;
+      if (buildingHome && !hovered && !rs.complaint) return;
       const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
       const name = rs.popup ? `${popupName(s)} (yours)` : tenantName ? `${tenantName} (tenant)` : rs.vacant ? `${r.name} (vacant)` : r.name;
       const showComplaint = inspecting && !rs.vacant && !rs.popup && rs.complaint >= 15;
@@ -1935,6 +1980,20 @@ export class Renderer {
 
   private drawCursor(s: GameState, v: ViewState, t: number) {
     const ctx = this.ctx;
+    if (v.objectiveOpen && v.layer === 1 && v.build === 'deck' && !v.dragStart && suggestDeck(s)) {
+      ctx.save();
+      ctx.strokeStyle = '#ffc93e';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      for (const [x, y] of openingDeck) {
+        ctx.beginPath();
+        diamondPath(ctx, x, y, 1, 1, 2, 0.04);
+        ctx.fillStyle = y === LAYOUT.hatch.y && x === LAYOUT.hatch.x + 1 ? '#ffc93e66' : '#ffc93e19';
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     const knockError = v.knock && knockBlocked(s);
     if (v.knock && !knockError && v.layer === 0) {
       ctx.save();

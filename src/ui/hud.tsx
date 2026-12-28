@@ -13,16 +13,19 @@ import { visitQueue, tileWarning } from '../render/visitPreview';
 import { VisitNotice } from './visit';
 import { forecastInspection, signUsesLeft } from '../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../game/layout';
-import { moodReport, MEALTIME_PRICE, LOW_MOOD, mealNeed } from '../game/needs';
+import { MoodReport } from './panels/MoodReport';
+import { LOW_MOOD, nextMeal } from '../game/needs';
 import { feedBlocked, KNOCK_RANGE, knockBlocked } from '../game/npc';
-import { GUIDE_LEN, guideStep, objectiveProgress } from '../game/objectives';
+import { useState } from 'preact/hooks';
+import type { GuideTarget, openingPrompt } from './opening';
+import { GUIDE_LEN, objectiveProgress } from '../game/objectives';
 import { canAfford, levelOf, suspicionGain } from '../game/ops';
 import { haulPreview, buildCost, moveCost, MOVE_ENERGY, deckRemovalBlocked, removalCash, noiseCoverFactor, powerCap, powerProjected,
   powerProjectRatio } from '../game/sim';
 import type { Choice, Crew, GameState, Placed } from '../game/state';
 import { roomLabel } from '../game/storefronts';
 import { weatherAt } from '../game/weather';
-import { guardShiftEnd, nightStart, mallHours, dayOf, formatClock, formatDate, phaseAt, phaseLabel } from '../game/time';
+import { guardShiftEnd, mallHours, dayOf, formatClock, formatDate, phaseAt, phaseLabel } from '../game/time';
 import { getDerived, previewHome, powerLoss, previewPower } from '../game/world';
 import { crewSprite } from '../render/renderer';
 import { Badge, jobArt, Scene, StoryArt } from './art';
@@ -40,7 +43,7 @@ export { BuildPanel } from './panels/BuildPanel';
 export { CrewPanel, allHome } from './panels/CrewPanel';
 export { LogPanel } from './panels/LogPanel';
 
-export function TopBar({ s }: { s: GameState }) {
+export function TopBar({ s, target }: { s: GameState; target: GuideTarget }) {
   const day = dayOf(s.time);
   const phase = phaseAt(s.time);
   const d = getDerived(s);
@@ -57,16 +60,19 @@ export function TopBar({ s }: { s: GameState }) {
           <span class={`phase phase-${phase}`}>{phaseLabel(phase, day)}</span>
         </div>
         <div class="time">
-          {formatClock(s.time)} <small class="weather">{weatherAt(s.time, s.seed).label}</small>
+          {formatClock(s.time)}{' '}
+          <small class="weather">{app.paused && !s.flags.auctionKnown ? 'PAUSED · SPACE' : weatherAt(s.time, s.seed).label}</small>
         </div>
       </div>
       <div class="speeds">
-        <button class={`btn ${app.paused ? 'on' : 'ghost'}`} onClick={() => ((app.paused = !app.paused), refresh())} title="Pause (Space)">
+        <button class={`btn ${app.paused ? 'on' : 'ghost'}`} onClick={() => ((app.paused = !app.paused), refresh())}
+          title={app.paused ? 'Resume (Space)' : 'Pause (Space)'}
+        >
           <i class="glyph-pause" />
         </button>
         {SPEEDS.map((sp, i) => (
-          <button class={`btn ${!app.paused && !app.advancing && speed === sp ? 'on' : 'ghost'}`} onClick={() => selectSpeed(s, sp)}
-            title={`Speed ${sp}x (${i + 1})`}
+          <button class={`btn ${!app.paused && !app.advancing && speed === sp ? 'on' : 'ghost'}`} data-guide={target === 'play' && sp === 1}
+            onClick={() => selectSpeed(s, sp)} title={`Speed ${sp}x (${i + 1})`}
           >
             {SPEEDS.slice(0, i + 1).map(() => <i class="glyph-play" />)}
           </button>
@@ -85,7 +91,7 @@ export function TopBar({ s }: { s: GameState }) {
         <button class="stock-toggle report-trigger" aria-expanded={app.report === 'stock'} onClick={() => toggleReport('stock')}>
           <FoodStat s={s} cap={d.foodCap} />
           <Resource scope={s} icon="parts" label="Parts" value={s.parts} cap={d.partsCap} />
-          <Resource scope={s} icon="goods" label="Goods" value={s.goods} cap={d.goodsCap} />
+          {(s.flags.auctionKnown || s.goods > 0) && <Resource scope={s} icon="goods" label="Goods" value={s.goods} cap={d.goodsCap} />}
         </button>
         <MoodStat s={s} />
       </div>
@@ -114,13 +120,11 @@ export function TopBar({ s }: { s: GameState }) {
   );
 }
 
-const portionsLabel = (count: number) => `${count} ${count === 1 ? 'portion' : 'portions'}`;
-
 function FoodStat({ s, cap }: { s: GameState; cap: number }) {
   const hungry = s.missedMeals > 0;
-  const short = Math.max(0, mealNeed(s) - s.food);
+  const meal = nextMeal(s);
   return (
-    <div class={`stat food ${hungry || short * MEALTIME_PRICE > s.cash ? 'empty' : short ? 'short' : s.food >= cap ? 'full' : ''}`}
+    <div class={`stat food ${hungry || meal.missing ? 'empty' : meal.bought ? 'short' : s.food >= cap ? 'full' : ''}`}
       title="Each Bat eats breakfast and dinner every day."
     >
       <Icon name="food" />
@@ -142,10 +146,6 @@ function toggleReport(report: typeof app.report) {
 function HouseReport({ s }: { s: GameState }) {
   const mode = app.report;
   const d = getDerived(s);
-  const mood = mode === 'mood' ? moodReport(s) : null;
-  const need = mealNeed(s);
-  const short = Math.max(0, need - s.food);
-  const unfed = Math.max(0, short - Math.floor(s.cash / MEALTIME_PRICE));
   const heading = mode === 'mood' ? 'Life upstairs' : 'The stash';
   return (
     <section class={'house-report panel ' + mode}>
@@ -154,77 +154,43 @@ function HouseReport({ s }: { s: GameState }) {
         <button class="btn small ghost icon-btn" onClick={() => toggleReport(undefined)}>×</button>
       </div>
       <div class="report-body">
-        {mood
-          ? (
-            <>
-              <strong>
-                Mood {Math.round(s.mood)}/100 ·{' '}
-                {s.missedMeals ? 'Hungry' : s.mood >= 80 ? 'Thriving' : s.mood < 30 ? 'Miserable' : s.mood >= 60 ? 'Happy' : 'Getting by'}
-              </strong>
-              {mood.lines.map((l) => (
-                <div class="report-row">
-                  <span class={l.value < 0 ? 'bad' : 'good'}>
-                    {l.label} {l.until && <small>· {Math.ceil((l.until - s.time) / 60)}h</small>}
-                  </span>
-                </div>
-              ))}
-              {s.lastMeal?.loss
-                ? <div class="bad">Last meal · {s.lastMeal.eaten}/{s.lastMeal.need} portions · −{s.lastMeal.loss} Mood</div>
-                : null}
-              <h4>Next meal · {portionsLabel(need)}</h4>
-              {unfed
-                ? <div class="bad">{portionsLabel(unfed)} missing</div>
-                : <div>Enough for everyone</div>}
-              <div class="report-links">
-                {(['living', 'food'] as const).map((k) => (
-                  <button class="btn small ghost" onClick={() => {
-                    app.buildCategory = k;
-                    app.buildOpen = true;
-                    toggleReport(undefined);
-                  }}>
-                    {k === 'living' ? 'Furnish home' : 'Stock up'}
-                  </button>
-                ))}
+        {mode === 'mood' ? <MoodReport s={s} /> : (
+          <>
+            {([
+              ['Food', s.food, d.foodCap],
+              ['Parts', s.parts, d.partsCap],
+              ['Goods', s.goods, d.goodsCap],
+            ] as const).map(([label, count, capacity]) => (
+              <div class="report-row" key={label}>
+                <b>{label}</b>
+                <span>{Math.floor(count)} / {capacity}</span>
               </div>
-            </>
-          )
-          : (
-            <>
-              {([
-                ['Food', s.food, d.foodCap],
-                ['Parts', s.parts, d.partsCap],
-                ['Goods', s.goods, d.goodsCap],
-              ] as const).map(([label, count, capacity]) => (
-                <div class="report-row" key={label}>
-                  <b>{label}</b>
-                  <span>{Math.floor(count)} / {capacity}</span>
+            ))}
+            {s.objects.some((o) => o.type === 'workbench') && (
+              <>
+                <h4>Workbench · 10 Parts → 5 Goods</h4>
+                <div>
+                  {d.workbenches.length} powered · {s.crew.filter((c) => c.activeJob === 'tinker' && c.state === 'working').length} busy
                 </div>
-              ))}
-              {s.objects.some((o) => o.type === 'workbench') && (
-                <>
-                  <h4>Workbench · 10 Parts → 5 Goods</h4>
-                  <div>
-                    {d.workbenches.length} powered · {s.crew.filter((c) => c.activeJob === 'tinker' && c.state === 'working').length} busy
-                  </div>
-                </>
-              )}
-              {(s.business.kiosk || s.business.popupRoom >= 0 || d.pc) && <h4>Sales</h4>}
-              {s.business.kiosk && <div>Kiosk · {s.goods ? 'In stock' : 'Sold out'}</div>}
-              {s.business.popupRoom >= 0 && <div>Pop-up · {s.goods ? 'In stock' : 'Sold out'}</div>}
-              {d.pc && (
-                <div title={s.business.kiosk || s.business.popupRoom >= 0 ? 'Auto-listing leaves 10 Goods on the shelf.' : undefined}>
-                  eBay · {(s.flags.blackoutUntil ?? 0) > s.time ? 'Phone lines down' : s.stats.ebaySold + ' sold'}
-                </div>
-              )}
-            </>
-          )}
+              </>
+            )}
+            {(s.business.kiosk || s.business.popupRoom >= 0 || d.pc) && <h4>Sales</h4>}
+            {s.business.kiosk && <div>Kiosk · {s.goods ? 'In stock' : 'Sold out'}</div>}
+            {s.business.popupRoom >= 0 && <div>Pop-up · {s.goods ? 'In stock' : 'Sold out'}</div>}
+            {d.pc && (
+              <div title={s.business.kiosk || s.business.popupRoom >= 0 ? 'Auto-listing leaves 10 Goods on the shelf.' : undefined}>
+                eBay · {(s.flags.blackoutUntil ?? 0) > s.time ? 'Phone lines down' : s.stats.ebaySold + ' sold'}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </section>
   );
 }
 
 function MoodStat({ s }: { s: GameState }) {
-  const low = s.mood < LOW_MOOD;
+  const low = s.mood < LOW_MOOD || s.missedMeals > 0;
   return (
     <button aria-expanded={app.report === 'mood'} class={`stat report-trigger ${low ? 'empty' : ''}`} onClick={() => toggleReport('mood')}
       title="What’s affecting the crew?"
@@ -257,27 +223,14 @@ function Resource({ icon, label, value, cap, scope }: { icon: string; label: str
   );
 }
 
-export function ObjectiveCard({ s }: { s: GameState }) {
-  const o = guideStep(s);
-  if (!o) return null;
+export function ObjectiveCard({ s, prompt }: { s: GameState; prompt: ReturnType<typeof openingPrompt> }) {
+  if (!prompt) return null;
+  const { step: o, hint } = prompt;
   const prog = o.id === 'deck' ? objectiveProgress(s) : '';
-  const open = app.objectiveOpen;
-  let hint: string = o.hint;
-  if (app.view.layer === 0 && (o.id === 'deck' || o.id === 'bed' || o.id === 'splice' || o.id === 'lamp'))
-    hint = 'Press Tab to return to the ceiling.';
-  else if (o.id === 'pay' && s.crew.some((c) => c.nightJob === 'fountain')) {
-    const hours = mallHours(dayOf(s.time));
-    hint = app.paused
-      ? 'Press Space to start the clock.'
-      : hours && phaseAt(s.time) === 'closing'
-      ? `Fountain Fishing starts at ${formatClock(nightStart(hours.close))}.`
-      : 'Press 1, 2 or 3 to change speed.';
-  }
+  const open = app.view.objectiveOpen;
   return (
-    <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.objectiveOpen = !open), refresh())} aria-expanded={open}>
-      {open && (o.art === 'keys'
-        ? <div class="objective-art pan-keys" aria-hidden="true">{['W', 'A', 'S', 'D'].map((key) => <kbd>{key}</kbd>)}</div>
-        : o.art === 'busk' || o.art === 'fountain'
+    <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.view.objectiveOpen = !open), refresh())} aria-expanded={open}>
+      {open && (o.art === 'busk' || o.art === 'fountain'
         ? <img class="scene objective-art" src={jobArt(o.art)} alt="" />
         : <Scene name={o.art} class="objective-art" />)}
       <div class="obj-label">
@@ -382,22 +335,29 @@ function HeatLegend({ s, kind }: { s: GameState; kind: HeatKind }) {
   );
 }
 
-export function BottomBar({ s }: { s: GameState }) {
+export function BottomBar({ s, target }: { s: GameState; target: GuideTarget }) {
+  const [expanded, setExpanded] = useState(false);
   const overlays = [
     { id: 'none', label: 'Plain' },
     { id: 'noise', label: 'Noise' },
     { id: 'smell', label: 'Smell' },
     { id: 'power', label: 'Power' },
   ] as const;
+  const compact = app.view.objectiveOpen && !s.flags.auctionKnown && app.view.overlay === 'none';
+  const showOverlays = !compact || expanded;
+  const showKnock = !app.view.objectiveOpen || s.flags.auctionKnown || app.view.knock || s.flags.firstHaul || phaseAt(s.time) === 'night'
+    || s.crew.some((c) => c.nightJob !== 'rest');
   const build = app.view.build;
   const hover = app.view.hover;
   const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? BUILD[build].cost : 0;
   const preview = build && app.view.moving === null && !canAfford(s, cost, BUILD[build].parts);
   const inMall = s.crew.filter((c) => c.layer === 0 && c.state !== 'away').length;
   return (
-    <div class="bottombar panel">
+    <div class={`bottombar panel ${showOverlays ? '' : 'compact'}`}>
       <div class="layer-switch" title="Switch view (Tab)">
-        <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`} onClick={() => (switchLayer(1), audio.play('climb'), refresh())}>
+        <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`} data-guide={target === 'ceiling'}
+          onClick={() => (switchLayer(1), audio.play('climb'), refresh())}
+        >
           Ceiling{app.view.layer === 0 && <kbd>Tab</kbd>}
         </button>
         <button class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`} onClick={() => (switchLayer(0), audio.play('climb'), refresh())}>
@@ -421,31 +381,44 @@ export function BottomBar({ s }: { s: GameState }) {
         </button>
       </div>
       <div class="overlays" title="Cycle overlays (O)">
-        <span class="label">
-          OVERLAYS<kbd>O</kbd>
-        </span>
-        {overlays.map((o) => (
+        {!compact
+          ? (
+            <span class="label">
+              OVERLAYS<kbd>O</kbd>
+            </span>
+          )
+          : (
+            <button class="btn small ghost" aria-expanded={showOverlays} onClick={() => setExpanded(!expanded)}>
+              Overlays<kbd>O</kbd> {expanded ? '▴' : '▾'}
+            </button>
+          )}
+        {showOverlays && overlays.map((o) => (
           <button
             class={`chip ${app.view.overlay === o.id ? 'on' : ''}`}
             aria-pressed={app.view.overlay === o.id}
-            onClick={() => toggleOverlay(o.id)}
+            onClick={() => {
+              setExpanded(false);
+              toggleOverlay(o.id);
+            }}
           >
             {o.label}
           </button>
         ))}
       </div>
-      <button
-        class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
-        title={`Knock on a deck or the hatch to lure a guard up to ${KNOCK_RANGE} tiles away (K)`}
-        onClick={() => {
-          const err = toggleKnock(s);
-          if (err) toast(err, 'bad');
-          audio.play(err ? 'bad' : 'click');
-          refresh();
-        }}
-      >
-        Knock<kbd>K</kbd>
-      </button>
+      {showKnock && (
+        <button
+          class={`btn small ${app.view.knock ? 'on' : 'ghost'}`}
+          title={knockBlocked(s) ?? `Knock on a deck or the hatch to lure a guard up to ${KNOCK_RANGE} tiles away (K)`}
+          onClick={() => {
+            const err = toggleKnock(s);
+            if (err) toast(err, 'bad');
+            audio.play(err ? 'bad' : 'click');
+            refresh();
+          }}
+        >
+          Knock<kbd>K</kbd>
+        </button>
+      )}
       {(app.view.overlay === 'noise' || app.view.overlay === 'smell') && <HeatLegend s={s} kind={app.view.overlay} />}
       {app.view.knock
         ? (
@@ -501,7 +474,7 @@ export function BottomBar({ s }: { s: GameState }) {
         : (
           <div class="hint">
             <span>
-              <kbd>RMB</kbd>pan
+              Drag or <kbd>WASD</kbd> to pan
             </span>
           </div>
         )}

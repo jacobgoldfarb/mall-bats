@@ -5,6 +5,7 @@ import type { Difficulty, GameState } from './state';
 import { dayOf, startDay, dateOf } from './time';
 
 export const SAVE_VERSION = 7;
+export const openingTime = (day: number) => day * 1440 + 21 * 60 + 35;
 
 export interface PlayerSetup {
   name: string;
@@ -19,7 +20,7 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
     version: SAVE_VERSION,
     seed,
     rng: seed,
-    time: firstDay * 1440 + 21 * 60 + 35,
+    time: openingTime(firstDay),
     difficulty,
     playerName: player.name,
     cash: { easy: 150, normal: 110, hard: 80 }[difficulty],
@@ -93,7 +94,7 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
   addCrew(s, me).energy = 55;
 
   pa(s, 'Attention shoppers: Northgate Mall is now closed. Please make your way to the nearest exit.', 'routine');
-  log(s, 'You are in the ceiling above the Service Corridor. Lay some plywood before you put a foot through a tile.', 'info');
+  log(s, 'You climbed through the hatch above the Service Corridor.', 'info');
   pushModal(s, {
     title: `Friday, October ${dateOf(firstDay).getDate()}, 2004`,
     art: 'intro',

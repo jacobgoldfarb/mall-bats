@@ -1,6 +1,6 @@
 import { log, pressure } from './ops';
 import type { Candidate, Crew, GameState } from './state';
-import { dayOf, isCold } from './time';
+import { dayOf, isCold, minuteOfDay } from './time';
 import { NOOKS } from './defs';
 import { getDerived } from './world';
 
@@ -104,11 +104,18 @@ export function spendFood(s: GameState, amount: number) {
   return true;
 }
 
-export function serveMeal(s: GameState) {
+export function nextMeal(s: GameState) {
+  const now = minuteOfDay(s.time);
+  const hour = MEAL_HOURS.find((h) => h * 60 > now) ?? MEAL_HOURS[0];
   const need = mealNeed(s);
-  if (!need) return;
   const fromStash = Math.min(need, s.food);
   const bought = Math.min(need - fromStash, Math.floor(s.cash / MEALTIME_PRICE));
+  return { hour, need, fromStash, bought, missing: need - fromStash - bought };
+}
+
+export function serveMeal(s: GameState) {
+  const { need, fromStash, bought } = nextMeal(s);
+  if (!need) return;
   s.food -= fromStash;
   s.cash -= bought * MEALTIME_PRICE;
   const eaten = fromStash + bought;
@@ -138,32 +145,40 @@ export function serveMeal(s: GameState) {
   }
 }
 
+interface MoodLine {
+  label: string;
+  value: number;
+  until?: number;
+  link?: 'living' | 'food' | Crew[];
+}
+
 export function moodReport(s: GameState) {
   const d = getDerived(s);
   const residents = present(s);
   const count = Math.max(1, residents.length);
   const beds = d.beds.reduce((a, b) => a + b.slots, 0);
   const cold = isCold(dayOf(s.time)) && ![...d.objAt.values()].some((o) => o.type === 'heater' && o.powered);
-  const lines: { label: string; value: number; until?: number }[] = [];
-  const add = (label: string, value: number, until?: number) => {
-    if (Math.round(value)) lines.push({ label, value: Math.round(value), until });
+  const lines: MoodLine[] = [];
+  const add = (label: string, value: number, link?: MoodLine['link'], until?: number) => {
+    if (Math.round(value)) lines.push({ label, value: Math.round(value), link, until });
   };
   const base = 44;
-  add(beds >= count ? 'A bed for everyone' : `${count - beds} without a bed`, beds >= count ? 7 : -16 * (count - beds) / count);
+  const missingBeds = Math.max(0, residents.length - beds);
+  add(beds >= count ? 'A bed for everyone' : `${count - beds} without a bed`, beds >= count ? 7 : -16 * (count - beds) / count, 'living');
   // The first point is a basic sleeping bag. Better bedding carries a premium.
   const bedding = d.bedComfort.slice(0, count).reduce((sum, value) => sum + 4 + (value - 1) * 6, 0);
   const furnishings = Math.min(48, (4 * d.comfort + bedding) / count);
-  const home = furnishings - livingStandards(s);
-  add(home < 0 ? 'Ready for a nicer place' : 'Furnishings', home);
+  const home = Math.round(furnishings - livingStandards(s));
+  add(home < 0 ? 'Ready for a nicer place' : 'Furnishings', home, 'living');
   for (const n of NOOKS) if (d.nookSet.has(n.id)) add(n.name, n.comfort);
   if (residents.some((c) => c.traits.includes('jolly'))) add('Good company', 6);
-  if (cold) add('Freezing ducts', -14);
+  if (cold) add('Freezing ducts', -14, 'living');
   const tired = residents.filter((c) => c.energy < TIRED_MOOD_ENERGY);
   const fatigue = tired.reduce((v, c) => v + (1 - c.energy / TIRED_MOOD_ENERGY), 0);
-  add(`Tired · ${tired.map((c) => c.name).join(', ')}`, -22 * fatigue / count);
+  add('Tired', -22 * fatigue / count, tired);
   const overworked = residents.filter((c) => (c.workloadMinutes ?? 0) > SINGLE_SHIFT_MINUTES);
   const overtime = overworked.reduce((v, c) => v + c.workloadMinutes! - SINGLE_SHIFT_MINUTES, 0);
-  add(`Overworked · ${overworked.map((c) => c.name).join(', ')}`, -14 * overtime / (MAX_WORKLOAD_MINUTES - SINGLE_SHIFT_MINUTES) / count);
+  add('Overworked', -14 * overtime / (MAX_WORKLOAD_MINUTES - SINGLE_SHIFT_MINUTES) / count, overworked);
   const relaxed = residents.reduce((v, c) => v + Math.max(0, (c.relaxedUntil ?? 0) - s.time), 0);
   add('Time to unwind', 7 * relaxed / RELAXED_MINUTES / count);
   let stressLeft = MAX_SECURITY_STRESS;
@@ -175,13 +190,13 @@ export function moodReport(s: GameState) {
       value = Math.max(-stressLeft, value);
       stressLeft += value;
     }
-    add(m.label, value, m.until);
+    add(m.label, value, key === 'meal' ? 'food' : undefined, m.until);
     total += value;
   }
   const adjustment = Math.abs(total) > 18 ? Math.round(Math.sign(total) * 18 - total) : 0;
   const normal = Math.max(0, Math.min(100, lines.reduce((v, l) => v + l.value, base) + adjustment));
   const target = s.missedMeals ? Math.min(s.mood, normal) : normal;
-  return { lines, target, tired };
+  return { lines, target, tired, overworked, beds, missingBeds, cold, wantsFurnishings: home < 0 };
 }
 
 export function hourlyMood(s: GameState) {

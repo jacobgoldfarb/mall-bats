@@ -1,5 +1,4 @@
 import { preference } from './platform/preferences';
-import { execute } from './game/commands';
 import { knockBlocked } from './game/npc';
 import { BUILD, type BuildCategory, type BuildId } from './game/defs';
 import type { Moment } from './game/ops';
@@ -39,7 +38,6 @@ export interface AppState {
   logOpen: boolean;
   phoneBuzz: { id: number; until: number } | null;
   phoneView: { id?: number } | null;
-  objectiveOpen: boolean;
   report?: 'mood' | 'security' | 'stock' | 'levels';
   crewExpanded: RosterId | null;
   follow: { target: RosterId; mode: 'manual' | 'trip' } | null;
@@ -55,6 +53,7 @@ export interface AppState {
 function freshView(): ViewState {
   return {
     layer: 1,
+    objectiveOpen: true,
     overlay: 'none',
     // The camera can move without a mouse event. Pick from the live view
     // so the ghost, quote and release all refer to the same tile.
@@ -100,7 +99,6 @@ export const app: AppState = {
   logOpen: false,
   phoneBuzz: null,
   phoneView: null,
-  objectiveOpen: true,
   crewExpanded: null,
   follow: null,
   closeCall: null,
@@ -136,19 +134,13 @@ export function toast(text: string, tone: Toast['tone'] = 'info', ms = 2600, art
 
 let overlayBeforePowerFocus: Overlay | null = null;
 
-export function recordGuideAction(action: 'pan' | 'mall') {
-  const s = app.state;
-  if (!s || s.flags.auctionKnown || s.objective > 0 || s.flags.firstBoard !== undefined) return;
-  if (action === 'pan' ? s.flags.guidePan : s.flags.guideMall) return;
-  execute(s, { type: 'guideAction', action });
-  refresh();
-}
-
 export function switchLayer(layer: 0 | 1) {
+  if (layer === 1 && app.follow?.mode === 'trip' && app.view.objectiveOpen && app.state && !app.state.flags.auctionKnown) {
+    app.renderer?.frameHome(app.state, app.uiScale * app.hudSize / 100);
+  }
   app.follow = null;
   app.view.dragStart = null;
   app.view.layer = layer;
-  if (layer === 0) recordGuideAction('mall');
 }
 
 export function toggleOverlay(overlay: Overlay) {
@@ -240,7 +232,7 @@ export function resetView() {
   app.jobsShift = null;
   app.logOpen = app.auctionOpen = false;
   app.buildCategory = 'structure';
-  app.buildOpen = app.objectiveOpen = true;
+  app.buildOpen = true;
 }
 
 export function toggleXray() {

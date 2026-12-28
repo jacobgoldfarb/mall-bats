@@ -13,6 +13,7 @@ import { levelOf } from '../../game/ops';
 import type { Crew, GameState, Pet } from '../../game/state';
 import { AwayBat, BatMeters, SecurityBadge } from '../BatStatus';
 import { crewSprite } from '../../render/renderer';
+import type { GuideTarget } from '../opening';
 import { openJobs } from '../jobs';
 import { Bar, Portrait, SkillRow } from '../widgets';
 import { detectionReading, energyReading, heatReading } from '../format';
@@ -24,7 +25,7 @@ export function allHome(s: GameState) {
   refresh();
 }
 
-export function CrewPanel({ s }: { s: GameState }) {
+export function CrewPanel({ s, target }: { s: GameState; target: GuideTarget }) {
   const pet = visibleBandit(s);
   const beds = bedCapacity(s);
   const shortBeds = s.crew.length > beds;
@@ -33,7 +34,7 @@ export function CrewPanel({ s }: { s: GameState }) {
     <div class="crewpanel panel">
       <div class="panel-head">
         <span>Bats · {s.crew.length <= MAX_BATS ? `${s.crew.length}/${MAX_BATS}` : s.crew.length}</span>
-        <button class="btn small" onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded)}>
+        <button class="btn small" data-guide={target === 'jobs'} onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded)}>
           Job Board<kbd>J</kbd>
         </button>
         <button class={`btn small ${out ? 'danger' : 'ghost'}`} disabled={!out} onClick={() => allHome(s)}
@@ -142,7 +143,10 @@ function CrewCard({ s, bat }: { s: GameState; bat: Crew | Pet }) {
           )
           : <span class="crew-toggle" aria-hidden="true">{expanded ? '▴' : '▾'}</span>}
       </div>
-      {c && <JobSummary s={s} c={c} />}
+      {c
+        && (expanded || s.flags.auctionKnown || s.objective >= 2 || c.dayJob !== 'rest' || c.nightJob !== 'rest' || c.dayOrder
+          || c.nightOrder)
+        && <JobSummary s={s} c={c} />}
       {expanded && (
         <div class="crew-detail" onClick={(e) => e.stopPropagation()}>
           {c ? <CrewDetails s={s} c={c} /> : <SkillRow stats={BANDIT_SKILLS} />}

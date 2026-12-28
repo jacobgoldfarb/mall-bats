@@ -1,3 +1,4 @@
+import { updateHomeTalk } from './dialogue';
 import { advanceClock } from './engine/clock';
 import { popupName, roomLabel, storefront } from './storefronts';
 import { bedtime, mailedParcel, mallEncounters, morningMail } from './encounters';
@@ -235,7 +236,7 @@ function complaints(s: GameState, dt: number) {
           : what === 'a weird smell'
           ? rand(s).pick(['Smell ramen?', "What's cooking?", 'Burnt popcorn?', 'Who’s making toast?'])
           : rand(s).pick(['Hear that?', 'Thumping overhead...', 'Pipes again?', 'Is someone up there?', 'There it goes again.']);
-        listener.bubble = { text: line, until: s.time + 8, tone: 'info' };
+        listener.bubble = { text: line, until: s.time + 8, tone: 'info', overheard: ri };
       }
     }
     if (rs.complaint >= 70 && rs.lastWarn !== dayOf(s.time) && strength > 0) {
@@ -695,6 +696,7 @@ function perMinute(s: GameState) {
     if (shoppers < target - 8) spawnShopper(s);
   }
   for (const c of s.crew) idleBubble(s, c);
+  updateHomeTalk(s);
   bedtime(s);
   updateObjectives(s);
 }

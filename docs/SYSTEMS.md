@@ -84,7 +84,7 @@ Home adds the Lava Lamp and Bean Bag at level 3, the Futon and Card Table at 4 a
 
 `offered` and `staffing` govern scheduling. A job may be scheduled while blocked. `jobBlocked` checks the conditions to work now. `jobUnavailable` adds exhaustion, lying low and cooldowns. `planJob` picks the active job or rest. An exhausted Bat sleeps and can return to work after recovering enough Energy. Only an explicit recall sets `calledOff` to `shiftKey(s)`, suspending work and delivery errands until the shift changes.
 
-The opening guide tracks camera movement, the mall view, decking, a bed, both shifts, first night pay, a Power Splice and a powered Desk Lamp. Building skips the camera prompts. The original four paid goals keep their saved indices and rewards. A day job counts once assigned, even if the player later switches to Rest. The foreclosure story runs when those goals and the day assignment are complete, or on Day 4.
+A new game starts paused with Build and the Bat’s details folded. Reloading a guided game still at its opening time also starts paused. The seven steps cover decking, a bed, both shifts, first night pay, a Power Splice and a powered Desk Lamp. Camera movement and visiting the mall are optional. Old `guideAction` commands still replay. Hiding hints turns off the suggested layout, control highlights and automatic tool release. Hold Shift when finishing a guided purchase to keep placing. The original four paid goals keep their saved indices and rewards. A day job counts once assigned, even if the player later switches to Rest. The foreclosure story runs when those goals and the day assignment are complete, or on Day 4.
 
 Each cycle checks available storage at completion. Single-output collectors come home once the remaining space is filled. Mixed-output jobs can keep going while they have a useful output. The first after-hours cash payment completes the night objective.
 
@@ -120,6 +120,8 @@ Travel to work and work add to each Bat’s workload. Time off reduces it minute
 Recruiting, holiday choices and Gary’s fries use stashed food first. Each missing unit costs $2. If the full cost cannot be covered, the action spends nothing. The fries cost is charged when the Bat completes the job. Saved and queued choices refresh their availability before play resumes.
 
 At 08:00 and 20:00, the crew uses its food and buys any missing portions it can afford for $3 each. A completely missed meal immediately costs 30 Mood, then 40 for another empty meal. Partial meals scale the loss by the fraction missing. Mood cannot recover toward its target until everyone eats a full meal.
+
+The Mood panel uses the same `nextMeal` calculation as the kitchen, with the crew, stash and cash on hand when viewed. `updateHomeTalk` uses current conditions to choose Bat dialogue without advancing the simulation RNG. The save includes the speaker, pending reply and recent topics. Conversations normally start at least two game hours apart. A full meal, enough beds or relief from the cold can prompt an earlier response to a recent complaint.
 
 If the crew stays miserable, the least rested Bat present packs up first. Choosing “one more week” protects the last Bat from leaving over low Mood for seven game days. Other game-over conditions still apply.
 

@@ -18,7 +18,8 @@ const STUCK = [
 ];
 
 const CONTROLS: [string[], string][] = [
-  [['WASD'], 'Pan, or right-drag'],
+  [['WASD'], 'Pan, or drag the map'],
+  [['RMB'], 'Drag to pan while building. Click to cancel.'],
   [['Wheel'], 'Zoom'],
   [['+', '−'], 'Zoom in steps'],
   [['Home'], 'Frame home'],

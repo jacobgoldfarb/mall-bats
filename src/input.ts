@@ -1,8 +1,10 @@
+import { beginPan, panDelta, type Pan } from './pan';
+import { guideStep } from './game/objectives';
 import { exposedStash } from './game/homeDetails';
 import { options } from './platform/preferences';
 import { execute, executeDrag } from './game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
-  recordGuideAction, rosterId, rosterMember, switchLayer, selectSpeed, SPEEDS, toggleFollow } from './app';
+  rosterId, rosterMember, switchLayer, selectSpeed, SPEEDS, toggleFollow } from './app';
 import { audio } from './audio/audio';
 import { BUILD, CARPETS, canRotate, nextRotation } from './game/defs';
 import { openJobs } from './ui/jobs';
@@ -13,7 +15,12 @@ import { getDerived } from './game/world';
 import type { RosterId } from './render/renderer';
 
 const keys = new Set<string>();
-let panning = false;
+let pan: (Pan & { click?: () => void }) | null = null;
+
+function endPan() {
+  pan = null;
+  if (app.renderer) app.renderer.canvas.style.cursor = '';
+}
 
 function worldActive() {
   return app.screen === 'game' && app.menu === 'none' && app.state && !app.state.over && !app.state.modals.length;
@@ -28,42 +35,44 @@ function dragTiles(x0: number, y0: number, x1: number, y1: number) {
 }
 
 export function attachInput(canvas: HTMLCanvasElement) {
-  let panMoved = 0;
-  let last = { x: 0, y: 0 };
-
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('mousedown', (e) => {
     audio.start();
-    if (!worldActive() || !app.state) return;
+    if (!worldActive() || !app.state || pan || app.view.dragStart) return;
     app.follow = null;
     app.report = undefined;
     app.auctionOpen = false;
     app.advancing = false;
-    last = { x: e.clientX, y: e.clientY };
-    if (e.button === 1 || e.button === 2) {
-      canvas.style.cursor = 'grabbing';
-      panning = true;
-      panMoved = 0;
-      return;
-    }
-    if (app.view.hideUI) {
-      app.view.hideUI = false;
-      refresh();
-      return;
-    }
-    const t = app.renderer!.screenToTile(e.clientX, e.clientY);
-    if (app.view.build) {
-      if (app.view.layer !== buildLayer(app.view.build)) {
+    pan = beginPan(e, app.view);
+    if (!pan) {
+      if (e.button !== 0) return;
+      if (app.view.build && app.view.layer !== buildLayer(app.view.build)) {
         app.view.layer = buildLayer(app.view.build);
         refresh();
         return;
       }
-      app.view.dragStart = { x: t.x, y: t.y };
+      const { x, y } = app.renderer!.screenToTile(e.clientX, e.clientY);
+      app.view.dragStart = { x, y };
       return;
     }
-    if (app.view.demolish) {
-      app.view.dragStart = { x: t.x, y: t.y };
+    if (e.button !== 0) return;
+
+    // Pick on press so a walking Bat can't slip out from under a click.
+    const { layer, knock, hideUI } = app.view;
+    const t = app.renderer!.screenToTile(e.clientX, e.clientY);
+    const crew = !knock && !hideUI && app.renderer!.pickCrew(app.state, app.view, e.clientX, e.clientY);
+    pan.click = () => {
+      if (app.view.layer !== layer || app.view.knock !== knock || app.view.hideUI !== hideUI || app.view.build || app.view.demolish) return;
+      clickWorld(t, crew ? rosterId(crew) : null);
+    };
+  });
+
+  function clickWorld(t: { x: number; y: number }, crew: RosterId | null) {
+    if (!app.state) return;
+    if (app.view.hideUI) {
+      app.view.hideUI = false;
+      refresh();
       return;
     }
     if (app.view.knock) {
@@ -77,9 +86,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
       refresh();
       return;
     }
-    const crew = app.renderer!.pickCrew(app.state, app.view, e.clientX, e.clientY);
-    if (crew) {
-      app.view.selectedCrew = app.crewExpanded = rosterId(crew);
+    if (crew !== null) {
+      if (!rosterMember(app.state, crew)) return;
+      app.view.selectedCrew = app.crewExpanded = crew;
       selectObject(null);
       audio.play('click');
       refresh();
@@ -98,32 +107,43 @@ export function attachInput(canvas: HTMLCanvasElement) {
     } else selectObject(null);
     app.view.selectedCrew = null;
     refresh();
+  }
+
+  function trackPointer(e: MouseEvent) {
+    app.view.hoverScreen = worldActive() ? { x: e.clientX, y: e.clientY } : null;
+  }
+  canvas.addEventListener('mouseenter', trackPointer);
+  canvas.addEventListener('mousemove', trackPointer);
+  canvas.addEventListener('mouseleave', () => {
+    app.view.hoverScreen = null;
   });
 
+  function movePan(e: MouseEvent) {
+    if (!pan || !worldActive() || !app.renderer) return;
+    const delta = panDelta(pan, e);
+    if (!delta) return;
+    canvas.style.cursor = 'grabbing';
+    app.view.hoverScreen = null;
+    app.renderer.cam.x += delta.dx;
+    app.renderer.cam.y += delta.dy;
+    app.renderer.clampCamera();
+  }
   window.addEventListener('mousemove', (e) => {
-    app.view.hoverScreen = worldActive() && e.target === canvas && !panning ? { x: e.clientX, y: e.clientY } : null;
-    if (!worldActive() || !app.renderer) return;
-    if (panning) {
-      const dx = e.clientX - last.x;
-      const dy = e.clientY - last.y;
-      panMoved += Math.abs(dx) + Math.abs(dy);
-      if (panMoved >= 5) recordGuideAction('pan');
-      app.renderer.cam.x += dx;
-      app.renderer.cam.y += dy;
-      app.renderer.clampCamera();
-      last = { x: e.clientX, y: e.clientY };
-      return;
-    }
+    if (e.buttons) movePan(e);
   });
 
   window.addEventListener('mouseup', (e) => {
-    if (panning && (e.button === 1 || e.button === 2)) {
-      canvas.style.cursor = '';
-      panning = false;
-      if (worldActive() && e.button === 2 && panMoved < 5) {
-        if (app.view.build || app.view.demolish || app.view.knock) {
-          selectBuild(null);
-        } else {
+    if (pan && e.button === pan.button) {
+      movePan(e);
+      const { dragging, click } = pan;
+      endPan();
+      if (!worldActive() || e.target !== canvas) return;
+      trackPointer(e);
+      if (dragging) return;
+      if (e.button === 0) click?.();
+      if (e.button === 2) {
+        if (app.view.build || app.view.demolish || app.view.knock) selectBuild(null);
+        else {
           app.view.selectedCrew = null;
           selectObject(null);
           refresh();
@@ -152,6 +172,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       }
     } else if (app.view.build) {
       const item = app.view.build;
+      const step = app.view.objectiveOpen && !e.shiftKey ? guideStep(app.state) : null;
       if (item === 'deck' || item === 'carpet' || item === 'foam') {
         const tiles = dragTiles(start.x, start.y, t.x, t.y);
         if (!tiles.length) return;
@@ -172,6 +193,10 @@ export function attachInput(canvas: HTMLCanvasElement) {
           audio.play('build');
           if (BUILD[app.view.build].unique && !e.shiftKey) selectBuild(null);
         }
+      }
+      if (step && 'item' in step && step.item === item && step.done(app.state)) {
+        selectBuild(null);
+        if (step.id === 'bed') app.buildOpen = false;
       }
     } else if (app.view.demolish) {
       const tiles = dragTiles(start.x, start.y, t.x, t.y);
@@ -392,8 +417,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       app.paused = true;
       app.advancing = false;
     }
-    panning = false;
-    canvas.style.cursor = '';
+    endPan();
     app.view.dragStart = null;
     app.view.hoverScreen = null;
     keys.clear();
@@ -405,6 +429,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
 export function updateKeyboardPan(dt: number) {
   const r = app.renderer;
   if (!r || !worldActive()) {
+    if (pan) endPan();
     keys.clear();
     app.view.dragStart = null;
     return;
@@ -421,7 +446,6 @@ export function updateKeyboardPan(dt: number) {
     r.cam.x += dx;
     r.cam.y += dy;
     r.clampCamera();
-    recordGuideAction('pan');
   }
-  return panning || dx !== 0 || dy !== 0;
+  return pan !== null || dx !== 0 || dy !== 0;
 }

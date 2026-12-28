@@ -1,3 +1,4 @@
+import { placeSpeech, type Speech, type SpeechBounds } from './speech';
 import type { Look, Pet } from '../game/state';
 import { isoX, isoY, shade } from './iso';
 import { characterSprite, drawCharacterFrame, screenDirection, type CharacterSprite } from './sprites';
@@ -417,26 +418,58 @@ export function drawDog(ctx: Ctx, px: number, py: number, t: number, walking: bo
 export const BODY_FONT = '"Pixelify Bats", Verdana, sans-serif';
 export const DISPLAY_FONT = '"Jersey 10", "Pixelify Bats", "Arial Black", sans-serif';
 
-export function bubble(ctx: Ctx, px: number, py: number, text: string, tone?: 'alert' | 'info' | 'happy') {
-  ctx.font = `600 10px ${BODY_FONT}`;
-  const w = ctx.measureText(text).width + 8;
-  const bg = tone === 'alert' ? '#ff2d55' : tone === 'happy' ? '#2fd17a' : tone === 'info' ? '#ffd23f' : '#ffffff';
-  const fg = tone === 'alert' ? '#fff' : '#111';
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  roundRect(ctx, px - w / 2 + 1, py - 16, w, 13, 4);
-  ctx.fill();
-  ctx.fillStyle = bg;
-  roundRect(ctx, px - w / 2, py - 17, w, 13, 4);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(px - 3, py - 3.5);
-  ctx.lineTo(px, py + 1.5);
-  ctx.lineTo(px + 3, py - 3.5);
-  ctx.fill();
-  ctx.fillStyle = fg;
-  ctx.textAlign = 'center';
+export function bubble(ctx: Ctx, x: number, y: number, text: string, tone?: Speech['tone']) {
+  drawSpeech(ctx, [{ x, y, text, tone }], 1, []);
+}
+
+const speechColors = { alert: '#ba1745', happy: '#83e8a3', info: '#ffd467', home: '#baf7e7', neutral: '#fff9eb' };
+
+export function drawSpeech(ctx: Ctx, lines: Speech[], zoom: number, occupied: SpeechBounds[]) {
+  if (!lines.length) return;
+  const scale = Math.max(12 / zoom, Math.min(10, 18 / zoom)) / 10;
+  ctx.save();
+  const font = `600 10px ${BODY_FONT}`;
+  ctx.font = font;
+  const placed = placeSpeech(lines, (text) => ctx.measureText(text).width, scale, occupied);
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, px, py - 10.2);
+  ctx.textAlign = 'center';
+  for (const { line, rows, x, y, width, height } of placed) {
+    const { tone, below } = line;
+    const bg = below ? '#282335' : speechColors[tone ?? 'neutral'];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    const tail = (line.x - x) / scale;
+    const tip = (line.y - y) / scale;
+    ctx.fillStyle = 'rgba(13,10,18,.48)';
+    roundRect(ctx, 1, 2, width, height, 5);
+    ctx.fill();
+    roundRect(ctx, 0, 0, width, height, 5);
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = below ? '#b0a4bc' : '#181323';
+    ctx.lineWidth = 1.25;
+    ctx.lineJoin = 'round';
+    ctx.fill();
+    ctx.stroke();
+    if (!below) {
+      ctx.beginPath();
+      ctx.moveTo(tail - 4, height - 0.5);
+      ctx.lineTo(tail, tip);
+      ctx.lineTo(tail + 3, height - 0.5);
+      ctx.stroke();
+      ctx.fill();
+    }
+    if (below) {
+      ctx.font = `600 9px ${BODY_FONT}`;
+      ctx.fillStyle = '#cbb5e8';
+      ctx.fillText('↓ ' + below, width / 2, 9);
+    }
+    ctx.font = font;
+    ctx.fillStyle = below ? '#f5edf9' : tone === 'alert' ? '#fff' : '#181323';
+    rows.forEach((row, i) => ctx.fillText(row, width / 2, (below ? 20 : 9) + i * 12));
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 export function isoText(ctx: Ctx, text: string, x: number, y: number, z: number, dir: 'x' | 'y', size: number, color: string,

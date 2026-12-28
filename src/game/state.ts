@@ -1,3 +1,4 @@
+import type { ComplaintCause, HomeTalk } from './dialogue';
 import type { ChoiceAction } from './choices';
 import type { BuildId, CostumeId, JobId, Rotation, TraitId } from './defs';
 
@@ -25,7 +26,7 @@ export interface Agent {
   look: Look;
   moving: boolean;
   climb: number;
-  bubble?: { text: string; until: number; tone?: 'alert' | 'info' | 'happy' };
+  bubble?: { text: string; until: number; tone?: 'alert' | 'info' | 'happy'; overheard?: number };
 }
 
 export type CrewState = 'idle' | 'toWork' | 'working' | 'toHome' | 'sleeping' | 'eating' | 'leisure' | 'toLeisure' | 'toBed' | 'fleeing'
@@ -103,7 +104,7 @@ export interface Npc extends Agent {
   nextDetour?: number;
   lastStop?: number;
   knockWaryUntil?: number;
-  purchase?: { room: number; reply: string };
+  purchase?: { room: number; reply: string; overheard?: number };
   leaveAt?: number;
   foodTrip?: boolean;
   meal?: number;
@@ -166,7 +167,7 @@ export interface RoomState {
   complaintRate?: number;
   culprit?: string;
   smellComplaint?: boolean;
-  complaintCause?: string;
+  complaintCause?: ComplaintCause;
   power: number;
   vacant: boolean;
   popup: boolean;
@@ -326,6 +327,7 @@ export interface GameState {
   parts: number;
   goods: number;
   mood: number;
+  homeTalk?: HomeTalk;
   memories?: Record<string, { label: string; value: number; until: number }>;
   lastMeal?: { time: number; need: number; eaten: number; loss: number };
   missedMeals: number;

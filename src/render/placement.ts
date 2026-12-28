@@ -2,7 +2,8 @@ import { visitDrag } from '../game/rules/drag';
 export { visitDrag };
 import { BUILD, mirroredRotation, type BuildId, type Rotation } from '../game/defs';
 import { canAfford } from '../game/ops';
-import { idx } from '../game/layout';
+import { FIRST_DECK_TILES } from '../game/objectives';
+import { idx, LAYOUT } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { buildCost, moveBlocked, moveCost } from '../game/sim';
 import type { GameState } from '../game/state';
@@ -44,4 +45,16 @@ export function previewDrag(s: GameState, type: 'deck' | 'carpet' | 'foam', tile
     prices.set(i, total);
   }
   return prices;
+}
+
+// A two-row drag starting alongside the hatch. Leave the layout to the player once they start elsewhere.
+export const openingDeck: [number, number][] = Array.from({ length: FIRST_DECK_TILES }, (_, i) => [
+  LAYOUT.hatch.x + 1 + i % 3,
+  LAYOUT.hatch.y + Math.floor(i / 3),
+]);
+
+export function suggestDeck(s: GameState) {
+  if (s.flags.auctionKnown || s.objective || s.flags.firstBoard !== undefined) return false;
+  const prices = previewDrag(s, 'deck', openingDeck);
+  return prices.size === FIRST_DECK_TILES && Math.max(...prices.values()) <= s.cash;
 }

@@ -1,3 +1,4 @@
+import { checkDialogue } from './check-dialogue';
 import { tileWarning, visitQueue } from '../src/render/visitPreview';
 import { checkInspections } from './check-inspections';
 import { checkDiagnostics } from './check-diagnostics';
@@ -20,7 +21,7 @@ import { weatherAt } from '../src/game/weather';
 import { ARCHETYPES, levelInfo } from '../src/game/defs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { daylight, moonPhase } from '../src/render/daylight';
-import { previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
+import { openingDeck, suggestDeck, previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
 import { Rotation } from '../src/audio/tapes';
 import { soundField } from '../src/audio/world';
@@ -38,7 +39,8 @@ import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolv
 import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, dailyCandidates, planDay, resolveModal, rollNightScore,
   runScript, salvaging } from '../src/game/events';
 import { moodReport, moodStatBonus, serveMeal } from '../src/game/needs';
-import { guideStep } from '../src/game/objectives';
+import { openingPrompt } from '../src/ui/opening';
+import { guideStep, GUIDE_LEN } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
 import { ensureStaff, startInspector, knockCeiling, knockTargetError, spawnNpc, updateNpcs } from '../src/game/npc';
@@ -1507,17 +1509,46 @@ function guide() {
 
   const step = (state: GameState) => guideStep(state)?.id;
   const s = game();
-  check('the opening starts with camera movement', step(s) === 'pan');
+  const ui = { buildOpen: false, buildCategory: 'structure', paused: true,
+    view: { layer: 1, build: null, moving: null, objectiveOpen: true } } as const;
+  const target = (state: GameState) => openingPrompt(state, ui)?.target;
+  check('the first prompt points to Build before any camera input', GUIDE_LEN === 7 && guideStep(s)?.number === 1 && target(s) === 'build');
+  check('returning upstairs takes priority over building',
+    openingPrompt(s, { ...ui, view: { ...ui.view, layer: 0 } })?.target === 'ceiling');
+  check('opening Build points to plywood', openingPrompt(s, { ...ui, buildOpen: true })?.target === 'deck');
+  check('hiding the hint silences the control highlights',
+    openingPrompt(s, { ...ui, view: { ...ui.view, objectiveOpen: false } })?.target === null);
   execute(s, { type: 'guideAction', action: 'pan' });
-  check('panning leads to the mall after reload', step(deserializeGame(serializeGame(s))!) === 'mall');
   execute(s, { type: 'guideAction', action: 'mall' });
-  check('looking downstairs leads to building without a cash reward', step(s) === 'deck' && s.cash === 110);
+  check('old camera replays and saves still open at the deck', step(deserializeGame(serializeGame(s))!) === 'deck' && s.cash === 110);
+  const plan = game();
+  check('the suggested first drag meets the goal at the quoted price', suggestDeck(plan)
+    && !execute(plan, { type: 'buildArea', item: 'deck', tiles: openingDeck }) && !suggestDeck(plan)
+    && step(plan) === 'bed' && plan.cash === 84);
+  check('the sleeping bag cue points to Home first', openingPrompt(plan, { ...ui, buildOpen: true })?.target === 'living'
+    && openingPrompt(plan, { ...ui, buildOpen: true, buildCategory: 'living' })?.target === 'sleeping_bag');
+  const player = plan.crew[0].id;
+  execute(plan, { type: 'build', item: 'sleeping_bag', x: 10, y: 3 });
+  execute(plan, { type: 'assignJob', crewId: player, shift: 'night', job: 'fountain' });
+  execute(plan, { type: 'assignJob', crewId: player, shift: 'day', job: 'busk' });
+  const resumed = deserializeGame(serializeGame(plan))!;
+  check('the guided setup fits before the clock starts and survives a save', resumed.time === s.time && target(resumed) === 'play');
+  for (let minute = 0; minute < 240 && !resumed.flags.firstHaul; minute++) tick(resumed, 1);
+  check('fishing pays on the suggested layout and sends the player upstairs', resumed.stats.fountainCash > 0 && step(resumed) === 'splice'
+    && openingPrompt(resumed, { ...ui, view: { ...ui.view, layer: 0 } })?.target === 'ceiling');
+  execute(resumed, { type: 'build', item: 'splice', x: 11, y: 3 });
+  execute(resumed, { type: 'build', item: 'lamp', x: 12, y: 3 });
+  check('the suggested deck supports the whole guide through foreclosure', news(resumed) === 1 && !openingPrompt(resumed, ui));
+
+  const partial = game();
+  execute(partial, { type: 'build', item: 'deck', x: 9, y: 4 });
+  check('a different start leaves the player free to extend it', step(partial) === 'deck' && !suggestDeck(partial));
   const id = s.crew[0].id;
   const tiles: [number, number][] = [[10, 3], [11, 3], [12, 3], [10, 2], [11, 2], [12, 2]];
   execute(s, { type: 'buildArea', item: 'deck', tiles });
   check('six tiles lead to bedding', step(s) === 'bed');
   execute(s, { type: 'build', item: 'sleeping_bag', x: 10, y: 2 });
-  check('a bed leads to the night shift', step(s) === 'night');
+  check('a bed leads to the night shift', step(s) === 'night' && target(s) === 'jobs');
   execute(s, { type: 'assignJob', crewId: id, shift: 'night', job: 'fountain' });
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'rest' });
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'kiosk' });
@@ -1525,6 +1556,10 @@ function guide() {
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'samples' });
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'rest' });
   check('a day assignment counts once, even after changing it and reloading', step(deserializeGame(serializeGame(s))!) === 'pay');
+  check('a paused fishing shift points to Play', target(s) === 'play' && !openingPrompt(s, { ...ui, paused: false })?.target);
+  const goods = deserializeGame(serializeGame(s))!;
+  execute(goods, { type: 'assignJob', crewId: id, shift: 'night', job: 'dumpster' });
+  check('a food-only shift still points to the Job Board for first pay', target(goods) === 'jobs');
   s.flags.firstHaul = 1;
   check('first pay leads to power even before the next minute', step(s) === 'splice');
   tick(s, 1);
@@ -1545,7 +1580,7 @@ function guide() {
   check('the guide setup builds', built.every((r) => r === null), built.filter(Boolean).join('; '));
   early.flags.firstHaul = 1;
   tick(early, 1);
-  check('building ahead skips camera practice and keeps the day job prompt', step(early) === 'day' && !news(early));
+  check('building ahead keeps the day job prompt', step(early) === 'day' && !news(early));
   execute(early, { type: 'assignJob', crewId: early.crew[0].id, shift: 'day', job: 'busk' });
   tick(early, 1);
   check('an early lamp still finishes the guide', !step(early) && news(early) === 1);
@@ -2003,6 +2038,7 @@ storefrontPricing();
 checkSprites();
 checkCharacterArt();
 checkRendering();
+checkDialogue();
 lighting();
 soundtrack();
 musicRotation();
