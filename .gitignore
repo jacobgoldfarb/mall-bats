@@ -7,3 +7,7 @@ release
 /marketing/
 /.claude/worktrees/
 mall-bats-web.zip
+
+# Local mobile design studies and screenshot exports
+/output/mobile/
+/output/pdf/mall-bats-mobile.pdf

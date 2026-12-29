@@ -16,6 +16,14 @@ Apply these ideas from Robert Nystrom’s *Game Programming Patterns* where they
 
 Prefer a local function or table while it stays easy to follow. Introduce an abstraction when you can name the duplication or coupling it removes.
 
+## Design for portrait phones and desktop
+
+- Start UI changes on the portrait phone layout. Keep the map clear during play and the active floor, speed and pause controls easy to find. Preserve mouse and keyboard controls on desktop.
+- Check both paths for a shared change. `PhoneHud` and `PhoneJobs` use the same rules, prices, availability and commands as the desktop HUD and Job Board. Keep the layouts separate where touch needs different controls.
+- Make actions discoverable without hover, hotkeys or a precise drag. Aim for 44 × 44 CSS pixel touch targets. Keep the action, cost, blocker and way back reachable with long labels, a full roster and safe-area insets.
+- Keep camera gestures separate from actions. A pan, pinch, interrupted touch or rotation must never spend or commit. Guide hands point to visible controls or tiles. Let players choose and confirm their own placements.
+- For affected UI, play the changed path at 320 × 568 and 390 × 844 with touch and at a desktop size. Check opening, acting, cancelling and returning. Use the relevant [phone checks](docs/MOBILE_PLAN.md#in-game-checks). Distinguish emulation from physical-device testing.
+
 ## Keep changes easy to review
 
 - Keep tuning values near the rule they affect. Use names that show units when timing, rates or distances could be ambiguous.
