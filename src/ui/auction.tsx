@@ -199,7 +199,7 @@ function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
               app.advancing = true;
               refresh();
             }}>
-              Run to next event · 32×
+              Run to next event{!app.mobile && ' · 32×'}
             </button>
             {blocker && <small>{blocker}</small>}
           </>

@@ -43,7 +43,7 @@ const CONTROLS: [string[], string][] = [
 const TOUCH_CONTROLS: [string[], string][] = [
   [['Map'], 'Drag to pan. Pinch to zoom.'],
   [['Ceiling / Mall'], 'Switch floors at the top.'],
-  [['Speed'], '1×, 3× or 8×'],
+  [['Speed'], 'Tap Speed or the clock.'],
   [['Plywood'], 'Tap opposite corners, then Build.'],
   [['Jobs'], 'Tap a job to compare Bats.'],
   [['Menu → View'], 'X-Ray, overlays and Home'],

@@ -6,13 +6,15 @@ import { closeSheets } from '../mobileInput';
 import { getDerived } from '../game/world';
 import { formatClock, formatDate, dayOf } from '../game/time';
 import type { GameState } from '../game/state';
-import { BottomBar, BuildPanel, CrewPanel, LogPanel, TopBar } from './hud';
+import { BottomBar, BuildPanel, CrewPanel, LogPanel, SpeedArrows, TopBar } from './hud';
 import { openPhone } from './panels/LogPanel';
 import { Icon } from './icons';
 import { money } from './format';
 import { openJobs } from './jobs';
 import type { GuideTarget } from './opening';
 import { Placement } from './phonePlacement';
+
+const speedLabels = ['Normal', 'Fast', 'Faster'];
 
 function sheet(name: typeof app.sheet | 'build' | 'phone') {
   const close = name === 'build' ? app.buildOpen : name === 'phone' ? !!app.phoneView : name === app.sheet;
@@ -33,7 +35,8 @@ function pause() {
 }
 export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
   const leader = s.crew.find((c) => c.id === app.view.selectedCrew) ?? s.crew[0];
-  const speed = app.advancing ? 32 : currentSpeed(s);
+  const speedIndex = app.advancing ? -1 : SPEEDS.indexOf(currentSpeed(s));
+  const speedLabel = app.advancing ? 'Auto' : speedLabels[speedIndex] ?? 'Dev';
   const tool = app.view.build || app.view.demolish || app.view.knock;
   const unread = (s.pager ?? s.log.filter((l) => l.kind === 'phone')).filter((p) =>
     p.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(p.id)
@@ -114,12 +117,15 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
                 Speed<button class="btn ghost" onClick={() => sheet('speed')}>Done</button>
               </div>
               <div class="phone-tools">
-                {SPEEDS.map((n) => (
-                  <button aria-pressed={speed === n} class={`btn ${speed === n ? 'on' : 'ghost'}`} onClick={() => {
-                    closeSheets();
-                    selectSpeed(s, n);
-                  }}>
-                    {n}×
+                {SPEEDS.map((n, i) => (
+                  <button aria-label={speedLabels[i]} aria-pressed={speedIndex === i}
+                    class={`btn speed-choice ${speedIndex === i ? 'on' : 'ghost'}`}
+                    onClick={() => {
+                      closeSheets();
+                      selectSpeed(s, n);
+                    }}
+                  >
+                    <SpeedArrows index={i} />
                   </button>
                 ))}
               </div>
@@ -137,8 +143,10 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
               <b aria-hidden="true">{app.paused ? '▶' : 'Ⅱ'}</b>
               {app.advancing ? 'Stop' : app.paused ? 'Play' : 'Pause'}
             </button>
-            <button class="speed-toggle" aria-expanded={active === 'speed'} onClick={() => sheet('speed')}>
-              <b>{speed}×</b>Speed
+            <button class="speed-toggle" aria-label={`Speed, ${speedLabel}`} aria-expanded={active === 'speed'}
+              onClick={() => sheet('speed')}
+            >
+              <b aria-hidden="true">{speedIndex < 0 ? speedLabel : <SpeedArrows index={speedIndex} />}</b>Speed
             </button>
             <button data-guide={target === 'jobs'} onClick={() => openJobs(v.selectedCrew)}>
               <Icon name="work" size={24} />Jobs

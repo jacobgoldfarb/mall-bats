@@ -43,6 +43,10 @@ export { BuildPanel } from './panels/BuildPanel';
 export { CrewPanel, allHome } from './panels/CrewPanel';
 export { LogPanel } from './panels/LogPanel';
 
+export function SpeedArrows({ index }: { index: number }) {
+  return <>{SPEEDS.slice(0, index + 1).map(() => <i class="glyph-play" aria-hidden="true" />)}</>;
+}
+
 export function TopBar({ s, target }: { s: GameState; target: GuideTarget }) {
   const day = dayOf(s.time);
   const phase = phaseAt(s.time);
@@ -84,7 +88,7 @@ export function TopBar({ s, target }: { s: GameState; target: GuideTarget }) {
           <button class={`btn ${!app.paused && !app.advancing && speed === sp ? 'on' : 'ghost'}`} data-guide={target === 'play' && sp === 1}
             onClick={() => selectSpeed(s, sp)} title={`Speed ${sp}x (${i + 1})`}
           >
-            {SPEEDS.slice(0, i + 1).map(() => <i class="glyph-play" />)}
+            <SpeedArrows index={i} />
           </button>
         ))}
       </div>
@@ -293,12 +297,14 @@ export function NightWatch({ s }: { s: GameState }) {
   const bat = s.crew.find((c) => c.id === app.closeCall);
   if (!bat || bat.state === 'away' || app.view.knock || s.over) return null;
   const following = app.follow?.target === bat.id;
+  const slowing = app.slowUntil > performance.now();
   const knock = !knockBlocked(s);
   return (
     <div class="score-banner panel close-call">
       <div class="score-main" onClick={() => followBat(bat)}>
         <span class="score-star">
-          {app.slowUntil > performance.now() ? 'CHASE · 1×' : bat.state === 'fleeing' ? 'CHASE' : 'CLOSE CALL'}
+          {slowing || bat.state === 'fleeing' ? 'CHASE' : 'CLOSE CALL'}
+          {slowing && !app.mobile && ' · 1×'}
         </span>
         <b>{bat.name} · {bat.thought}</b>
       </div>
