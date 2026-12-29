@@ -1,11 +1,21 @@
-import { execute, executeDrag, type Command } from '../game/commands';
-import { BUILD } from '../game/defs';
-import { idx } from '../game/layout';
-import { auctionBid } from '../game/ops';
-import { forkGame } from '../game/serialization';
-import { haulPreview, MOVE_ENERGY } from '../game/sim';
-import type { GameState } from '../game/state';
-import { money } from './format';
+import { execute, executeDrag, type Command } from '../../game/commands';
+import { BUILD } from '../../game/defs';
+import { idx } from '../../game/layout';
+import { auctionBid } from '../../game/ops';
+import { haulPreview, MOVE_ENERGY } from '../../game/rules/construction';
+import { forkGame } from '../../game/serialization';
+import type { GameState, Placed } from '../../game/state';
+import { previewPower } from '../../game/world';
+import { money } from '../format';
+
+function offlineNames(offline: Placed[]) {
+  const counts = new Map<string, number>();
+  for (const o of offline) {
+    const name = BUILD[o.type].name;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return Array.from(counts, ([name, count]) => count > 1 ? `${name} ×${count}` : name).join(', ');
+}
 
 // Simulate the whole gesture on a fork. A reward can change cash after the last tile.
 export function phoneQuote(s: GameState, cmd: Command) {
@@ -18,20 +28,22 @@ export function phoneQuote(s: GameState, cmd: Command) {
   const losses = ['food', 'goods', 'parts'] as const;
   const warning = losses.filter((k) => copy[k] < s[k] && cmd.type === 'demolishArea').map((k) => `−${s[k] - copy[k]} ${k}`);
   if (s.flags.auctionKnown && delta < 0 && copy.cash <= auctionBid(s)) warning.push(`Bid ${money(auctionBid(s))}`);
-  if (cmd.type === 'build' && BUILD[cmd.item].power
+  if (!error && cmd.type === 'build' && BUILD[cmd.item].power
     && !copy.objects.find((o) => o.type === cmd.item && o.x === cmd.x && o.y === cmd.y)?.powered) warning.push('No power');
+  let offline: Placed[] = [];
   if (cmd.type === 'move' && !error) {
     const item = s.objects.find((o) => o.id === cmd.objectId);
     const carrier = item && haulPreview(s, item, cmd.x, cmd.y);
     if (carrier) warning.push(carrier.name + ' · ' + MOVE_ENERGY + ' Energy' + (carrier.late ? ' · Inspection before delivery' : ''));
+    // A haul leaves the item at its old tile until delivery.
+    const plan = item && previewPower(s, item.type, cmd.x, cmd.y, item.id);
+    if (plan && !plan.candidate.powered) warning.push('No power');
+    offline = plan?.disconnected ?? [];
+  } else if (cmd.type === 'demolishArea' || cmd.type === 'build') {
+    const unpowered = new Set(copy.objects.filter((o) => !o.powered).map((o) => o.id));
+    offline = s.objects.filter((o) => o.powered && BUILD[o.type].power && unpowered.has(o.id));
   }
-  if (cmd.type === 'demolishArea' || cmd.type === 'move' || cmd.type === 'build') {
-    const powered = new Set(copy.objects.filter((o) => o.powered).map((o) => o.id));
-    const offline = s.objects.filter((o) =>
-      o.powered && BUILD[o.type].power && !powered.has(o.id) && copy.objects.some((other) => other.id === o.id)
-    );
-    if (offline.length) warning.push('Going offline · ' + offline.map((o) => BUILD[o.type].name).join(', '));
-  }
+  if (offline.length) warning.push('Going offline · ' + offlineNames(offline));
   if (short && !error) warning.push('Not enough cash for every tile');
   if (area && skipped && !error) warning.push(`${skipped} skipped`);
   const change = delta ? `${delta > 0 ? '+' : ''}${money(Math.abs(delta))}` : '';

@@ -1,12 +1,12 @@
 import { counterTalk } from './dialogue';
 import { countingStock, fountainDrained } from './rules/nightClosures';
-import { agentNode, goTo, moveAgent } from './crew';
+import { moveAgent } from './engine/movement';
 import { LAYOUT, W, idx } from './layout';
 import { cleanupMinutes, lastLook, lightsOutForGood } from './lastShift';
 import { hash2 } from './rng';
 import type { GameState, Npc } from './state';
 import { dayOf, mallHours, minuteOfDay, type Phase } from './time';
-import { ACCESS_SHOPPER, ACCESS_STAFF, nearestWalkableInRoom } from './world';
+import { agentNode, goTo, ACCESS_SHOPPER, ACCESS_STAFF, nearestWalkableInRoom } from './world';
 
 const dock = idx(47, 2);
 const west = idx(2, 13);

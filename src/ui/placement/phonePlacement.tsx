@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'preact/hooks';
-import { app, refresh, selectBuild, toast, buildLayer } from '../app';
-import { audio } from '../audio/audio';
-import { BUILD, CARPETS, canRotate, nextRotation } from '../game/defs';
-import { execute, type Command } from '../game/commands';
+import { app, refresh, selectBuild, toast, buildLayer } from '../../app';
+import { audio } from '../../audio/audio';
+import { BUILD, CARPETS, canRotate, nextRotation } from '../../game/defs';
+import { execute, type Command } from '../../game/commands';
 import { phoneQuote } from './phoneQuote';
-import { guideStep } from '../game/objectives';
-import type { GameState } from '../game/state';
-import { dragTiles, deckTap } from '../render/placement';
+import { guideStep } from '../../game/objectives';
+import type { GameState } from '../../game/state';
+import { dragTiles, deckTap } from '../../render/placement';
 
 function pending(): Command | null {
   const { build: item, moving, layer, demolish, rotation, carpet, knock, dragStart } = app.view;

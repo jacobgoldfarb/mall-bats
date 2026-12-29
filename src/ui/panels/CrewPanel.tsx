@@ -2,8 +2,8 @@ import { jobArt } from '../art';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { execute } from '../../game/commands';
 import { Icon } from '../icons';
-import { app, refresh, rosterId, toast, toggleFollow } from '../../app';
-import { audio } from '../../audio/audio';
+import { app, refresh, rosterId, toggleFollow } from '../../app';
+import { allHome } from './recall';
 import { BANDIT_SKILLS, visibleBandit } from '../../game/bandit';
 import { crewThought, assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
@@ -13,18 +13,11 @@ import { garyCanCover } from '../../game/inspect';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState, Pet } from '../../game/state';
 import { AwayBat, BatMeters, SecurityBadge } from '../BatStatus';
-import { crewSprite } from '../../render/renderer';
+import { crewSprite } from '../../render/roster';
 import type { GuideTarget } from '../opening';
-import { openJobs } from '../jobs';
+import { openJobs } from '../jobs/navigation';
 import { Bar, Portrait, SkillRow } from '../widgets';
 import { detectionReading, energyReading, heatReading } from '../format';
-
-export function allHome(s: GameState) {
-  const error = execute(s, { type: 'callAllHome' });
-  if (!error) audio.play('climb');
-  else toast(error, 'info');
-  refresh();
-}
 
 export function CrewPanel({ s, target }: { s: GameState; target: GuideTarget }) {
   const [recall, setRecall] = useState(false);

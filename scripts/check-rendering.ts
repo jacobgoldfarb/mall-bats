@@ -1,6 +1,6 @@
 import { placeSpeech, SpeechTrack } from '../src/render/speech';
 import assert from 'node:assert/strict';
-import { beginPan, panDelta } from '../src/pan';
+import { beginPan, panDelta } from '../src/input/pan';
 import { app } from '../src/app';
 import { placeNameTags, TAG_HEIGHT } from '../src/render/roster';
 

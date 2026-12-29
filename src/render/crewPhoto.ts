@@ -6,7 +6,8 @@ import { lampAsleep } from '../game/encounters';
 import { daylight } from './daylight';
 import { BODY_FONT, DISPLAY_FONT, drawPerson, drawPet, type Ctx } from './draw';
 import { isoX, isoY } from './iso';
-import { crewSprite, type Renderer } from './renderer';
+import type { Renderer } from './renderer';
+import { crewSprite } from './roster';
 
 const PRINT_W = 512, PRINT_H = 342, BORDER = 12;
 const W = PRINT_W - 2 * BORDER, H = 270;

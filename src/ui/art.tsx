@@ -1,6 +1,6 @@
 import dogPhoto from '../assets/sprites/fixture.photo.png';
 import type { GameState, Modal } from '../game/state';
-import { crewSprite } from '../render/renderer';
+import { crewSprite } from '../render/roster';
 import { Icon } from './icons';
 import { BuildIcon, Portrait } from './widgets';
 

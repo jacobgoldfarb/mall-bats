@@ -1,9 +1,14 @@
+import { MOVE_ENERGY } from '../game/rules/construction';
 import { coverState } from '../game/crew';
 import { nextCatch, probationUntil, SPOTTED_HEAT } from '../game/security';
 import type { Crew, GameState } from '../game/state';
 import { formatDeadline } from '../game/time';
 
 export const money = (n: number) => `$${Math.floor(n).toLocaleString()}`;
+
+export function movePrice(cost: number) {
+  return cost ? `${money(cost)} + ${MOVE_ENERGY} energy` : 'Free';
+}
 
 export const energyReading = (c: Crew) => `Energy ${Math.round(c.energy)}/100`;
 export const heatReading = (c: Crew) => `${Math.floor(c.heat)}/100${coverState(c) === 'wanted' ? ' · Arrest at 100' : ''}`;

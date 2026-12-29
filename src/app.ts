@@ -23,7 +23,6 @@ export interface AppState {
   sideways: boolean;
   sheet?: 'crew' | 'view' | 'speed' | 'stats';
   aim?: { x: number; y: number };
-  jobsPreview?: JobId;
   state: GameState | null;
   demo: GameState | null;
   view: ViewState;
@@ -32,6 +31,8 @@ export interface AppState {
   menu: 'none' | 'pause' | 'settings' | 'credits' | 'help' | 'newgame' | 'jobs' | 'load' | 'saveError';
   slot: number;
   jobsCrew: number | null;
+  jobsDragged: number | null;
+  jobsPreview?: JobId;
   jobsShift: 'day' | 'night' | null;
   buildCategory: BuildCategory | 'sets';
   buildOpen: boolean;
@@ -100,6 +101,7 @@ export const app: AppState = {
   menu: 'none',
   slot: 1,
   jobsCrew: null,
+  jobsDragged: null,
   jobsShift: null,
   buildCategory: 'structure',
   buildOpen: true,
@@ -255,6 +257,7 @@ export function resetView() {
     app.crewExpanded =
     app.follow =
       null;
+  app.jobsDragged = null;
   app.jobsShift = null;
   app.logOpen = app.auctionOpen = false;
   app.buildCategory = 'structure';

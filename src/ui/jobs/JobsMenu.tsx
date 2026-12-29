@@ -1,37 +1,36 @@
+import { closeJobs, selectJobsShift } from './navigation';
 import { PhoneJobs } from './PhoneJobs';
 import { jobOffer, shiftJobs } from './jobOffer';
-import { execute, staffing } from '../game/commands';
-import { jobArt } from './art';
-import { guideShift } from './opening';
-import { GUIDE_LEN, guideStep } from '../game/objectives';
-import { dayHeatLabel } from '../game/rules/familiarity';
-import { nightRisk, watchedSpot } from '../game/security';
-import { awayStatus, heatReading } from './format';
-import { AwayBat, BatMeters, SecurityBadge } from './BatStatus';
-import { useState } from 'preact/hooks';
-import { app, refresh, selectBuild } from '../app';
-import { audio } from '../audio/audio';
-import { charmRope, shiftKey, shiftNow } from '../game/crew';
-import { BUILD, JOB, type JobDef, type JobId } from '../game/defs';
-import { powerLoss } from '../game/world';
-import { formatClock } from '../game/time';
-import { activeReturnsPageId, blackoutPlan, jobLimitLabel, shiftHours, shiftStatus } from '../game/jobs';
-import { ZELLERS_RETURN_PARTS } from '../game/rules/rewards';
-import type { Crew, GameState } from '../game/state';
-import { crewSprite } from '../render/renderer';
-import { Icon, ShiftIcon, SkillIcon } from './icons';
-import { LockedLevel, Portrait, SkillRow } from './widgets';
-import { routine, scheduledJob, hotTipTarget, upcomingShift, type Shift } from '../game/orders';
+import { execute, staffing } from '../../game/commands';
+import { jobArt } from '../art';
+import { guideShift } from '../opening';
+import { GUIDE_LEN, guideStep } from '../../game/objectives';
+import { dayHeatLabel } from '../../game/rules/familiarity';
+import { nightRisk, watchedSpot } from '../../game/security';
+import { awayStatus, heatReading } from '../format';
+import { AwayBat, BatMeters, SecurityBadge } from '../BatStatus';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { app, refresh } from '../../app';
+import { audio } from '../../audio/audio';
+import { charmRope, shiftKey, shiftNow } from '../../game/crew';
+import { BUILD, JOB, type JobDef, type JobId } from '../../game/defs';
+import { powerLoss } from '../../game/world';
+import { formatClock } from '../../game/time';
+import { activeReturnsPageId, blackoutPlan, jobLimitLabel, shiftHours, shiftStatus } from '../../game/jobs';
+import { ZELLERS_RETURN_PARTS } from '../../game/rules/rewards';
+import type { Crew, GameState } from '../../game/state';
+import { crewSprite } from '../../render/roster';
+import { Icon, ShiftIcon, SkillIcon } from '../icons';
+import { LockedLevel, Portrait, SkillRow } from '../widgets';
+import { routine, scheduledJob, hotTipTarget, type Shift } from '../../game/orders';
 
 const RISK_TEXT: Record<JobDef['risk'], string> = { none: 'Safe', low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
-
-let draggedCrew: number | null = null;
 
 let dragGhost: HTMLCanvasElement | null = null;
 
 // Chrome snapshots drag images without the #ui zoom, so the ghost has to live outside it.
 function startDrag(e: DragEvent, c: Crew) {
-  draggedCrew = c.id;
+  app.jobsDragged = c.id;
   refresh();
   e.dataTransfer!.setData('text/plain', String(c.id));
   const portrait = (e.currentTarget as HTMLElement).querySelector('canvas')!;
@@ -64,25 +63,6 @@ function cancelLabel(c: Crew, once: boolean, shift: Shift) {
   return once ? `${c.name} returns to ${JOB[routine(c, shift)].name}` : `${c.name} will rest every ${shift}.`;
 }
 
-export function openJobs(crewId: typeof app.view.selectedCrew, shift?: Shift, scrollToJob?: JobId) {
-  if (app.view.build || app.view.knock || app.view.demolish) selectBuild(null);
-  draggedCrew = null;
-  const s = app.state!;
-  const solo = s.crew.length === 1 && s.crew[0].state !== 'away' ? s.crew[0].id : null;
-  app.jobsCrew = crewId === 'bandit' ? null : crewId ?? solo;
-  const guided = app.view.objectiveOpen ? guideShift(s, guideStep(s)) : null;
-  app.jobsShift = shift ?? guided ?? app.jobsShift ?? upcomingShift(s);
-  const focus = scrollToJob && shiftJobs(s, app.jobsShift).open.some((j) => j.id === scrollToJob) ? scrollToJob : undefined;
-  app.jobsPreview = app.mobile ? focus : undefined;
-  app.menu = 'jobs';
-  refresh();
-  if (focus) {
-    requestAnimationFrame(() => {
-      document.querySelector(`.staff-card[data-job="${focus}"]`)?.scrollIntoView({ block: 'nearest' });
-    });
-  }
-}
-
 function eventLabel(s: GameState, def: JobDef) {
   if (def.id === hotTipTarget(s)) return 'Hot tip';
   if (def.id === 'doorbuster') return 'Black Friday';
@@ -90,8 +70,13 @@ function eventLabel(s: GameState, def: JobDef) {
 }
 
 export function JobsMenu({ s }: { s: GameState }) {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const focus = app.mobile ? undefined : app.jobsPreview;
+  useLayoutEffect(() => {
+    if (focus) gridRef.current?.querySelector(`[data-job="${focus}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [focus]);
   const crew = s.crew.filter((c) => c.state !== 'away');
-  const selected = crew.find((c) => c.id === (draggedCrew ?? app.jobsCrew)) ?? (app.mobile ? crew[0] : null) ?? null;
+  const selected = crew.find((c) => c.id === (app.jobsDragged ?? app.jobsCrew)) ?? (app.mobile ? crew[0] : null) ?? null;
   const shift = app.jobsShift!;
   const step = app.view.objectiveOpen ? guideStep(s) : null;
   const guided = guideShift(s, step);
@@ -101,23 +86,11 @@ export function JobsMenu({ s }: { s: GameState }) {
   const paired = open.includes(JOB.zalez) && open.includes(JOB.breakers);
   const regular = paired ? open.filter((j) => j.id !== 'zalez' && j.id !== 'breakers') : open;
   const otherEvent = shiftJobs(s, shift === 'day' ? 'night' : 'day').open.find((j) => eventLabel(s, j));
-  const close = () => {
-    app.menu = 'none';
-    draggedCrew = null;
-    app.jobsPreview = undefined;
-    refresh();
-  };
   const tabs = (
     <div class="shift-tabs" role="group" aria-label="Shift" title="Switch shift (Tab)">
       {(['day', 'night'] as const).map((sh) => (
         <button data-guide={guided === sh && shift !== sh} aria-pressed={shift === sh} class={`shift-tab ${sh} ${shift === sh ? 'on' : ''}`}
-          onClick={() => {
-            if (shift === sh) return;
-            app.jobsPreview = undefined;
-            app.jobsShift = sh;
-            audio.play('click');
-            refresh();
-          }}
+          onClick={() => selectJobsShift(sh)}
         >
           <ShiftIcon shift={sh} />
           <b>
@@ -134,7 +107,7 @@ export function JobsMenu({ s }: { s: GameState }) {
     </div>
   );
   const grid = (
-    <div class="staff-grid" key={shift}>
+    <div class="staff-grid" key={shift} ref={gridRef}>
       {paired && <CharmPlan s={s} crew={crew} selected={selected} />}
       {regular.map((def) => (
         <StaffCard key={def.id} s={s} def={def} suggested={suggested === def.id} crew={crew} selected={selected} shift={shift} />
@@ -147,9 +120,10 @@ export function JobsMenu({ s }: { s: GameState }) {
       ))}
     </div>
   );
-  if (app.mobile) return <PhoneJobs s={s} selected={selected} shift={shift} paired={paired} tabs={tabs} close={close}>{grid}</PhoneJobs>;
+  if (app.mobile)
+    return <PhoneJobs s={s} selected={selected} shift={shift} paired={paired} tabs={tabs} close={closeJobs}>{grid}</PhoneJobs>;
   return (
-    <div class="modal-wrap" onClick={close}>
+    <div class="modal-wrap" onClick={closeJobs}>
       <div class={`modal panel jobs-menu shift-${shift} ${open.length === 2 && !paired ? 'two-jobs' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -158,7 +132,7 @@ export function JobsMenu({ s }: { s: GameState }) {
           {tabs}
           {shift === 'day' && (s.flags.crackdownUntil ?? 0) > s.time
             && <span class="event-tag">Double Heat · {Math.ceil(((s.flags.crackdownUntil ?? 0) - s.time) / 60)}h left</span>}
-          <button class="btn small ghost" data-guide={step?.id === 'pay' && !guided} onClick={close}>
+          <button class="btn small ghost" data-guide={step?.id === 'pay' && !guided} onClick={closeJobs}>
             Done<kbd>J</kbd>
           </button>
         </div>
@@ -279,7 +253,7 @@ function CrewTray({ s, crew, selected, shift }: { s: GameState; crew: Crew[]; se
               class={`bat-chip ${selected === c ? 'on' : ''} ${job === 'rest' ? 'idle' : ''}`}
               draggable
               onDragStart={(e) => startDrag(e, c)}
-              onDragEnd={() => ((draggedCrew = null), refresh())}
+              onDragEnd={() => ((app.jobsDragged = null), refresh())}
               onClick={() => ((app.jobsCrew = selected === c ? null : c.id), audio.play('click'), refresh())}
             >
               <Portrait look={c.look} sprite={crewSprite(c)} size={32} bg={c.layer === 0 ? '#3a1a2a' : '#1a2040'} />
@@ -319,22 +293,22 @@ function StaffCard(
   const risk = shift === 'night' ? nightRisk(s, def.id) : null;
   return (
     <Card aria-pressed={app.mobile ? picking : undefined} data-job={def.id}
-      data-guide={suggested && canAdd && !schedule && !app.jobsPreview}
+      data-guide={suggested && canAdd && !schedule && !(app.mobile && app.jobsPreview)}
       class={`staff-card ${picking ? 'picking' : ''} ${risk ? `risk-${risk}` : ''} ${event || paired ? 'event-job' : ''} ${
         art ? 'has-art' : ''
-      } ${over && draggedCrew !== null && canAdd ? 'over' : ''} ${canAdd ? 'can-add' : unavailable && !assigned ? 'closed' : ''} ${
+      } ${over && app.jobsDragged !== null && canAdd ? 'over' : ''} ${canAdd ? 'can-add' : unavailable && !assigned ? 'closed' : ''} ${
         assigned ? 'has-pick' : ''
       }`}
       onDragOver={(ev) => {
-        if (!canAdd || selected?.id !== draggedCrew) return;
+        if (!canAdd || selected?.id !== app.jobsDragged) return;
         ev.preventDefault();
         if (!over) setOver(true);
       }} onDragLeave={() => setOver(false)}
       onDrop={(ev) => {
         ev.preventDefault();
         setOver(false);
-        if (canAdd && selected && selected.id === draggedCrew) setJob(s, selected, shift, def.id);
-        draggedCrew = null;
+        if (canAdd && selected && selected.id === app.jobsDragged) setJob(s, selected, shift, def.id);
+        app.jobsDragged = null;
       }}
       onClick={() => {
         if (!app.mobile) {
@@ -412,7 +386,7 @@ function StaffCard(
                 class={`slot-chip ${selected?.id === c.id ? 'on' : ''}`}
                 draggable
                 onDragStart={(ev) => (ev.stopPropagation(), startDrag(ev, c))}
-                onDragEnd={() => ((draggedCrew = null), refresh())}
+                onDragEnd={() => ((app.jobsDragged = null), refresh())}
                 onClick={(ev) => (ev.stopPropagation(), cancelJobs(s, [c], shift))}
                 title={cancelLabel(c, def.id !== routine(c, shift), shift)}
               >

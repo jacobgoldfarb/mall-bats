@@ -1,5 +1,5 @@
-import { closeSheets } from '../mobileInput';
-import { PhoneHud } from './PhoneHud';
+import { closeSheets } from './sheets';
+import { PhoneHud } from './hud/PhoneHud';
 import { pixelZoom } from '../render/iso';
 import { options, rememberPreference } from '../platform/preferences';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -24,10 +24,17 @@ import { Ending } from './ending';
 import { CrewPhoto } from './CrewPhoto';
 import { Help } from './help';
 import { Portrait } from './widgets';
-import { JobsMenu } from './jobs';
+import { JobsMenu } from './jobs/JobsMenu';
 import { DIFFICULTIES, SlotCard, LoadMenu, SaveProblem, showSaveError, exportSave } from './saves';
-import { NightWatch, BottomBar, BuildPanel, CrewPanel, MallNotices, LevelUpBanner, LogPanel, ModalView, ObjectiveCard, SelectedObject,
-  StashCard, Toasts, Tooltip, TopBar } from './hud';
+import { BuildPanel } from './panels/BuildPanel';
+import { CrewPanel } from './panels/CrewPanel';
+import { LogPanel } from './panels/LogPanel';
+import { TopBar } from './hud/TopBar';
+import { ObjectiveCard, MallNotices, NightWatch } from './hud/Notices';
+import { BottomBar } from './hud/BottomBar';
+import { Tooltip } from './hud/Tooltip';
+import { StashCard, SelectedObject } from './hud/SelectedObject';
+import { ModalView, LevelUpBanner, Toasts } from './hud/Feedback';
 
 export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' = 'load') {
   trackSave(s, slot);

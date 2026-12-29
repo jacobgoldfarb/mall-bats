@@ -2,7 +2,7 @@ import { homeLine, overheardRoom, type SpokenLine } from '../game/dialogue';
 import { SpeechTrack, type Speech } from './speech';
 import { clearanceSign } from '../game/lastShift';
 import { WorldFeedback } from './feedback';
-import { placeNameTags, TAG_HEIGHT, type NameTag } from './roster';
+import { crewSprite, placeNameTags, TAG_HEIGHT, type NameTag } from './roster';
 import { drawSearchArea, drawEvidence } from './inspection';
 import { visitQueue, visitColor } from './visitPreview';
 import { clerkSprite, inspectorSprite } from './uniforms';
@@ -15,7 +15,7 @@ import { drawHomeFloor, drawCakePlate, cakeDay } from './homeDetails';
 import { homeActivity, pastime } from '../game/downtime';
 import { besideBed, hold, drawDeskBreak } from './downtime';
 import { borrowedCabinet, shopGarland, farewellNote, lightsOutForGood, mallDetails, mallFixtureDetails } from './mallDetails';
-import { BUILD, CARPETS, COSTUMES, TENANT_BY_ID, canRotate, type Rotation, type BuildId, type JobId } from '../game/defs';
+import { BUILD, CARPETS, TENANT_BY_ID, canRotate, type Rotation, type BuildId, type JobId } from '../game/defs';
 import { C_AC, C_DUCT, C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, idx, inBounds, ceilingRoomAt,
   type RoomDef } from '../game/layout';
 import { hash2 } from '../game/rng';
@@ -2114,9 +2114,6 @@ export class Renderer {
 const onDeck = (o: Placed, stashed: Placed[]) => !o.haul?.lifting && !stashed.includes(o);
 const atBed = (bed: Placed, c: Crew) => bed.id === c.bedId && bed.x === Math.floor(c.x) && bed.y === Math.floor(c.y);
 const sleepersIn = (s: GameState, bed: Placed) => s.crew.filter((c) => c.state === 'sleeping' && c.layer === 1 && atBed(bed, c));
-
-export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) =>
-  (c.costume && COSTUMES[c.costume.id].sprite) || c.sprite || `char.crew.${c.archetype}`;
 
 function npcSprite(n: Npc) {
   if (n.kind === 'inspector') return inspectorSprite(n.name);

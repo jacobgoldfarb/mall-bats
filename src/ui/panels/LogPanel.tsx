@@ -8,27 +8,12 @@ import { activeReturnsPageId } from '../../game/jobs';
 import { hotTipTarget } from '../../game/orders';
 import { campaignDay, dayOf, formatClock, formatDate, formatDeadline } from '../../game/time';
 import type { GameState, LogEntry } from '../../game/state';
-import { openJobs } from '../jobs';
+import { openJobs } from '../jobs/navigation';
 import { DogPhoto } from '../art';
-
-const unread = (s: GameState, page: LogEntry) => page.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(page.id);
+import { openPhone, closePhone, phoneMessages } from './pager';
 
 function incomingTextId() {
   return app.phoneBuzz && performance.now() < app.phoneBuzz.until ? app.phoneBuzz.id : undefined;
-}
-
-export function openPhone(id?: number) {
-  audio.play(app.phoneView ? 'click' : 'phoneOpen');
-  app.phoneView = { id };
-  app.phoneBuzz = null;
-  refresh();
-}
-
-export function closePhone() {
-  app.phoneView = null;
-  app.phoneBuzz = null;
-  audio.play('phoneClose');
-  refresh();
 }
 
 function Envelope() {
@@ -241,8 +226,7 @@ function Entry({ s, entry: l }: { s: GameState; entry: LogEntry }) {
 }
 
 export function LogPanel({ s }: { s: GameState }) {
-  const pages = s.pager ?? s.log.filter((l) => l.kind === 'phone');
-  const fresh = pages.filter((p) => unread(s, p));
+  const { pages, fresh } = phoneMessages(s);
   const score = s.score;
   // Older saves predate the link between a score and its message.
   const tip = score && score.usesLeft > 0

@@ -1,31 +1,25 @@
-import { Portrait } from './widgets';
-import { crewSprite } from '../render/renderer';
-import { app, refresh, selectSpeed, currentSpeed, SPEEDS, switchLayer } from '../app';
-import { audio } from '../audio/audio';
-import { closeSheets } from '../mobileInput';
-import { getDerived } from '../game/world';
-import { formatClock, formatDate, dayOf } from '../game/time';
-import type { GameState } from '../game/state';
-import { BottomBar, BuildPanel, CrewPanel, LogPanel, SpeedArrows, TopBar } from './hud';
-import { openPhone } from './panels/LogPanel';
-import { Icon } from './icons';
-import { money } from './format';
-import { openJobs } from './jobs';
-import type { GuideTarget } from './opening';
-import { Placement } from './phonePlacement';
+import { Portrait } from '../widgets';
+import { crewSprite } from '../../render/roster';
+import { app, refresh, selectSpeed, currentSpeed, SPEEDS, switchLayer } from '../../app';
+import { audio } from '../../audio/audio';
+import { closeSheets, toggleSheet } from '../sheets';
+import { getDerived } from '../../game/world';
+import { formatClock, formatDate, dayOf } from '../../game/time';
+import type { GameState } from '../../game/state';
+import { BottomBar } from './BottomBar';
+import { SpeedArrows, TopBar } from './TopBar';
+import { BuildPanel } from '../panels/BuildPanel';
+import { CrewPanel } from '../panels/CrewPanel';
+import { LogPanel } from '../panels/LogPanel';
+import { phoneMessages } from '../panels/pager';
+import { Icon } from '../icons';
+import { money } from '../format';
+import { openJobs } from '../jobs/navigation';
+import type { GuideTarget } from '../opening';
+import { Placement } from '../placement/phonePlacement';
 
 const speedLabels = ['Normal', 'Fast', 'Faster'];
 
-function sheet(name: typeof app.sheet | 'build' | 'phone') {
-  const close = name === 'build' ? app.buildOpen : name === 'phone' ? !!app.phoneView : name === app.sheet;
-  closeSheets();
-  if (!close) {
-    if (name === 'build') app.buildOpen = true;
-    else if (name === 'phone') openPhone();
-    else app.sheet = name;
-  }
-  refresh();
-}
 function pause() {
   if (app.advancing) {
     app.paused = true;
@@ -38,24 +32,22 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
   const speedIndex = app.advancing ? -1 : SPEEDS.indexOf(currentSpeed(s));
   const speedLabel = app.advancing ? 'Auto' : speedLabels[speedIndex] ?? 'Dev';
   const tool = app.view.build || app.view.demolish || app.view.knock;
-  const unread = (s.pager ?? s.log.filter((l) => l.kind === 'phone')).filter((p) =>
-    p.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(p.id)
-  );
+  const { fresh: unread } = phoneMessages(s);
   const active = app.sheet;
   const v = app.view;
   return (
     <>
       <div class="phone-bar">
-        <button disabled={!!tool} onClick={() => sheet('speed')}>
+        <button disabled={!!tool} onClick={() => toggleSheet('speed')}>
           <small>{formatDate(dayOf(s.time)).slice(5, -6)}</small>
           {formatClock(s.time)}
         </button>
-        <button disabled={!!tool} onClick={() => sheet('stats')}>
+        <button disabled={!!tool} onClick={() => toggleSheet('stats')}>
           <small>Cash</small>
           {money(s.cash)}
         </button>
         <button disabled={!!tool} onClick={() => {
-          if (!getDerived(s).scanner) return sheet('stats');
+          if (!getDerived(s).scanner) return toggleSheet('stats');
           const open = app.report === 'security';
           closeSheets();
           if (!open) {
@@ -94,7 +86,7 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
           {active === 'view' && (
             <section class="phone-sheet panel">
               <div class="panel-head">
-                View<button class="btn ghost" onClick={() => sheet('view')}>Done</button>
+                View<button class="btn ghost" onClick={() => toggleSheet('view')}>Done</button>
               </div>
               <BottomBar s={s} target={null} />
               <div class="phone-tools">
@@ -114,7 +106,7 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
           {active === 'speed' && (
             <section class="phone-sheet panel">
               <div class="panel-head">
-                Speed<button class="btn ghost" onClick={() => sheet('speed')}>Done</button>
+                Speed<button class="btn ghost" onClick={() => toggleSheet('speed')}>Done</button>
               </div>
               <div class="phone-tools">
                 {SPEEDS.map((n, i) => (
@@ -133,10 +125,10 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
           )}
           {(app.phoneView || app.logOpen) && <LogPanel s={s} />}
           <nav class="phone-dock">
-            <button aria-pressed={app.buildOpen} data-guide={target === 'build'} onClick={() => sheet('build')}>
+            <button aria-pressed={app.buildOpen} data-guide={target === 'build'} onClick={() => toggleSheet('build')}>
               <Icon name="structure" size={24} />Build
             </button>
-            <button aria-pressed={active === 'crew'} onClick={() => sheet('crew')}>
+            <button aria-pressed={active === 'crew'} onClick={() => toggleSheet('crew')}>
               {leader ? <Portrait look={leader.look} sprite={crewSprite(leader)} size={24} /> : <Icon name="living" size={24} />}Bats
             </button>
             <button class="run" data-guide={target === 'play'} onClick={pause}>
@@ -144,14 +136,14 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
               {app.advancing ? 'Stop' : app.paused ? 'Play' : 'Pause'}
             </button>
             <button class="speed-toggle" aria-label={`Speed, ${speedLabel}`} aria-expanded={active === 'speed'}
-              onClick={() => sheet('speed')}
+              onClick={() => toggleSheet('speed')}
             >
               <b aria-hidden="true">{speedIndex < 0 ? speedLabel : <SpeedArrows index={speedIndex} />}</b>Speed
             </button>
             <button data-guide={target === 'jobs'} onClick={() => openJobs(v.selectedCrew)}>
               <Icon name="work" size={24} />Jobs
             </button>
-            <button aria-pressed={!!app.phoneView} onClick={() => sheet('phone')}>
+            <button aria-pressed={!!app.phoneView} onClick={() => toggleSheet('phone')}>
               <Icon name="phone" size={24} />Phone{unread.length > 0 && <i>{unread.length}</i>}
             </button>
           </nav>

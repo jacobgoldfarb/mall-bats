@@ -3,7 +3,7 @@ import { GREAT_MOOD, LOW_MOOD, MEALTIME_PRICE, moodReport, nextMeal } from '../.
 import { upcomingShift } from '../../game/orders';
 import type { GameState } from '../../game/state';
 import { formatClock } from '../../game/time';
-import { openJobs } from '../jobs';
+import { openJobs } from '../jobs/navigation';
 
 function browse(category: 'living' | 'food') {
   app.report = undefined;

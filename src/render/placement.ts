@@ -5,7 +5,7 @@ import { canAfford } from '../game/ops';
 import { FIRST_DECK_TILES } from '../game/objectives';
 import { idx, LAYOUT, W, inBounds } from '../game/layout';
 import { hash2 } from '../game/rng';
-import { buildCost, moveBlocked, moveCost } from '../game/sim';
+import { buildCost, moveBlocked, moveCost } from '../game/rules/construction';
 import type { GameState } from '../game/state';
 import { canPlace, previewPower } from '../game/world';
 

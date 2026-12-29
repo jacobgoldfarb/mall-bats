@@ -1,4 +1,4 @@
-import type { ViewState } from './render/renderer';
+import type { ViewState } from '../render/renderer';
 
 const PAN_THRESHOLD_PX = 5;
 type Point = Pick<MouseEvent, 'clientX' | 'clientY'>;

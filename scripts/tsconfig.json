@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node", "vite/client"]
   },
-  "include": ["check.ts", "bot.ts", "scenario.ts", "compare.ts", "art/generate.ts", "art/review.ts"]
+  "include": ["../src/env.d.ts", "check.ts", "bot.ts", "scenario.ts", "compare.ts", "art/generate.ts", "art/review.ts"]
 }

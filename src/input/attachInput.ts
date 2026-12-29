@@ -1,20 +1,21 @@
-import { dragTiles } from './render/placement';
-import { mobileInput, closeSheets } from './mobileInput';
+import { dragTiles } from '../render/placement';
+import { mobileInput } from './mobileInput';
+import { closeSheets } from '../ui/sheets';
 import { beginPan, panDelta, type Pan } from './pan';
-import { guideStep } from './game/objectives';
-import { exposedStash } from './game/homeDetails';
-import { options } from './platform/preferences';
-import { execute, executeDrag } from './game/commands';
+import { guideStep } from '../game/objectives';
+import { exposedStash } from '../game/homeDetails';
+import { options } from '../platform/preferences';
+import { execute, executeDrag } from '../game/commands';
 import { app, buildLayer, refresh, selectBuild, selectObject, setXrayPeek, startMove, toast, toggleDemolish, toggleKnock, toggleXray,
-  rosterId, rosterMember, switchLayer, selectSpeed, SPEEDS, toggleFollow } from './app';
-import { audio } from './audio/audio';
-import { BUILD, CARPETS, canRotate, nextRotation } from './game/defs';
-import { openJobs } from './ui/jobs';
-import { openPhone, closePhone } from './ui/panels/LogPanel';
-import { allHome } from './ui/hud';
-import { LAYOUT, idx, inBounds } from './game/layout';
-import { getDerived } from './game/world';
-import type { RosterId } from './render/renderer';
+  rosterId, rosterMember, switchLayer, selectSpeed, SPEEDS, toggleFollow } from '../app';
+import { audio } from '../audio/audio';
+import { BUILD, CARPETS, canRotate, nextRotation } from '../game/defs';
+import { closeJobs, openJobs, selectJobsShift } from '../ui/jobs/navigation';
+import { openPhone, closePhone } from '../ui/panels/pager';
+import { allHome } from '../ui/panels/recall';
+import { LAYOUT, idx, inBounds } from '../game/layout';
+import { getDerived } from '../game/world';
+import type { RosterId } from '../render/renderer';
 
 let touchActive = () => false;
 const keys = new Set<string>();
@@ -286,13 +287,9 @@ export function attachInput(canvas: HTMLCanvasElement) {
       case 'Tab':
         e.preventDefault();
         app.view.dragStart = null;
-        if (app.menu === 'jobs') {
-          app.jobsShift = app.jobsShift === 'day' ? 'night' : 'day';
-          audio.play('click');
-        } else {
-          switchLayer(app.view.layer === 0 ? 1 : 0);
-          audio.play('climb');
-        }
+        if (app.menu === 'jobs') return selectJobsShift(app.jobsShift === 'day' ? 'night' : 'day');
+        switchLayer(app.view.layer === 0 ? 1 : 0);
+        audio.play('climb');
         break;
       case ' ':
         e.preventDefault();
@@ -339,7 +336,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
         else openPhone();
         return;
       case 'Escape':
-        if (app.menu !== 'none') app.menu = app.menu === 'pause' || app.menu === 'jobs' ? 'none' : 'pause';
+        if (app.menu === 'jobs') return closeJobs();
+        if (app.menu !== 'none') app.menu = app.menu === 'pause' ? 'none' : 'pause';
         else if (app.phoneView) return closePhone();
         else if (app.logOpen) app.logOpen = false;
         else if (app.report) app.report = undefined;
@@ -399,9 +397,8 @@ export function attachInput(canvas: HTMLCanvasElement) {
       }
       case 'j':
       case 'J':
-        if (app.menu === 'jobs') app.menu = 'none';
-        else if (app.menu === 'none') openJobs(app.view.selectedCrew ?? app.crewExpanded);
-        break;
+        if (app.menu === 'jobs') return closeJobs();
+        return openJobs(app.view.selectedCrew ?? app.crewExpanded);
       case 'g':
       case 'G':
         allHome(app.state);

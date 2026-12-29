@@ -20,7 +20,7 @@ import { scheduleInspection } from './game/inspect';
 import type { GameState } from './game/state';
 import { AUCTION_DAY, dayOf, phaseAt } from './game/time';
 import { LAYOUT } from './game/layout';
-import { attachInput, updateKeyboardPan } from './input';
+import { attachInput, updateKeyboardPan } from './input/attachInput';
 import { BODY_FONT, DISPLAY_FONT } from './render/draw';
 import { pixelZoom } from './render/iso';
 import { Renderer } from './render/renderer';
@@ -29,6 +29,7 @@ import { App, startGame } from './ui/App';
 import '@fontsource/jersey-10/latin-400.css';
 import '@fontsource/vt323/latin-400.css';
 import './ui/styles.css';
+import './ui/jobs/jobs.css';
 import './ui/mobile.css';
 
 if (location.protocol === 'https:') {

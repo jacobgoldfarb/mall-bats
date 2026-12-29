@@ -1,16 +1,11 @@
-import { app, refresh, rosterId, selectObject } from './app';
-import { audio } from './audio/audio';
-import type { RosterId } from './render/renderer';
-import { inBounds } from './game/layout';
+import { app, refresh, rosterId } from '../app';
+import { audio } from '../audio/audio';
+import type { RosterId } from '../render/renderer';
+import { inBounds } from '../game/layout';
+import { closeSheets } from '../ui/sheets';
+
 type Point = { x: number; y: number };
 
-export function closeSheets() {
-  app.sheet = undefined;
-  app.buildOpen = app.logOpen = app.auctionOpen = false;
-  app.report = undefined;
-  app.phoneView = null;
-  selectObject(null);
-}
 export function mobileInput(canvas: HTMLCanvasElement, active: () => boolean, pick: (tile: Point, crew: RosterId | null) => void) {
   const points = new Map<number, Point>();
   let tap: (() => void) | undefined;

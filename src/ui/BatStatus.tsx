@@ -2,7 +2,7 @@ import { coverState } from '../game/crew';
 import { probationUntil } from '../game/security';
 import type { Crew, GameState } from '../game/state';
 import { formatDeadline } from '../game/time';
-import { crewSprite } from '../render/renderer';
+import { crewSprite } from '../render/roster';
 import { awayStatus, energyReading, heatReading, nightWarning } from './format';
 import { Bar, Portrait } from './widgets';
 

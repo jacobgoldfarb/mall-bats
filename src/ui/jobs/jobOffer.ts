@@ -1,10 +1,10 @@
-import { offered, staffing } from '../game/commands';
-import { jobBlocked, LIVE_SENSORS, shiftNow } from '../game/crew';
-import { blackoutPlan, jobEstimate } from '../game/jobs';
-import { hotTipTarget, scheduledJob, type Shift } from '../game/orders';
-import { levelOf } from '../game/ops';
-import { isTipJob, JOBS, type JobDef } from '../game/defs';
-import type { GameState, Crew } from '../game/state';
+import { offered, staffing } from '../../game/commands';
+import { jobBlocked, LIVE_SENSORS, shiftNow } from '../../game/crew';
+import { blackoutPlan, jobEstimate } from '../../game/jobs';
+import { hotTipTarget, scheduledJob, type Shift } from '../../game/orders';
+import { levelOf } from '../../game/ops';
+import { isTipJob, JOBS, type JobDef } from '../../game/defs';
+import type { GameState, Crew } from '../../game/state';
 
 export function shiftJobs(s: GameState, shift: Shift) {
   const level = levelOf(s);

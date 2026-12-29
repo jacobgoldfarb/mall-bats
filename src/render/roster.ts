@@ -1,3 +1,9 @@
+import type { Crew } from '../game/state';
+import { COSTUMES } from '../game/defs';
+
+export const crewSprite = (c: Pick<Crew, 'archetype' | 'sprite' | 'costume'>) =>
+  (c.costume && COSTUMES[c.costume.id].sprite) || c.sprite || `char.crew.${c.archetype}`;
+
 export interface NameTag {
   label: string;
   selected: boolean;
