@@ -260,30 +260,47 @@ export function tableMeals(ctx: Ctx, f: Fixture, diners: Map<number, Npc>, t: nu
   }
 }
 
-// Both tubes share one in-store feed. Draw in the plane of the glass so the
-// scan and the little sailboat stop at the bezel, even during a blackout.
+const TV_DELAY_FRAMES = 45; // About 1.5 seconds on the renderer clock.
+
+function sailboatFeed(ctx: Ctx, frame: number) {
+  const mast = Math.floor((frame * 0.09) % 36) - 4;
+  const hull = Math.sin(frame * 0.08) > 0 ? 10 : 11;
+  ctx.fillStyle = '#fbf6ec';
+  for (let i = 0; i < 5; i++) ctx.fillRect(mast - i, hull - 5 + i, i + 1, 1);
+  ctx.fillStyle = '#841a2c';
+  ctx.fillRect(mast - 5, hull, 8, 1);
+  ctx.fillRect(mast - 4, hull + 1, 6, 1);
+  ctx.fillStyle = '#ec5b3c';
+  ctx.fillRect(mast - 2, hull - 6, 3, 1);
+  ctx.fillStyle = '#a9eedf';
+  ctx.fillRect(mast - 7, hull + 1, 2, 1);
+  ctx.fillRect(mast - 10, hull + 2, 1 + Math.floor(frame / 9) % 2, 1);
+  ctx.fillStyle = 'rgba(169,238,223,0.28)';
+  ctx.fillRect(0, Math.floor(frame * 0.5) % 30, 20, 1);
+}
+
 export function tvScreens(ctx: Ctx, f: Fixture, t: number, powered: boolean) {
   const x = isoX(f.x + 0.5, f.y + 0.5);
   const y = isoY(f.x + 0.5, f.y + 0.5);
   ctx.save();
   ctx.translate(x, y);
   ctx.transform(1, -0.5, 0, 1, 0, 0);
-  const boat = Math.floor((t * 0.09) % 29) - 5;
-  for (const top of [-43, -19]) {
+  const frame = t + 180; // Start mid-crossing even on a paused load.
+  for (const upper of [true, false]) {
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(-1, top - 1, 22, 16);
-    ctx.clip();
+    ctx.translate(0, upper ? -43 : -19);
     if (powered) {
-      ctx.fillStyle = '#fbf6ec';
-      for (let i = 0; i < 5; i++) ctx.fillRect(boat - i, top + 5 + i, i + 1, 1);
-      ctx.fillStyle = '#841a2c';
-      ctx.fillRect(boat - 5, top + 10, 8, 2);
-      ctx.fillStyle = 'rgba(169,238,223,0.28)';
-      ctx.fillRect(0, top + Math.floor(t * 0.5) % 30, 20, 1);
+      ctx.beginPath();
+      ctx.rect(0, 0, 20, 14);
+      ctx.clip();
+      sailboatFeed(ctx, !upper && f.y === 9 ? frame - TV_DELAY_FRAMES : frame);
+      if (upper && f.y === 8) {
+        ctx.fillStyle = 'rgba(123,201,91,0.29)';
+        ctx.fillRect(0, 0, 20, 14);
+      }
     } else {
       ctx.fillStyle = '#262c38';
-      ctx.fillRect(-1, top - 1, 22, 16);
+      ctx.fillRect(-1, -1, 22, 16);
     }
     ctx.restore();
   }
