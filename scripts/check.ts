@@ -31,8 +31,8 @@ import { newGame, SAVE_VERSION } from '../src/game/create';
 import { loadGame, saveGame, hasSave, clearSave, listSlots, slotInfo, canLoad, firstEmptySlot, latestSlot } from '../src/platform/saves';
 import { execute, offered } from '../src/game/commands';
 import { orderDay, scheduledJob, setAssignment, upcomingShift } from '../src/game/orders';
-import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, findPath, mallWalkable, markDirty, previewPower, getDerived,
-  roomTiles } from '../src/game/world';
+import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, setDeckTile, revalidateRoutes, findPath, mallWalkable, markDirty, previewPower,
+  getDerived, roomTiles } from '../src/game/world';
 import { shiftHours, shiftStatus, jobEstimate } from '../src/game/jobs';
 import { moveAgent, assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, updateCrew, callOff, coverState, jobBlocked, jobTarget,
   planJob } from '../src/game/crew';
@@ -41,7 +41,7 @@ import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, d
   runScript, salvaging } from '../src/game/events';
 import { moodReport, moodStatBonus, serveMeal } from '../src/game/needs';
 import { openingPrompt } from '../src/ui/opening';
-import { guideStep, GUIDE_LEN } from '../src/game/objectives';
+import { guideStep, GUIDE_LEN, objectiveProgress } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
 import { ensureStaff, startInspector, knockCeiling, knockTargetError, spawnNpc, updateNpcs } from '../src/game/npc';
@@ -434,7 +434,7 @@ function playerFeedback() {
 
   const search = game();
   search.difficulty = 'hard';
-  search.crew[0].x = 10.5;
+  Object.assign(search.crew[0], { x: 10.5, y: 3.5 });
   const dale = { ...inspectionAt('complaint'), radius: 3 };
   sweepCrew(search, dale, 21, 8);
   check('Dale waits until the report to raise suspicion', !!dale.seen?.length && search.suspicion === 0);
@@ -743,6 +743,8 @@ function inspections() {
 
   for (const kind of ['complaint', 'sweep'] as const) {
     const tiny = game();
+    setDeckTile(tiny, tiny.flags.starterBoard!, 0);
+    revalidateRoutes(tiny);
     const c = tiny.crew[0];
     const visit: Inspection = { ...inspectionAt(kind), ...LAYOUT.hatch, radius: 3, state: 'climbing' };
     tiny.inspections = [visit];
@@ -1026,7 +1028,7 @@ function playtest() {
 
   const beam = game();
   const ins = { ...inspectionAt('complaint'), radius: 3 };
-  beam.crew[0].x = 10.5;
+  Object.assign(beam.crew[0], { x: 10.5, y: 3.5 });
   const suspicion = beam.suspicion;
   sweepCrew(beam, ins, 30, 7);
   check('a brief pass through the beam is safe', !ins.seen?.length);
@@ -1315,9 +1317,9 @@ function hijinx() {
   check('Bandit brings home 1 food in the morning', pet.food === 1, `food ${pet.food}`);
 
   const hung = game();
-  placeObject(hung, 'deck', 10, 3);
   resolveHijinx(hung, 'hotdog', 2, hung.crew[0].id);
-  check('hanging the hot dog puts it on the plywood', hung.objects.some((o) => o.type === 'hotdog' && o.x === 10 && o.y === 3));
+  check('hanging the hot dog puts it on the plywood',
+    hung.objects.some((o) => o.type === 'hotdog' && idx(o.x, o.y) === hung.flags.starterBoard));
 
   const worn = game();
   placeObject(worn, 'deck', 10, 3);
@@ -1523,6 +1525,20 @@ function guide() {
   execute(s, { type: 'guideAction', action: 'mall' });
   check('old camera replays and saves still open at the deck', step(deserializeGame(serializeGame(s))!) === 'deck' && s.cash === 110);
   const plan = game();
+  const bat = plan.crew[0];
+  const board = idx(Math.floor(bat.x), Math.floor(bat.y));
+  check('the first Bat sleeps on one plywood tile beside the clear hatch', bat.layer === 1 && bat.state === 'sleeping' && bat.bedId === -1
+    && Math.abs(bat.x - LAYOUT.hatch.x - 0.5) + Math.abs(bat.y - LAYOUT.hatch.y - 0.5) === 1
+    && plan.deck[board] === 1 && plan.deck.filter(Boolean).length === 1 && !plan.deck[idx(LAYOUT.hatch.x, LAYOUT.hatch.y)]);
+  const reopened = deserializeGame(serializeGame(plan))!;
+  tick(reopened, 1);
+  check('the free board survives a reload without advancing the guide', reopened.crew[0].state === 'sleeping'
+    && reopened.deck[board] === 1 && objectiveProgress(reopened) === '0/6' && reopened.cash === 110 && suggestDeck(reopened));
+  setDeckTile(reopened, board, 0);
+  revalidateRoutes(reopened);
+  check('laying fresh plywood after losing the starter board counts toward the goal',
+    !execute(reopened, { type: 'build', item: 'deck', x: Math.floor(bat.x), y: Math.floor(bat.y) })
+      && objectiveProgress(reopened) === '1/6');
   check('the suggested first drag meets the goal at the quoted price', suggestDeck(plan)
     && !execute(plan, { type: 'buildArea', item: 'deck', tiles: openingDeck }) && !suggestDeck(plan)
     && step(plan) === 'bed' && plan.cash === 84);
@@ -1559,7 +1575,7 @@ function guide() {
   check('the suggested deck supports the whole guide through foreclosure', news(resumed) === 1 && !openingPrompt(resumed, ui));
 
   const partial = game();
-  execute(partial, { type: 'build', item: 'deck', x: 9, y: 4 });
+  execute(partial, { type: 'build', item: 'deck', x: 8, y: 3 });
   check('a different start leaves the player free to extend it', step(partial) === 'deck' && !suggestDeck(partial));
   const id = s.crew[0].id;
   const tiles: [number, number][] = [[10, 3], [11, 3], [12, 3], [10, 2], [11, 2], [12, 2]];

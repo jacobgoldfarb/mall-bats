@@ -308,10 +308,10 @@ type GameFlag = `ev_${string}` | `hjx_${string}` | `arrests_${number}` | `tired_
   | 'lastReview' | 'lastScoreDay' | 'lastStandUntil' | 'mascot' | 'moppingAt' | 'nextReview' | 'outageEnd' | 'outageStart' | 'owner'
   | 'packing' | 'pagerRead' | 'pcOutageEnd' | 'photoAt' | 'photoDay' | 'photographer' | 'pillowAt' | 'pillowFrom' | 'pillowTo'
   | 'premiumWarned' | 'pretzelWheel' | 'quietBat' | 'quietUntil' | 'reviewDue' | 'reviews' | 'safeReturn' | 'salvageUntil' | 'santaDay'
-  | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'stashBehind' | 'stashFound' | 'stashTile' | 'sunfireAt' | 't1Noted'
-  | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'zalezHit' | 'lastSetbackAt' | 'inventoryRoom'
-  | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay' | 'patrolMapUntil' | 'lastReturnsDay'
-  | 'returnsPageId' | 'guidePan' | 'guideMall' | 'guideDay';
+  | 'santaKid' | 'searsHello' | 'shushAt' | 'slowNight' | 'slush' | 'starterBoard' | 'stashBehind' | 'stashFound' | 'stashTile'
+  | 'sunfireAt' | 't1Noted' | 'traineeNight' | 'ventKid' | 'ventOfferingsUntil' | 'walletThanks' | 'wetFloorLeak' | 'zalezHit'
+  | 'lastSetbackAt' | 'inventoryRoom' | 'inventoryUntil' | 'fountainUntil' | 'lastFishingNight' | 'fishingStreak' | 'pretzelDeliveryDay'
+  | 'patrolMapUntil' | 'lastReturnsDay' | 'returnsPageId' | 'guidePan' | 'guideMall' | 'guideDay';
 
 export interface GameState {
   campaignVersion: 1 | 2;

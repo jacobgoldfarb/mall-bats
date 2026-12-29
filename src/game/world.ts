@@ -53,6 +53,7 @@ export function addObject(s: GameState, type: BuildId, x: number, y: number, rot
 }
 
 export function setDeckTile(s: GameState, i: number, value: number) {
+  if (!value && s.flags.starterBoard === i) delete s.flags.starterBoard;
   s.deck[i] = value;
   markDirty(s);
 }

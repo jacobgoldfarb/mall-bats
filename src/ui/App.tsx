@@ -54,9 +54,11 @@ export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' 
   app.renderer!.cam.zoom = pixelZoom(1.25, app.renderer!.dpr);
   app.renderer!.centerOn(LAYOUT.hatch.x + 4, LAYOUT.hatch.y + 3);
   if (app.mobile) {
-    app.renderer!.cam.zoom = 1.5;
-    if (guiding) app.renderer!.centerOn(LAYOUT.hatch.x + 2, LAYOUT.hatch.y);
-    else app.renderer!.frameHome(s, 0);
+    if (guiding) {
+      // Fit the sleeping Bat and the far corner of the suggested deck.
+      app.renderer!.cam.zoom = app.renderer!.width < 360 ? 1.25 : 1.5;
+      app.renderer!.centerOn(LAYOUT.hatch.x + 1.5, LAYOUT.hatch.y);
+    } else app.renderer!.frameHome(s, 0);
   }
   analytics?.start(s, source);
   refresh();

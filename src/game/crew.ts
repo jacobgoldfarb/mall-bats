@@ -785,8 +785,12 @@ function startSleep(s: GameState, c: Crew) {
     return;
   }
   c.bedId = -1;
+  fallAsleep(c);
+}
+
+export function fallAsleep(c: Crew) {
   c.state = 'sleeping';
-  setThought(c, 'Sleeping on the floor');
+  setThought(c, c.bedId >= 0 ? 'Sleeping' : 'Sleeping on the floor');
 }
 
 function startLeisure(s: GameState, c: Crew) {
@@ -1143,8 +1147,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
         c.state = 'idle';
         return decide(s, c);
       case 'toBed':
-        c.state = 'sleeping';
-        setThought(c, c.bedId >= 0 ? 'Sleeping' : 'Sleeping on the floor');
+        fallAsleep(c);
         return;
       case 'toLeisure':
         c.state = 'leisure';

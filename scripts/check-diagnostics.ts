@@ -46,7 +46,7 @@ function construction() {
   assert.deepEqual(executeDrag(limited, seven), { count: 6, short: true, error: null });
   assert.equal(limited.cash, 10);
   assert.equal(executeDrag(limited, { type: 'demolishArea', tiles: tiles.slice().reverse(), layer: 1 }).count, 6);
-  assert.equal(limited.deck.some(Boolean), false);
+  assert.deepEqual(limited.deck, opening().deck);
 }
 
 function decisions() {
@@ -91,7 +91,7 @@ function balancePlayer() {
   const play = seededPlayer(autopilot, 'good', 7);
   s.time = 14 * 1440 + 22 * 60;
   assert.deepEqual(play(s), { shift: 'night', changed: 1, kept: 0 });
-  assert.equal(s.deck.filter(Boolean).length, 6);
+  assert.equal(s.deck.filter(Boolean).length, 7);
   assert(s.objects.some((o) => o.type === 'sleeping_bag'));
   assert.equal(bat.nightJob, 'fountain');
   assert.equal(bat.dayJob, 'rest');

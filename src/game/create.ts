@@ -1,5 +1,6 @@
-import { addCrew, makeCandidate } from './crew';
-import { LAYOUT, N } from './layout';
+import { addCrew, fallAsleep, makeCandidate } from './crew';
+import { setDeckTile } from './world';
+import { idx, LAYOUT, N } from './layout';
 import { log, pa, pushModal, rand, updateCameras } from './ops';
 import type { Difficulty, GameState } from './state';
 import { dayOf, startDay, dateOf } from './time';
@@ -91,7 +92,12 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
   me.name = player.name;
   me.sprite = player.sprite;
   me.bio = 'Got evicted on a Tuesday. Found the ladder on a Friday.';
-  addCrew(s, me).energy = 55;
+  const board = { x: LAYOUT.hatch.x, y: LAYOUT.hatch.y + 1 };
+  s.flags.starterBoard = idx(board.x, board.y);
+  setDeckTile(s, s.flags.starterBoard, 1);
+  const bat = addCrew(s, me, { ...board, layer: 1 });
+  bat.energy = 55;
+  fallAsleep(bat);
 
   pa(s, 'Attention shoppers: Northgate Mall is now closed. Please make your way to the nearest exit.', 'routine');
   log(s, 'You climbed through the hatch above the Service Corridor.', 'info');

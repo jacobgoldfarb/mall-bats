@@ -11,13 +11,13 @@ export interface Objective {
 }
 
 export const FIRST_DECK_TILES = 6;
-const deckCount = (s: GameState) => s.deck.reduce((a, b) => a + Number(!!b), 0);
+const boardsLaid = (s: GameState) => s.deck.reduce((count, tile, i) => tile && i !== s.flags.starterBoard ? count + 1 : count, 0);
 
 export const OPENING_GOALS = 4;
 
 export const OBJECTIVES: Objective[] = [
   { text: `Lay ${FIRST_DECK_TILES} deck tiles`, hint: 'Drag from a tile beside the hatch.', reward: 10,
-    done: (s) => deckCount(s) >= FIRST_DECK_TILES },
+    done: (s) => boardsLaid(s) >= FIRST_DECK_TILES },
   { text: 'Set up a bed', hint: 'Place the sleeping bag on the plywood.', reward: 5,
     done: (s) => s.objects.some((o) => BUILD[o.type].beds) },
   {
@@ -96,5 +96,5 @@ export function checkObjectives(s: GameState) {
 }
 
 export function objectiveProgress(s: GameState): string {
-  return s.objective === 0 ? `${Math.min(FIRST_DECK_TILES, deckCount(s))}/${FIRST_DECK_TILES}` : '';
+  return s.objective === 0 ? `${Math.min(FIRST_DECK_TILES, boardsLaid(s))}/${FIRST_DECK_TILES}` : '';
 }

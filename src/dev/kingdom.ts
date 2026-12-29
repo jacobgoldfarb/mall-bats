@@ -62,8 +62,8 @@ export function kingdomTrial() {
   Object.assign(s, { food: 18, parts: 80, cash: 21800, goods: 5, mood: 71, log: [], pager: [] });
   s.crew.forEach((c, i) => {
     const [x, y] = [[12, 17], [9, 17], [10, 15], [14, 15], [11, 18], [13, 16]][i];
-    Object.assign(c, { x: x + 0.5, y: y + 0.5, energy: 98, heat: [3, 61, 12, 33, 0, 8][i], nightJob: nights[i], dayJob: days[i],
-      thought: 'Getting ready for tonight' });
+    Object.assign(c, { state: 'idle', x: x + 0.5, y: y + 0.5, energy: 98, heat: [3, 61, 12, 33, 0, 8][i], nightJob: nights[i],
+      dayJob: days[i], thought: 'Getting ready for tonight' });
   });
   tick(s, 1);
   s.modals = [];

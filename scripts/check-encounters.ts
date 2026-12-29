@@ -27,6 +27,7 @@ function game() {
   s.cash = s.totalEarned = 100000;
   s.level = 10;
   s.time = 1400;
+  s.crew[0].state = 'idle';
   return s;
 }
 

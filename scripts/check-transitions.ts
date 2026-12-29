@@ -21,10 +21,12 @@ import { scheduledJob, setAssignment } from '../src/game/orders';
 import { demolishAt, moveBlocked, moveObject, placeObject, powerProjected, tick } from '../src/game/sim';
 import type { Crew, GameState } from '../src/game/state';
 import { campaignDay, dayOf, formatDate, guardShiftEnd } from '../src/game/time';
-import { addObject, getDerived } from '../src/game/world';
+import { addObject, getDerived, revalidateRoutes, setDeckTile } from '../src/game/world';
 
 function fixture(day = 15, minute = 1380) {
   const s = newGame({ name: 'Em' }, 'normal', 2004);
+  setDeckTile(s, s.flags.starterBoard!, 0);
+  revalidateRoutes(s);
   Object.assign(s, { time: day * 1440 + minute, level: 10, totalEarned: 99999, cash: 3000, objective: 8, modals: [],
     flags: { auctionKnown: 1 } });
   s.lastDay = dayOf(s.time - 360);

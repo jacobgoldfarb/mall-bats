@@ -39,7 +39,7 @@ export function checkPhone() {
   assert.equal(s.cash, 12);
   assert.equal(execute(s, area), null);
   assert.equal(s.cash, 0);
-  assert.equal(s.deck.filter(Boolean).length, partial.tiles.length);
+  assert.equal(s.deck.filter(Boolean).length, 1 + partial.tiles.length);
 
   const team = kingdomTrial();
   assert(shiftJobs(team, 'night').open.includes(JOB.breakers));
