@@ -38,7 +38,7 @@
     "productName": "Mall Bats",
     "directories": {
       "output": "release",
-      "buildResources": "build"
+      "buildResources": "art/desktop"
     },
     "files": [
       "dist/**",

@@ -4,7 +4,7 @@ const fs = require('fs');
 
 function loadSteam() {
   // Steam supplies the app ID at launch. The Spacewar file is for local development only.
-  const devFile = path.join(__dirname, '..', 'steam', 'steam_appid.txt');
+  const devFile = path.join(__dirname, '..', 'scripts', 'steam', 'steam_appid.txt');
   const id = Number(process.env.SteamAppId || (!app.isPackaged && fs.existsSync(devFile) && fs.readFileSync(devFile, 'utf8').trim()));
   if (!Number.isSafeInteger(id) || id <= 0 || (app.isPackaged && id === 480)) return null;
   try {

@@ -8,4 +8,6 @@
 !vercel.json
 !art
 art/raw
+art/desktop
+art/review.html
 !public

@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /art-review.html
+Disallow: /art/review.html
 
 Sitemap: https://mallbats.ca/sitemap.xml

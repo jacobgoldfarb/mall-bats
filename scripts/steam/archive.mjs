@@ -32,7 +32,7 @@ try {
     checksums.push(hash.digest('hex') + '  ' + name);
   }
   writeFileSync(staging + '/' + sums, checksums.join('\n') + '\n');
-  renameSync(staging + '/' + web, web);
+  renameSync(staging + '/' + web, resolve('release', web));
   for (const name of [win, mac, sums]) renameSync(staging + '/' + name, root + '/' + name);
 } finally {
   rmSync(staging, { recursive: true, force: true });

@@ -140,7 +140,7 @@ These are starting choices from a ten-brief visual comparison. The output still 
 
 ### Picking and shipping
 
-Open [Art Review](http://localhost:5173/art-review.html) on the dev server. Compare the cleaned candidate against the last build, other candidates or the matching sleeper state. Use Blind review to shuffle candidates and hide provenance. Check 1×, 2×, anchors, both views, staff uniforms and complete walking cycles. Dark preview approximates lighting. Confirm the result in a day and night game scene.
+Open [Art Review](http://localhost:5173/art/review.html) on the dev server. Compare the cleaned candidate against the last build, other candidates or the matching sleeper state. Use Blind review to shuffle candidates and hide provenance. Check 1×, 2×, anchors, both views, staff uniforms and complete walking cycles. Dark preview approximates lighting. Confirm the result in a day and night game scene.
 
 **Touches edge** calls for a crop check. **Over target width** calls for a scale check. The build preserves the native pixels. Choose a new candidate or redraw it at target size if it crowds the tile. Save each ordered slot explicitly. A flip affects every front in the group.
 

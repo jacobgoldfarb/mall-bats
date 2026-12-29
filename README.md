@@ -24,7 +24,7 @@ npm run dev          # http://localhost:5173
 | `npm run steam:run` | Refresh the production game, rebuild the local Steam package if stale, and open it standalone |
 | `npm run steam:check` | Compare both unpacked Steam games with a fresh production build |
 | `npm run steam:build -- --win --mac` | Build Windows x64 and universal macOS [Steam depots](scripts/steam/README.md) on a Mac |
-| `npm run build:sync` | On a Mac, rebuild the web game and both Steam depots together, then refresh all three game ZIPs |
+| `npm run build:sync` | On a Mac, refresh `release/mall-bats-web.zip` and the two desktop ZIPs in `release/steam/` |
 | `npm run balance -- normal <seed>` | Play a full game with the balance bot ([Bun](https://bun.sh) required) |
 | `bun scripts/compare.ts --baseline HEAD --seeds 6` | Compare balance against a Git revision with [paired runs](docs/MECHANICS.md#compare-balance) |
 
@@ -40,13 +40,18 @@ Use [the mechanics index](docs/MECHANICS.md) to find a rule, its checks and a re
 | --- | --- |
 | `src/game/` | The simulation: crew AI, NPCs, inspections, economy, events. No DOM. |
 | `src/render/` | Isometric canvas renderer |
-| `src/ui/` | HUD and menus (Preact) |
+| `src/input/` | Keyboard, mouse, touch gestures and camera panning |
+| `src/ui/` | Preact views and actions grouped under `hud/`, `jobs/`, `placement/` and `panels/` |
 | `scripts/scenario.ts` | Replay commands, branch a save and compare results as JSON |
 | `scripts/bot.ts` | Headless bot that plays whole runs for balancing |
 | `scripts/check.ts` | Short deterministic checks. Run before changing rules |
 | `scripts/art/` | Sprite pipeline (generate, review, palette-snap) |
 | `art/` | Art style guide, palette, asset specs and raw candidates |
+| `art/review.html` | [Art Review](http://localhost:5173/art/review.html) on the dev server |
+| `electron/` | Desktop app and preload script. Packaging uses the icon in `art/desktop/`. |
+| `scripts/steam/` | Steam packaging, verification and the local development app ID |
 | `docs/VOICE.md` | How the game talks. Read it before writing copy. |
+| [Backlog](docs/BACKLOG.md) | Open issues and balance questions to playtest |
 | `docs/SYSTEMS.md` | How a tick, a save, and a Bat actually work. Read it before changing rules. |
 
 ## Art

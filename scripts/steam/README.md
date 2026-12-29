@@ -12,7 +12,7 @@ Quit any running copy before rebuilding. Use `npm run steam:run` on macOS or Win
 
 On a Mac, run `npm run build:sync` to build both depots from one production build and create fresh ZIPs. It uses the system `zip` and `unzip` tools, preserves Mac symlinks and tests the archives before replacing the previous downloads.
 
-- `mall-bats-web.zip` contains the web build with `index.html` at the root.
+- `release/mall-bats-web.zip` contains the web build with `index.html` at the root.
 - `release/steam/Mall-Bats-Windows-x64.zip` and `release/steam/Mall-Bats-macOS-Universal-TEST.zip` contain the unpacked games.
 - `release/steam/SHA256SUMS.txt` covers both desktop ZIPs and the existing Steam store ZIP if present.
 

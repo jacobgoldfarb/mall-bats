@@ -12,6 +12,11 @@ export default defineConfig(({ mode }) => ({
     apply: 'serve',
     configureServer(server) {
       const jobs = new Map<string, string>();
+      // Keep existing local review bookmarks working.
+      server.middlewares.use((req, _res, next) => {
+        req.url = req.url?.replace(/^\/art-review\.html(?=\?|$)/, '/art/review.html');
+        next();
+      });
       // Keep the Node image pipeline out of game builds and load it only on review requests.
       server.middlewares.use('/__art', async (req, res, next) => {
         try {
