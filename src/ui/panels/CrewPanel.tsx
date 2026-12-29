@@ -87,12 +87,12 @@ function JobSummary({ s, c }: { s: GameState; c: Crew }) {
       {(['day', 'night'] as const).map((shift) => {
         const job = live === shift ? assignedJob(s, c) : scheduledJob(s, c, shift);
         const status = shiftStatus(s, c, shift);
+        const scene = jobArt(job);
         return (
           <button class={`job-summary ${shift} ${live === shift ? 'live' : ''}`}
-            onClick={() => openJobs(c.id, shift, app.mobile && job !== 'rest' ? job : undefined)}
-            title={status ? JOB[job].name : 'Open the Job Board'}
+            onClick={() => openJobs(c.id, shift, job === 'rest' ? undefined : job)} title={status ? JOB[job].name : 'Open the Job Board'}
           >
-            {app.mobile && jobArt(job) && <img class="job-scene" alt="" src={jobArt(job)} />}
+            {scene && <img class="job-scene" alt="" src={scene} draggable={false} />}
             <span>{shift === 'day' ? 'DAY' : 'NIGHT'}</span>
             <b>
               <i class={status ? 'waiting' : live === shift && job !== 'rest' ? 'now' : ''}>

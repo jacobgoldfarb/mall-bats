@@ -1402,9 +1402,13 @@ button:focus-visible {
 }
 
 .job-summary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-height: 44px;
   text-align: left;
   border: 0;
   padding: 4px 6px 5px;
@@ -1415,6 +1419,19 @@ button:focus-visible {
   line-height: 1.2;
   box-shadow: inset 0 0 0 1px var(--plum-4);
   cursor: pointer;
+}
+
+.job-scene {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 90%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+  opacity: .65;
+  mask-image: linear-gradient(90deg, transparent, #000 95%);
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 .job-summary:hover {
@@ -1443,7 +1460,8 @@ button:focus-visible {
 }
 
 .job-summary b {
-  font-weight: 600;
+  font: 18px/1 var(--display);
+  text-shadow: 1px 1px var(--ink), 0 0 4px var(--ink);
 }
 
 .job-summary i {
