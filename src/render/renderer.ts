@@ -36,7 +36,8 @@ import { zellersStock, type Stock } from './departments';
 import { popupDisplay, popupGarland, popupPalette, popupRug, popupSign, type PopupPalette } from './popup';
 import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails, palmLights, tableMeals, treeLights,
   tvScreens } from './ambience';
-import { openingDeck, suggestDeck, previewDrag, previewPlacement } from './placement';
+import { PlacementGuide } from './placementGuide';
+import { previewDrag, previewPlacement } from './placement';
 import { drawDolly, haulPose } from './haul';
 import { drawHeatMap } from './heat';
 import type { Crew, GameState, Inspection, Npc, Pet, Placed } from '../game/state';
@@ -55,6 +56,7 @@ export type Overlay = 'none' | 'noise' | 'smell' | 'power';
 export type RosterId = number | 'bandit';
 
 export interface ViewState {
+  readonly tapPlacement?: boolean;
   hideUI?: boolean;
   objectiveOpen?: boolean;
   inspectionId?: number;
@@ -198,6 +200,7 @@ export class Renderer {
   width = 0;
   height = 0;
   private readonly feedback = new WorldFeedback();
+  private readonly placementGuide = new PlacementGuide();
   private slowFrames = 0;
   private floorSig = '';
   private floor = new Map<string, Path2D>();
@@ -707,6 +710,7 @@ export class Renderer {
     this.feedback.draw(ctx, s, v.hideUI ? null : v.layer, effects);
     if (v.hideUI) return;
     this.drawKnockRipple(s, t);
+    this.placementGuide.draw(ctx, s, v, this.cam.zoom, effects);
     this.drawCursor(s, v, t);
   }
 
@@ -1080,6 +1084,7 @@ export class Renderer {
     let downstairs: Npc['bubble'];
     const addTag = (id: RosterId, label: string, pos: { x: number; y: number }, sleeper?: Crew) => {
       if (layer === 1 && (v.overlay === 'noise' || v.overlay === 'smell')) return;
+      if (v.objectiveOpen && v.build && s.objective < 2 && !s.flags.auctionKnown && s.crew.length === 1) return;
       const selected = v.selectedCrew === id;
       if (!selected && this.cam.zoom <= 1.3) return;
       ctx.font = `600 10px ${BODY_FONT}`;
@@ -1980,20 +1985,6 @@ export class Renderer {
 
   private drawCursor(s: GameState, v: ViewState, t: number) {
     const ctx = this.ctx;
-    if (v.objectiveOpen && v.layer === 1 && v.build === 'deck' && !v.dragStart && suggestDeck(s)) {
-      ctx.save();
-      ctx.strokeStyle = '#ffc93e';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 3]);
-      for (const [x, y] of openingDeck) {
-        ctx.beginPath();
-        diamondPath(ctx, x, y, 1, 1, 2, 0.04);
-        ctx.fillStyle = y === LAYOUT.hatch.y && x === LAYOUT.hatch.x + 1 ? '#ffc93e66' : '#ffc93e19';
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
     const knockError = v.knock && knockBlocked(s);
     if (v.knock && !knockError && v.layer === 0) {
       ctx.save();

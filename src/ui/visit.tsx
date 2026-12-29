@@ -21,7 +21,7 @@ export function locateVisit(visit: Inspection) {
       }
     }
     const scale = app.uiScale * app.hudSize / 100;
-    const side = (340 + 20) * scale;
+    const side = app.mobile ? 12 : (340 + 20) * scale;
     const fit = Math.min((r.width - 2 * side) / (span * TW), (r.height - 320 * scale) / (span * TH));
     r.cam.zoom = Math.min(r.cam.zoom, Math.max(.45, fit));
   }

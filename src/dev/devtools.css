@@ -333,3 +333,17 @@ select.dev-input {
 .dev-music small {
   font: 14px var(--label);
 }
+
+.mobile .dev-pill {
+  top: calc(var(--top) + 12px);
+  bottom: auto;
+  min-width: 44px;
+  min-height: 44px;
+}
+.mobile .dev-panel {
+  left: 50% !important;
+  transform: translateX(-50%);
+  top: calc(var(--top) + 10px) !important;
+  max-width: calc(100vw - 12px);
+  max-height: calc(100dvh - var(--top) - var(--bottom) - 20px);
+}

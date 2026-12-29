@@ -118,6 +118,15 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
         <PhoneLinks s={s} tip={tip} current={page} />
       </div>
       <div class="phone-base">
+        {app.mobile && (
+          <button class="btn ghost" onClick={() => {
+            closePhone();
+            app.logOpen = true;
+            refresh();
+          }}>
+            History
+          </button>
+        )}
         <div class="phone-hinge" />
         <div class="phone-keys">
           <button disabled={i <= 0} onClick={() => openPhone(pages[i - 1].id)}>◀ Older</button>

@@ -1,3 +1,4 @@
+import { app } from '../../app';
 import { useState } from 'preact/hooks';
 import { levelsFor, unlocksAt } from '../../game/defs';
 import type { GameState } from '../../game/state';
@@ -25,6 +26,11 @@ export function LevelMeter({ s, level, open, onToggle }: { s: GameState; level: 
       </button>
       {open && (
         <div class="level-list panel" key={level}>
+          {app.mobile && (
+            <div class="panel-head">
+              Levels<button class="btn ghost" onClick={onToggle}>Done</button>
+            </div>
+          )}
           {ranks.map((rank, i) => <LevelRow key={rank.title} title={rank.title} rank={i + 1} current={level} />)}
         </div>
       )}

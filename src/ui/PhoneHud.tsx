@@ -1,0 +1,154 @@
+import { Portrait } from './widgets';
+import { crewSprite } from '../render/renderer';
+import { app, refresh, selectSpeed, currentSpeed, SPEEDS, switchLayer } from '../app';
+import { audio } from '../audio/audio';
+import { closeSheets } from '../mobileInput';
+import { getDerived } from '../game/world';
+import { formatClock, formatDate, dayOf } from '../game/time';
+import type { GameState } from '../game/state';
+import { BottomBar, BuildPanel, CrewPanel, LogPanel, TopBar } from './hud';
+import { openPhone } from './panels/LogPanel';
+import { Icon } from './icons';
+import { money } from './format';
+import { openJobs } from './jobs';
+import type { GuideTarget } from './opening';
+import { Placement } from './phonePlacement';
+
+function sheet(name: typeof app.sheet | 'build' | 'phone') {
+  const close = name === 'build' ? app.buildOpen : name === 'phone' ? !!app.phoneView : name === app.sheet;
+  closeSheets();
+  if (!close) {
+    if (name === 'build') app.buildOpen = true;
+    else if (name === 'phone') openPhone();
+    else app.sheet = name;
+  }
+  refresh();
+}
+function pause() {
+  if (app.advancing) {
+    app.paused = true;
+    app.advancing = false;
+  } else app.paused = !app.paused;
+  refresh();
+}
+export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
+  const leader = s.crew.find((c) => c.id === app.view.selectedCrew) ?? s.crew[0];
+  const speed = app.advancing ? 32 : currentSpeed(s);
+  const tool = app.view.build || app.view.demolish || app.view.knock;
+  const unread = (s.pager ?? s.log.filter((l) => l.kind === 'phone')).filter((p) =>
+    p.id > (s.flags.pagerRead ?? 0) && !s.readPages?.includes(p.id)
+  );
+  const active = app.sheet;
+  const v = app.view;
+  return (
+    <>
+      <div class="phone-bar">
+        <button disabled={!!tool} onClick={() => sheet('speed')}>
+          <small>{formatDate(dayOf(s.time)).slice(5, -6)}</small>
+          {formatClock(s.time)}
+        </button>
+        <button disabled={!!tool} onClick={() => sheet('stats')}>
+          <small>Cash</small>
+          {money(s.cash)}
+        </button>
+        <button disabled={!!tool} onClick={() => {
+          if (!getDerived(s).scanner) return sheet('stats');
+          const open = app.report === 'security';
+          closeSheets();
+          if (!open) {
+            app.sheet = 'stats';
+            app.report = 'security';
+          }
+          refresh();
+        }}>
+          <small>Suspicion</small>
+          {Math.floor(s.suspicion)}
+        </button>
+        <div class="floor-tabs" role="group" aria-label="Floor">
+          {([1, 0] as const).map((layer) => (
+            <button disabled={!!tool} aria-pressed={v.layer === layer} data-guide={target === 'ceiling' && layer === 1} onClick={() => {
+              closeSheets();
+              if (v.layer !== layer) audio.play('climb');
+              switchLayer(layer);
+              refresh();
+            }}>
+              {layer ? 'Ceiling' : 'Mall'}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => {
+          app.menu = 'pause';
+          refresh();
+        }}>
+          Menu
+        </button>
+      </div>
+      {tool ? <Placement s={s} /> : (
+        <>
+          {app.buildOpen && <BuildPanel s={s} target={target} />}
+          {active === 'crew' && <CrewPanel s={s} target={target} />}
+          {active === 'stats' && <TopBar s={s} target={null} />}
+          {active === 'view' && (
+            <section class="phone-sheet panel">
+              <div class="panel-head">
+                View<button class="btn ghost" onClick={() => sheet('view')}>Done</button>
+              </div>
+              <BottomBar s={s} target={null} />
+              <div class="phone-tools">
+                <button class="btn ghost" aria-label="Zoom out" onClick={() => app.renderer?.stepZoom(-1)}>−</button>
+                <button class="btn ghost" aria-label="Zoom in" onClick={() => app.renderer?.stepZoom(1)}>+</button>
+                <button class="btn" onClick={() => {
+                  closeSheets();
+                  switchLayer(1);
+                  app.renderer?.frameHome(s, 0);
+                  refresh();
+                }}>
+                  Home
+                </button>
+              </div>
+            </section>
+          )}
+          {active === 'speed' && (
+            <section class="phone-sheet panel">
+              <div class="panel-head">
+                Speed<button class="btn ghost" onClick={() => sheet('speed')}>Done</button>
+              </div>
+              <div class="phone-tools">
+                {SPEEDS.map((n) => (
+                  <button aria-pressed={speed === n} class={`btn ${speed === n ? 'on' : 'ghost'}`} onClick={() => {
+                    closeSheets();
+                    selectSpeed(s, n);
+                  }}>
+                    {n}×
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {(app.phoneView || app.logOpen) && <LogPanel s={s} />}
+          <nav class="phone-dock">
+            <button aria-pressed={app.buildOpen} data-guide={target === 'build'} onClick={() => sheet('build')}>
+              <Icon name="structure" size={24} />Build
+            </button>
+            <button aria-pressed={active === 'crew'} onClick={() => sheet('crew')}>
+              {leader ? <Portrait look={leader.look} sprite={crewSprite(leader)} size={24} /> : <Icon name="living" size={24} />}Bats
+            </button>
+            <button class="run" data-guide={target === 'play'} onClick={pause}>
+              <b aria-hidden="true">{app.paused ? '▶' : 'Ⅱ'}</b>
+              {app.advancing ? 'Stop' : app.paused ? 'Play' : 'Pause'}
+            </button>
+            <button class="speed-toggle" aria-expanded={active === 'speed'} onClick={() => sheet('speed')}>
+              <b>{speed}×</b>Speed
+            </button>
+            <button data-guide={target === 'jobs'} onClick={() => openJobs(v.selectedCrew)}>
+              <Icon name="work" size={24} />Jobs
+            </button>
+            <button aria-pressed={!!app.phoneView} onClick={() => sheet('phone')}>
+              <Icon name="phone" size={24} />Phone{unread.length > 0 && <i>{unread.length}</i>}
+            </button>
+          </nav>
+        </>
+      )}
+    </>
+  );
+}

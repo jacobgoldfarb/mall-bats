@@ -5,7 +5,7 @@ import { app, buildLayer, refresh, selectBuild, toast, toggleDemolish } from '..
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
 import { BUILD, BUILDS, buildName, inBuildCatalogue, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
-  type NookId } from '../../game/defs';
+  type BuildId, type NookId } from '../../game/defs';
 import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
@@ -28,7 +28,13 @@ const CATS: { id: BuildCategory | 'sets'; label: string; short: string }[] = [
 ];
 
 export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget }) {
-  const [showLocked, setShowLocked] = useState(false);
+  const [piece, setPiece] = useState<BuildId | null>(null);
+  const nook = piece && NOOKS.find((n) => n.items.includes(piece));
+  useLayoutEffect(() => {
+    if (!piece) return;
+    const selector = app.buildCategory === 'sets' ? '[data-nook="' + (nook && nook.id) + '"]' : '[data-piece="' + piece + '"]';
+    document.querySelector(selector)?.scrollIntoView({ block: 'nearest' });
+  }, [piece, nook, app.buildCategory]);
   const level = levelOf(s);
   useLayoutEffect(() => {
     if (app.view.build) document.querySelector('.buildpanel .item.on')?.scrollIntoView({ block: 'nearest' });
@@ -43,7 +49,6 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
     );
   }
   const items = BUILDS.filter((b) => b.category === app.buildCategory && inBuildCatalogue(s, b));
-  const lockedCount = items.filter((b) => level < b.level).length;
   return (
     <div class="buildpanel panel">
       <div class="panel-head">
@@ -51,6 +56,12 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
           Build <kbd>B</kbd>
         </span>
         <div class="tools">
+          {app.mobile && (
+            <span>
+              {s.parts}
+              <Icon name="parts" size={20} />
+            </span>
+          )}
           <button
             class={`btn small ${app.view.demolish ? 'danger' : 'ghost'}`}
             aria-pressed={app.view.demolish}
@@ -68,7 +79,7 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
         {CATS.map((c) => (
           <button data-guide={target === c.id} aria-pressed={app.buildCategory === c.id}
             class={`cat ${app.buildCategory === c.id ? 'on' : ''}`}
-            onClick={() => ((app.buildCategory = c.id), audio.play('click'), refresh())} title={c.label}
+            onClick={() => (setPiece(null), (app.buildCategory = c.id), audio.play('click'), refresh())} title={c.label}
           >
             <Icon name={c.id} />
             <small>{c.short}</small>
@@ -76,13 +87,18 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
         ))}
       </div>
       {app.buildCategory === 'sets'
-        ? <SetsPanel s={s} />
+        ? (
+          <SetsPanel s={s} inspect={(id) => {
+            setPiece(id);
+            app.buildCategory = BUILD[id].category;
+            refresh();
+          }} />
+        )
         : (
           <div key={app.buildCategory} class={`items ${app.buildCategory === 'work' || app.buildCategory === 'food' ? 'business' : ''}`}>
             {app.buildCategory === 'food' && <FoodCourtRun s={s} />}
             {items.map((b) => {
               const locked = level < b.level;
-              if (locked && !showLocked) return null;
               const on = app.view.build === b.id;
               const moving = on && app.view.moving !== null;
               const owned = b.unique && s.objects.some((o) => o.type === b.id);
@@ -92,13 +108,15 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
               return (
                 <button
                   key={b.id}
+                  data-piece={b.id}
                   data-guide={target === b.id}
-                  class={`item ${on ? 'on' : ''} ${locked ? 'locked' : ''} ${missing ? 'underfunded' : ''}`}
+                  class={`item ${on || piece === b.id ? 'on' : ''} ${locked ? 'locked' : ''} ${missing ? 'underfunded' : ''}`}
                   disabled={locked || (owned && !on)}
                   aria-pressed={on}
                   onClick={() => {
                     audio.play('click');
-                    selectBuild(on ? null : b.id);
+                    if (on) selectBuild(null);
+                    else selectBuild(b.id);
                   }}
                 >
                   {!locked && <BuildIcon type={b.id} />}
@@ -131,10 +149,16 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
             {app.buildCategory === 'work' && <BusinessCards s={s} />}
           </div>
         )}
-      {lockedCount > 0 && (
-        <button class="locked-toggle" aria-expanded={showLocked} onClick={() => setShowLocked(!showLocked)}>
-          {showLocked ? 'Hide locked ▴' : `${lockedCount} locked ▾`}
-        </button>
+      {nook && piece && app.buildCategory !== 'sets' && (
+        <div class="set-return">
+          <span>{BUILD[piece].flavor}</span>
+          <button class="btn" onClick={() => {
+            app.buildCategory = 'sets';
+            refresh();
+          }}>
+            {nook.name}
+          </button>
+        </div>
       )}
       {app.view.build && <div class="flavor">"{BUILD[app.view.build].flavor}"</div>}
     </div>
@@ -184,7 +208,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
   );
 }
 
-function SetsPanel({ s }: { s: GameState }) {
+function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId) => void }) {
   const d = getDerived(s);
   const level = levelOf(s);
   return (
@@ -202,20 +226,51 @@ function SetsPanel({ s }: { s: GameState }) {
         }
         const count = d.nooks.filter((x) => x.def.id === n.id).length;
         return (
-          <div key={n.id} class={`biz nook ${count ? 'formed' : ''}`}>
+          <div key={n.id} data-nook={n.id} class={`biz nook ${count ? 'formed' : ''}`}>
             <BuildArt id={n.id} />
             <h4 aria-label={count ? `${n.name}, ${count} formed` : undefined}>
               {n.name}
               {count > 1 && <span class="ok-line">×{count}</span>}
             </h4>
-            <p>
-              {n.items.map((t, i) => (
-                <span class={'nook-piece ' + (s.objects.some((o) => o.type === t && o.powered) ? 'good' : '')} key={t}>
-                  {i > 0 && ' + '}
-                  {buildName(BUILD[t], level)}
-                </span>
-              ))}
-            </p>
+            {app.mobile
+              ? (
+                <div class="nook-choices">
+                  {n.items.map((id) => {
+                    const b = BUILD[id];
+                    const built = s.objects.some((o) => o.type === id && o.powered);
+                    return (
+                      <button key={id} disabled={level < b.level} onClick={() => inspect(id)}>
+                        <BuildIcon type={id} size={28} />
+                        {buildName(b, level)}
+                        <span>
+                          {built ? 'Built' : level < b.level ? 'Level ' + b.level : (
+                            <>
+                              {money(b.cost)}
+                              {b.parts && (
+                                <>
+                                  {' '}
+                                  +{b.parts}
+                                  <Icon name="parts" size={15} />
+                                </>
+                              )}
+                            </>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+              : (
+                <p>
+                  {n.items.map((t, i) => (
+                    <span class={'nook-piece ' + (s.objects.some((o) => o.type === t && o.powered) ? 'good' : '')} key={t}>
+                      {i > 0 && ' + '}
+                      {buildName(BUILD[t], level)}
+                    </span>
+                  ))}
+                </p>
+              )}
             <div class="nook-bonus">{n.bonus}</div>
           </div>
         );

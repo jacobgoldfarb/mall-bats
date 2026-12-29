@@ -10,6 +10,7 @@ function browse(category: 'living' | 'food') {
   selectBuild(null);
   switchLayer(1);
   app.buildCategory = category;
+  app.sheet = undefined;
   app.buildOpen = true;
   refresh();
 }
