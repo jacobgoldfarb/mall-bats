@@ -1,13 +1,44 @@
 import assert from 'node:assert/strict';
 import { newGame } from '../src/game/create';
-import { serializeGame } from '../src/game/serialization';
+import { auctionBid, raiseSuspicion } from '../src/game/ops';
+import { deserializeGame, serializeGame } from '../src/game/serialization';
 import { clearSave, loadGame, readSave, replaceSave, saveGame, saveOnExit, slotChanged, slotContents,
   slotInfo } from '../src/platform/saves';
+
+function checkSaveFields(raw: string) {
+  const file = JSON.parse(raw);
+  const crew = file.crew[0];
+  for (const invalid of [
+    { mallHealth: undefined },
+    { mallHealth: null },
+    { bidPremium: undefined },
+    { bidPremium: '0' },
+    { auctionHistory: [{ day: 1, cash: 100, bid: 'unknown' }] },
+    { tally: undefined },
+    { tally: { suspicion: { report: null } } },
+    { crew: [{ ...crew, costume: { id: 'missing', until: file.time + 60 } }] },
+    { crew: [{ ...crew, traits: ['missing'] }] },
+  ]) {
+    const broken = JSON.stringify({ ...file, ...invalid });
+    assert.equal(deserializeGame(broken), null, `invalid ${Object.keys(invalid)[0]} in a snapshot`);
+    assert.equal(readSave(broken), null, `invalid ${Object.keys(invalid)[0]} in an imported save`);
+  }
+
+  const legacy = readSave(
+    JSON.stringify({ ...file, version: 4, bidPremium: undefined, tally: undefined, auctionHistory: undefined, morningBalances: [100] }),
+  );
+  assert(legacy);
+  assert.equal(auctionBid(legacy), auctionBid(file));
+  assert.equal(legacy.auctionHistory[0].bid, undefined);
+  raiseSuspicion(legacy, 1, 'report');
+  assert.equal(legacy.tally.suspicion.report.count, 1);
+}
 
 export function checkSaveRecovery() {
   const key = 'dropceiling.save.slot3';
   const first = newGame({ name: 'Ada' }, 'normal', 7);
   const original = serializeGame(first);
+  checkSaveFields(original);
   assert(replaceSave(first, 3, null));
   const other = loadGame(3)!;
   first.cash += 37;
@@ -55,10 +86,12 @@ export function checkSaveRecovery() {
   assert.equal(readSave(JSON.stringify(file)), null);
   assert.equal(readSave('null'), null);
   assert.equal(readSave(original)?.modals[0].title, first.modals[0].title);
-  localStorage.setItem(key, '{');
-  assert(!loadGame(3));
-  assert(replaceSave(first, 3, '{'));
-  assert.equal(slotContents(3, true), latest, 'a corrupt slot never replaces the backup');
+  for (const damaged of ['{', JSON.stringify({ ...JSON.parse(original), bidPremium: undefined })]) {
+    localStorage.setItem(key, damaged);
+    assert(!loadGame(3));
+    assert(replaceSave(first, 3, damaged));
+    assert.equal(slotContents(3, true), latest, 'a corrupt slot never replaces the backup');
+  }
   assert(clearSave(3));
   assert(!saveGame(first, 3), 'a stale tab cannot restore a deleted slot');
   assert.equal(slotContents(3, true), null);

@@ -89,7 +89,7 @@ export function readSave(raw: string): GameState | null {
     if (![s.food, s.parts, s.goods, s.suspicion, s.mood, s.level, s.nextId, s.totalEarned].every(Number.isFinite)
       || !s.rooms.every((r) => r && typeof r.complaint === 'number')
       || !s.crew.every((c) =>
-        typeof c.name === 'string' && c.look && c.xp && c.jobCooldown && Array.isArray(c.traits)
+        typeof c.name === 'string' && c.look && c.xp && c.jobCooldown
         && [c.dayJob, c.nightJob, c.activeJob, c.dayOrder?.job ?? 'rest', c.nightOrder?.job ?? 'rest'].every((j) => Object.hasOwn(JOB, j))
         && (!c.wish || Object.hasOwn(BUILD, c.wish))
       )
@@ -104,8 +104,7 @@ export function readSave(raw: string): GameState | null {
         )
       )
       || !s.cameras.every((c) => inBounds(c.x, c.y))
-      || ![...s.log, ...(s.pager ?? [])].every((entry) => typeof entry.text === 'string' && Number.isFinite(entry.t))
-      || !Array.isArray(s.auctionHistory) || !s.auctionHistory.every((d) => Number.isFinite(d.day) && Number.isFinite(d.cash))) return null;
+      || ![...s.log, ...(s.pager ?? [])].every((entry) => typeof entry.text === 'string' && Number.isFinite(entry.t))) return null;
     return s;
   } catch {
     return null;

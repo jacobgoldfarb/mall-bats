@@ -7,7 +7,7 @@ import { DECLINE_VISITOR_LABEL, poolCharityCash, refreshFoodChoice, restoreEvent
 import { earn, log } from './ops';
 import { clearFriesAssignments, migrateAssignment } from './orders';
 import { checkWallToWall } from './rules/construction';
-import { ARCHETYPE_WISH, BUILD, GARY_STEALTH, MAX_BATS, mirroredRotation, validRotation } from './defs';
+import { ARCHETYPE_WISH, BUILD, COSTUMES, GARY_STEALTH, MAX_BATS, mirroredRotation, TRAITS, validRotation } from './defs';
 import { LAYOUT, N } from './layout';
 import type { Crew, GameState, Placed } from './state';
 import { trimStorage } from './world';
@@ -119,6 +119,25 @@ export function deserializeGame(raw: string): GameState | null {
   }
 }
 
+function validAuction(s: GameState) {
+  return Number.isFinite(s.mallHealth) && s.mallHealth >= 0 && s.mallHealth <= 1
+    && Number.isSafeInteger(s.bidPremium) && s.bidPremium >= 0
+    && Array.isArray(s.auctionHistory)
+    && s.auctionHistory.every(({ day, cash, bid }) =>
+      Number.isFinite(day) && Number.isFinite(cash) && (bid === undefined || Number.isFinite(bid))
+    );
+}
+
+function validTally(s: GameState) {
+  const entries = s.tally?.suspicion;
+  return entries && typeof entries === 'object' && !Array.isArray(entries)
+    && Object.values(entries).every((t) => Number.isFinite(t?.amount) && Number.isFinite(t.count));
+}
+
+function validTraits(traits: Crew['traits']) {
+  return Array.isArray(traits) && traits.every((id) => Object.hasOwn(TRAITS, id));
+}
+
 function restoreGame(s: GameState & { morningBalances?: number[] }): GameState | null {
   s.campaignVersion ??= 1;
   if (s.campaignVersion !== 1 && s.campaignVersion !== 2) return null;
@@ -139,7 +158,10 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     s.auctionHistory = balances.map((cash, i) => ({ day: s.lastDay - balances.length + 1 + i, cash }));
     delete s.morningBalances;
   }
+  if (!validAuction(s) || !validTally(s)) return null;
+  if (s.crew.some((c) => !validTraits(c.traits) || (c.costume && !Object.hasOwn(COSTUMES, c.costume.id)))) return null;
   if (crewFull(s)) closeLadder(s);
+  if (s.ladder.some((v) => !validTraits(v.candidate.traits))) return null;
   if (s.stats.peakCrew >= MAX_BATS && !s.achievements.includes('FULL_HOUSE')) s.achievements.push('FULL_HOUSE');
   // A home may already be complete now that the South Entrance doors have no ceiling.
   checkWallToWall(s);
