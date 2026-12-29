@@ -60,6 +60,13 @@ function act(fn: (s: GameState) => string | void | null | false, ok?: string) {
 
 export function DevPanel() {
   const [, setTick] = useState(0);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  function togglePanel() {
+    if (app.mobile) return setPhoneOpen((open) => !open);
+    dev.open = !dev.open;
+    saveSettings();
+    refresh();
+  }
   const [status, _setStatus] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState<{ label: string; p: number } | null>(null);
   setStatus = _setStatus;
@@ -70,9 +77,7 @@ export function DevPanel() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (e.key !== '`' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      dev.open = !dev.open;
-      saveSettings();
-      setTick((t) => t + 1);
+      togglePanel();
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -103,9 +108,10 @@ export function DevPanel() {
     }
   };
 
-  if (!dev.open)
+  if (app.sideways || (app.mobile && !phoneOpen && app.menu !== 'pause')) return null;
+  if (!(app.mobile ? phoneOpen : dev.open))
     return (
-      <button class="dev-pill" title="Dev tools (`)" onClick={() => ((dev.open = true), saveSettings(), setTick((t) => t + 1))}>
+      <button class="dev-pill" title="Dev tools (`)" onClick={togglePanel}>
         DEV
       </button>
     );
@@ -121,7 +127,7 @@ export function DevPanel() {
       // Drop focus after a click so Space/Enter go to the game, not back into the last dev button.
       onClick={(e) => (e.target as HTMLElement).closest('button')?.blur()}
     >
-      <DragHead />
+      <DragHead close={togglePanel} />
       <div class="dev-row dev-autoplay" title="Autoplay plays the live game: answers modals and manages builds/jobs every game hour">
         <span class="dev-label">Autoplay</span>
         <Seg
@@ -172,7 +178,7 @@ export function DevPanel() {
   );
 }
 
-function DragHead() {
+function DragHead({ close }: { close: () => void }) {
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const onDown = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -195,7 +201,7 @@ function DragHead() {
     <div class="dev-head" onMouseDown={onDown}>
       <b>DEV TOOLS</b>
       <span class="dev-hint">` to hide</span>
-      <button class="btn small ghost" onClick={() => ((dev.open = false), saveSettings(), refresh())}>
+      <button class="btn small ghost" onClick={close}>
         ×
       </button>
     </div>

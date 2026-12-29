@@ -40,10 +40,20 @@ const CONTROLS: [string[], string][] = [
   [['G'], 'Everybody home'],
 ];
 
+const TOUCH_CONTROLS: [string[], string][] = [
+  [['Map'], 'Drag to pan. Pinch to zoom.'],
+  [['Ceiling / Mall'], 'Switch floors at the top.'],
+  [['Speed'], '1×, 3× or 8×'],
+  [['Plywood'], 'Tap opposite corners, then Build.'],
+  [['Jobs'], 'Tap a job to compare Bats.'],
+  [['Menu → View'], 'X-Ray, overlays and Home'],
+];
+
 export function Help() {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     dialog.current?.showModal();
+    if (app.mobile && dialog.current) dialog.current.scrollTop = 0;
   }, []);
 
   return (
@@ -71,9 +81,9 @@ export function Help() {
           ))}
         </dl>
         <dl class="help-controls">
-          {CONTROLS.map(([keys, action]) => (
+          {(app.mobile ? TOUCH_CONTROLS : CONTROLS).map(([keys, action]) => (
             <div key={action}>
-              <dt>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</dt>
+              <dt>{app.mobile ? keys[0] : keys.map((k) => <kbd key={k}>{k}</kbd>)}</dt>
               <dd>{action}</dd>
             </div>
           ))}

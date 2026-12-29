@@ -9,8 +9,11 @@ type Item = NonNullable<Activity['item']>;
 export function besideBed(ctx: Ctx, item: Keepsake, bed: Placed, side: number) {
   const sprite = propSprite('fixture.' + item);
   if (!sprite) return;
-  const x = isoX(bed.x + 0.5, bed.y + 0.5) + side * (bed.type === 'hammock' ? 10 : 15);
-  const y = isoY(bed.x + 0.5, bed.y + 0.5) + 12;
+  // Keep a sleeper's belongings on the plywood even when the bag is at the edge.
+  const bag = bed.type === 'sleeping_bag';
+  const dx = bag ? (bed.rotation % 2 ? 23 : -23) : side * (bed.type === 'hammock' ? 10 : 15);
+  const x = isoX(bed.x + 0.5, bed.y + 0.5) + dx;
+  const y = isoY(bed.x + 0.5, bed.y + 0.5) + (bag ? 0 : 12);
   drawPixelPatch(ctx, x, y, 16, (local) => {
     const { w, h, img } = sprite;
     ellipse(local, 0, 1, w * 0.55, 2, '#1c16306b');

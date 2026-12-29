@@ -29,6 +29,7 @@ import { App, startGame } from './ui/App';
 import '@fontsource/jersey-10/latin-400.css';
 import '@fontsource/vt323/latin-400.css';
 import './ui/styles.css';
+import './ui/mobile.css';
 
 if (location.protocol === 'https:') {
   inject();
@@ -100,14 +101,15 @@ let titleT = 0;
 let animationClock = 0;
 
 function isRunning(s: GameState) {
-  return !app.paused && app.menu === 'none' && !s.modals.length && !s.over;
+  return !backgrounded && !app.sideways && !app.paused && app.menu === 'none' && !s.modals.length && !s.over;
 }
 
 function cameraIsFree(s: GameState) {
   const { build, demolish, knock, dragStart } = app.view;
   if (app.view.hideUI || app.selectedStore !== undefined || app.view.overlay !== 'none' || app.view.xray) return false;
   if (build || demolish || knock || dragStart || app.selectedObj !== null || app.follow !== null) return false;
-  return !s.modals.length && !app.report && !app.auctionOpen && !app.phoneView && !app.logOpen;
+  return !app.sheet && !(app.mobile && app.buildOpen) && !s.modals.length && !app.report && !app.auctionOpen && !app.phoneView
+    && !app.logOpen;
 }
 
 function updateFollow(s: GameState, dt: number) {
@@ -252,7 +254,19 @@ function frame(now: number) {
 }
 
 function applyUiScale() {
-  const scale = Math.max(0.62, Math.min(1.25, Math.min(window.innerWidth / 1560, window.innerHeight / 900)));
+  const phone = !window.desktop
+    && (innerWidth <= 600 || (matchMedia('(pointer: coarse)').matches && innerHeight <= 600 && innerWidth <= 1100));
+  if (phone !== app.mobile) {
+    app.mobile = phone;
+    app.sheet = undefined;
+    app.buildOpen = false;
+    app.view.dragStart = null;
+    app.aim = undefined;
+    app.view.hoverScreen = null;
+  }
+  app.sideways = phone && innerWidth > innerHeight && matchMedia('(orientation: landscape)').matches;
+  document.documentElement.classList.toggle('mobile', phone);
+  const scale = phone ? 1 : Math.max(0.62, Math.min(1.25, Math.min(window.innerWidth / 1560, window.innerHeight / 900)));
   document.documentElement.style.setProperty('--ui-scale', String(scale));
   app.uiScale = scale;
 }
@@ -260,13 +274,38 @@ function applyUiScale() {
 window.addEventListener('resize', () => {
   renderer.resize();
   applyUiScale();
+  refresh();
 });
 applyUiScale();
 window.addEventListener('storage', () => {
   if (app.state && slotChanged(app.state, app.slot)) showSaveError();
 });
+// A phone may discard a hidden tab before unload. Keep draft selections out of the save.
+let backgrounded = false;
+function checkpoint() {
+  if (!app.state || app.state.over) return;
+  if (!saveGame(app.state, app.slot)) showSaveError();
+}
+function hidePhone() {
+  if (!app.mobile || backgrounded) return;
+  backgrounded = true;
+  app.advancing = false;
+  if (options.pauseOnBlur && app.menu === 'none') app.paused = true;
+  void audio.ctx?.suspend();
+  checkpoint();
+}
+function showPhone() {
+  if (!backgrounded || document.hidden) return;
+  backgrounded = false;
+  last = performance.now();
+  void audio.ctx?.resume();
+  refresh();
+}
+document.addEventListener('visibilitychange', () => document.hidden ? hidePhone() : showPhone());
+window.addEventListener('pagehide', hidePhone);
+window.addEventListener('pageshow', showPhone);
 window.addEventListener('beforeunload', () => {
-  if (app.state && !app.state.over) saveGame(app.state, app.slot);
+  if (!app.mobile) checkpoint();
 });
 
 render(<App />, document.getElementById('ui')!);

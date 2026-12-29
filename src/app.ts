@@ -1,6 +1,6 @@
 import { preference } from './platform/preferences';
 import { knockBlocked } from './game/npc';
-import { BUILD, type BuildCategory, type BuildId } from './game/defs';
+import { BUILD, type BuildCategory, type JobId, type BuildId } from './game/defs';
 import type { Moment } from './game/ops';
 import type { Crew, GameState, Pet, Placed } from './game/state';
 import { visibleBandit } from './game/bandit';
@@ -19,6 +19,11 @@ export interface Toast {
 
 export interface AppState {
   screen: Screen;
+  mobile: boolean;
+  sideways: boolean;
+  sheet?: 'crew' | 'view' | 'speed' | 'stats';
+  aim?: { x: number; y: number };
+  jobsPreview?: JobId;
   state: GameState | null;
   demo: GameState | null;
   view: ViewState;
@@ -54,10 +59,14 @@ function freshView(): ViewState {
   return {
     layer: 1,
     objectiveOpen: true,
+    get tapPlacement() {
+      return app.mobile;
+    },
     overlay: 'none',
     // The camera can move without a mouse event. Pick from the live view
     // so the ghost, quote and release all refer to the same tile.
     get hover() {
+      if (app.mobile) return app.aim ?? null;
       const p = this.hoverScreen;
       if (!p || !app.renderer) return null;
       const { x, y } = app.renderer.screenToTile(p.x, p.y);
@@ -81,6 +90,8 @@ const savedHudSize = Number(preference('hudSize'));
 
 export const app: AppState = {
   screen: 'title',
+  mobile: false,
+  sideways: false,
   state: null,
   demo: null,
   view: freshView(),
@@ -136,10 +147,11 @@ let overlayBeforePowerFocus: Overlay | null = null;
 
 export function switchLayer(layer: 0 | 1) {
   if (layer === 1 && app.follow?.mode === 'trip' && app.view.objectiveOpen && app.state && !app.state.flags.auctionKnown) {
-    app.renderer?.frameHome(app.state, app.uiScale * app.hudSize / 100);
+    app.renderer?.frameHome(app.state, app.mobile ? 0 : app.uiScale * app.hudSize / 100);
   }
   app.follow = null;
   app.view.dragStart = null;
+  app.aim = undefined;
   app.view.layer = layer;
 }
 
@@ -175,6 +187,12 @@ export function selectBuild(id: BuildId | null) {
   focusPowerFor(id);
   app.follow = null;
   app.selectedStore = undefined;
+  app.aim = undefined;
+  if (app.mobile && id) {
+    app.buildOpen = false;
+    app.sheet = undefined;
+    app.selectedObj = null;
+  }
   app.view.build = id;
   app.view.moving = null;
   app.view.demolish = false;
@@ -212,6 +230,11 @@ export function startMove(o: Placed) {
 
 export function focusTile(x: number, y: number, layer?: 0 | 1) {
   app.follow = null;
+  if (app.mobile) {
+    app.sheet = undefined;
+    app.buildOpen = false;
+    app.logOpen = false;
+  }
   if (layer !== undefined) app.view.layer = layer;
   app.renderer?.centerOn(x + 0.5, y + 0.5);
 }
@@ -222,6 +245,9 @@ export function resetView() {
   overlayBeforePowerFocus = null;
   xrayPeek = false;
   app.view = freshView();
+  app.sheet = undefined;
+  app.aim = undefined;
+  app.jobsPreview = undefined;
   app.selectedStore = undefined;
   app.report = undefined;
   app.selectedObj =
@@ -268,6 +294,7 @@ export function followBat(c: Crew | Pet, mode: 'manual' | 'trip' = 'manual') {
   selectBuild(null);
   selectObject(null);
   const target = rosterId(c);
+  if (app.mobile) app.sheet = undefined;
   app.follow = { target, mode };
   app.view.selectedCrew = target;
   app.view.layer = c.layer;

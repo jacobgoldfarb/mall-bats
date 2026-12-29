@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { jobArt } from '../art';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { execute } from '../../game/commands';
 import { Icon } from '../icons';
 import { app, refresh, rosterId, toast, toggleFollow } from '../../app';
@@ -26,6 +27,7 @@ export function allHome(s: GameState) {
 }
 
 export function CrewPanel({ s, target }: { s: GameState; target: GuideTarget }) {
+  const [recall, setRecall] = useState(false);
   const pet = visibleBandit(s);
   const beds = bedCapacity(s);
   const shortBeds = s.crew.length > beds;
@@ -34,18 +36,37 @@ export function CrewPanel({ s, target }: { s: GameState; target: GuideTarget }) 
     <div class="crewpanel panel">
       <div class="panel-head">
         <span>Bats · {s.crew.length <= MAX_BATS ? `${s.crew.length}/${MAX_BATS}` : s.crew.length}</span>
-        <button class="btn small" data-guide={target === 'jobs'} onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded)}>
-          Job Board<kbd>J</kbd>
-        </button>
-        <button class={`btn small ${out ? 'danger' : 'ghost'}`} disabled={!out} onClick={() => allHome(s)}
+        {!app.mobile && (
+          <button class="btn small" data-guide={target === 'jobs'} onClick={() => openJobs(app.view.selectedCrew ?? app.crewExpanded)}>
+            Job Board<kbd>J</kbd>
+          </button>
+        )}
+        <button class={`btn small ${out ? 'danger' : 'ghost'}`} disabled={!out} onClick={() => app.mobile ? setRecall(!recall) : allHome(s)}
           title="Everyone in the mall drops what they're doing and comes home. They're off for the rest of the shift."
         >
-          All home<kbd>G</kbd>
+          {recall ? 'Cancel' : 'All home'}
+          <kbd>G</kbd>
         </button>
         <small class={shortBeds ? 'warn' : ''}>
           {beds} {beds === 1 ? 'BED' : 'BEDS'}
         </small>
+        {app.mobile && (
+          <button class="btn ghost" onClick={() => {
+            app.sheet = undefined;
+            refresh();
+          }}>
+            Done
+          </button>
+        )}
       </div>
+      {recall && out > 0 && (
+        <button class="btn danger" onClick={() => {
+          allHome(s);
+          setRecall(false);
+        }}>
+          Off this shift · {s.crew.filter(outInTheMall).map((c) => c.name).join(', ')}
+        </button>
+      )}
       <div class="crew-list">
         {s.crew.map((c) => c.state === 'away' ? <AwayBat key={c.id} s={s} c={c} /> : <CrewCard key={c.id} s={s} bat={c} />)}
         {pet && <CrewCard key="bandit" s={s} bat={pet} />}
@@ -74,9 +95,11 @@ function JobSummary({ s, c }: { s: GameState; c: Crew }) {
         const job = live === shift ? assignedJob(s, c) : scheduledJob(s, c, shift);
         const status = shiftStatus(s, c, shift);
         return (
-          <button class={`job-summary ${shift} ${live === shift ? 'live' : ''}`} onClick={() => openJobs(c.id, shift)}
+          <button class={`job-summary ${shift} ${live === shift ? 'live' : ''}`}
+            onClick={() => openJobs(c.id, shift, app.mobile && job !== 'rest' ? job : undefined)}
             title={status ? JOB[job].name : 'Open the Job Board'}
           >
+            {app.mobile && jobArt(job) && <img class="job-scene" alt="" src={jobArt(job)} />}
             <span>{shift === 'day' ? 'DAY' : 'NIGHT'}</span>
             <b>
               <i class={status ? 'waiting' : live === shift && job !== 'rest' ? 'now' : ''}>

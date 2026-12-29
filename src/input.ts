@@ -1,3 +1,5 @@
+import { dragTiles } from './render/placement';
+import { mobileInput, closeSheets } from './mobileInput';
 import { beginPan, panDelta, type Pan } from './pan';
 import { guideStep } from './game/objectives';
 import { exposedStash } from './game/homeDetails';
@@ -14,6 +16,7 @@ import { LAYOUT, idx, inBounds } from './game/layout';
 import { getDerived } from './game/world';
 import type { RosterId } from './render/renderer';
 
+let touchActive = () => false;
 const keys = new Set<string>();
 let pan: (Pan & { click?: () => void }) | null = null;
 
@@ -23,21 +26,15 @@ function endPan() {
 }
 
 function worldActive() {
-  return app.screen === 'game' && app.menu === 'none' && app.state && !app.state.over && !app.state.modals.length;
-}
-
-function dragTiles(x0: number, y0: number, x1: number, y1: number) {
-  const pending: [number, number][] = [];
-  for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
-    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++)
-      if (inBounds(x, y)) pending.push([x, y]);
-  return pending;
+  return !app.sideways && app.screen === 'game' && app.menu === 'none' && !!app.state && !app.state.over && !app.state.modals.length;
 }
 
 export function attachInput(canvas: HTMLCanvasElement) {
+  touchActive = mobileInput(canvas, worldActive, clickWorld);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('mousedown', (e) => {
+    if (app.mobile) return;
     audio.start();
     if (!worldActive() || !app.state || pan || app.view.dragStart) return;
     app.follow = null;
@@ -133,6 +130,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
   });
 
   window.addEventListener('mouseup', (e) => {
+    if (app.mobile) return;
     if (pan && e.button === pan.button) {
       movePan(e);
       const { dragging, click } = pan;
@@ -227,7 +225,20 @@ export function attachInput(canvas: HTMLCanvasElement) {
     const target = e.target;
     if (e.isComposing || (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select')))) return;
     if (e.ctrlKey || e.metaKey || (e.altKey && e.key !== 'Alt')) return;
-    if (app.screen !== 'game' || !app.state || app.state.over || app.state.modals.length) return;
+    if (app.sideways || app.screen !== 'game' || !app.state || app.state.over || app.state.modals.length) return;
+    if (app.mobile && e.key === 'Tab') return;
+    if (app.mobile && e.key === 'Escape') {
+      if (app.menu === 'jobs' && app.jobsPreview) {
+        app.jobsPreview = undefined;
+        refresh();
+        return;
+      }
+      if (app.menu === 'none' && (app.sheet || app.buildOpen)) {
+        closeSheets();
+        refresh();
+        return;
+      }
+    }
     if (app.menu === 'jobs') {
       if (!['Escape', 'Tab', 'j', 'J', 'ArrowLeft', 'ArrowRight', '[', ']'].includes(e.key) && !/^[1-9]$/.test(e.key)) return;
     } else if (app.menu !== 'none' && e.key !== 'Escape') return;
@@ -418,7 +429,7 @@ export function attachInput(canvas: HTMLCanvasElement) {
       app.advancing = false;
     }
     endPan();
-    app.view.dragStart = null;
+    if (!app.mobile) app.view.dragStart = null;
     app.view.hoverScreen = null;
     keys.clear();
     setXrayPeek(false);
@@ -428,10 +439,11 @@ export function attachInput(canvas: HTMLCanvasElement) {
 
 export function updateKeyboardPan(dt: number) {
   const r = app.renderer;
+  const touching = touchActive();
   if (!r || !worldActive()) {
     if (pan) endPan();
     keys.clear();
-    app.view.dragStart = null;
+    if (!app.mobile) app.view.dragStart = null;
     return;
   }
   const speed = 700 * dt;
@@ -447,5 +459,5 @@ export function updateKeyboardPan(dt: number) {
     r.cam.y += dy;
     r.clampCamera();
   }
-  return pan !== null || dx !== 0 || dy !== 0;
+  return touching || pan !== null || dx !== 0 || dy !== 0;
 }

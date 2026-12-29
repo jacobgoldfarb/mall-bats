@@ -11,6 +11,7 @@ import { checkArchitecture } from './check-architecture';
 import { runtime } from '../src/game/engine/runtime';
 import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
 import { checkTransitions } from './check-transitions';
+import { checkPhone } from './check-phone';
 import { checkKingdom } from './check-kingdom';
 import { checkHomeDetails } from './check-home';
 import { checkGary } from './check-gary';
@@ -21,7 +22,7 @@ import { weatherAt } from '../src/game/weather';
 import { ARCHETYPES, levelInfo } from '../src/game/defs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { daylight, moonPhase } from '../src/render/daylight';
-import { openingDeck, suggestDeck, previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
+import { openingDeck, suggestDeck, suggestFurnishing, previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
 import { Rotation } from '../src/audio/tapes';
 import { soundField } from '../src/audio/world';
@@ -1528,7 +1529,18 @@ function guide() {
   check('the sleeping bag cue points to Home first', openingPrompt(plan, { ...ui, buildOpen: true })?.target === 'living'
     && openingPrompt(plan, { ...ui, buildOpen: true, buildCategory: 'living' })?.target === 'sleeping_bag');
   const player = plan.crew[0].id;
-  execute(plan, { type: 'build', item: 'sleeping_bag', x: 10, y: 3 });
+  const poor = forkGame(plan);
+  poor.cash = 0;
+  check('the guide skips unaffordable furniture and unpowered lamps',
+    !suggestFurnishing(poor, 'sleeping_bag') && !suggestFurnishing(plan, 'lamp'));
+  const custom = forkGame(plan);
+  execute(custom, { type: 'build', item: 'sleeping_bag', x: 10, y: 2 });
+  const outlet = suggestFurnishing(custom, 'splice');
+  if (outlet) execute(custom, { type: 'build', item: 'splice', ...outlet });
+  const light = suggestFurnishing(custom, 'lamp');
+  check('the splice leaves a bedside tile for a player who picked a different corner', light?.x === 11 && light.y === 2);
+  const bag = suggestFurnishing(plan, 'sleeping_bag');
+  check('the suggested bag fits on the first deck', !!bag && !execute(plan, { type: 'build', item: 'sleeping_bag', ...bag }));
   execute(plan, { type: 'assignJob', crewId: player, shift: 'night', job: 'fountain' });
   execute(plan, { type: 'assignJob', crewId: player, shift: 'day', job: 'busk' });
   const resumed = deserializeGame(serializeGame(plan))!;
@@ -1536,8 +1548,14 @@ function guide() {
   for (let minute = 0; minute < 240 && !resumed.flags.firstHaul; minute++) tick(resumed, 1);
   check('fishing pays on the suggested layout and sends the player upstairs', resumed.stats.fountainCash > 0 && step(resumed) === 'splice'
     && openingPrompt(resumed, { ...ui, view: { ...ui.view, layer: 0 } })?.target === 'ceiling');
-  execute(resumed, { type: 'build', item: 'splice', x: 11, y: 3 });
-  execute(resumed, { type: 'build', item: 'lamp', x: 12, y: 3 });
+  const splice = suggestFurnishing(resumed, 'splice');
+  check('the splice suggestion skips the occupied tile', !!splice && !execute(resumed, { type: 'build', item: 'splice', ...splice }));
+  const lamp = suggestFurnishing(resumed, 'lamp');
+  check('the suggested lamp receives power', !!lamp && !execute(resumed, { type: 'build', item: 'lamp', ...lamp })
+    && resumed.objects.some((o) => o.type === 'lamp' && o.powered));
+  check('the suggested bed and lamp share the far edge with a clear path from the hatch',
+    bag?.x === LAYOUT.hatch.x + 3 && bag.y === LAYOUT.hatch.y && lamp?.x === bag.x && lamp.y === bag.y - 1
+      && resumed.objects.every((o) => o.y !== bag.y || o.x === bag.x));
   check('the suggested deck supports the whole guide through foreclosure', news(resumed) === 1 && !openingPrompt(resumed, ui));
 
   const partial = game();
@@ -2031,6 +2049,7 @@ function gameplayChecks() {
 charmTipChecks();
 gameplayChecks();
 checkKingdom();
+checkPhone();
 illustratedEvents();
 departments();
 popupStaff();

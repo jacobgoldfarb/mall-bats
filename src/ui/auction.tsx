@@ -195,6 +195,7 @@ function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
               selectBuild(null);
               app.auctionOpen = false;
               app.paused = false;
+              if (app.mobile) app.sheet = undefined;
               app.advancing = true;
               refresh();
             }}>

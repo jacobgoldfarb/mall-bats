@@ -1,3 +1,5 @@
+import { closeSheets } from '../mobileInput';
+import { PhoneHud } from './PhoneHud';
 import { pixelZoom } from '../render/iso';
 import { options, rememberPreference } from '../platform/preferences';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -7,6 +9,7 @@ import { audio } from '../audio/audio';
 import { newGame, openingTime } from '../game/create';
 import { startDay } from '../game/time';
 import { guideStep } from '../game/objectives';
+import { GuideHand } from './GuideHand';
 import { openingPrompt } from './opening';
 import { analytics } from '../platform/analytics';
 import { saveOnExit, firstEmptySlot, latestSlot, listSlots, loadGame, saveGame, replaceSave, slotContents,
@@ -44,12 +47,17 @@ export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' 
   app.menu = 'none';
   const guiding = !!guideStep(s);
   app.paused = source === 'new' || (guiding && s.time === openingTime(startDay(s)));
-  app.buildOpen = !guiding;
+  app.buildOpen = !guiding && !app.mobile;
   app.speed = 1;
   app.view.selectedCrew = s.crew[0]?.id ?? null;
   app.crewExpanded = guiding ? null : app.view.selectedCrew;
   app.renderer!.cam.zoom = pixelZoom(1.25, app.renderer!.dpr);
   app.renderer!.centerOn(LAYOUT.hatch.x + 4, LAYOUT.hatch.y + 3);
+  if (app.mobile) {
+    app.renderer!.cam.zoom = 1.5;
+    if (guiding) app.renderer!.centerOn(LAYOUT.hatch.x + 2, LAYOUT.hatch.y);
+    else app.renderer!.frameHome(s, 0);
+  }
   analytics?.start(s, source);
   refresh();
 }
@@ -80,18 +88,35 @@ export function App() {
     };
   }, []);
 
-  if (app.screen === 'title') return <Title />;
-  const s = app.state!;
+  return (
+    <>
+      <div style={{ display: app.sideways ? 'none' : 'contents' }}>
+        {app.screen === 'title' ? <Title /> : <Game s={app.state!} />}
+      </div>
+      {app.sideways && (
+        <div class="turn-phone">
+          <b>Mall Bats</b>Turn your phone upright.
+        </div>
+      )}
+    </>
+  );
+}
+
+function Game({ s }: { s: GameState }) {
   const prompt = openingPrompt(s, app);
-  const target = prompt?.target ?? null;
+  const guideVisible = prompt && app.view.objectiveOpen && !s.over && !s.modals.length;
+  const panelOpen = app.mobile
+    && (app.sheet || app.phoneView || app.logOpen || app.selectedObj !== null || app.selectedStore !== undefined);
+  const guidingMap = guideVisible && app.menu === 'none' && !app.view.hideUI && !panelOpen;
+  const target = guidingMap ? prompt.target : null;
   return (
     <>
       <div class="hud" hidden={app.view.hideUI && app.menu === 'none' && !s.modals.length && !s.over} style={{ zoom: app.hudSize / 100 }}
         inert={app.menu !== 'none' || !!s.over || s.modals.length > 0}
       >
-        <TopBar s={s} target={target} />
+        {app.mobile ? <PhoneHud s={s} target={target} /> : <TopBar s={s} target={target} />}
         <div class="center-stack">
-          {app.advancing && (
+          {!app.mobile && app.advancing && (
             <button class="btn small" onClick={() => (app.advancing = false, app.paused = true, refresh())}>
               32× · Stop<kbd>Space</kbd>
             </button>
@@ -99,20 +124,28 @@ export function App() {
           {app.selectedObj === 'stash' ? <StashCard /> : <ObjectiveCard s={s} prompt={prompt} />}
           <MallNotices s={s} />
           <NightWatch s={s} />
-          {!prompt && app.paused && !s.modals.length && app.menu === 'none' && (
+          {!app.mobile && !prompt && app.paused && !s.modals.length && app.menu === 'none' && (
             <div class="paused-banner">
               PAUSED<kbd>Space</kbd>
             </div>
           )}
         </div>
-        <BuildPanel s={s} target={target} />
-        <CrewPanel s={s} target={target} />
-        <LogPanel s={s} />
-        <BottomBar s={s} target={target} />
+        {!app.mobile && (
+          <>
+            <BuildPanel s={s} target={target} />
+            <CrewPanel s={s} target={target} />
+            <LogPanel s={s} />
+            <BottomBar s={s} target={target} />
+          </>
+        )}
         <SelectedObject s={s} />
-        {!app.view.dragStart && app.menu === 'none' && !s.modals.length && <Tooltip s={s} />}
-        <Toasts />
-        <LevelUpBanner s={s} />
+        {!app.mobile && !app.view.dragStart && app.menu === 'none' && !s.modals.length && <Tooltip s={s} />}
+        {(!app.mobile || app.menu === 'none' && !s.modals.length) && (
+          <>
+            <Toasts />
+            <LevelUpBanner s={s} />
+          </>
+        )}
       </div>
       {!s.over && <ModalView s={s} />}
       {s.over && (
@@ -133,6 +166,7 @@ export function App() {
       {app.menu === 'settings' && <Settings />}
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
+      {(guidingMap || guideVisible && app.menu === 'jobs') && <GuideHand />}
     </>
   );
 }
@@ -302,6 +336,16 @@ function PauseMenu({ s }: { s: GameState }) {
           <button class="btn big" onClick={() => ((app.menu = 'none'), refresh())}>
             Resume
           </button>
+          {app.mobile && !app.view.build && !app.view.demolish && !app.view.knock && (
+            <button class="btn big ghost" onClick={() => {
+              closeSheets();
+              app.menu = 'none';
+              app.sheet = 'view';
+              refresh();
+            }}>
+              View
+            </button>
+          )}
           <button
             class="btn big ghost"
             onClick={() => {

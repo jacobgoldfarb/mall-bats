@@ -2,8 +2,8 @@ import stashImage from '../assets/sprites/build.stash.png';
 import { exposedStash } from '../game/homeDetails';
 import { execute } from '../game/commands';
 import { runtime } from '../game/engine/runtime';
-import { app, buildLayer, followBat, refresh, selectObject, startMove, currentSpeed, selectSpeed, SPEEDS, toast, toggleKnock, toggleOverlay,
-  switchLayer, toggleXray, toggleFollow } from '../app';
+import { app, buildLayer, followBat, refresh, selectObject, startMove, currentSpeed, selectSpeed, SPEEDS, toast, toggleDemolish,
+  toggleKnock, toggleOverlay, switchLayer, toggleXray, toggleFollow } from '../app';
 import { deskBreak } from '../game/downtime';
 import { crewThought, shiftKey } from '../game/crew';
 import { audio } from '../audio/audio';
@@ -51,6 +51,16 @@ export function TopBar({ s, target }: { s: GameState; target: GuideTarget }) {
   const speed = currentSpeed(s);
   return (
     <div class="topbar panel">
+      {app.mobile && (
+        <button class="btn ghost" onClick={() => {
+          app.report = undefined;
+          app.auctionOpen = false;
+          app.sheet = undefined;
+          refresh();
+        }}>
+          Done
+        </button>
+      )}
       <div class="logo" onClick={() => ((app.menu = 'pause'), refresh())}>
         MALL<span>BATS</span>
       </div>
@@ -138,6 +148,10 @@ function FoodStat({ s, cap }: { s: GameState; cap: number }) {
 }
 
 function toggleReport(report: typeof app.report) {
+  if (app.mobile && report && app.sheet !== 'stats') {
+    selectObject(null);
+    app.sheet = 'stats';
+  }
   app.report = app.report === report ? undefined : report;
   app.auctionOpen = false;
   refresh();
@@ -242,7 +256,7 @@ export function ObjectiveCard({ s, prompt }: { s: GameState; prompt: ReturnType<
       <div class="obj-text">
         <i class="obj-check" /> {o.text} {prog && <b>{prog}</b>}
       </div>
-      {open && hint && <div class="obj-hint">{hint}</div>}
+      {!app.mobile && open && hint && <div class="obj-hint">{hint}</div>}
     </div>
   );
 }
@@ -355,19 +369,23 @@ export function BottomBar({ s, target }: { s: GameState; target: GuideTarget }) 
   return (
     <div class={`bottombar panel ${showOverlays ? '' : 'compact'}`}>
       <div class="layer-switch" title="Switch view (Tab)">
-        <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`} data-guide={target === 'ceiling'}
-          onClick={() => (switchLayer(1), audio.play('climb'), refresh())}
-        >
-          Ceiling{app.view.layer === 0 && <kbd>Tab</kbd>}
-        </button>
-        <button class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`} onClick={() => (switchLayer(0), audio.play('climb'), refresh())}>
-          Mall{app.view.layer === 1 && <kbd>Tab</kbd>}
-          {inMall > 0 && (
-            <i class="badge" title={`${inMall} Bat${inMall === 1 ? '' : 's'} down in the mall`}>
-              {inMall}
-            </i>
-          )}
-        </button>
+        {!app.mobile && (
+          <>
+            <button class={`btn ${app.view.layer === 1 ? 'on' : 'ghost'}`} data-guide={target === 'ceiling'}
+              onClick={() => (switchLayer(1), audio.play('climb'), refresh())}
+            >
+              Ceiling{app.view.layer === 0 && <kbd>Tab</kbd>}
+            </button>
+            <button class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`} onClick={() => (switchLayer(0), audio.play('climb'), refresh())}>
+              Mall{app.view.layer === 1 && <kbd>Tab</kbd>}
+              {inMall > 0 && (
+                <i class="badge" title={`${inMall} Bat${inMall === 1 ? '' : 's'} down in the mall`}>
+                  {inMall}
+                </i>
+              )}
+            </button>
+          </>
+        )}
         <button
           class={`btn ${app.view.xray && app.view.layer === 1 ? 'on' : 'ghost'}`}
           title="Toggle ceiling x-ray to see the mall below (X, or hold Alt)"
@@ -420,7 +438,7 @@ export function BottomBar({ s, target }: { s: GameState; target: GuideTarget }) 
         </button>
       )}
       {(app.view.overlay === 'noise' || app.view.overlay === 'smell') && <HeatLegend s={s} kind={app.view.overlay} />}
-      {app.view.knock
+      {app.mobile ? null : app.view.knock
         ? (
           <div class="hint active">
             Pick a deck or the hatch.
@@ -964,6 +982,14 @@ export function SelectedObject({ s }: { s: GameState }) {
           disabled={!!o.haul}
           onClick={() => {
             if (!s.objects.includes(o)) return;
+            if (app.mobile) {
+              selectObject(null);
+              toggleDemolish();
+              app.view.layer = layer;
+              app.aim = { x: o.x, y: o.y };
+              refresh();
+              return;
+            }
             const err = execute(s, { type: 'demolish', x: o.x, y: o.y, layer: layer });
             if (err) return toast(err, 'bad');
             selectObject(null);
