@@ -1,13 +1,14 @@
+import { useState } from 'preact/hooks';
 import stashImage from '../../assets/sprites/build.stash.png';
 import { execute } from '../../game/commands';
 import { app, refresh, selectObject, startMove, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
-import { BUILD, CLEAR_JAM_PARTS, UPGRADES, canRotate } from '../../game/defs';
+import { BUILD, CLEAR_JAM_PARTS, STACKED_CRATES, UPGRADES, canRotate } from '../../game/defs';
 import { signUsesLeft } from '../../game/inspect';
 import { LAYOUT, idx } from '../../game/layout';
 import { feedBlocked } from '../../game/npc';
 import { suspicionGain } from '../../game/ops';
-import { moveCost, removalCash } from '../../game/rules/construction';
+import { moveCost, removalCash, upgradeBlocked } from '../../game/rules/construction';
 import { powerProjectRatio } from '../../game/sim';
 import type { Crew, GameState, Placed } from '../../game/state';
 import { roomLabel } from '../../game/storefronts';
@@ -106,30 +107,43 @@ function SpliceBill({ s, o }: { s: GameState; o: Placed }) {
 }
 
 function EquipmentUpgrade({ s, o }: { s: GameState; o: Placed }) {
+  const [confirm, setConfirm] = useState(false);
   const upgrade = UPGRADES[o.type];
   if (!upgrade) return null;
+  const { target } = upgrade;
+  const blocked = upgradeBlocked(s, o);
+
   return (
     <section class={`equipment-upgrade ${o.upgraded ? 'installed' : ''}`} aria-label="Upgrade">
       <div class="upgrade-name">{upgrade.name}</div>
-      <div>{upgrade.desc}</div>
+      <div>
+        {target?.foodCap && <b>Food {BUILD[o.type].foodCap} → {target.foodCap} · </b>}
+        {target?.power && <b>{target.power}W · </b>}
+        {target?.comfort && <b>Comfort {BUILD[o.type].comfort} → {target.comfort}{upgrade.desc && ' · '}</b>}
+        {upgrade.desc}
+      </div>
+      {blocked && !o.upgraded && <div class="warn">{blocked}</div>}
       {o.type === 'splice' && <SpliceBill s={s} o={o} />}
       {o.upgraded
         ? <div class="upgrade-installed good">Installed</div>
         : (
-          <PurchaseButton stock={s} cost={upgrade.cash} parts={upgrade.parts}
-            onClick={() => {
-              const err = execute(s, { type: 'upgrade', objectId: o.id });
-              if (err) toast(err, 'bad');
-              refresh();
-            }}
-          >
-            <span>Upgrade</span>
-            <span>
-              <span class={s.cash < upgrade.cash ? 'short' : ''}>{money(upgrade.cash)}</span>
-              {' + '}
-              <span class={s.parts < upgrade.parts ? 'short' : ''}>{upgrade.parts} Parts</span>
-            </span>
-          </PurchaseButton>
+          <div class="upgrade-actions">
+            {confirm && <button class="btn ghost" onClick={() => setConfirm(false)}>Cancel</button>}
+            <PurchaseButton stock={s} cost={upgrade.cash} parts={upgrade.parts} disabled={!!blocked}
+              onClick={() => {
+                if (upgrade.level && !confirm) return setConfirm(true);
+                const err = execute(s, { type: 'upgrade', objectId: o.id });
+                if (err) toast(err, 'bad');
+                refresh();
+              }}
+            >
+              <span>{confirm ? 'Confirm' : 'Upgrade'}</span>
+              <span>
+                <span class={s.cash < upgrade.cash ? 'short' : ''}>{money(upgrade.cash)}</span>
+                {upgrade.parts > 0 && <span class={s.parts < upgrade.parts ? 'short' : ''}> + {upgrade.parts} Parts</span>}
+              </span>
+            </PurchaseButton>
+          </div>
         )}
     </section>
   );
@@ -157,7 +171,9 @@ export function SelectedObject({ s }: { s: GameState }) {
       <div class="selobj-body">
         <BuildIcon type={o.type} placed={o} size={56} portraitSprite={o.portrait?.sprite} />
         <div>
-          {!def.beds && !def.drop && <div>{o.portrait?.name ?? def.desc}</div>}
+          {o.type === 'crate' && o.upgraded
+            ? <div>+{def.partsCap! * STACKED_CRATES} parts, +{def.goodsCap! * STACKED_CRATES} goods storage. Blocks Dale’s flashlight.</div>
+            : !def.beds && !def.drop && <div>{o.portrait?.name ?? def.desc}</div>}
           <div class="muted">
             {def.drop ? 'Drops into' : o.type === 'splice' && o.powered ? 'Billed to' : layer ? 'Above' : 'In'} {roomName}
           </div>
@@ -205,7 +221,7 @@ export function SelectedObject({ s }: { s: GameState }) {
         </div>
       </div>
       <div class="flavor">"{def.flavor}"</div>
-      <EquipmentUpgrade s={s} o={o} />
+      <EquipmentUpgrade key={o.id} s={s} o={o} />
       <div class="equipment-tools" role="group" aria-label="Placement and sale">
         {canRotate(o.type) && (
           <button class="btn small ghost" disabled={!!o.haul}

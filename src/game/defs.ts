@@ -15,6 +15,7 @@ export type BuildId =
   | 'fridge'
   | 'foam'
   | 'fan'
+  | 'crt'
   | 'tv'
   | 'rope'
   | 'lava_lamp'
@@ -118,6 +119,9 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     insulationRadius: 1, desc: 'Muffles nearby noise.', flavor: 'Still smells like the drummer’s basement.' },
   { id: 'fan', name: 'Box Fan', category: 'stealth', cost: 60, parts: 10, level: 3, portable: true, power: 8, noise: 0.15,
     noiseWhen: 'always', fanRadius: 2, desc: 'Clears nearby smells. Hums.', flavor: 'Blows the evidence toward NY Fries.' },
+  { id: 'crt', name: 'CRT TV', category: 'living', cost: 250, parts: 5, level: 4, power: 35, comfort: 3, noise: 1.3, noiseWhen: 'use',
+    light: 2.4, lightColor: '120,170,255', hangout: 'Watching TV', desc: 'Lifts crew Mood. Noisy.',
+    flavor: 'Channel 3 comes in if you hold the antenna.' },
   { id: 'tv', name: 'CRT TV + PS2', category: 'living', cost: 550, parts: 15, level: 5, power: 35, comfort: 6, noise: 2.6, noiseWhen: 'use',
     light: 2.4, lightColor: '120,170,255', hangout: 'Playing Vice City', desc: 'Lifts crew Mood. Loud.',
     flavor: 'Vice City, volume down. Mostly.' },
@@ -193,12 +197,13 @@ const BUILDS_AS_WRITTEN: BuildDef[] = [
     seat: true,
     power: 80,
     comfort: 10,
+    smell: 0.66,
     noise: 1.2,
     noiseWhen: 'use',
     light: 2.4,
     lightColor: '43,255,240',
     hangout: 'Soaking in the hot tub',
-    desc: 'Lifts crew Mood. Noisy jets when in use.',
+    desc: 'Noisy jets. Smells of chlorine even between dips.',
     flavor: "Sears' display model. Filled one bucket at a time from the janitor's sink.",
   },
 
@@ -232,6 +237,7 @@ const facesRight = new Set<BuildId>([
   'foam',
   'pod',
   'fridge',
+  'crt',
   'tv',
   'workbench',
   'siphon',
@@ -534,8 +540,10 @@ export interface NookDef {
 
 export const NOOK_RADIUS = 2;
 
+export const fitsSet = (item: BuildId, type: BuildId) => type === item || UPGRADES[item]?.target?.id === type;
+
 export const NOOKS: NookDef[] = [
-  { id: 'movie', name: 'Movie Night', items: ['tv', 'futon', 'lava_lamp'], comfort: 7, bonus: 'Lose Heat faster' },
+  { id: 'movie', name: 'Movie Night', items: ['crt', 'futon', 'lava_lamp'], comfort: 7, bonus: 'Lose Heat faster' },
   { id: 'kitchen', name: 'Kitchenette', items: ['hot_plate', 'fridge', 'card_table'], comfort: 2, bonus: 'Less smell, warmer meals' },
   { id: 'workshop', name: 'Tool Corner', items: ['workbench', 'crate', 'lamp'], comfort: 0, bonus: 'Faster tinkering' },
   { id: 'bunkroom', name: 'Bunk Room', items: ['bunk', 'sleeping_bag', 'foam'], comfort: 0, bonus: 'Deeper sleep' },
@@ -545,6 +553,8 @@ export const NOOKS: NookDef[] = [
 ];
 
 export interface UpgradeDef {
+  target?: BuildDef;
+  level?: number;
   name: string;
   cash: number;
   parts: number;
@@ -556,8 +566,23 @@ export const WIRE_SAVINGS = 0.3;
 export const SKIM_BONUS = 0.35;
 export const JAM_REDUCTION = 0.5;
 export const CLEAR_JAM_PARTS = 5;
+export const STACKED_CRATES = 2;
+
+function furnitureUpgrade(from: BuildDef, target: BuildDef, desc = target.desc): UpgradeDef {
+  return { target, level: target.level, name: target.name, desc, cash: target.cost - from.cost,
+    parts: (target.parts ?? 0) - (from.parts ?? 0) };
+}
 
 export const UPGRADES: Partial<Record<BuildId, UpgradeDef>> = {
+  sleeping_bag: furnitureUpgrade(BUILD.sleeping_bag, BUILD.futon, ''),
+  crate: { name: 'Stacked crates', level: 4, cash: 35, parts: 5, desc: 'Twice the storage.' },
+  hot_plate: { name: 'Double burner', level: 5, cash: 110, parts: 10, desc: 'Cooks a meal in half the time.' },
+  pc: { name: 'Broadband', level: 8, cash: 650, parts: 25, desc: 'eBay sales come in faster.' },
+  cooler: furnitureUpgrade(BUILD.cooler, BUILD.fridge, 'Nothing spoils.'),
+  foam: furnitureUpgrade(BUILD.foam, BUILD.pod),
+  fan: { name: 'Carbon filter', level: 6, cash: 150, parts: 15, desc: 'Clears smells twice as fast.' },
+  arcade: { name: 'Second joystick', level: 10, cash: 350, parts: 20, desc: 'Two can play.' },
+  crt: furnitureUpgrade(BUILD.crt, BUILD.tv, 'Loud.'),
   workbench: { name: 'Power tools', cash: 40, parts: 35, desc: `Tinkering speed +${TOOL_SPEED_BONUS * 100}%` },
   splice: { name: 'Heavy-gauge wire', cash: 25, parts: 25, desc: `${WIRE_SAVINGS * 100}% less metered at this splice` },
   siphon: { name: 'Greased chute', cash: 50, parts: 35, desc: `+${SKIM_BONUS * 100}% per skim · Jam risk −${JAM_REDUCTION * 100}%` },
@@ -643,6 +668,7 @@ export const buildName = (item: BuildDef, level: number) => level < item.level &
 type LevelUnlock =
   | { kind: 'item'; name: string; sprite: BuildId | null }
   | { kind: 'job'; name: string; shift: JobDef['shift'] }
+  | { kind: 'upgrade'; name: string; sprite: BuildId }
   | { kind: 'lease' | 'tip'; name: string };
 
 export function unlocksAt(level: number, currentLevel = level): LevelUnlock[] {
@@ -652,6 +678,10 @@ export function unlocksAt(level: number, currentLevel = level): LevelUnlock[] {
     if (item.level !== level || item.gift || item.arrival) continue;
     const name = buildName(item, currentLevel);
     unlocks.push({ kind: 'item', name, sprite: name === item.name ? item.id : null });
+  }
+  for (const item of BUILDS) {
+    const upgrade = UPGRADES[item.id];
+    if (upgrade?.level === level && !upgrade.target) unlocks.push({ kind: 'upgrade', name: upgrade.name, sprite: item.id });
   }
   if (level === KIOSK_LEVEL) unlocks.push({ kind: 'lease', name: 'Kiosk lease' });
   if (level === POPUP_LEVEL) unlocks.push({ kind: 'lease', name: 'Pop-up lease' });

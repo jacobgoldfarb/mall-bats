@@ -19,8 +19,8 @@ import { canAffordFood, spendFood, securityStress, remember, moodRestMult, stat,
 import { worldCue, notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
 import type { Crew, GameState, Npc, Pet, Placed } from './state';
 import { formatDeadline, dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
-import { agentNode, goTo, ACCESS_HOME, originalStoreOpen, besideTiles, blocksWalking, cameraWatching, getDerived, lineOfSight, mallWalkable,
-  markDirty, nodeOf, roomTiles } from './world';
+import { agentNode, goTo, ACCESS_HOME, originalStoreOpen, besideTiles, inNook, blocksWalking, cameraWatching, getDerived, lineOfSight,
+  mallWalkable, markDirty, nodeOf, roomTiles } from './world';
 
 export { makeLook, makeCandidate, addCrew, bedCapacity } from './recruit';
 
@@ -626,7 +626,7 @@ export function baseCycle(s: GameState, c: Crew, job: JobId): number {
     len = len
       / (0.6 + stat(s, c, 'handy') * 0.2)
       / (has(c, 'gearhead') ? 1.5 : 1)
-      / (getDerived(s).nookOf.get(c.useObj) === 'workshop' ? NOOK_TINKER_SPEED : 1)
+      / (inNook(getDerived(s), c.useObj, 'workshop') ? NOOK_TINKER_SPEED : 1)
       / (station?.upgraded ? 1 + TOOL_SPEED_BONUS : 1);
   }
   if (JOB[job].shift === 'night' && s.gary.recruited) len *= 0.85;
@@ -795,15 +795,23 @@ export function fallAsleep(c: Crew) {
 
 function startLeisure(s: GameState, c: Crew) {
   const d = getDerived(s);
-  const options = d.leisure.filter((o) =>
-    !s.crew.some((x) => x !== c && x.useObj === o.id && (x.state === 'leisure' || x.state === 'toLeisure'))
-  );
+  const secondPlayer = new Map<number, number[]>();
+  const options = d.leisure.filter((o) => {
+    const users = s.crew.filter((x) => x !== c && x.useObj === o.id && (x.state === 'leisure' || x.state === 'toLeisure'));
+    if (!users.length) return true;
+    if (o.type !== 'arcade' || !o.upgraded || users.length > 1) return false;
+    const first = users[0];
+    const reserved = first.state === 'toLeisure' ? first.goal : agentNode(first);
+    const free = useSpots(s, o).filter((spot) => spot !== reserved);
+    secondPlayer.set(o.id, free);
+    return free.length > 0;
+  });
   if (options.length && rand(s).chance(0.75)) {
     // Keep the normal activity roll. A favourite only breaks ties between identical seats.
     const pick = rand(s).pick(options);
     const usual = c.favouriteSeats?.[pick.type];
     const o = usual === undefined ? pick : options.find((candidate) => candidate.id === usual) ?? pick;
-    const spots = useSpots(s, o);
+    const spots = secondPlayer.get(o.id) ?? useSpots(s, o);
     if (spots.length && goTo(s, c, spots)) {
       c.useObj = o.id;
       c.state = 'toLeisure';
@@ -961,7 +969,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
   const derived = getDerived(s);
   if (c.state === 'sleeping') {
     let energyPerHour = 14 * moodRestMult(s);
-    if (derived.nookOf.get(c.bedId) === 'bunkroom') energyPerHour *= NOOK_SLEEP_SPEED;
+    if (inNook(derived, c.bedId, 'bunkroom')) energyPerHour *= NOOK_SLEEP_SPEED;
     if (derived.nookSet.has('spa')) energyPerHour *= 1.4;
     if (has(c, 'lightsleeper')) energyPerHour *= 1.3;
     c.energy = Math.min(100, c.energy + energyPerHour * dt / 60);

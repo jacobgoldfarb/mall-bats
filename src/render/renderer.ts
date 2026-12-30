@@ -1554,7 +1554,7 @@ export class Renderer {
           items.push({ depth: target.x + target.y + 1, order: 2, fn: () => {
             ctx.save();
             ctx.globalAlpha = 0.42 * Math.min(1, distance - 1);
-            drawBuildable(ctx, o.type, target.x, target.y, t, { powered: false, inUse: false, rotation: o.rotation,
+            drawBuildable(ctx, o.type, target.x, target.y, t, { powered: false, inUse: false, rotation: o.rotation, upgraded: o.upgraded,
               portraitSprite: o.portrait?.sprite });
             ctx.restore();
           } });
@@ -1564,7 +1564,7 @@ export class Renderer {
       items.push({ depth: o.x + o.y + 1, order: 2,
         fn: () =>
           drawBuildable(ctx, o.type, o.x, o.y, t, { powered: o.powered && !lampAsleep(s, o), inUse, rotation: o.rotation,
-            alert: live && o.jammed, sleepers: live ? sleepersIn(s, o).length : 0, upgraded: live && o.upgraded, home: { s, o } }) });
+            alert: live && o.jammed, sleepers: live ? sleepersIn(s, o).length : 0, upgraded: o.upgraded, home: { s, o } }) });
     }
     if (live) this.collectAgents(s, items, t, 1, live.stashed);
     items.sort((a, b) => a.depth - b.depth || a.order - b.order);
@@ -2058,9 +2058,9 @@ export class Renderer {
         ctx.save();
         ctx.globalAlpha = 0.7;
         const plan = previewPower(s, v.build, x, y, v.moving);
+        const moving = v.moving === null ? undefined : s.objects.find((o) => o.id === v.moving);
         drawBuildable(ctx, v.build, x, y, t, { powered: plan?.candidate.powered ?? true, inUse: false, alpha: 0.7,
-          portraitSprite: v.build === 'portrait' ? s.objects.find((o) => o.id === v.moving)?.portrait?.sprite : undefined,
-          rotation: canRotate(v.build) ? v.rotation : 0 });
+          upgraded: moving?.upgraded, portraitSprite: moving?.portrait?.sprite, rotation: canRotate(v.build) ? v.rotation : 0 });
         ctx.restore();
         const def = BUILD[v.build];
         const rad = def.radius ?? def.insulationRadius ?? def.deterRadius ?? (def.periscope ? 6 : def.fanRadius);

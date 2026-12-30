@@ -21,7 +21,7 @@ import { scheduledJob, setAssignment } from '../src/game/orders';
 import { demolishAt, moveBlocked, moveObject, placeObject, powerProjected, tick } from '../src/game/sim';
 import type { Crew, GameState } from '../src/game/state';
 import { campaignDay, dayOf, formatDate, guardShiftEnd } from '../src/game/time';
-import { addObject, getDerived, revalidateRoutes, setDeckTile } from '../src/game/world';
+import { addObject, getDerived, inNook, revalidateRoutes, setDeckTile } from '../src/game/world';
 
 function fixture(day = 15, minute = 1380) {
   const s = newGame({ name: 'Em' }, 'normal', 2004);
@@ -54,7 +54,7 @@ function furniturePacing() {
     ['sleeping_bag', 'crate', 'lamp'],
     [],
     ['lava_lamp', 'bean_bag'],
-    ['futon', 'card_table'],
+    ['futon', 'crt', 'card_table'],
     ['tv'],
     ['bunk', 'heater'],
   ]);
@@ -123,8 +123,9 @@ function campaignPacing() {
   assert.equal(levelOf(current), 8);
   const tub = BUILD.hot_tub;
   const preview = unlocksAt(tub.level, tub.level - 1);
-  assert.deepEqual(preview, [{ kind: 'item', name: '?????', sprite: null }]);
-  assert.deepEqual(unlocksAt(tub.level), [{ kind: 'item', name: tub.name, sprite: tub.id }]);
+  const joystick = { kind: 'upgrade', name: 'Second joystick', sprite: 'arcade' };
+  assert.deepEqual(preview, [{ kind: 'item', name: '?????', sprite: null }, joystick]);
+  assert.deepEqual(unlocksAt(tub.level), [{ kind: 'item', name: tub.name, sprite: tub.id }, joystick]);
   assert.deepEqual(unlocksAt(5, 3), []);
   assert.deepEqual(unlocksAt(3).filter((u) => u.kind !== 'item'), [
     { kind: 'job', name: JOB.returns.name, shift: 'day' },
@@ -679,7 +680,7 @@ function appliances() {
   const kitchen = put(meal, 'hot_plate', 15);
   put(meal, 'fridge', 16);
   put(meal, 'card_table', 17);
-  assert.equal(getDerived(meal).nookOf.get(kitchen.id), 'kitchen');
+  assert(inNook(getDerived(meal), kitchen.id, 'kitchen'));
   serveMeal(meal);
   assert(kitchen.usedUntil > meal.time && !plain.usedUntil);
 

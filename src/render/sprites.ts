@@ -1,3 +1,4 @@
+import { upgradeArt } from './upgradeArt';
 import manifest from '../assets/sprites/manifest.json';
 import type { Ctx } from './draw';
 import { isoX, isoY } from './iso';
@@ -42,11 +43,11 @@ export interface Texture {
 }
 
 const urls = import.meta.glob('../assets/sprites/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const images = new Map<string, HTMLImageElement>();
+const images = new Map<string, HTMLImageElement | HTMLCanvasElement>();
 const dimmed = new Map<string, HTMLCanvasElement>();
 const textures = new Map<string, Texture>();
 
-const props = manifest.props as Record<string, PropEntry[]>;
+const props: Record<string, PropEntry[]> = { ...manifest.props };
 const floors = manifest.floors as Record<string, FloorEntry>;
 const characters = manifest.characters as Record<string, CharacterEntry>;
 
@@ -65,6 +66,26 @@ export async function loadSprites() {
         }),
     ),
   );
+  for (const [id, art] of Object.entries(upgradeArt)) {
+    const base = props['build.' + art.base][0];
+    const w = base.w + (art.extraWidth ?? 0);
+    const h = base.h + (art.extraHeight ?? 0);
+    const paint = (file: string, draw: typeof art.front) => {
+      const img = images.get(file);
+      if (!img) return file;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, h - base.h);
+      draw(ctx, img);
+      const key = id + '/' + file;
+      images.set(key, canvas);
+      return key;
+    };
+    const rear = base.rear && art.rear ? paint(base.rear, art.rear) : base.rear;
+    props[id] = [{ ...base, w, h, file: paint(base.file, art.front), rear }];
+  }
   for (const [id, entry] of Object.entries(floors)) {
     const img = images.get(entry.file);
     if (!img) continue;
@@ -89,7 +110,7 @@ export function hasProp(id: string) {
   return !!props[id]?.length;
 }
 
-function dim(entry: PropEntry, img: HTMLImageElement) {
+function dim(entry: PropEntry, img: CanvasImageSource) {
   let c = dimmed.get(entry.file);
   if (!c) {
     c = document.createElement('canvas');

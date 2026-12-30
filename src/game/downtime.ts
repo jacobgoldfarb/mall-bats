@@ -1,3 +1,4 @@
+import { BUILD } from './defs';
 import type { Crew, GameState, Npc, Placed } from './state';
 import { rand } from './ops';
 
@@ -80,7 +81,11 @@ export function homeActivity(s: GameState, c: Crew): Activity | undefined {
   if (!lounging(c)) return;
   if (feeding(s, c)) return { text: 'Feeding his Tamagotchi' };
   const o = furniture(s, c);
-  if (o?.type === 'tv' && o.powered) return { item: 'controller' };
+  if (o?.type === 'tv' && o.powered) return { item: 'controller', text: BUILD.tv.hangout };
+  if (o?.type === 'arcade' && o.upgraded && o.powered && !o.haul) {
+    const other = s.crew.find((bat) => bat !== c && lounging(bat) && bat.useObj === o.id);
+    if (other) return { text: 'Playing against ' + other.name };
+  }
   if (o?.type === 'card_table' && !o.haul) {
     const partners = s.crew.filter((guest) => guest.id !== c.id && lounging(guest) && gameAt(s, guest)?.host.id === c.id);
     const text = !partners.length

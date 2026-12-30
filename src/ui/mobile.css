@@ -88,6 +88,9 @@
 .mobile .topbar :is(.house-report,.scanner,.auction-plan,.level-list) {
  position:fixed;transform:none;inset:auto 5px calc(var(--dock) + 6px);width:auto;max-height:calc(100% - var(--dock) - var(--bar) - 16px);overflow:auto;z-index:7;
 }
+.mobile .level-list .panel-head {position:sticky;top:0;z-index:1}
+.mobile .level-item {display:flex;width:100%;min-height:44px;height:auto;gap:8px;padding-inline:5px}
+.mobile .level-item-name {display:block;position:static;background:none;padding:0;line-height:1.25;text-align:left}
 .mobile .auction-chart svg,.mobile .auction-art {max-width:100%}
 .mobile .phone-sheet .bottombar {position:static;box-shadow:none;width:100%;max-width:100%;justify-content:center}
 .mobile .phone-tools {display:flex;justify-content:center;gap:8px;padding:8px;flex-wrap:wrap}

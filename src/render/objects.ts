@@ -1,3 +1,4 @@
+import { furnitureArt } from './upgradeArt';
 import { BUILD, type BuildId, type Rotation } from '../game/defs';
 import type { GameState, Placed } from '../game/state';
 import { furnitureSeed, furnitureView } from './placement';
@@ -426,6 +427,7 @@ function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: numb
         glow('#fff0b0', 16, 14);
       }
       return;
+    case 'crt':
     case 'tv':
       if (!rear && inUse) glow('#7aaaff', 14, 18);
       return;
@@ -518,7 +520,7 @@ function drawFurniture(ctx: Ctx, type: BuildId, x: number, y: number, t: number,
     ctx.fill();
     ctx.stroke();
   };
-  const sprite = sleeperSprite(type, opts.sleepers ?? 0) ?? `build.${type}`;
+  const sprite = sleeperSprite(type, opts.sleepers ?? 0) ?? furnitureArt(type, opts.upgraded);
   const appearance = { seed: furnitureSeed(x, y), dim: !!BUILD[type].power && !powered, rear };
   if (type !== 'deck' && drawPropSprite(ctx, sprite, x, y, appearance)) {
     buildableEffects(ctx, type, x, y, t, opts, glow, rear);
@@ -616,6 +618,7 @@ function drawFurniture(ctx: Ctx, type: BuildId, x: number, y: number, t: number,
       ctx.restore();
       return;
     }
+    case 'crt':
     case 'tv': {
       rectBox(ctx, x, y, 0.32, 0.25, 4, '#222');
       rectBox(ctx, x, y - 0.05, 0.62, 0.5, 18, '#2a2a2a', 4);

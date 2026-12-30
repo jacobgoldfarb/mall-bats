@@ -24,7 +24,7 @@ import { detection, ensureStaff, spawnDiner, spawnShopper, startInspector, track
   updateNpcs } from './npc';
 import type { Crew, GameState, Placed } from './state';
 import { AUCTION_DAY, campaignDay, dayOf, hourCurve, mallHours, md, minuteOfDay, phaseAt, seasonFactor, weekday, type Phase } from './time';
-import { foodStorage, setPopup, getDerived, markDirty, roomTiles, storeHasPower, originalStoreOpen } from './world';
+import { foodStorage, inNook, setPopup, getDerived, markDirty, roomTiles, storeHasPower, originalStoreOpen } from './world';
 import { runtime } from './engine/runtime';
 import { advanceHaul, cancelHaul, checkWishes } from './rules/construction';
 
@@ -68,10 +68,10 @@ function updateSmell(s: GameState, dt: number) {
   };
   for (const p of d.hotPlates) {
     if (p.usedUntil <= s.time) continue;
-    emit(p.x, p.y, BUILD.hot_plate.smell! * smellMult * (d.nookOf.get(p.id) === 'kitchen' ? NOOK_SMELL : 1) * dt);
+    emit(p.x, p.y, BUILD.hot_plate.smell! * smellMult * (inNook(d, p.id, 'kitchen') ? NOOK_SMELL : 1) * dt);
   }
   for (const o of s.objects) {
-    if (o.type === 'hot_tub' && o.powered) emit(o.x, o.y, 0.22 * smellMult * dt);
+    if (o.type === 'hot_tub' && o.powered) emit(o.x, o.y, BUILD.hot_tub.smell! * smellMult * dt);
   }
   const foodBox = foodStorage(s);
   if (foodBox) emit(foodBox.x, foodBox.y, 0.14 * smellMult * dt);
@@ -392,7 +392,7 @@ function ebay(s: GameState, dt: number) {
   const ebRi = LAYOUT.roomIndex['ebgamez'];
   const fastLine = LAYOUT.roomAt[idx(d.pc.x, d.pc.y)] === ebRi && originalStoreOpen(s, ebRi);
   s.ebayTimer += dt;
-  const interval = fastLine ? 144 : 180;
+  const interval = (fastLine ? 144 : 180) - (d.pc.upgraded ? 30 : 0);
   if (s.ebayTimer < interval) return;
   s.ebayTimer = 0;
   const lot = Math.min(LOT, s.goods - reserve);

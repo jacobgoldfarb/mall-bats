@@ -87,15 +87,16 @@ export function drawCakePlate(ctx: Ctx, s: GameState, c: Crew, px: number, py: n
 // Screen transforms follow the two different slopes on the actual CRT sprites.
 export function appliance(ctx: Ctx, s: GameState, o: Placed, t: number, mirror: boolean) {
   const type = o.type;
-  if (type !== 'tv' && type !== 'pc' && type !== 'lava_lamp') return;
+  const tv = type === 'tv' || type === 'crt';
+  if (!tv && type !== 'pc' && type !== 'lava_lamp') return;
   const blackout = (s.flags.blackoutUntil ?? 0) > s.time;
   const age = s.flags.outageEnd === s.flags.blackoutUntil ? s.time - (s.flags.outageStart ?? NaN) : 0;
   const powered = o.powered;
-  if (type === 'tv' && powered) return;
+  if (tv && powered) return;
   if (type === 'pc' && powered && !clockReset(s, o)) return;
   ctx.save();
   ctx.translate(isoX(o.x + 0.5, o.y + 0.5), isoY(o.x + 0.5, o.y + 0.5));
-  if (type === 'tv') {
+  if (tv) {
     ctx.transform(1, -0.5, 0, 1, -3, -21);
     ctx.fillStyle = '#262c38';
     ctx.fillRect(0, 0, 10, 10);

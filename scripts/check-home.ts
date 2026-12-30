@@ -9,7 +9,7 @@ import { BUILD, JOB, levelInfo } from '../src/game/defs';
 import { CARPET_FADE, clockReset, exposedStash, homeMinute } from '../src/game/homeDetails';
 import { revealInspection, scheduleInspection } from '../src/game/inspect';
 import { idx, LAYOUT } from '../src/game/layout';
-import { moodReport, securityStress, trackWorkload } from '../src/game/needs';
+import { moodReport, securityStress, serveMeal, trackWorkload } from '../src/game/needs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
 import { demolishAt, moveObject, placeObject, powerProjectRatio, removalCash, tick } from '../src/game/sim';
@@ -359,6 +359,176 @@ function furnishingPrices() {
   }
 }
 
+function furnitureUpgrades() {
+  const s = starterDeck('normal');
+  s.cash = 3000;
+  s.parts = 50;
+  const bed = addObject(s, 'sleeping_bag', 11, 3, 3);
+  addObject(s, 'bunk', 10, 3);
+  const foam = addObject(s, 'foam', 10, 4);
+  addObject(s, 'battery', 11, 4);
+  const screen = addObject(s, 'crt', 12, 4);
+  addObject(s, 'lava_lamp', 12, 3);
+  const sleeper = s.crew[0];
+  Object.assign(sleeper, { bedId: bed.id, state: 'sleeping', wish: 'futon', wishDone: false });
+  const command = (objectId: number) => ({ type: 'upgrade', objectId } as const);
+  const sets = () => [...getDerived(s).nookSet].sort();
+  assert.deepEqual(sets(), ['bunkroom']);
+  const before = serializeGame(s);
+  assert.equal(execute(s, command(bed.id)), 'Unlocks at Level 4');
+  assert.equal(serializeGame(s), before);
+  s.totalEarned = levelInfo(s, 4).earned;
+  assert.equal(preview(s, command(bed.id)).state.objects[0].type, 'futon');
+  assert.equal(bed.type, 'sleeping_bag');
+  assert.equal(execute(s, command(bed.id)), null);
+  assert.deepEqual([s.cash, s.parts, bed.type, bed.rotation, sleeper.bedId, sleeper.state, sleeper.wishDone], [
+    2835,
+    50,
+    'futon',
+    3,
+    bed.id,
+    'sleeping',
+    true,
+  ]);
+  assert.deepEqual(sets(), ['bunkroom', 'movie']);
+  assert.equal(execute(s, command(bed.id)), 'Cannot be upgraded');
+  const player = addCrew(s, makeCandidate(s, 'skater'));
+  Object.assign(player, { state: 'leisure', useObj: screen.id, thought: BUILD.crt.hangout });
+  assert.equal(homeActivity(s, player)?.item, undefined);
+  assert(!player.wishDone);
+  assert.equal(execute(s, command(screen.id)), 'Unlocks at Level 5');
+  s.totalEarned = levelInfo(s, 5).earned;
+  assert.equal(execute(s, command(screen.id)), null);
+  assert.equal(homeActivity(s, player)?.item, 'controller');
+  assert.equal(crewThought(s, player), BUILD.tv.hangout);
+  assert(player.wishDone);
+  assert.deepEqual(sets(), ['bunkroom', 'movie']);
+  s.totalEarned = levelInfo(s, 8).earned;
+  assert.equal(execute(s, command(foam.id)), 'Needs 45 parts');
+  assert.deepEqual([s.cash, s.parts, foam.type], [2535, 40, 'foam']);
+  s.parts = 45;
+  assert.equal(execute(s, command(foam.id)), null);
+  assert.deepEqual([s.cash, s.parts, foam.type], [1720, 0, 'pod']);
+  const saved = deserializeGame(serializeGame(s))!;
+  assert.deepEqual([...getDerived(saved).nookSet].sort(), ['bunkroom', 'movie']);
+  assert.equal(getDerived(saved).insulation[idx(12, 4)], Math.fround(0.15));
+  assert.equal(removalCash(saved.objects[0]), removalCash('futon'));
+  assert.equal(homeActivity(saved, saved.crew[1])?.item, 'controller');
+}
+
+function coolerUpgrade() {
+  const s = starterDeck('normal');
+  Object.assign(s, { totalEarned: levelInfo(s, 3).earned, cash: 232, parts: 15, food: 30 });
+  const cooler = addObject(s, 'cooler', 11, 3);
+  const upgrade = { type: 'upgrade', objectId: cooler.id } as const;
+  assert.equal(execute(s, upgrade), 'Needs 20W');
+  addObject(s, 'splice', 10, 4);
+  const tight = forkGame(s);
+  addObject(tight, 'hot_tub', 10, 3);
+  addObject(tight, 'fridge', 12, 3);
+  addObject(tight, 'lamp', 12, 4);
+  assert.equal(execute(tight, upgrade), 'Would cut power to Desk Lamp');
+  assert.equal(tight.cash, 232);
+  addObject(s, 'hot_tub', 11, 4);
+  addObject(s, 'tv', 12, 3);
+  const lamp = addObject(s, 'lamp', 12, 4);
+  assert.equal(execute(s, upgrade), 'Needs 20W');
+  assert.deepEqual([cooler.type, s.food, s.cash, s.parts, lamp.powered], ['cooler', 30, 232, 15, true]);
+  addObject(s, 'battery', 10, 3);
+  assert.equal(execute(s, upgrade), null);
+  assert.deepEqual([cooler.type, s.food, s.cash, s.parts, getDerived(s).foodCap], ['fridge', 30, 0, 0, 72]);
+  assert(getDerived(s).fridge);
+}
+
+function tubSmell() {
+  const s = starterDeck('normal');
+  s.crew[0].traits = [];
+  addObject(s, 'splice', 10, 4);
+  addObject(s, 'hot_tub', 11, 3);
+  const tile = idx(11, 3);
+  const dark = forkGame(s);
+  dark.flags.blackoutUntil = s.time + 61;
+  tick(dark, 60);
+  assert.equal(dark.smell[tile], 0);
+  const bare = forkGame(s);
+  tick(bare, 60);
+  assert(bare.smell[tile] > 25, 'an idle powered tub smells of chlorine');
+  const fan = addObject(s, 'fan', 12, 3);
+  const ordinary = forkGame(s);
+  tick(ordinary, 60);
+  s.totalEarned = levelInfo(s, 6).earned;
+  s.cash = 150;
+  assert.equal(getDerived(s).fanAt[tile], 1);
+  assert.equal(execute(s, { type: 'upgrade', objectId: fan.id }), null);
+  assert.equal(getDerived(s).fanAt[tile], 2);
+  const filtered = deserializeGame(serializeGame(s))!;
+  tick(filtered, 60);
+  assert(filtered.smell[tile] < ordinary.smell[tile] && ordinary.smell[tile] < bare.smell[tile]);
+}
+
+function secondJoystick() {
+  const s = starterDeck('normal');
+  const cabinet = addObject(s, 'arcade', 11, 3);
+  addObject(s, 'splice', 11, 4);
+  addCrew(s, makeCandidate(s, 'goth'));
+  addCrew(s, makeCandidate(s, 'techie'));
+  const [one, two, three] = s.crew;
+  function play(bat: typeof one) {
+    Object.assign(bat, { state: 'idle', energy: 100, timer: 0, useObj: -1, x: 10.5, y: 3.5, layer: 1, moving: false });
+    s.rng = 1;
+    updateCrew(s, bat, 0.5);
+    return bat.useObj;
+  }
+  assert.equal(play(one), cabinet.id);
+  assert.notEqual(play(two), cabinet.id);
+  Object.assign(s, { totalEarned: levelInfo(s, 10).earned, cash: 350, parts: 20 });
+  assert.equal(execute(s, { type: 'upgrade', objectId: cabinet.id }), null);
+  assert.equal(play(two), cabinet.id);
+  assert.notEqual(two.goal, one.goal);
+  assert.notEqual(play(three), cabinet.id);
+  const loaded = deserializeGame(serializeGame(s))!;
+  for (let i = 0; i < 24; i++) for (const bat of loaded.crew.slice(0, 2)) updateCrew(loaded, bat, 0.5);
+  assert.equal(crewThought(loaded, loaded.crew[0]), 'Playing against ' + two.name);
+  assert.equal(crewThought(loaded, loaded.crew[1]), 'Playing against ' + one.name);
+}
+
+function homeEquipment() {
+  const s = starterDeck('normal');
+  Object.assign(s, { cash: 1000, parts: 50, totalEarned: levelInfo(s, 8).earned });
+  const crate = addObject(s, 'crate', 10, 3);
+  addObject(s, 'battery', 10, 4);
+  const plate = addObject(s, 'hot_plate', 11, 3);
+  addObject(s, 'card_table', 11, 4);
+  addObject(s, 'fridge', 12, 3);
+  const computer = addObject(s, 'pc', 12, 4);
+  const d = getDerived(s);
+  assert(d.nookSet.has('kitchen'));
+  for (const o of [crate, plate, computer]) {
+    assert.equal(execute(s, { type: 'upgrade', objectId: o.id }), null);
+    assert.equal(execute(s, { type: 'upgrade', objectId: o.id }), 'Already upgraded');
+  }
+  assert.deepEqual([s.cash, s.parts], [205, 10]);
+  assert.equal(getDerived(s).partsCap - d.partsCap, 75);
+  assert.equal(getDerived(s).goodsCap - d.goodsCap, 40);
+  serveMeal(s);
+  assert.equal(plate.usedUntil, s.time + 15);
+  assert.equal(s.memories?.meal.value, 6);
+  const loaded = deserializeGame(serializeGame(s))!;
+  assert.equal(getDerived(loaded).partsCap, getDerived(s).partsCap);
+  for (const [x, minutes] of [[12, 150], [28, 114]]) {
+    const run = forkGame(loaded);
+    const pc = run.objects.find((o) => o.type === 'pc')!;
+    pc.x = x;
+    if (x === 28) addObject(run, 'battery', x + 1, 4);
+    run.goods = 5;
+    run.ebayTimer = minutes - 2;
+    tick(run, 1);
+    assert.equal(run.goods, 5);
+    tick(run, 1);
+    assert.equal(run.goods, 0);
+  }
+}
+
 function equipmentUpgrades() {
   const s = newGame({ name: 'Pat' }, 'normal', 25);
   s.modals = [];
@@ -393,6 +563,11 @@ export function checkHomeDetails() {
   starterMood();
   west49Breakfast();
   equipmentUpgrades();
+  furnitureUpgrades();
+  coolerUpgrade();
+  tubSmell();
+  secondJoystick();
+  homeEquipment();
   livingStandards();
   downtime();
   sharedGames();

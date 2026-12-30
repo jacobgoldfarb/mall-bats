@@ -1,5 +1,6 @@
+import { furnitureArt } from '../render/upgradeArt';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { BuildId, Stat } from '../game/defs';
 import { moodStatBonus, statWithMood } from '../game/needs';
 import type { Crew, GameState, Look, Placed } from '../game/state';
@@ -46,12 +47,13 @@ export function Portrait(
 }
 
 export function BuildIcon(
-  { type, size = 40, portraitSprite, placed }: { type: BuildId; placed?: Placed; size?: number; portraitSprite?: string },
+  { type, size = 40, portraitSprite, placed, upgraded = placed?.upgraded }: { type: BuildId; placed?: Placed; upgraded?: boolean;
+    size?: number; portraitSprite?: string },
 ) {
   const ref = useRef<HTMLCanvasElement>(null);
   const rotation = placed?.rotation ?? 0;
   const seed = placed ? furnitureSeed(placed.x, placed.y) : 0;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const c = ref.current!;
     const dpr = window.devicePixelRatio || 1;
     c.width = size * dpr;
@@ -61,7 +63,7 @@ export function BuildIcon(
     const side = c.width;
     const space = side - 2 * Math.ceil(dpr);
     const { mirror, rear } = furnitureView(type, rotation);
-    const sprite = propSprite(`build.${type}`, seed, false, rear);
+    const sprite = propSprite(furnitureArt(type, upgraded), seed, false, rear);
     if (sprite) {
       if (mirror) {
         ctx.translate(side, 0);
@@ -86,7 +88,7 @@ export function BuildIcon(
       ctx.fill();
     }
     drawBuildable(ctx, type, -0.5, -0.5, 10, { powered: true, portraitSprite, rotation, inUse: type === 'tv' || type === 'hot_plate' });
-  }, [type, size, portraitSprite, rotation, seed]);
+  }, [type, size, portraitSprite, rotation, seed, upgraded]);
   return <canvas ref={ref} class="icon" style={{ width: `${size}px`, height: `${size}px` }} />;
 }
 
@@ -138,10 +140,11 @@ export function LockedLevel({ level }: { level: number }) {
   );
 }
 
-export function PurchaseButton({ stock, cost, parts, small, title, children, onClick }: {
+export function PurchaseButton({ stock, cost, parts, small, title, children, onClick, disabled }: {
   stock: { cash: number; parts: number };
   cost: number;
   parts?: number;
+  disabled?: boolean;
   small?: boolean;
   title?: string;
   children: ComponentChildren;
@@ -149,7 +152,9 @@ export function PurchaseButton({ stock, cost, parts, small, title, children, onC
 }) {
   const missing = !canAfford(stock, cost, parts);
   return (
-    <button class={`btn ${small ? 'small' : ''} ${missing ? 'underfunded' : ''}`} disabled={missing} title={title} onClick={onClick}>
+    <button class={`btn ${small ? 'small' : ''} ${missing ? 'underfunded' : ''}`} disabled={disabled || missing} title={title}
+      onClick={onClick}
+    >
       {children}
     </button>
   );

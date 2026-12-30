@@ -2,7 +2,7 @@ import { log, pressure } from './ops';
 import type { Candidate, Crew, GameState } from './state';
 import { dayOf, isCold, minuteOfDay } from './time';
 import { NOOKS } from './defs';
-import { getDerived } from './world';
+import { getDerived, inNook } from './world';
 
 export const FOOD_PRICE = 2;
 export const MEALTIME_PRICE = 3;
@@ -123,7 +123,9 @@ export function serveMeal(s: GameState) {
   const eaten = fromStash + bought;
   const purchase = bought ? `Bought ${portionLabel(bought)} for $${bill}.` : '';
   const d = getDerived(s);
-  const plate = d.hotPlates.find((o) => d.nookOf.get(o.id) === 'kitchen') ?? d.hotPlates[0];
+  const kitchens = d.hotPlates.filter((o) => inNook(d, o.id, 'kitchen'));
+  const stoves = kitchens.length ? kitchens : d.hotPlates;
+  const plate = stoves.find((o) => o.upgraded) ?? stoves[0];
   const before = s.mood;
   if (eaten < need) {
     const loss = Math.round((s.missedMeals && s.lastMeal?.eaten === 0 ? 40 : 30) * (need - eaten) / need);
@@ -136,8 +138,8 @@ export function serveMeal(s: GameState) {
     s.missedMeals = 0;
     if (purchase) log(s, purchase);
     if (plate) {
-      plate.usedUntil = s.time + 30;
-      remember(s, 'meal', 'Hot meals', d.nookOf.get(plate.id) === 'kitchen' ? 6 : 4, 0.5);
+      plate.usedUntil = s.time + (plate.upgraded ? 15 : 30);
+      remember(s, 'meal', 'Hot meals', inNook(d, plate.id, 'kitchen') ? 6 : 4, 0.5);
     }
   }
   s.lastMeal = { time: s.time, need, eaten, bill, loss: Math.round(before - s.mood) };

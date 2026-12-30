@@ -3,7 +3,7 @@ import { runtime } from '../../game/engine/runtime';
 import { app, buildLayer } from '../../app';
 import { deskBreak } from '../../game/downtime';
 import { crewThought } from '../../game/crew';
-import { BUILD, NOOKS, TENANT_BY_ID, UPGRADES } from '../../game/defs';
+import { BUILD, fitsSet, NOOKS, TENANT_BY_ID, UPGRADES } from '../../game/defs';
 import { isOwner, tenantRent } from '../../game/ending';
 import { visitQueue, tileWarning } from '../../render/visitPreview';
 import { forecastInspection } from '../../game/inspect';
@@ -126,7 +126,7 @@ export function Tooltip({ s }: { s: GameState }) {
           : `${haul.name} · ~${haul.minutes} min${haul.late ? ' · too late for inspection' : ''}`);
     }
     const item = app.view.build;
-    if (BUILD[item].supply || BUILD[item].power || NOOKS.some((n) => n.items.includes(item))) {
+    if (BUILD[item].supply || BUILD[item].power || NOOKS.some((n) => n.items.some((piece) => fitsSet(piece, item)))) {
       const after = previewHome(s, app.view.build, h.x, h.y, app.view.moving);
       for (const n of after.nooks) if (!d.nookSet.has(n.def.id)) lines.push(n.def.name);
       for (const n of d.nooks) if (!after.nookSet.has(n.def.id)) lines.push('Breaks ' + n.def.name);

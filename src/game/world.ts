@@ -2,7 +2,7 @@ import { isInspecting, signCovers } from './inspections/types';
 import { shortestPath } from './engine/navigation';
 import { runtime } from './engine/runtime';
 import { hotTipTarget } from './orders';
-import { BUILD, NOOKS, NOOK_RADIUS, type Rotation, type BuildId, type NookDef, type NookId } from './defs';
+import { BUILD, NOOKS, NOOK_RADIUS, fitsSet, STACKED_CRATES, type Rotation, type BuildId, type NookDef, type NookId } from './defs';
 import { C_OPEN, E_GATE, E_GLASS, E_OPEN, E_PUBLIC, E_STAFF, H, LAYOUT, N, W, edgeBetween, idx, inBounds } from './layout';
 import type { GameState, Mover, Placed } from './state';
 import { dayOf, mallHours, minuteOfDay, phaseAt } from './time';
@@ -31,7 +31,6 @@ export interface Derived {
   signs: Placed[];
   nooks: Nook[];
   nookSet: Set<NookId>;
-  nookOf: Map<number, NookId>;
 }
 
 export interface Nook {
@@ -178,6 +177,7 @@ export function previewPower(s: GameState, type: BuildId, x: number, y: number, 
   const objects = s.objects.map((o) => ({ ...o }));
   const candidate: Placed = objects.find((o) => o.id === moving)
     ?? { id: -1, type, x, y, rotation: 0, powered: false, supplyLoad: 0, tapRoom: -1, usedUntil: 0 };
+  candidate.type = type;
   candidate.x = x;
   candidate.y = y;
   if (!previous) objects.push(candidate);
@@ -198,7 +198,7 @@ export function powerLoss(s: GameState, remove?: number): Placed[] {
 export function previewHome(s: GameState, type: BuildId, x: number, y: number, moving: number | null) {
   const objects = s.objects.map((o) => ({ ...o }));
   const old = objects.find((o) => o.id === moving);
-  if (old) Object.assign(old, { x, y });
+  if (old) Object.assign(old, { type, x, y });
   else objects.push({ id: -1, type, x, y, rotation: 0, powered: false, tapRoom: -1, usedUntil: 0, supplyLoad: 0 });
   return computeDerived({ ...s, objects }, true);
 }
@@ -236,7 +236,6 @@ function computeDerived(s: GameState, preview = false): Derived {
     signs: [],
     nooks: [],
     nookSet: new Set(),
-    nookOf: new Map(),
   };
 
   for (const o of s.objects) (BUILD[o.type].floor ? d.floorAt : objAt).set(idx(o.x, o.y), o);
@@ -251,8 +250,9 @@ function computeDerived(s: GameState, preview = false): Derived {
     if (def.drop) drops.add(idx(o.x, o.y));
     if (def.beds) d.beds.push({ obj: o, slots: def.beds });
     if (def.foodCap && o.powered) d.foodCap += def.foodCap;
-    if (def.partsCap) d.partsCap += def.partsCap;
-    if (def.goodsCap) d.goodsCap += def.goodsCap;
+    const crates = o.type === 'crate' && o.upgraded ? STACKED_CRATES : 1;
+    if (def.partsCap) d.partsCap += crates * def.partsCap;
+    if (def.goodsCap) d.goodsCap += crates * def.goodsCap;
     if (def.comfort && o.powered) {
       const spencersBonus = originalStoreOpen(s, spencersRi) && LAYOUT.roomAt[idx(o.x, o.y)] === spencersRi ? 1 : 0;
       const comfort = def.comfort + spencersBonus;
@@ -279,7 +279,8 @@ function computeDerived(s: GameState, preview = false): Derived {
     }
     if (def.fanRadius && o.powered) {
       const r = def.fanRadius;
-      for (let y = o.y - r; y <= o.y + r; y++) for (let x = o.x - r; x <= o.x + r; x++) if (inBounds(x, y)) fanAt[idx(x, y)] += 1;
+      for (let y = o.y - r; y <= o.y + r; y++)
+        for (let x = o.x - r; x <= o.x + r; x++) if (inBounds(x, y)) fanAt[idx(x, y)] += o.upgraded ? 2 : 1;
     }
     if (def.periscope && o.powered) {
       for (let y = o.y - 6; y <= o.y + 6; y++)
@@ -313,15 +314,21 @@ function canPlaceFloor(s: GameState, x: number, y: number): string | null {
   return null;
 }
 
+export function inNook(d: Derived, objectId: number, set: NookId) {
+  return d.nooks.some((n) => n.def.id === set && n.members.some((o) => o.id === objectId));
+}
+
 function findNooks(s: GameState, d: Derived) {
   for (const def of NOOKS) {
+    // A futon can serve both Movie Night and the Bunk Room, once in each.
+    const used = new Set<number>();
     const [anchorType, ...rest] = def.items;
     for (const anchor of s.objects) {
-      if (!anchor.powered || anchor.type !== anchorType || d.nookOf.has(anchor.id)) continue;
+      if (!anchor.powered || !fitsSet(anchorType, anchor.type) || used.has(anchor.id)) continue;
       const members = [anchor];
       for (const type of rest) {
         const pick = s.objects.find((o) =>
-          o.powered && o.type === type && !members.includes(o) && !d.nookOf.has(o.id)
+          o.powered && fitsSet(type, o.type) && !members.includes(o) && !used.has(o.id)
           && Math.max(Math.abs(o.x - anchor.x), Math.abs(o.y - anchor.y)) <= NOOK_RADIUS
         );
         if (!pick) break;
@@ -329,7 +336,7 @@ function findNooks(s: GameState, d: Derived) {
       }
       if (members.length < def.items.length) continue;
       d.nooks.push({ def, members });
-      for (const m of members) d.nookOf.set(m.id, def.id);
+      for (const m of members) used.add(m.id);
     }
   }
 }

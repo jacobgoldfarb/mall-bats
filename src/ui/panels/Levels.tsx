@@ -60,16 +60,18 @@ function LevelRow({ title, rank, current }: { title: string; rank: number; curre
       {open && (
         <div class="level-unlocks">
           {unlocksAt(rank, current).map((u) =>
-            u.kind === 'item'
+            u.kind === 'item' || u.kind === 'upgrade'
               ? (
                 <span class="level-item" key={u.name} tabIndex={0} role="img" aria-label={u.name}>
-                  {u.sprite ? <BuildIcon type={u.sprite} size={34} /> : '?'}
+                  {u.sprite ? <BuildIcon type={u.sprite} upgraded={u.kind === 'upgrade'} size={34} /> : '?'}
                   <span class="level-item-name">{u.name}</span>
                 </span>
               )
               : (
                 <div class="level-activity" key={u.name}>
-                  {u.kind === 'job' ? <ShiftIcon shift={u.shift} /> : <Icon name={u.kind === 'tip' ? 'phone' : 'business'} size={19} />}
+                  {u.kind === 'job'
+                    ? <ShiftIcon shift={u.shift} />
+                    : <Icon name={u.kind === 'tip' ? 'phone' : 'business'} size={19} />}
                   {u.name}
                 </div>
               )

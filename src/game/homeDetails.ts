@@ -30,7 +30,7 @@ export function exposedStash(s: GameState) {
 
 function furniture(o: Placed) {
   const def = BUILD[o.type];
-  return def.beds || def.seat || def.goodsCap || def.foodCap || ['tv', 'pc', 'workbench', 'arcade', 'card_table'].includes(o.type);
+  return def.beds || def.seat || def.goodsCap || def.foodCap || ['crt', 'tv', 'pc', 'workbench', 'arcade', 'card_table'].includes(o.type);
 }
 
 // Called only on a completed move or removal. Interrupted hauls leave no traces.

@@ -4,8 +4,8 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import { app, buildLayer, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
-import { BUILD, BUILDS, buildName, inBuildCatalogue, KIOSK_LEVEL, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
-  type BuildId, type NookId } from '../../game/defs';
+import { BUILD, BUILDS, buildName, inBuildCatalogue, KIOSK_LEVEL, fitsSet, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
+  type BuildId, type NookDef, type NookId } from '../../game/defs';
 import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
@@ -28,8 +28,8 @@ const CATS: { id: BuildCategory | 'sets'; label: string; short: string }[] = [
 ];
 
 export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget }) {
-  const [piece, setPiece] = useState<BuildId | null>(null);
-  const nook = piece && NOOKS.find((n) => n.items.includes(piece));
+  const [inspected, setInspected] = useState<{ piece: BuildId; nook: NookDef } | null>(null);
+  const { piece, nook } = inspected ?? {};
   useLayoutEffect(() => {
     if (!piece) return;
     const selector = app.buildCategory === 'sets' ? '[data-nook="' + (nook && nook.id) + '"]' : '[data-piece="' + piece + '"]';
@@ -79,7 +79,7 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
         {CATS.map((c) => (
           <button data-guide={target === c.id} aria-pressed={app.buildCategory === c.id}
             class={`cat ${app.buildCategory === c.id ? 'on' : ''}`}
-            onClick={() => (setPiece(null), (app.buildCategory = c.id), audio.play('click'), refresh())} title={c.label}
+            onClick={() => (setInspected(null), (app.buildCategory = c.id), audio.play('click'), refresh())} title={c.label}
           >
             <Icon name={c.id} />
             <small>{c.short}</small>
@@ -88,8 +88,8 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
       </div>
       {app.buildCategory === 'sets'
         ? (
-          <SetsPanel s={s} inspect={(id) => {
-            setPiece(id);
+          <SetsPanel s={s} inspect={(id, nook) => {
+            setInspected({ piece: id, nook });
             app.buildCategory = BUILD[id].category;
             refresh();
           }} />
@@ -213,7 +213,7 @@ function FoodCourtRun({ s }: { s: GameState }) {
   );
 }
 
-function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId) => void }) {
+function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId, nook: NookDef) => void }) {
   const d = getDerived(s);
   const level = levelOf(s);
   return (
@@ -229,7 +229,12 @@ function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId) => voi
             </div>
           );
         }
-        const count = d.nooks.filter((x) => x.def.id === n.id).length;
+        const formed = d.nooks.filter((x) => x.def.id === n.id);
+        const count = formed.length;
+        const pieces = n.items.map((id, i) => {
+          const built = formed[0]?.members[i] ?? s.objects.find((o) => o.powered && fitsSet(id, o.type));
+          return { b: BUILD[built?.type ?? id], built };
+        });
         return (
           <div key={n.id} data-nook={n.id} class={`biz nook ${count ? 'formed' : ''}`}>
             <BuildArt id={n.id} />
@@ -240,38 +245,34 @@ function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId) => voi
             {app.mobile
               ? (
                 <div class="nook-choices">
-                  {n.items.map((id) => {
-                    const b = BUILD[id];
-                    const built = s.objects.some((o) => o.type === id && o.powered);
-                    return (
-                      <button key={id} disabled={level < b.level} onClick={() => inspect(id)}>
-                        <BuildIcon type={id} size={28} />
-                        {buildName(b, level)}
-                        <span>
-                          {built ? 'Built' : level < b.level ? 'Level ' + b.level : (
-                            <>
-                              {money(b.cost)}
-                              {b.parts && (
-                                <>
-                                  {' '}
-                                  +{b.parts}
-                                  <Icon name="parts" size={15} />
-                                </>
-                              )}
-                            </>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  {pieces.map(({ b, built }) => (
+                    <button key={b.id} disabled={level < b.level} onClick={() => inspect(b.id, n)}>
+                      <BuildIcon type={b.id} placed={built} size={28} />
+                      {buildName(b, level)}
+                      <span>
+                        {built ? 'Built' : level < b.level ? 'Level ' + b.level : (
+                          <>
+                            {money(b.cost)}
+                            {b.parts && (
+                              <>
+                                {' '}
+                                +{b.parts}
+                                <Icon name="parts" size={15} />
+                              </>
+                            )}
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               )
               : (
                 <p>
-                  {n.items.map((t, i) => (
-                    <span class={'nook-piece ' + (s.objects.some((o) => o.type === t && o.powered) ? 'good' : '')} key={t}>
+                  {pieces.map(({ b, built }, i) => (
+                    <span class={'nook-piece ' + (built ? 'good' : '')} key={b.id}>
                       {i > 0 && ' + '}
-                      {buildName(BUILD[t], level)}
+                      {buildName(b, level)}
                     </span>
                   ))}
                 </p>

@@ -1,3 +1,4 @@
+import { furnitureArt } from './upgradeArt';
 import { BUILD } from '../game/defs';
 import type { Crew, GameState } from '../game/state';
 import { ellipse, type Ctx } from './draw';
@@ -33,7 +34,7 @@ export function drawDolly(ctx: Ctx, pose: NonNullable<ReturnType<typeof haulPose
   const gap = 31 * spread;
   const seed = furnitureSeed(item.x, item.y);
   const { mirror, rear } = furnitureView(item.type, item.rotation);
-  const sprite = propSprite('build.' + item.type, seed, !!BUILD[item.type].power, rear);
+  const sprite = propSprite(furnitureArt(item.type, item.upgraded), seed, !!BUILD[item.type].power, rear);
   const fit = sprite ? Math.min(1, 35 / sprite.w, 42 / sprite.h) : 0.7;
   const scale = 1 + lift * (fit - 1);
   const px = isoX(x, y) - side * gap;

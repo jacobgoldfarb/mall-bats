@@ -4,21 +4,45 @@ import { goTo, moveAgent, freeSpace } from '../crew';
 import { decoyPrice, inActiveInspection, isInspecting, signUsesLeft } from '../inspect';
 import { C_OPEN, LAYOUT, N, W, H, idx, inBounds } from '../layout';
 import { remember } from '../needs';
-import { log, sfx, unlock, worldCue } from '../ops';
+import { levelOf, log, sfx, unlock, worldCue } from '../ops';
 import type { Crew, GameState, Placed } from '../state';
-import { setDeckTile, removeObjects, relocateObject, addObject, canPlace, getDerived, originalStoreOpen, revalidateRoutes,
-  trimStorage } from '../world';
+import { markDirty, previewPower, setDeckTile, removeObjects, relocateObject, addObject, canPlace, getDerived, originalStoreOpen,
+  revalidateRoutes, trimStorage } from '../world';
+
+export function upgradeBlocked(s: GameState, o: Placed): string | null {
+  const up = UPGRADES[o.type];
+  if (!up) return 'Cannot be upgraded';
+  if (o.upgraded) return 'Already upgraded';
+  if (o.haul) return 'Move in progress';
+  if (up.level && levelOf(s) < up.level) return `Unlocks at Level ${up.level}`;
+  if (up.target?.power && up.target.power > (BUILD[o.type].power ?? 0)) {
+    const plan = previewPower(s, up.target.id, o.x, o.y, o.id);
+    if (!plan?.candidate.powered) return 'Needs ' + up.target.power + 'W';
+    if (plan.disconnected.length) return 'Would cut power to ' + BUILD[plan.disconnected[0].type].name;
+  }
+  return null;
+}
 
 export function upgradeObject(s: GameState, o: Placed): string | null {
   const up = UPGRADES[o.type];
   if (!up) return 'Cannot be upgraded';
-  if (o.upgraded) return 'Already upgraded';
+  const blocked = upgradeBlocked(s, o);
+  if (blocked) return blocked;
   if (s.cash < up.cash) return `Needs $${up.cash}`;
   if (s.parts < up.parts) return `Needs ${up.parts} parts`;
   s.cash -= up.cash;
   s.parts -= up.parts;
-  o.upgraded = true;
   log(s, `${BUILD[o.type].name} · ${up.name} installed.`, 'good', { x: o.x, y: o.y, layer: 1 });
+  if (up.target) {
+    const before = getDerived(s).nooks.length;
+    o.type = up.target.id;
+    o.catalogueCost = up.target.cost;
+    markDirty(s);
+    afterPlacement(s, o, before);
+  } else {
+    o.upgraded = true;
+    markDirty(s);
+  }
   sfx(s, 'build');
   return null;
 }

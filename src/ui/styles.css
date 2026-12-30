@@ -2512,7 +2512,16 @@ button:focus-visible {
   height: 28px;
 }
 
-.equipment-upgrade .btn:enabled {
+.upgrade-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.upgrade-actions .ghost {
+  width: auto;
+}
+
+.equipment-upgrade .btn:enabled:not(.ghost) {
   --face: var(--gold);
   --hi: #fff27d;
   --lo: var(--gold-lo);
