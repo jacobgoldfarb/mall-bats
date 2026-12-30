@@ -3,7 +3,7 @@ import { decodeChoice, encodeChoice } from './choices';
 import { SAVE_VERSION } from './create';
 import { runtime } from './engine/runtime';
 import { closeLadder, crewFull, repairRecruitNames } from './recruit';
-import { DECLINE_VISITOR_LABEL, poolCharityCash, refreshFoodChoice, restoreEventHistory, visitorBody } from './events';
+import { DECLINE_VISITOR_LABEL, poolCharityCash, refreshChoice, restoreEventHistory, visitorBody } from './events';
 import { earn, log } from './ops';
 import { clearFriesAssignments, migrateAssignment } from './orders';
 import { checkWallToWall } from './rules/construction';
@@ -173,7 +173,7 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     for (const c of modal.choices) {
       if (typeof c.action !== 'string') return null;
       c.action = decodeChoice(c.action);
-      refreshFoodChoice(s, c);
+      refreshChoice(s, c);
       if (typeof c.action !== 'string' && c.action.type === 'decline') c.label = DECLINE_VISITOR_LABEL;
     }
   }

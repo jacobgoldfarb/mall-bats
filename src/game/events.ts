@@ -22,30 +22,28 @@ const LADDER_DAYS = 3;
 export const DECLINE_VISITOR_LABEL = 'Get lost';
 
 export const FOOD_CHOICES = {
-  recruit: { cost: 3, label: 'Welcome to the ceiling' },
   feast: { cost: 10, label: 'Throw a feast' },
   xmasgary: { cost: 5, label: 'Leave him a real Christmas dinner' },
 } as const;
-type FoodAction = 'feast' | 'xmasgary' | { type: 'recruit'; visitorId: number };
 
 export function recruitBlocked(s: GameState): string | null {
-  if (crewFull(s)) return 'Crew full';
-  if (!canAffordFood(s, FOOD_CHOICES.recruit.cost)) return 'Not enough food';
-  return null;
+  return crewFull(s) ? 'Crew full' : null;
 }
 
-function foodChoice(s: GameState, action: FoodAction): Choice {
-  const key = typeof action === 'string' ? action : action.type;
-  const { cost, label } = FOOD_CHOICES[key];
-  const disabled = key === 'recruit' ? recruitBlocked(s) ?? undefined : canAffordFood(s, cost) ? undefined : 'Not enough food';
+function recruitChoice(s: GameState, visitorId: number): Choice {
+  return { action: { type: 'recruit', visitorId }, label: 'Welcome to the ceiling', disabled: recruitBlocked(s) ?? undefined };
+}
+
+function foodChoice(s: GameState, action: keyof typeof FOOD_CHOICES): Choice {
+  const { cost, label } = FOOD_CHOICES[action];
+  const disabled = canAffordFood(s, cost) ? undefined : 'Not enough food';
   return { action, label: `${label} (${cost} food)`, disabled };
 }
 
-export function refreshFoodChoice(s: GameState, choice: Choice) {
+export function refreshChoice(s: GameState, choice: Choice) {
   const action = choice.action;
   if (action === 'feast' || action === 'xmasgary') Object.assign(choice, foodChoice(s, action));
-  if (typeof action !== 'string' && action.type === 'recruit')
-    Object.assign(choice, foodChoice(s, { type: 'recruit', visitorId: action.visitorId }));
+  if (typeof action !== 'string' && action.type === 'recruit') Object.assign(choice, recruitChoice(s, action.visitorId));
 }
 
 export function visitorBody(s: GameState, v: Visitor) {
@@ -65,7 +63,7 @@ export function showVisitor(s: GameState, v: Visitor) {
     body: visitorBody(s, v),
     data: { visitor: v.id },
     choices: [
-      foodChoice(s, { type: 'recruit', visitorId: v.id }),
+      recruitChoice(s, v.id),
       { label: 'Not yet', action: 'ok' },
       { label: DECLINE_VISITOR_LABEL, action: { type: 'decline' as const, visitorId: v.id } },
     ],
@@ -858,14 +856,14 @@ export function resolveModal(s: GameState, modalId: number, action: ChoiceAction
   if (modal?.id !== modalId) return false;
   const selected = modal.choices.find((c) => !c.disabled && encodeChoice(c.action) === encodeChoice(action));
   if (!selected) return false;
-  refreshFoodChoice(s, selected);
+  refreshChoice(s, selected);
   if (selected.disabled) return false;
   s.modals.shift();
   applyChoice(s, selected.action);
   // Two Bats can be caught in one tick. The first decision can change
   // which options are still possible for the second.
   const next = s.modals[0];
-  if (next) { for (const choice of next.choices) refreshFoodChoice(s, choice); }
+  if (next) { for (const choice of next.choices) refreshChoice(s, choice); }
   if (next?.art === 'caught') {
     for (const choice of next.choices) {
       const a = choice.action;
@@ -884,7 +882,7 @@ function applyChoice(s: GameState, action: ChoiceAction) {
       return;
     case 'recruit': {
       const v = s.ladder.find((x) => x.id === choice.visitorId);
-      if (!v || crewFull(s) || !spendFood(s, FOOD_CHOICES.recruit.cost)) return;
+      if (!v || recruitBlocked(s)) return;
       s.ladder = s.ladder.filter((x) => x !== v);
       const c = addCrew(s, v.candidate);
       log(s, `${c.name} moved in with ${pastime(c).brought}.`, 'good', { x: Math.floor(c.x), y: Math.floor(c.y), layer: 1 });

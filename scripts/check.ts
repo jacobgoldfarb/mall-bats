@@ -1114,13 +1114,20 @@ function playtest() {
       && !/bed available|sleeping on the floor|●|○|mood forecast|late-night company/i.test(m.body));
   check('visitor deadlines keep the minutes when needed', m.body.endsWith('Until Mon, Oct 18 · 9:35 PM'));
   const savedOffer = JSON.parse(serializeGame(visitor));
+  savedOffer.food = 1;
+  savedOffer.cash = 4;
   savedOffer.modals[0].body = 'Bed available';
   savedOffer.modals[0].choices[0].label = 'Welcome to the ceiling (3 food · buy 2 for $4)';
+  savedOffer.modals[0].choices[0].disabled = 'Not enough food';
   savedOffer.modals[0].choices[2].label = 'Pass';
   savedOffer.ladder[0].until = 28 * 1440 + 15 * 60;
-  const { body, choices } = deserializeGame(JSON.stringify(savedOffer))!.modals[0];
+  const restored = deserializeGame(JSON.stringify(savedOffer))!;
+  const { id, body, choices } = restored.modals[0];
   check('open visitor offers refresh on load', !body.includes('Bed available') && body.endsWith('Until Fri, Oct 29 · 3 PM'));
-  check('restored visitors show only the food cost', choices[0].label === 'Welcome to the ceiling (3 food)');
+  check('restored visitors drop the old food cost and blocker', choices[0].label === 'Welcome to the ceiling' && !choices[0].disabled);
+  check('accepting a saved offer preserves food and cash',
+    !execute(restored, { type: 'resolveChoice', modalId: id, choice: choices[0].action })
+      && restored.crew.length === 3 && restored.food === 1 && restored.cash === 4);
   check('new and restored offers can send the visitor away', m.choices[2].label === 'Get lost' && choices[2].label === 'Get lost');
   const parts = visitor.parts;
   check('declining ends the visit',
@@ -1138,19 +1145,15 @@ function playtest() {
 
 function floorSleep() {
   const s = game();
-  s.food = 1;
+  s.food = 0;
   s.cash = 0;
   offerCandidate(s, makeCandidate(s, 'mallrat'), 'Hello');
-  showVisitor(s, s.ladder[0]);
+  execute(s, { type: 'visit', visitorId: s.ladder[0].id });
   const offer = s.modals[0];
-  check('a visitor still needs food', !!offer.choices[0].disabled && !resolveModal(s, offer.id, offer.choices[0].action));
-  resolveModal(s, offer.id, 'ok');
-  s.cash = 4;
-  showVisitor(s, s.ladder[0]);
-  const reply = s.modals[0];
-  check('a short stash does not change the welcome label', reply.choices[0].label === 'Welcome to the ceiling (3 food)');
-  check('two Bats can share a home with no beds', !reply.body.includes('Sleeping on the floor')
-    && resolveModal(s, reply.id, reply.choices[0].action) && s.crew.length === 2 && !s.ladder.length && s.food === 0 && s.cash === 0);
+  check('a visitor can join with no food, cash or beds', offer.choices[0].label === 'Welcome to the ceiling'
+    && !offer.body.includes('Sleeping on the floor')
+    && !execute(s, { type: 'resolveChoice', modalId: offer.id, choice: offer.choices[0].action })
+    && s.crew.length === 2 && !s.ladder.length && s.food === 0 && s.cash === 0);
   s.crew[0].traits = ['nightowl'];
   s.crew[1].traits = [];
   const bare = moodReport(s).target;
