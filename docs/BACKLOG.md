@@ -2,9 +2,12 @@
 
 Start with the risks players need to see before they act. Use the [mechanics index](MECHANICS.md) to find each rule and its checks. Remove an entry once its behavior is covered there.
 
+## New player experience
+
+- [ ] [Run the first-play study](ONBOARDING_PLAN.md#first-play-study) with five new players. Repeat the encounters with hints hidden and record what players can do unaided.
+
 ## Warnings and costs
 
-- [ ] **Show which sensors stay live during Lockdown.** The [breaker job](../src/game/defs.ts) and [success banner](../src/game/crew.ts) overstate the outage. Match [detection](../src/game/npc.ts) on both boards. With guards absent and the power out, compare movement at 79 and 80 Suspicion in the concourse, Center Court and Charm. Check the displayed blackout duration against the worker’s actual cut.
 - [ ] **Flag eviction risk before a choice.** Check [random events](../src/game/hijinx.ts) and [Charm’s morning aftermath](../src/game/sim.ts) near the Suspicion limit. Account for modifiers, uncertain outcomes and dawn cooling. Distinguish a possible eviction from a certain one. Keep a surprise outcome hidden when the stakes are already clear.
 - [ ] **Date the return after bail.** In [events.ts](../src/game/events.ts), include the day as well as the time when a repeat arrest keeps a Bat away overnight. Compare the receipt with the roster for a 32-hour absence.
 - [ ] **Show partial demolition results.** Drag across furniture, occupied plywood and the only bridge home. Check which tiles remain and show the actual refund. Use the ordered result of [executeDrag](../src/game/commands.ts) for [desktop input](../src/input/attachInput.ts) and compare it with the [phone quote](../src/ui/placement/phoneQuote.ts).
@@ -20,7 +23,7 @@ Start with the risks players need to see before they act. Use the [mechanics ind
 ## Copy and continuity
 
 - [ ] **Match announcements to the people on shift.** In [events.ts](../src/game/events.ts), verify who takes the trainee route when Reyes is present. Check the December flicker after Gary quits. His decision to stay should leave his busking whistle as a discovery.
-- [ ] **Review four catalogue entries.** In [defs.ts](../src/game/defs.ts), surface the powered Hot Tub’s ongoing smell before purchase. Check the Throne’s skill claim against Mood. Cut the Hot Dog’s bedtime spoiler and the Space Heater’s repeated winter detail.
+- [ ] **Review three catalogue entries.** In [defs.ts](../src/game/defs.ts), check the Throne’s skill claim against Mood. Cut the Hot Dog’s bedtime spoiler and the Space Heater’s repeated winter detail.
 - [ ] **Trim repeat messages.** Check Halloween with a full stash and with room for candy, the Monday utility review and Madame Zelda’s refund. Remove redundant narration, zero-quantity pickups and any suggestion that the refund grants an inventory item. Follow [VOICE.md](VOICE.md).
 
 ## Balance questions to playtest
