@@ -22,7 +22,7 @@ export function locateComplaint(s: GameState, ri: number) {
   const r = LAYOUT.rooms[ri];
   selectBuild(null);
   const culprit = room.hotW ? getDerived(s).objAt.get(idx(room.hotX, room.hotY)) : null;
-  selectObject(culprit?.id ?? null);
+  selectObject(app.mobile ? null : culprit?.id ?? null);
   focusTile(room.hotW ? room.hotX : r.x0, room.hotW ? room.hotY : r.y0, 1);
   app.view.overlay = room.smellComplaint ? 'smell' : room.complaintCause === 'noises' ? 'noise' : 'none';
   closeReport();

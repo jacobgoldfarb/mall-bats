@@ -1,5 +1,5 @@
 import { exposedStash } from '../../game/homeDetails';
-import { runtime } from '../../game/engine/runtime';
+import { heatField, roomTolerance } from '../../render/heat';
 import { app, buildLayer } from '../../app';
 import { deskBreak } from '../../game/downtime';
 import { crewThought } from '../../game/crew';
@@ -10,7 +10,7 @@ import { forecastInspection } from '../../game/inspect';
 import { LAYOUT, C_DUCT, C_AC, C_SKYLIGHT, C_NONE, idx, inBounds } from '../../game/layout';
 import { suspicionGain } from '../../game/ops';
 import { haulPreview, deckRemovalBlocked, removalCash } from '../../game/rules/construction';
-import { noiseCoverFactor, powerCap, powerProjected, powerProjectRatio } from '../../game/sim';
+import { powerCap, powerProjected, powerProjectRatio } from '../../game/sim';
 import type { GameState } from '../../game/state';
 import { roomLabel } from '../../game/storefronts';
 import { guardShiftEnd, mallHours, dayOf, formatClock } from '../../game/time';
@@ -147,16 +147,16 @@ export function Tooltip({ s }: { s: GameState }) {
   }
   const cap = powerCap(s, ri);
   const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
-  const noiseMask = tenant?.noiseMask ?? r.noiseMask;
-  const smellMask = tenant ? tenant.smellMask : r.smellMask;
   const powerRatio = r.ceiling ? powerProjectRatio(s, ri) : 0;
   const ov = app.view.overlay;
   const showComplaint = !rs.popup && rs.complaint >= 15;
   const complaintSource = rs.culprit ?? rs.complaintCause;
   const showPower = ov === 'power' || powerRatio >= 0.85;
   const showManager = r.kind === 'store' && !rs.popup && rs.strain >= 1;
-  const showCover = !rs.vacant && (ov === 'noise' || ov === 'smell');
-  const showGrid = r.ceiling && (!rs.vacant || rs.popup) && (showCover || showComplaint || showPower || showManager);
+  const heat = ov === 'noise' || ov === 'smell' ? ov : null;
+  const tolerance = heat && app.view.layer === 0 ? roomTolerance(s, heat, ri) : null;
+  const reading = heat && app.view.layer === 1 ? heatField(s, heat)[idx(h.x, h.y)] : null;
+  const showGrid = r.ceiling && (!rs.vacant || rs.popup) && (tolerance || showComplaint || showPower || showManager);
   const left = sc.x + 290 * scale + 18 > window.innerWidth;
   const above = sc.y > window.innerHeight * 0.65;
   return (
@@ -191,18 +191,15 @@ export function Tooltip({ s }: { s: GameState }) {
       {!placement && !app.view.demolish && !rs.popup && !rs.vacant && (tenant?.desc || r.blurb) && (
         <div class="tt-blurb">{tenant?.desc ?? r.blurb}</div>
       )}
+      {heat && app.view.layer === 0 && rs.popup && <div class="tt-line">Your pop-up</div>}
       {showGrid && (
         <div class="tt-grid">
-          {showCover && ov === 'noise' && (
+          {tolerance && (
             <>
-              <span>Noise cover</span>
-              <b>{Math.round(noiseMask * noiseCoverFactor(s) * 100)}%</b>
-            </>
-          )}
-          {showCover && ov === 'smell' && (
-            <>
-              <span>Smell cover</span>
-              <b>{Math.round(smellMask * 100)}%</b>
+              <span>{heat === 'noise' ? 'Noise' : 'Smell'} tolerance</span>
+              <b>{tolerance.label}</b>
+              <span>Cover</span>
+              <b>{Math.round(tolerance.mask * 100)}%</b>
             </>
           )}
           {showComplaint && (
@@ -253,14 +250,9 @@ export function Tooltip({ s }: { s: GameState }) {
           )}
         </div>
       )}
-      {app.view.layer === 1 && ov === 'noise' && runtime(s).noiseField[idx(h.x, h.y)] > 0.05 && (
+      {heat && reading !== null && (
         <div class="tt-line">
-          <i class="tag noise">NOISE</i> {runtime(s).noiseField[idx(h.x, h.y)].toFixed(1)} here
-        </div>
-      )}
-      {app.view.layer === 1 && ov === 'smell' && s.smell[idx(h.x, h.y)] > 1 && (
-        <div class="tt-line">
-          <i class="tag smell">SMELL</i> {s.smell[idx(h.x, h.y)].toFixed(0)} here
+          <i class={`tag ${heat}`}>{heat.toUpperCase()}</i> {reading > 0 && reading < 0.1 ? '<0.1' : reading.toFixed(1)} here
         </div>
       )}
       {lines.map((l) => <div class="tt-line warn">{l}</div>)}

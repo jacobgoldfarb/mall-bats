@@ -2,6 +2,11 @@ import { placeSpeech, SpeechTrack } from '../src/render/speech';
 import assert from 'node:assert/strict';
 import { beginPan, panDelta } from '../src/input/pan';
 import { app } from '../src/app';
+import { newGame } from '../src/game/create';
+import { LAYOUT, N, idx } from '../src/game/layout';
+import { noiseCoverFactor } from '../src/game/sim';
+import { changeTenant, setPopup } from '../src/game/world';
+import { HEAT_RAMPS, NO_TENANT, heatField, paintHeat, peakHeatTile, roomTolerance } from '../src/render/heat';
 import { placeNameTags, TAG_HEIGHT } from '../src/render/roster';
 
 function checkPan() {
@@ -47,7 +52,60 @@ function checkSpeech() {
   assert(under.y > 50, 'a voice from below can move under a crowd');
 }
 
+function checkHeat() {
+  const s = newGame({ name: 'Ada' }, 'normal', 42);
+  const pixels = new Uint8ClampedArray(N * 4);
+  const rgb = (i: number) => Array.from(pixels.subarray(i * 4, i * 4 + 3));
+  const coles = LAYOUT.roomIndex.boundaries;
+  const at = idx(14, 16);
+  const next = at + 1;
+  s.rooms[coles].complaint = 86;
+  s.rooms[coles].culprit = 'Workbench';
+  for (const kind of ['noise', 'smell'] as const) {
+    const field = heatField(s, kind);
+    const full = kind === 'noise' ? 4 : 120;
+    field.fill(0);
+    assert.equal(peakHeatTile(s, kind), -1, 'an old complaint is not a live signal');
+    field[at] = full * 0.019;
+    field[at - 1] = full * 0.021;
+    field[at - 2] = full;
+    field[N - 1] = full * 1.25;
+    assert.equal(peakHeatTile(s, kind), N - 1, 'the peak includes off-screen tiles and compares unclipped values');
+    paintHeat(pixels, s, kind, 1);
+    assert.deepEqual(rgb(next), HEAT_RAMPS[kind][0].slice(1));
+    assert(pixels[next * 4 + 3] >= 128, 'a quiet tile still takes the floor colour');
+    assert.notDeepEqual(rgb(at), rgb(next));
+    assert.notDeepEqual(rgb(at - 1), rgb(at));
+    assert.deepEqual(rgb(at - 2), HEAT_RAMPS[kind].at(-1)!.slice(1));
+    assert.deepEqual(rgb(N - 1), rgb(at - 2));
+    assert.equal(field[N - 1], full * 1.25);
+
+    paintHeat(pixels, s, kind, 0);
+    assert.deepEqual(rgb(at), rgb(at - 2), 'one tolerance across the room regardless of current signals');
+    assert.equal(roomTolerance(s, kind, coles)?.label, 'Sensitive');
+    assert.equal(roomTolerance(s, kind, LAYOUT.roomIndex.funzone)?.label, 'Tolerant');
+    assert.deepEqual(rgb(idx(1, 10)), NO_TENANT, 'no ceiling over the anchor store');
+  }
+  const store = LAYOUT.roomAt[next];
+  changeTenant(s, store, undefined);
+  paintHeat(pixels, s, 'noise', 0);
+  assert.deepEqual(rgb(next), NO_TENANT);
+  assert.notDeepEqual(rgb(at), rgb(next));
+  setPopup(s, store, true);
+  assert.equal(roomTolerance(s, 'noise', store), null);
+  setPopup(s, store, false);
+  changeTenant(s, store, 'lasertag');
+  const night = roomTolerance(s, 'noise', store)!;
+  assert.equal(night.impact, (1 - 0.9 * noiseCoverFactor(s)) * 0.3);
+  const smell = roomTolerance(s, 'smell', store)!;
+  assert.equal(smell.impact, (1 - 0.35) * 0.3);
+  s.time = 12 * 60;
+  assert(roomTolerance(s, 'noise', store)!.impact < night.impact);
+  assert.deepEqual(roomTolerance(s, 'smell', store), smell);
+}
+
 export function checkRendering() {
+  checkHeat();
   checkSpeech();
   checkPan();
   const { renderer, view } = app;

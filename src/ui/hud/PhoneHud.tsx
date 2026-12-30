@@ -6,7 +6,7 @@ import { closeSheets, toggleSheet } from '../sheets';
 import { getDerived } from '../../game/world';
 import { formatClock, formatDate, dayOf } from '../../game/time';
 import type { GameState } from '../../game/state';
-import { BottomBar } from './BottomBar';
+import { BottomBar, HeatLegend } from './BottomBar';
 import { SpeedArrows, TopBar } from './TopBar';
 import { BuildPanel } from '../panels/BuildPanel';
 import { CrewPanel } from '../panels/CrewPanel';
@@ -80,6 +80,8 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
       </div>
       {tool ? <Placement s={s} /> : (
         <>
+          {!active && !app.buildOpen && !app.phoneView && !app.logOpen && !app.auctionOpen && app.selectedObj === null
+            && app.selectedStore === undefined && (v.overlay === 'noise' || v.overlay === 'smell') && <HeatLegend s={s} kind={v.overlay} />}
           {app.buildOpen && <BuildPanel s={s} target={target} />}
           {active === 'crew' && <CrewPanel s={s} target={target} />}
           {active === 'stats' && <TopBar s={s} target={null} />}

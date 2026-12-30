@@ -148,6 +148,12 @@ const tenantCalls = {
   'missing coins': 'We’re short on change again.',
 };
 
+export function complaintFactors(s: GameState, ri: number, cover = noiseCoverFactor(s)) {
+  const tenant = s.rooms[ri].tenant;
+  const { noiseMask, smellMask, sensitivity } = (tenant && TENANT_BY_ID[tenant]) || LAYOUT.rooms[ri];
+  return { noiseMask: noiseMask * cover, smellMask, sensitivity };
+}
+
 function complaints(s: GameState, dt: number) {
   const { noiseField } = runtime(s);
   const phase = phaseAt(s.time);
@@ -169,11 +175,7 @@ function complaints(s: GameState, dt: number) {
       continue;
     const p = presence(s, ri, phase);
     if (p <= 0) continue;
-    const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
-    const noiseMask = tenant ? tenant.noiseMask : r.noiseMask;
-    const smellMask = tenant ? tenant.smellMask : r.smellMask;
-    const sensitivity = tenant ? tenant.sensitivity : r.sensitivity;
-    const mask = noiseMask * cover;
+    const { noiseMask, smellMask, sensitivity } = complaintFactors(s, ri, cover);
     let noise = 0;
     let smell = 0;
     let drops = 0;
@@ -187,7 +189,7 @@ function complaints(s: GameState, dt: number) {
       if (phase === 'open' && isSkimming(s, obj)) skims++;
       if (phase === 'open' && obj?.type === 'drip_bucket') drips++;
     }
-    const thumps = noise * (1 - mask) * 0.07;
+    const thumps = noise * (1 - noiseMask) * 0.07;
     const odour = smell * (1 - smellMask) * 0.004;
     const rate = p * sensitivity * (thumps + odour + drops * 0.02 + skims * SKIM_COMPLAINT + drips * 0.06);
     rs.complaint += rate * dt;

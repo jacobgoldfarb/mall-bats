@@ -8,32 +8,41 @@ import { canAfford } from '../../game/ops';
 import { buildCost, removalCash } from '../../game/rules/construction';
 import type { GameState } from '../../game/state';
 import { phaseAt } from '../../game/time';
-import { peakHeat, rampGradient, type HeatKind } from '../../render/heat';
+import { LAYOUT } from '../../game/layout';
+import { roomLabel } from '../../game/storefronts';
+import { NO_TENANT, peakHeatTile, rampGradient, type HeatKind } from '../../render/heat';
+import './heat.css';
 
-const HEAT_LEGEND: Record<HeatKind, { low: string; high: string; idle: string }> = {
-  noise: {
-    low: 'Quiet',
-    high: 'Loud',
-    idle: 'All quiet.',
-  },
-  smell: {
-    low: 'Faint',
-    high: 'Reeking',
-    idle: 'Clear air.',
-  },
+const HEAT_LEGEND = {
+  noise: { name: 'Noise', low: 'Quiet', high: 'Loud', idle: 'All quiet.' },
+  smell: { name: 'Smell', low: 'Clear', high: 'Reeking', idle: 'Clear air.' },
 };
 
-function HeatLegend({ s, kind }: { s: GameState; kind: HeatKind }) {
+export function HeatLegend({ s, kind }: { s: GameState; kind: HeatKind }) {
   const legend = HEAT_LEGEND[kind];
-  const idle = peakHeat(s, kind) < 0.02;
+  const mall = app.view.layer === 0;
+  const peak = mall ? -1 : peakHeatTile(s, kind);
+  const room = LAYOUT.roomAt[peak];
   return (
     <div class="heat-legend panel">
-      <div class="heat-scale">
-        <span>{legend.low}</span>
-        <i style={{ background: rampGradient(kind) }} />
-        <span>{legend.high}</span>
+      <div class="heat-key">
+        <div class="heat-heading">
+          <b>{legend.name}{mall ? ' tolerance' : ''}</b>
+          {mall
+            ? (
+              <span>
+                <i style={{ background: `rgb(${NO_TENANT.join(',')})` }} />No tenant
+              </span>
+            )
+            : <span>{peak < 0 ? legend.idle : room >= 0 ? 'Peak · ' + roomLabel(s, room) : ''}</span>}
+        </div>
+        <div class="heat-scale">
+          <span>{mall ? 'Tolerant' : legend.low}</span>
+          <i style={{ background: rampGradient(kind) }} />
+          <span>{mall ? 'Sensitive' : legend.high}</span>
+        </div>
       </div>
-      {idle && <p>{legend.idle}</p>}
+      {app.mobile && app.sheet !== 'view' && <button class="btn ghost" onClick={() => toggleOverlay('none')}>Plain</button>}
     </div>
   );
 }
@@ -101,6 +110,7 @@ export function BottomBar({ s, target }: { s: GameState; target: GuideTarget }) 
           )}
         {showOverlays && overlays.map((o) => (
           <button
+            data-overlay={o.id}
             class={`chip ${app.view.overlay === o.id ? 'on' : ''}`}
             aria-pressed={app.view.overlay === o.id}
             onClick={() => {

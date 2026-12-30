@@ -39,7 +39,7 @@ import { dozingGuard, inspectionLadder, fixtureEffects, lunchRegular, npcDetails
 import { PlacementGuide } from './placementGuide';
 import { previewDrag, previewPlacement } from './placement';
 import { drawDolly, haulPose } from './haul';
-import { drawHeatMap } from './heat';
+import { HeatMap, peakHeatTile, roomTolerance } from './heat';
 import type { Crew, GameState, Inspection, Npc, Pet, Placed } from '../game/state';
 import { dayOf, minuteOfDay, phaseAt } from '../game/time';
 import { type InspectionForecast, SEARCH_MINUTES, activeDale, beamAngle, forecastInspection, inBeam } from '../game/inspect';
@@ -210,6 +210,7 @@ export class Renderer {
   private ceilingCanvas: HTMLCanvasElement | null = null;
   private deckTiles: HTMLCanvasElement[] = [];
   private light = new LightMap();
+  private heat = new HeatMap();
   private skylight = new Skylight();
   private interior = new Path2D();
   private signs: { room: number; x: number; y: number; dir: 'x' | 'y' }[] = [];
@@ -696,8 +697,11 @@ export class Renderer {
     if (v.layer === 0) {
       this.drawLighting(s, sky, blackout, t, stock);
       this.drawCones(s, t);
-      if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay);
       this.drawSigns(s, night, t, blackout, stock);
+      if (!v.hideUI && (v.overlay === 'noise' || v.overlay === 'smell')) {
+        this.heat.draw(ctx, s, v.overlay, v.layer);
+        this.drawRoomLabels(s, v);
+      }
       this.drawCameras(s, t, !blackout);
       if (!v.hideUI) {
         this.drawMallOverlays(s, t);
@@ -1425,8 +1429,8 @@ export class Renderer {
     flyingPillow(ctx, s);
     this.drawCeilingLighting(s, sky, stashed, hatchLit);
     if (v.hideUI) return;
+    if (v.overlay === 'noise' || v.overlay === 'smell') this.heat.draw(ctx, s, v.overlay, 1);
     this.drawCeilingSignals(s, t, phase, stashed);
-    if (v.overlay === 'noise' || v.overlay === 'smell') drawHeatMap(ctx, s, v.overlay, 1);
     this.drawCrewAndTipBelow(s);
     if (!searching || v.build || v.overlay !== 'none') this.drawRoomLabels(s, v);
     if (visit && forecast) this.drawInspection(s, visit, forecast, t);
@@ -1756,27 +1760,36 @@ export class Renderer {
   }
 
   private drawRoomLabels(s: GameState, v: ViewState) {
-    const cover = v.overlay === 'noise' ? noiseCoverFactor(s) : 1;
+    const heat = v.overlay === 'noise' || v.overlay === 'smell' ? v.overlay : null;
+    const cover = heat === 'noise' ? noiseCoverFactor(s) : 1;
+    const peak = heat && v.layer === 1 ? peakHeatTile(s, heat) : -1;
+    const peakX = isoX(peak % W + 0.5, Math.floor(peak / W) + 0.5);
+    const peakY = isoY(peak % W + 0.5, Math.floor(peak / W) + 0.5, 1);
     const ctx = this.ctx;
     const hover = v.hover;
     const buildingHome = v.objectiveOpen && !s.flags.auctionKnown && s.objective < 2 && !s.inspections.length && v.overlay === 'none'
       && !v.xray && (!v.build || v.build === 'deck' || v.build === 'sleeping_bag');
-    const hoveredRoom = hover ? ceilingRoomAt[idx(Math.max(0, Math.min(W - 1, hover.x)), Math.max(0, Math.min(H - 1, hover.y)))] : -1;
+    const rooms = v.layer === 1 ? ceilingRoomAt : LAYOUT.roomAt;
+    const hoveredRoom = hover && inBounds(hover.x, hover.y) ? rooms[idx(hover.x, hover.y)] : -1;
     LAYOUT.rooms.forEach((r, ri) => {
-      if (!r.ceiling || r.kind === 'court') return;
+      if (!r.ceiling || (!heat && r.kind === 'court')) return;
       const rs = s.rooms[ri];
-      const cxw = (r.x0 + r.x1 + 1) / 2;
+      // Center Court occupies the middle of the concourse.
+      const right = heat && r.kind === 'concourse' ? LAYOUT.rooms[LAYOUT.roomIndex.court].x0 : r.x1 + 1;
+      const cxw = (r.x0 + right) / 2;
       const cyw = r.y1 - r.y0 >= 3 ? r.y0 + 1.2 : (r.y0 + r.y1 + 1) / 2;
       const px = isoX(cxw, cyw);
-      const py = isoY(cxw, cyw, 2);
+      let py = isoY(cxw, cyw, 2);
       const small = (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1) < 12;
-      const inspecting = v.overlay === 'noise' || v.overlay === 'smell';
-      if (small && this.cam.zoom < 0.9 && !inspecting) return;
       const hovered = hoveredRoom === ri;
+      const showComplaint = heat && !rs.vacant && !rs.popup && rs.complaint >= 15;
+      if (heat) {
+        if (!hovered && !showComplaint && LAYOUT.roomAt[peak] !== ri && this.cam.zoom < (small ? 1.25 : 0.75)) return;
+      } else if (small && this.cam.zoom < 0.9) return;
       if (buildingHome && !hovered && !rs.complaint) return;
       const tenantName = rs.tenant ? TENANT_BY_ID[rs.tenant]?.name : null;
       const name = rs.popup ? `${popupName(s)} (yours)` : tenantName ? `${tenantName} (tenant)` : rs.vacant ? `${r.name} (vacant)` : r.name;
-      const showComplaint = inspecting && !rs.vacant && !rs.popup && rs.complaint >= 15;
+      const tolerance = heat && v.layer === 0 ? roomTolerance(s, heat, ri, cover) : null;
       const powerRatio = v.overlay === 'power' ? powerProjectRatio(s, ri) : 0;
       const showPower = v.overlay === 'power' && (!rs.vacant || rs.popup) && (rs.power > 0.05 || powerRatio > 0.02);
       ctx.font = `600 ${small ? 9 : 10}px ${BODY_FONT}`;
@@ -1784,6 +1797,12 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       const w = Math.max(ctx.measureText(name).width + 10, 50);
       const h = showPower ? 22 : 16;
+      const detail = [tolerance?.label, showComplaint && `Complaints ${Math.floor(rs.complaint)}/100`].filter(Boolean).join(' · ');
+      const detailWidth = detail ? ctx.measureText(detail).width + 10 : 0;
+      if (peak >= 0 && Math.abs(peakX - px) < (Math.max(w, detailWidth) + TW) / 2) {
+        const aboveTile = peakY - TH / 2 - (detail ? 24 : 10);
+        if (py > aboveTile && py - 9 < peakY + TH / 2) py = aboveTile;
+      }
       if (!hovered && !v.build && v.overlay === 'none'
         && s.crew.some((c) =>
           c.layer === 1 && c.state !== 'away' && Math.abs(isoX(c.x, c.y) - px) < w / 2 + 12 && Math.abs(isoY(c.x, c.y, 12) - py) < 29
@@ -1805,22 +1824,11 @@ export class Renderer {
         ctx.fillStyle = powerRatio > 1 ? '#ff7a85' : powerRatio >= 0.85 ? '#ffd666' : '#8ef0e4';
         ctx.fillText(powerRatio > 1 ? 'OVERDRAWN' : powerRatio >= 0.85 ? 'RUNNING HOT' : 'TAPPED', px, py + 19);
       }
-      if (inspecting && !rs.vacant && !rs.popup) {
-        const tenant = rs.tenant ? TENANT_BY_ID[rs.tenant] : null;
-        const mask = v.overlay === 'noise'
-          ? `NOISE COVER ${Math.round((tenant?.noiseMask ?? r.noiseMask) * cover * 100)}%`
-          : `SMELL COVER ${Math.round((tenant?.smellMask ?? r.smellMask) * 100)}%`;
-        ctx.font = `600 9px ${BODY_FONT}`;
-        const complaint = `COMPLAINTS ${Math.floor(rs.complaint)}/100`;
-        const width = Math.max(ctx.measureText(mask).width, showComplaint ? ctx.measureText(complaint).width : 0) + 10;
-        ctx.fillStyle = 'rgba(22,17,36,0.87)';
-        ctx.fillRect(px - width / 2, py + 7, width, showComplaint ? 24 : 13);
-        ctx.fillStyle = '#9fe0ff';
-        ctx.fillText(mask, px, py + 13);
-        if (showComplaint) {
-          ctx.fillStyle = rs.complaint >= 90 ? '#ff8592' : '#ffd666';
-          ctx.fillText(complaint, px, py + 24);
-        }
+      if (detail) {
+        ctx.fillStyle = 'rgba(22,17,36,0.9)';
+        ctx.fillRect(px - detailWidth / 2, py + 7, detailWidth, 14);
+        ctx.fillStyle = !showComplaint ? '#fbf6ec' : rs.complaint >= 90 ? '#ff8592' : '#ffd666';
+        ctx.fillText(detail, px, py + 14);
       }
     });
   }

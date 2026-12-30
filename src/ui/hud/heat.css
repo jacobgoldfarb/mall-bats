@@ -1,0 +1,84 @@
+.heat-legend.panel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.heat-key {
+  flex: 1;
+  min-width: 0;
+}
+
+.heat-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  font: 15px/1 var(--label);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.heat-heading b {
+  font: 20px/1 var(--display);
+  color: var(--cream);
+}
+
+.heat-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.heat-heading i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+}
+
+.heat-key .heat-scale {
+  color: var(--text);
+  line-height: 1;
+}
+
+.heat-key .heat-scale i {
+  height: 10px;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.mobile .heat-legend.panel {
+  bottom: calc(var(--dock) + 7px);
+  left: 0;
+  right: 0;
+  width: min(360px, 100% - 14px);
+  margin-inline: auto;
+  padding: 5px 7px;
+  z-index: 4;
+}
+
+.mobile .heat-legend .btn {
+  pointer-events: auto;
+}
+
+.mobile .phone-sheet .heat-legend {
+  position: static;
+  width: 100%;
+  box-shadow: none;
+  padding: 0;
+}
+
+.hud:has(.bottombar .heat-legend) .toasts {
+  bottom: 170px;
+}
+
+.mobile .hud:has(.phone-sheet .heat-legend) .toasts {
+  bottom: auto;
+  top: calc(var(--bar) + 8px);
+}
+
+.mobile .hud:has(> .heat-legend) .toasts {
+  bottom: calc(var(--dock) + 74px);
+}
