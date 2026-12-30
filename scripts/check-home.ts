@@ -1,19 +1,125 @@
 import assert from 'node:assert/strict';
 import { updateBandit } from '../src/game/bandit';
 import { execute, preview } from '../src/game/commands';
-import { furnitureView } from '../src/render/placement';
+import { furnitureView, openingDeck, suggestFurnishing } from '../src/render/placement';
 import { newGame } from '../src/game/create';
 import { crewThought, updateCrew } from '../src/game/crew';
 import { homeActivity, idleThought, pastime } from '../src/game/downtime';
-import { BUILD, levelInfo } from '../src/game/defs';
+import { BUILD, JOB, levelInfo } from '../src/game/defs';
 import { CARPET_FADE, clockReset, exposedStash, homeMinute } from '../src/game/homeDetails';
 import { revealInspection, scheduleInspection } from '../src/game/inspect';
 import { idx, LAYOUT } from '../src/game/layout';
 import { moodReport, securityStress, trackWorkload } from '../src/game/needs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
-import { demolishAt, moveObject, placeObject, powerProjectRatio, removalCash } from '../src/game/sim';
+import { demolishAt, moveObject, placeObject, powerProjectRatio, removalCash, tick } from '../src/game/sim';
+import type { GameState } from '../src/game/state';
 import { addObject, getDerived } from '../src/game/world';
+
+function starterDeck(difficulty: 'hard' | 'normal') {
+  const s = newGame({ name: 'Pat' }, difficulty, 7);
+  s.modals = [];
+  assert.equal(execute(s, { type: 'buildArea', item: 'deck', tiles: openingDeck }), null);
+  return s;
+}
+
+function furnish(s: GameState, item: 'sleeping_bag' | 'splice' | 'lamp') {
+  const tile = suggestFurnishing(s, item);
+  assert(tile, item);
+  assert.equal(execute(s, { type: 'build', item, ...tile }), null);
+}
+
+function starterMood() {
+  const bare = starterDeck('normal');
+  assert.equal(bare.mood, 40);
+  const bed = forkGame(bare);
+  furnish(bed, 'sleeping_bag');
+  const lit = forkGame(bed);
+  furnish(lit, 'splice');
+  furnish(lit, 'lamp');
+  const litTarget = moodReport(lit).target;
+  lit.flags.blackoutUntil = lit.time + 1;
+  assert.equal(moodReport(lit).target, moodReport(bed).target);
+  delete lit.flags.blackoutUntil;
+  assert.equal(moodReport(lit).target, litTarget);
+  const lamp = lit.objects.find((o) => o.type === 'lamp')!;
+  assert.equal(execute(lit, { type: 'move', objectId: lamp.id, x: 11, y: 3 }), null);
+  assert.equal(execute(lit, { type: 'demolish', layer: 1, x: 11, y: 3 }), null);
+  furnish(lit, 'lamp');
+  assert.equal(lit.mood, bare.mood, 'changing furniture and power never awards immediate Mood');
+  const breakfast = 15 * 1440 + 8 * 60;
+  for (const s of [bare, bed, lit]) {
+    tick(s, breakfast - s.time);
+    assert.equal(s.time, breakfast);
+  }
+  assert(bare.mood < 40 && bed.mood > 40 && lit.mood > bed.mood + 2);
+
+  const nextBreakfast = (home: GameState, read = false) => {
+    const s = forkGame(home);
+    s.flags.auctionKnown = 1;
+    s.level = 2;
+    s.totalEarned = levelInfo(s, 2).earned;
+    const bat = s.crew[0];
+    if (read) assert.equal(execute(s, { type: 'assignJob', crewId: bat.id, shift: 'day', job: 'boundaries' }), null);
+    tick(s, 1440);
+    assert.equal(s.time, breakfast + 1440);
+    if (read) assert(bat.xp.charm >= 2 * JOB.boundaries.cycle, 'finished more than one book');
+    return s.mood;
+  };
+  const reading = nextBreakfast(bare, true);
+  assert(reading <= nextBreakfast(bare) + 3);
+  assert(reading < nextBreakfast(lit), 'a day at Coles cannot replace a furnished home');
+
+  const guest = addCrew(lit, makeCandidate(lit));
+  guest.traits = [];
+  assert.equal(moodReport(lit).missingBeds, 1);
+  assert(moodReport(lit).target < litTarget);
+  lit.time = 62 * 1440;
+  assert(moodReport(lit).cold);
+  addObject(lit, 'heater', 11, 3);
+  assert(!moodReport(lit).cold);
+  lit.flags.blackoutUntil = lit.time + 60;
+  assert(moodReport(lit).cold);
+
+  const hard = starterDeck('hard');
+  furnish(hard, 'sleeping_bag');
+  assert.equal(execute(hard, { type: 'assignJob', crewId: hard.crew[0].id, shift: 'night', job: 'fountain' }), null);
+  for (let i = 0; i < 500 && !hard.stats.fountainCash; i++) tick(hard, 1);
+  assert(hard.stats.fountainCash > 0);
+  furnish(hard, 'splice');
+  furnish(hard, 'lamp');
+}
+
+function west49Breakfast() {
+  const start = starterDeck('normal');
+  start.flags.auctionKnown = 1;
+  for (const item of ['sleeping_bag', 'splice', 'lamp'] as const) furnish(start, item);
+  Object.assign(start, { cash: 500, level: 3, totalEarned: 600, time: 15 * 1440 + 479, lastDay: 15 });
+  function breakfast(y?: number) {
+    const s = forkGame(start);
+    if (y !== undefined) assert.equal(execute(s, { type: 'build', item: 'hot_plate', x: 11, y }), null);
+    const west = s.rooms[LAYOUT.roomIndex.hotspot];
+    let peak = 0;
+    for (let minute = 480; minute <= 720; minute++) {
+      tick(s, 1);
+      peak = Math.max(peak, west.complaint);
+      assert.equal(s.inspections.length, 0);
+    }
+    assert.equal(s.time, 15 * 1440 + 720);
+    assert.equal(s.stats.inspections, 0);
+    assert.equal(!!s.memories?.meal, y !== undefined);
+    return { peak, mood: s.mood, west };
+  }
+  const cold = breakfast();
+  const corridor = breakfast(3);
+  const store = breakfast(4);
+  assert(cold.peak < 1 && cold.peak < corridor.peak);
+  assert(corridor.peak < 15 && store.peak >= 15, 'only breakfast over West 49 makes the smell traceable');
+  assert(store.west.smellComplaint);
+  assert.deepEqual([store.west.hotX, store.west.hotY], [11, 4]);
+  assert.equal(store.mood, corridor.mood);
+  assert(store.mood > cold.mood);
+}
 
 function livingStandards() {
   for (const campaignVersion of [1, 2] as const) {
@@ -284,6 +390,8 @@ function equipmentUpgrades() {
 }
 
 export function checkHomeDetails() {
+  starterMood();
+  west49Breakfast();
   equipmentUpgrades();
   livingStandards();
   downtime();

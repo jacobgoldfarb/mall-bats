@@ -9,9 +9,9 @@ import { BUILD, JOB, levelInfo, unlocksAt, type BuildId } from '../src/game/defs
 import { leaseTenant, resolveAuction } from '../src/game/ending';
 import { closeStore, resolveModal, rollNightScore, runScript } from '../src/game/events';
 import { revealInspection, scheduleInspection, sweepCrew } from '../src/game/inspect';
-import { blackoutPlan } from '../src/game/jobs';
+import { blackoutPlan, jobEstimate } from '../src/game/jobs';
 import { LAYOUT as L, N, idx } from '../src/game/layout';
-import { serveMeal, stat } from '../src/game/needs';
+import { hourlyMood, moodReport, serveMeal, stat } from '../src/game/needs';
 import { detection, spawnNpc } from '../src/game/npc';
 import { dayHeatLabel, floorExposure } from '../src/game/rules/familiarity';
 import { goodwill } from '../src/game/rules/rewards';
@@ -74,14 +74,24 @@ function furniturePacing() {
   loaded.totalEarned = 4200;
   assert.equal(execute(loaded, tv), null);
 
-  for (const [item, level] of [['lava_lamp', 3], ['bean_bag', 3], ['futon', 4]] as const) {
+  for (const [item, level] of [['hot_plate', 2], ['fan', 3], ['lava_lamp', 3], ['bean_bag', 3], ['futon', 4]] as const) {
     const s = fixture(22);
     row(s, 10);
     s.totalEarned = levelInfo(s, level).earned - 1;
     const order = { type: 'build', item, x: 10, y: 3 } as const;
     assert.equal(execute(s, order), 'Unavailable', item);
     s.totalEarned++;
+    const { cash, parts } = s;
     assert.equal(execute(s, order), null, item);
+    if (item === 'hot_plate') {
+      assert.deepEqual([cash - s.cash, parts - s.parts], [85, 5]);
+      put(s, 'deck', 10, 4);
+      s.time += 60;
+      const beforeMove = s.cash;
+      assert.equal(execute(s, { type: 'move', objectId: s.objects[0].id, x: 10, y: 4 }), null);
+      assert.equal(s.cash, beforeMove);
+      assert.equal(s.objects[0].y, 4);
+    }
   }
 
   const santa = fixture(48, 12 * 60 - 1);
@@ -136,7 +146,9 @@ function campaignPacing() {
   addCrew(before, makeCandidate(before, 'gary')).stealth = 4;
   const raw = JSON.parse(serializeGame(before));
   delete raw.campaignVersion;
+  raw.mood = 62.5;
   const original = deserializeGame(JSON.stringify(raw))!;
+  assert.equal(original.mood, 62.5);
   assert.equal(original.campaignVersion, 1);
   assert.equal(campaignDay(original), 51);
   assert.equal(original.cash, 28000);
@@ -159,6 +171,50 @@ function campaignPacing() {
   assert(goodwill(current, bat) < first);
   current.gary.affinity = 99;
   assert.equal(goodwill(current, bat), 1);
+}
+
+function readingAtColes() {
+  const s = fixture(15, 11 * 60);
+  s.totalEarned = levelInfo(s, 2).earned;
+  s.level = 2;
+  const first = s.crew[0];
+  const second = addCrew(s, makeCandidate(s, 'skater'));
+  for (const c of s.crew) {
+    c.traits = [];
+    downstairs(c, 12, 18);
+    Object.assign(c, { energy: 95, heat: 22, charm: 3, handy: 2, stealth: 2 });
+    assert.equal(execute(s, { type: 'assignJob', crewId: c.id, shift: 'day', job: 'boundaries' }), null);
+  }
+  addObject(s, 'bunk', 10, 3);
+  const base = moodReport(s).target;
+  const mood = s.mood;
+  assert.doesNotMatch(jobEstimate(s, first, 'boundaries').yields, /mood|\/hr/i);
+  assert.equal(dayHeatLabel(first, 'boundaries', s.time), '↓ Heat');
+  function finishBook(c: Crew) {
+    Object.assign(c, { state: 'working', activeJob: 'boundaries', workTimer: 0.5 });
+    updateCrew(s, c, 0.5);
+    assert.equal(s.mood, mood);
+    assert.equal(moodReport(s).target, base + 3);
+    assert.equal(s.memories?.reading.until, s.time + 6 * 60);
+  }
+  finishBook(first);
+  assert.equal(first.heat, 19);
+  assert.equal(first.xp.stealth + first.xp.charm + first.xp.handy, JOB.boundaries.cycle + 45);
+  finishBook(second);
+  s.time += 60;
+  finishBook(first);
+  const saved = deserializeGame(serializeGame(s))!;
+  saved.time += 6 * 60 - 1;
+  assert.equal(moodReport(saved).target, base + 3);
+  saved.time++;
+  hourlyMood(saved);
+  assert.equal(saved.memories?.reading, undefined);
+  assert.equal(moodReport(saved).target, base);
+  s.food = s.cash = 0;
+  serveMeal(s);
+  const hungry = s.mood;
+  hourlyMood(s);
+  assert.equal(s.mood, hungry);
 }
 
 function calendar() {
@@ -638,6 +694,7 @@ function appliances() {
 }
 
 export function checkTransitions() {
+  readingAtColes();
   campaignPacing();
   furniturePacing();
   calendar();

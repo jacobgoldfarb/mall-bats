@@ -1870,12 +1870,13 @@ function orchestration() {
   const hungry = game();
   hungry.food = 0;
   const cash = hungry.cash;
-  const lastEntry = hungry.log.at(-1);
   serveMeal(hungry);
-  check('a meal shortage is covered quietly', hungry.cash === cash - 3 && hungry.log.at(-1) === lastEntry && !hungry.missedMeals);
+  check('a covered shortage leaves a receipt without an alert',
+    hungry.cash === cash - 3 && hungry.lastMeal?.bill === 3 && !hungry.missedMeals
+      && hungry.log.at(-1)?.kind === 'info' && hungry.log.at(-1)?.text === 'Bought 1 portion for $3.');
   hungry.cash = 0;
   serveMeal(hungry);
-  check('an empty stash reports a missed meal', hungry.missedMeals === 1 && hungry.log.at(-1)?.text.includes('0/1 portions') === true);
+  check('an empty stash reports a missed meal', hungry.missedMeals === 1 && hungry.log.at(-1)?.text.includes('0/1 portion') === true);
 }
 
 function charmTipChecks() {

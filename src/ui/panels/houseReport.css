@@ -1,0 +1,15 @@
+.house-report .panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.mobile .house-report :is(button.mood-factor, .mood-bats button) {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  align-items: center;
+}
+
+.mobile .house-report .report-links {
+  align-items: stretch;
+}

@@ -1,6 +1,6 @@
 import { app, refresh, currentSpeed, selectSpeed, SPEEDS } from '../../app';
 import { dailyTenantRent, isOwner, tenants } from '../../game/ending';
-import { MoodReport } from '../panels/MoodReport';
+import { MealReport, MoodReport } from '../panels/MoodReport';
 import { LOW_MOOD, nextMeal } from '../../game/needs';
 import type { GuideTarget } from '../opening';
 import { levelOf } from '../../game/ops';
@@ -147,6 +147,7 @@ function HouseReport({ s }: { s: GameState }) {
                 <span>{Math.floor(count)} / {capacity}</span>
               </div>
             ))}
+            <MealReport s={s} />
             {s.objects.some((o) => o.type === 'workbench') && (
               <>
                 <h4>Workbench · 10 Parts → 5 Goods</h4>

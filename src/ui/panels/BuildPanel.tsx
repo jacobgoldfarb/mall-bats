@@ -139,7 +139,12 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
                     </div>
                     <div class="item-desc">
                       {locked ? <LockedLevel level={b.level} /> : (
-                        b.power ? `${b.desc} ${b.power}W` : b.deterUses ? `${b.desc} ${b.deterUses} uses.` : b.desc
+                        <>
+                          {b.comfort && <b>Comfort {b.comfort} · </b>}
+                          {b.power && `${b.power}W · `}
+                          {b.desc}
+                          {b.deterUses && ` ${b.deterUses} uses.`}
+                        </>
                       )}
                     </div>
                   </div>

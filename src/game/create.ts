@@ -28,7 +28,7 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
     food: 6,
     parts: 20,
     goods: 0,
-    mood: 60,
+    mood: 40,
     missedMeals: 0,
     miserable: 0,
     totalEarned: 0,

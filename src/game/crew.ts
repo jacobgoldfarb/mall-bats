@@ -15,7 +15,7 @@ import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SP
   type JobId } from './defs';
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { nextCatch, recordRaid, PROBATION_HEAT, SPOTTED_HEAT } from './security';
-import { canAffordFood, spendFood, securityStress, remember, addMood, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
+import { canAffordFood, spendFood, securityStress, remember, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
 import { worldCue, notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
 import type { Crew, GameState, Npc, Pet, Placed } from './state';
 import { formatDeadline, dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
@@ -503,7 +503,7 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       return { more: got > 0, cash: 0 };
     }
     case 'boundaries': {
-      addMood(s, skill.reading);
+      remember(s, 'reading', JOB[job].name, 3, 6 / 24);
       c.heat = Math.max(0, c.heat - skill.rank);
       gainXp(s, c, rand(s).pick(['stealth', 'charm', 'handy']), 45);
       return { more: true, cash: 0 };

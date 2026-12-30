@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { newGame } from '../src/game/create';
 import { counterTalk, homeLine, overheardRoom, updateHomeTalk } from '../src/game/dialogue';
 import { LAYOUT } from '../src/game/layout';
-import { moodReport, nextMeal, serveMeal } from '../src/game/needs';
+import { hourlyMood, moodReport, nextMeal, serveMeal } from '../src/game/needs';
 import { spawnNpc } from '../src/game/npc';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { finishSale, startVisit } from '../src/game/retail';
 import { deserializeGame, forkGame, serializeGame } from '../src/game/serialization';
+import { tick } from '../src/game/sim';
 import { addObject } from '../src/game/world';
 
 function home() {
@@ -74,6 +75,8 @@ function conversation() {
 
 function meals() {
   const s = home();
+  addObject(s, 'splice', 11, 3);
+  const plate = addObject(s, 'hot_plate', 12, 3);
   s.time = 479;
   s.cash = 3;
   s.food = 0;
@@ -82,6 +85,12 @@ function meals() {
   serveMeal(s);
   assert.equal(s.cash, 0);
   assert.equal(s.lastMeal?.eaten, 1);
+  assert.equal(s.lastMeal?.loss, 15);
+  assert.equal(s.memories?.meal, undefined);
+  assert.match(s.log.at(-1)!.text, /1 portion for \$3/);
+  const hungry = s.mood;
+  hourlyMood(s);
+  assert.equal(s.mood, hungry);
   assert.equal(nextMeal(s).hour, 20);
   updateHomeTalk(s);
   assert.equal(s.homeTalk?.line?.topic, 'hungry');
@@ -91,10 +100,36 @@ function meals() {
   }
   s.time = 1200;
   s.food = 2;
+  const cold = forkGame(s);
+  cold.flags.blackoutUntil = cold.time + 10;
+  serveMeal(cold);
+  assert.equal(cold.memories?.meal, undefined);
   serveMeal(s);
+  assert.equal(s.missedMeals, 0);
+  assert.equal(s.lastMeal?.loss, 0);
+  assert.equal(plate.usedUntil, s.time + 30);
+  assert(moodReport(s).lines.some((l) => l.label === 'Hot meals' && l.link === 'food'));
   updateHomeTalk(s);
   assert.equal(s.homeTalk?.line?.topic, 'fed');
   assert.equal(nextMeal(s).hour, 8);
+}
+
+function breakfastAfterSpoilage() {
+  const s = home();
+  Object.assign(s, { time: 15 * 1440 + 359, lastDay: 14, cash: 3, food: 2 });
+  assert.equal(nextMeal(s).fromStash, 2);
+  tick(s, 1);
+  assert.deepEqual(nextMeal(s), { hour: 8, need: 2, fromStash: 1, bought: 1, missing: 0 });
+  const empty = forkGame(s);
+  empty.cash = empty.food = 0;
+  addObject(empty, 'splice', 11, 3);
+  addObject(empty, 'hot_plate', 12, 3);
+  serveMeal(empty);
+  assert.equal(empty.lastMeal?.eaten, 0);
+  assert.equal(empty.memories?.meal, undefined);
+  tick(s, 120);
+  assert.equal(s.lastMeal?.eaten, 2);
+  assert.deepEqual([s.food, s.cash, s.missedMeals], [0, 0, 0]);
 }
 
 function storeConversation() {
@@ -123,5 +158,6 @@ function storeConversation() {
 export function checkDialogue() {
   conversation();
   meals();
+  breakfastAfterSpoilage();
   storeConversation();
 }

@@ -66,6 +66,7 @@ export const TIRED_MOOD_ENERGY = 20;
 
 const present = (s: GameState) => s.crew.filter((c) => c.state !== 'away');
 const portions = (c: Pick<Candidate, 'traits'>) => (c.traits.includes('glutton') ? 1.5 : 1);
+export const portionLabel = (count: number) => `${count} ${count === 1 ? 'portion' : 'portions'}`;
 
 export function mealNeed(s: GameState, extra?: Candidate): number {
   return Math.ceil(present(s).reduce((sum, c) => sum + portions(c), extra ? portions(extra) : 0));
@@ -117,8 +118,10 @@ export function serveMeal(s: GameState) {
   const { need, fromStash, bought } = nextMeal(s);
   if (!need) return;
   s.food -= fromStash;
-  s.cash -= bought * MEALTIME_PRICE;
+  const bill = bought * MEALTIME_PRICE;
+  s.cash -= bill;
   const eaten = fromStash + bought;
+  const purchase = bought ? `Bought ${portionLabel(bought)} for $${bill}.` : '';
   const d = getDerived(s);
   const plate = d.hotPlates.find((o) => d.nookOf.get(o.id) === 'kitchen') ?? d.hotPlates[0];
   const before = s.mood;
@@ -127,15 +130,17 @@ export function serveMeal(s: GameState) {
     s.missedMeals++;
     if (s.memories) delete s.memories.meal;
     addMood(s, -loss);
-    log(s, `Only ${eaten}/${need} portions. The crew went hungry. −${Math.round(before - s.mood)} Mood.`, 'bad');
+    const shortage = `The crew went hungry. ${eaten}/${portionLabel(need)} · −${Math.round(before - s.mood)} Mood.`;
+    log(s, purchase ? `${purchase} ${shortage}` : shortage, 'bad');
   } else {
     s.missedMeals = 0;
+    if (purchase) log(s, purchase);
     if (plate) {
       plate.usedUntil = s.time + 30;
       remember(s, 'meal', 'Hot meals', d.nookOf.get(plate.id) === 'kitchen' ? 6 : 4, 0.5);
     }
   }
-  s.lastMeal = { time: s.time, need, eaten, loss: Math.round(before - s.mood) };
+  s.lastMeal = { time: s.time, need, eaten, bill, loss: Math.round(before - s.mood) };
   for (const c of present(s)) {
     if (c.layer !== 1 || (c.state !== 'idle' && c.state !== 'leisure')) continue;
     c.state = 'eating';

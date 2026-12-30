@@ -36,7 +36,6 @@ export function jobSkill(s: GameState, c: Crew, job: JobId) {
     salvage: 0.2 + rank * 0.08,
     jiggle: rank - 2,
     pallets: rank - 2,
-    reading: 9 + rank,
     refund: 0.86 + rank * 0.05,
     blackout: 150 + 10 * rank,
   };

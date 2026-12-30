@@ -329,7 +329,7 @@ export interface GameState {
   mood: number;
   homeTalk?: HomeTalk;
   memories?: Record<string, { label: string; value: number; until: number }>;
-  lastMeal?: { time: number; need: number; eaten: number; loss: number };
+  lastMeal?: { time: number; need: number; eaten: number; loss: number; bill?: number };
   missedMeals: number;
   miserable: number;
   totalEarned: number;

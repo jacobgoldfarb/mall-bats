@@ -87,7 +87,7 @@ function yieldText(s: GameState, c: Crew, job: JobId, cyclesPerHour: number): st
     case 'gary':
       return `+${goodwill(s, c)} goodwill for ${GARY_FOOD} food per night`;
     case 'boundaries':
-      return `+${per(skill.reading * n)} mood/hr`;
+      return JOB[job].yields;
     case 'kiosk':
     case 'popup': {
       const terms = saleTerms(s, c, job, crowd);
