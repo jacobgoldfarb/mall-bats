@@ -16,8 +16,10 @@ import { BUILD, RAID_BONUS, fastRaid, JOB, LOT, NOOK_SLEEP_SPEED, NOOK_TINKER_SP
 import { E_OPEN, LAYOUT, N, W, edgeBetween, idx, popupFixtures } from './layout';
 import { nextCatch, recordRaid, PROBATION_HEAT, SPOTTED_HEAT } from './security';
 import { canAffordFood, spendFood, securityStress, remember, moodRestMult, stat, workMult, trackWorkload, unwind } from './needs';
-import { worldCue, notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, transmit, unlock } from './ops';
+import { worldCue, notify, earn, levelOf, log, moment, pa, pressure, rand, raiseSuspicion, sfx, suspicionLevel, transmit,
+  unlock } from './ops';
 import type { Crew, GameState, Npc, Pet, Placed } from './state';
+import { roomLabel } from './storefronts';
 import { formatDeadline, dayOf, phaseAt, seasonFactor, hourCurve, minuteOfDay, md } from './time';
 import { agentNode, goTo, ACCESS_HOME, originalStoreOpen, besideTiles, inNook, blocksWalking, cameraWatching, getDerived, lineOfSight,
   mallWalkable, markDirty, nodeOf, roomTiles } from './world';
@@ -380,6 +382,10 @@ function faceNearbyFixture(c: Crew) {
   if (best) c.facing = Math.atan2(best.y - c.y, best.x - c.x);
 }
 
+export function lockdownSensors(suspicion: number) {
+  return suspicionLevel(suspicion) >= 4 ? 'Concourse and Center Court sensors stay live' : '';
+}
+
 function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: number } {
   const take = (pool: string, want: number) => {
     const got = Math.min(s.pools[pool] ?? 0, want);
@@ -591,7 +597,9 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
       transmit(s, 'security', 'Control, I just lost every camera. Anybody in Electrical?');
       s.flags.blackoutUntil = s.time + skill.blackout;
       markDirty(s);
-      moment(s, 'blackout', `${c.name} threw the breaker`, 'Cameras and sensors are off for ' + skill.blackout + ' minutes.');
+      const warning = lockdownSensors(s.suspicion);
+      moment(s, 'blackout', `${c.name} threw the breaker`,
+        `Cameras and Charm sensors off for ${skill.blackout} minutes.` + (warning ? ` ${warning}.` : ''));
       pa(s, 'Attention staff. Power fault in the north wing.');
       log(s, `${c.name} threw the main breaker in Electrical.`, 'good', { x: 38, y: 1, layer: 0 });
       c.bubble = { text: 'LIGHTS OUT', until: s.time + 10, tone: 'happy' };
@@ -1370,9 +1378,16 @@ function sendOffPremises(s: GameState, c: Crew, reason: NonNullable<Crew['awayRe
 
 export function guardCatch(s: GameState, c: Crew, guard: Npc) {
   const outcome = nextCatch(s, c);
+  const tile = { x: Math.floor(c.x), y: Math.floor(c.y), layer: 0 as const };
+  const room = LAYOUT.roomAt[idx(tile.x, tile.y)];
+  const place = room >= 0 ? roomLabel(s, room) : 'Mall floor';
   const line = outcome === 'escort' ? "Mall's closed, bud." : outcome === 'probation' ? 'Next time, I call the cops.' : 'Stay right there.';
   guard.bubble = { text: line, until: s.time + 15, tone: 'alert' };
-  if (outcome === 'arrest') return crewCaught(s, c, guard.name);
+  if (outcome === 'arrest') {
+    crewCaught(s, c, guard.name);
+    log(s, `${place} · ${guard.name} caught ${c.name}. The police arrested them.`, 'bad', tile);
+    return;
+  }
   const probation = outcome === 'probation';
   const until = s.time + (probation ? 24 : 12) * 60;
   sendOffPremises(s, c, outcome, until);
@@ -1386,7 +1401,7 @@ export function guardCatch(s: GameState, c: Crew, guard: Npc) {
   raiseSuspicion(s, probation ? 5 : 2, result);
   const message = `${result}. Back ${formatDeadline(until)}.${probation ? ` “${line}”` : ''}`;
   notify(s, message);
-  log(s, message, 'warn');
+  log(s, `${place} · ${message}`, 'warn', tile);
 }
 
 export function crewCaught(s: GameState, c: Crew, byName: string,

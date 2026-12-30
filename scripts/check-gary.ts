@@ -10,6 +10,7 @@ import { addCrew, makeCandidate, updateCrew } from '../src/game/crew';
 import { devEvents, resolveModal } from '../src/game/events';
 import { deskBreak } from '../src/game/downtime';
 import { garyPatrol, onWayToWork } from '../src/game/gary';
+import { jobEstimate } from '../src/game/jobs';
 import { LAYOUT, N, idx } from '../src/game/layout';
 import { detection, ensureStaff, knockCeiling, knockTarget, spawnNpc, updateMallItems, updateNpcs } from '../src/game/npc';
 import { tick } from '../src/game/sim';
@@ -139,10 +140,19 @@ function runIns() {
   assert.equal(closeCall(s), runner);
   assert.equal(runtime(s).noticeQueue.length, 0);
   assert.equal(guardRecord(s, runner), 0, 'being spotted alone does not count');
+  assert.equal(nightWarning(s, runner), '');
+  const sighting = s.log.at(-1)!;
+  assert.match(sighting.text, /Gary chased Jace/);
+  assert.deepEqual(sighting.focus, { x: 10, y: 3, layer: 0 });
+  runner.x = 11.05;
   const noise = new Float32Array(N);
   const initial = s.suspicion;
   updateNpcs(s, 0.5, noise);
   assert.equal(runner.awayReason, 'escort');
+  const escort = s.log.at(-1)!;
+  assert.match(escort.text, /Service Corridor.*Gary walked Jace out/);
+  assert.ok(escort.text.includes(formatDeadline(runner.awayUntil)));
+  assert.deepEqual(escort.focus, { x: 11, y: 3, layer: 0 });
   assert.equal(awayStatus(s, runner).remaining, '12h');
   assert.equal(awayStatus(s, runner).back, `Back ${formatDeadline(runner.awayUntil)}`);
   assert.equal(closeCall(s), undefined);
@@ -156,6 +166,7 @@ function runIns() {
   assert.equal(s.suspicion - initial, 2);
   assert.equal(s.modals.length, 0);
   s = reload(s);
+  assert.deepEqual(s.log.at(-1)?.focus, escort.focus);
   const first = s.crew[0];
   s.time = first.awayUntil;
   updateCrew(s, first, 0.5);
@@ -163,9 +174,14 @@ function runIns() {
   assert.equal(first.nightJob, 'fountain');
   assert.equal(first.dayJob, 'busk');
   assert.equal(nextCatch(s, first), 'probation');
-  assert.equal(nightWarning(s, first), '');
+  assert.equal(nightWarning(s, first), 'Probation if caught');
+  first.heat = 60;
+  assert.equal(nightWarning(s, first), 'Arrest if caught', 'the sighting and probation would put Heat at 100');
+  first.state = 'fleeing';
+  assert.equal(nightWarning(s, first), 'Probation if caught', 'a chase already includes the sighting');
   const friend = addCrew(s, makeCandidate(s, 'emo'));
   assert.equal(guardRecord(s, friend), 0);
+  assert.equal(nightWarning(s, friend), '');
   s.npcs = [];
   s.time += 12 * 60;
   Object.assign(first, { layer: 0, state: 'fleeing', heat: 0 });
@@ -173,6 +189,8 @@ function runIns() {
   const before = s.suspicion;
   updateNpcs(s, 0.5, noise);
   assert.equal(first.awayReason, 'probation', 'the next guard shares Gary’s record');
+  assert.match(s.log.at(-1)!.text, /Service Corridor.*Officer Reyes put Jace on probation/);
+  assert.deepEqual(s.log.at(-1)?.focus, { x: 9, y: 3, layer: 0 });
   assert.equal(guard.bubble?.text, 'Next time, I call the cops.');
   assert.ok(runtime(s).noticeQueue[0].includes(guard.bubble.text), 'the warning reaches the ceiling too');
   assert.equal(first.awayUntil - s.time, 24 * 60);
@@ -189,13 +207,15 @@ function runIns() {
   s.time = bat.awayUntil;
   updateCrew(s, bat, 0.5);
   assert.equal(nextCatch(s, bat), 'arrest');
-  assert.equal(nightWarning(s, bat), 'Probation');
+  assert.equal(nightWarning(s, bat), 'Arrest if caught');
   s.cash = 10000;
   Object.assign(bat, { layer: 0, state: 'fleeing' });
   s.npcs[0].state = 'chase';
   s.npcs[0].chaseId = bat.id;
   updateNpcs(s, 0.5, noise);
   assert.equal(s.stats.caught, 1);
+  assert.match(s.log.at(-1)!.text, /Service Corridor.*Officer Reyes caught Jace.*arrest/i);
+  assert.deepEqual(s.log.at(-1)?.focus, { x: 9, y: 3, layer: 0 });
   assert.equal(s.modals[0].art, 'caught');
   assert.equal(awayStatus(s, bat).label, 'In custody');
   assert.equal(awayStatus(s, bat).remaining, '');
@@ -208,7 +228,7 @@ function runIns() {
   updateCrew(bailed, released, 0.5);
   assert.equal(released.awayReason, undefined);
   assert.equal(released.nightJob, 'rest');
-  assert.equal(nightWarning(bailed, released), 'Probation');
+  assert.equal(nightWarning(bailed, released), 'Arrest if caught');
   resolveModal(s, s.modals[0].id, s.modals[0].choices[1].action);
   s.time = bat.awayUntil - 61;
   assert.equal(awayStatus(s, bat).label, 'In county');
@@ -216,16 +236,51 @@ function runIns() {
   s.time = bat.awayUntil;
   updateCrew(s, bat, 0.5);
   assert.equal(guardRecord(s, bat), 2, 'county release starts probation');
+  assert.equal(nightWarning(s, bat), 'Arrest if caught');
   s.time += 7 * 1440;
   assert.equal(guardRecord(s, bat), 1);
   assert.equal(probationUntil(s, bat), undefined);
-  assert.equal(nightWarning(s, bat), '');
+  assert.equal(nightWarning(s, bat), 'Probation if caught');
   s.time += 7 * 1440;
   assert.equal(guardRecord(s, bat), 0);
+  assert.equal(nightWarning(s, bat), '');
   bat.heat = 85;
-  assert.equal(nightWarning(s, bat), 'Arrest risk');
+  assert.equal(nightWarning(s, bat), 'Arrest if caught');
   bat.heat = 100;
   assert.equal(nextCatch(s, bat), 'arrest');
+}
+
+function lockdownBlackout() {
+  for (const [before, handy] of [[73, 1], [74, 5], [80, 3]]) {
+    const s = game();
+    s.totalEarned = 100000;
+    s.npcs = [];
+    s.suspicion = before;
+    const bat = s.crew[0];
+    bat.handy = handy;
+    const preview = jobEstimate(s, bat, 'breakers');
+    assert.match(preview.limit!, /\+6 Suspicion/);
+    assert.equal(preview.limit!.includes('Triggers Lockdown'), before === 74);
+    assert.equal(execute(s, { type: 'assignJob', crewId: bat.id, shift: 'night', job: 'breakers' }), null);
+    Object.assign(bat, { layer: 0, state: 'working', activeJob: 'breakers', workTimer: 0, x: 38.5, y: 1.5 });
+    updateCrew(s, bat, 0.5);
+    assert.equal(s.suspicion, before + 6);
+    const lockdown = s.suspicion >= 80;
+    const duration = s.flags.blackoutUntil! - s.time;
+    assert.equal(preview.yields, `${duration} min blackout`);
+    const banner = runtime(s).momentQueue.find((m) => m.art === 'blackout')!;
+    assert.ok(banner.detail.includes(`Charm sensors off for ${duration} minutes`));
+    for (const text of [preview.limit!, banner.detail]) {
+      assert.equal(text.includes('Concourse'), lockdown);
+      assert.equal(text.includes('Center Court'), lockdown);
+    }
+    const spots = { concourse: { x: 10, y: 12 }, court: LAYOUT.spots.fountain, charm: LAYOUT.spots.zalez };
+    for (const [place, { x, y }] of Object.entries(spots)) {
+      Object.assign(bat, { x: x + 0.5, y: y + 0.5, state: 'toWork', moving: true, detect: 0 });
+      detection(s, 0.5);
+      assert.equal(bat.detect > 0, lockdown && place !== 'charm', `motion in ${place} at ${s.suspicion} Suspicion`);
+    }
+  }
 }
 
 function sightingAlerts() {
@@ -311,6 +366,7 @@ function patrolDetours() {
 
 export function checkGary() {
   runIns();
+  lockdownBlackout();
   sightingAlerts();
   pursuitKnock();
   patrolDetours();

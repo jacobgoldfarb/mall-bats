@@ -334,7 +334,7 @@ export const JOBS: JobDef[] = [
   { id: 'zalez', name: 'The Charm Job', shift: 'night', spot: 'zalez', level: 9, stat: 'stealth', cycle: 60,
     desc: 'The diamonds are still in the display case. Motion sensors cover the floor.', yields: '$$$$', risk: 'high' },
   { id: 'breakers', name: 'Trip the Breakers', shift: 'night', spot: 'breakers', level: 8, stat: 'handy', cycle: 45,
-    desc: 'Cuts power to cameras, sensors and splices.', yields: 'Blackout', risk: 'high' },
+    desc: 'Cuts power to cameras, Charm sensors and splices.', yields: 'Blackout', risk: 'high' },
   { id: 'score', name: "Tonight's Score", shift: 'night', level: 3, stat: 'stealth', cycle: 35, desc: 'Follow the Hot Tip before 6 AM.',
     yields: 'Hot tip haul', risk: 'high' },
   { id: 'doorbuster', name: 'Hold a Spot in Line', shift: 'day', spot: 'doorbuster', only: [11, 26], level: 1, stat: 'charm', cycle: 20,

@@ -1,5 +1,5 @@
 import { nightOrderDay, scheduledJob, type Shift } from './orders';
-import { panelTravel, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, POOL_UNIT, type PoolUnit, baseCycle,
+import { panelTravel, assignedJob, currentJob, shiftKey, shiftNow, freeSpace, POOL_UNIT, type PoolUnit, baseCycle, lockdownSensors,
   jobUnavailable } from './crew';
 import { JOB, RAID_BONUS, fastRaid, LOT, type JobDef, type JobId } from './defs';
 import { levelOf, projectedSuspicion, suspicionGain } from './ops';
@@ -132,7 +132,14 @@ function limitText(s: GameState, job: JobId): string | null {
   }
   if (job === 'zalez' && (s.flags.blackoutUntil ?? 0) > s.time)
     return `Sensors off · ${Math.ceil((s.flags.blackoutUntil ?? 0) - s.time)} min left`;
-  if (job === 'breakers') return suspicionGain(projectedSuspicion(s, BREAKER_SUSPICION)) + ' Suspicion';
+  if (job === 'breakers') {
+    const gain = projectedSuspicion(s, BREAKER_SUSPICION);
+    const cost = `${suspicionGain(gain)} Suspicion`;
+    const live = lockdownSensors(s.suspicion);
+    const warning = live || lockdownSensors(s.suspicion + gain);
+    if (!warning) return cost;
+    return `${cost} · ${live ? 'Lockdown' : 'Triggers Lockdown'} · ${warning}`;
+  }
   const unit = POOL_UNIT[job];
   if (unit) {
     const remaining = s.pools[job] ?? 0;

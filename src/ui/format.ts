@@ -13,10 +13,20 @@ export function movePrice(cost: number) {
 export const energyReading = (c: Crew) => `Energy ${Math.round(c.energy)}/100`;
 export const heatReading = (c: Crew) => `${Math.floor(c.heat)}/100${coverState(c) === 'wanted' ? ' · Arrest at 100' : ''}`;
 
-export function nightWarning(s: GameState, c: Crew) {
-  if (probationUntil(s, c) !== undefined) return 'Probation';
+const catchWarnings = {
+  escort: null,
+  probation: { label: 'Probation if caught', tone: 'noticed' },
+  arrest: { label: 'Arrest if caught', tone: 'wanted' },
+};
+
+export function catchWarning(s: GameState, c: Crew) {
+  if (c.state === 'away') return null;
   const heat = c.heat + (c.state === 'fleeing' ? 0 : SPOTTED_HEAT);
-  return nextCatch(s, c, heat) === 'arrest' ? 'Arrest risk' : '';
+  return catchWarnings[nextCatch(s, c, heat)];
+}
+
+export function nightWarning(s: GameState, c: Crew) {
+  return catchWarning(s, c)?.label ?? '';
 }
 
 function countdown(minutes: number) {

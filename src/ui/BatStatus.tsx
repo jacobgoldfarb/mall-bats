@@ -3,7 +3,7 @@ import { probationUntil } from '../game/security';
 import type { Crew, GameState } from '../game/state';
 import { formatDeadline } from '../game/time';
 import { crewSprite } from '../render/roster';
-import { awayStatus, energyReading, heatReading, nightWarning } from './format';
+import { awayStatus, catchWarning, energyReading, heatReading } from './format';
 import { Bar, Portrait } from './widgets';
 
 const signs = {
@@ -54,22 +54,25 @@ export function AwayBat({ s, c, compact }: BatProps) {
 }
 
 export function SecurityBadge({ s, c }: BatProps) {
+  if (c.state === 'away') return null;
   const cover = coverState(c);
-  const warning = nightWarning(s, c);
+  const warning = catchWarning(s, c);
   if (!warning && cover === 'clean') return null;
   const until = probationUntil(s, c);
   const detail = until !== undefined
     ? `On probation until ${formatDeadline(until)}`
     : warning
-    ? 'Arrest risk at night'
+    ? `${warning.label} after hours`
     : cover === 'wanted'
     ? `Security has ${c.name}'s photo behind the desk.`
     : `Officer Dana is starting to recognize ${c.name}'s face.`;
   const heatStatus = warning && cover !== 'clean' ? (cover === 'wanted' ? 'Wanted · ' : 'Noticed · ') : '';
   return (
-    <i class={`cover-badge ${warning ? 'wanted' : cover}`} title={`${detail}\n${heatStatus}Heat ${heatReading(c)}`}>
+    <i class={`cover-badge ${warning?.tone ?? cover}`} style={warning ? { display: 'inline-block' } : undefined}
+      title={`${detail}\n${heatStatus}Heat ${heatReading(c)}`}
+    >
       {until !== undefined && <StatusIcon kind="probation" />}
-      {warning || cover}
+      {warning?.label ?? cover}
     </i>
   );
 }
