@@ -1,0 +1,25 @@
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.low-motion) .phone-dock .incoming .icon {
+    animation: phone-buzz .76s steps(2) 2;
+  }
+}
+
+.low-motion :is(.flip-phone, .phone-lid, .phone-links svg, .pocket-open),
+.low-motion .pocket-open::before,
+.low-motion .pocket-open::after,
+.low-motion .phone-base::after {
+  animation: none !important;
+}
+
+.mobile .phone-lid {
+  height: 288px;
+  min-height: 264px;
+  padding-bottom: 56px;
+}
+.mobile .phone-lid .phone-links { bottom: 5px; }
+.mobile .phone-links button {
+  min-height: 44px;
+  justify-content: center;
+  padding: 2px 8px;
+}
+.mobile .phone-keys { grid-template-rows: 44px 44px; }

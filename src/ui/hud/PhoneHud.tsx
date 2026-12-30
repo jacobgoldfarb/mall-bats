@@ -11,7 +11,7 @@ import { SpeedArrows, TopBar } from './TopBar';
 import { BuildPanel } from '../panels/BuildPanel';
 import { CrewPanel } from '../panels/CrewPanel';
 import { LogPanel } from '../panels/LogPanel';
-import { phoneMessages } from '../panels/pager';
+import { incomingBuzz, phoneMessages } from '../panels/pager';
 import { Icon } from '../icons';
 import { money } from '../format';
 import { openJobs } from '../jobs/navigation';
@@ -145,8 +145,10 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
             <button data-guide={target === 'jobs'} onClick={() => openJobs(v.selectedCrew)}>
               <Icon name="work" size={24} />Jobs
             </button>
-            <button aria-pressed={!!app.phoneView} onClick={() => toggleSheet('phone')}>
-              <Icon name="phone" size={24} />Phone{unread.length > 0 && <i>{unread.length}</i>}
+            <button data-lesson="phone" class={!app.phoneView && incomingBuzz() ? 'incoming' : ''} aria-pressed={!!app.phoneView}
+              onClick={() => toggleSheet('phone')}
+            >
+              <Icon key={unread.at(-1)?.id} name="phone" size={24} />Phone{unread.length > 0 && <i>{unread.length}</i>}
             </button>
           </nav>
         </>

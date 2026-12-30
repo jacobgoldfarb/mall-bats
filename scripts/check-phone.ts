@@ -4,15 +4,19 @@ import { kingdomTrial } from '../src/dev/kingdom';
 import { execute, type Command } from '../src/game/commands';
 import { newGame } from '../src/game/create';
 import { BUILD, JOB } from '../src/game/defs';
+import { offerCandidate, visitorsLeave } from '../src/game/events';
+import { phone } from '../src/game/ops';
+import { makeCandidate } from '../src/game/recruit';
 import { scheduledJob } from '../src/game/orders';
 import { haulPreview } from '../src/game/rules/construction';
-import { serializeGame } from '../src/game/serialization';
+import { deserializeGame, serializeGame } from '../src/game/serialization';
 import { tick } from '../src/game/sim';
 import { previewPower } from '../src/game/world';
 import { deckTap, dragTiles, openingDeck } from '../src/render/placement';
 import { jobOffer, shiftJobs } from '../src/ui/jobs/jobOffer';
 import { closeJobs, openJobs, selectJobsShift } from '../src/ui/jobs/navigation';
 import { phoneMessages } from '../src/ui/panels/pager';
+import { PhoneReminders } from '../src/ui/panels/phoneFeedback';
 import { phoneQuote } from '../src/ui/placement/phoneQuote';
 import { toggleSheet } from '../src/ui/sheets';
 
@@ -89,7 +93,73 @@ function movePower() {
   for (const o of offline) assert(quote.warning.includes(BUILD[o.type].name));
 }
 
+function phoneReminders() {
+  const clock = new PhoneReminders();
+  const s = newGame({ name: 'Jace' }, 'normal', 2004);
+  s.modals = [];
+  const first = phone(s, 'A', 'one');
+  const last = phone(s, 'B', 'two');
+  const before = serializeGame(s);
+  const at = (seconds: number, active = true, defer = false) => clock.update(s, seconds * 1000, active, defer);
+  assert.equal(at(0), undefined);
+  assert.equal(at(29), undefined);
+  assert.equal(at(30), last);
+  assert.equal(at(89), undefined);
+  assert.equal(at(90), last);
+  assert.equal(at(500), undefined);
+  assert.equal(serializeGame(s), before, 'reminders leave the inbox, History and simulation alone');
+
+  const loaded = deserializeGame(before)!;
+  assert.equal(clock.update(loaded, 600_000, true, false), undefined, 'a reload starts quietly');
+  assert.equal(clock.update(loaded, 630_000, true, false), last);
+
+  at(700);
+  at(720);
+  at(721, false);
+  at(950, false);
+  assert.equal(at(960), undefined);
+  assert.equal(at(969), undefined);
+  assert.equal(at(970, true, true), undefined);
+  assert.equal(at(1080, true, true), undefined);
+  assert.equal(at(1081), last, 'danger or a gesture defers one buzz');
+  assert.equal(at(1082), undefined, 'no backlog');
+  s.readPages = [last];
+  at(1090, false);
+  at(1200);
+  assert.equal(at(1229), undefined);
+  assert.equal(at(1230), first);
+  assert.equal(at(1290), undefined, 'a partial read never grants extra repeats');
+
+  const next = phone(s, 'C', 'three');
+  at(1300);
+  const newest = phone(s, 'D', 'four');
+  assert.equal(at(1330), undefined, 'an arrival replaces a due reminder');
+  assert.equal(at(1359), undefined);
+  clock.suspend();
+  assert.equal(at(1500), undefined, 'no frames while hidden');
+  assert.equal(at(1501), newest);
+  s.readPages.push(first, next, newest);
+  assert.equal(at(1561), undefined, 'clearing the last page cancels even a due reminder');
+
+  const trial = kingdomTrial();
+  clock.update(trial, 0, true, false);
+  trial.score = null;
+  assert.equal(clock.update(trial, 30_000, true, false), undefined, 'an expired Hot Tip stays quiet');
+  offerCandidate(s, makeCandidate(s), 'Visitor');
+  offerCandidate(s, makeCandidate(s), 'Visitor');
+  for (let i = 0; i < 24; i++) phone(s, 'A', String(i));
+  assert.equal(phoneMessages(s).fresh.length, 24);
+  s.readPages = s.pager!.slice(2).map((p) => p.id);
+  at(1600);
+  assert.equal(at(1630), s.ladder[1].pageId, 'both visitors keep their pages in a full inbox');
+  s.time = s.ladder[1].until;
+  visitorsLeave(s);
+  assert.equal(at(1690), undefined, 'no repeat after the visitors leave');
+  assert.equal(phoneMessages(s).fresh.length, 2);
+}
+
 export function checkPhone() {
+  phoneReminders();
   boardNavigation();
   movePower();
   const s = newGame({ name: 'Jace' }, 'normal', 2004);

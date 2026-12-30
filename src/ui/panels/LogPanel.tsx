@@ -1,6 +1,6 @@
 import { locateVisit } from '../visit';
 import { execute } from '../../game/commands';
-import { useEffect } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { app, focusTile, refresh } from '../../app';
 import { audio } from '../../audio/audio';
 import { garyCanCover } from '../../game/inspect';
@@ -10,11 +10,7 @@ import { campaignDay, dayOf, formatClock, formatDate, formatDeadline } from '../
 import type { GameState, LogEntry } from '../../game/state';
 import { openJobs } from '../jobs/navigation';
 import { DogPhoto } from '../art';
-import { openPhone, closePhone, phoneMessages } from './pager';
-
-function incomingTextId() {
-  return app.phoneBuzz && performance.now() < app.phoneBuzz.until ? app.phoneBuzz.id : undefined;
-}
+import { activeTip, closePhone, incomingBuzz, openPhone, phoneMessages } from './pager';
 
 function Envelope() {
   return (
@@ -32,18 +28,27 @@ interface Mail {
 }
 
 function PhoneLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: LogEntry }) {
-  const visitor = s.ladder.find((v) => v.pageId !== current?.id);
+  const visitor = s.ladder.find((v) => v.pageId !== current?.id && v.until > s.time);
   const hotTip = tip !== current ? tip : undefined;
-  if (!visitor && !hotTip) return null;
+  if (!app.mobile && !visitor && !hotTip) return null;
   return (
     <div class="phone-links">
+      {app.mobile && (
+        <button onClick={() => {
+          closePhone();
+          app.logOpen = true;
+          refresh();
+        }}>
+          History
+        </button>
+      )}
       {visitor && (
-        <button onClick={() => openPhone(visitor.pageId)} title={`${visitor.candidate.name} is at the ladder`}>
+        <button data-lesson="reply" onClick={() => openPhone(visitor.pageId)} title={`${visitor.candidate.name} is at the ladder`}>
           <Envelope /> Ladder
         </button>
       )}
       {hotTip && (
-        <button onClick={() => openPhone(hotTip.id)} title={hotTip.text}>
+        <button data-lesson="tip" onClick={() => openPhone(hotTip.id)}>
           <Envelope /> Hot tip
         </button>
       )}
@@ -52,7 +57,7 @@ function PhoneLinks({ s, tip, current }: Pick<Mail, 's' | 'tip'> & { current?: L
 }
 
 function FlipPhone({ s, pages, fresh, tip }: Mail) {
-  const incoming = incomingTextId() != null;
+  const incoming = !!incomingBuzz();
   const index = pages.findIndex((p) => p.id === app.phoneView?.id);
   const i = index < 0 ? pages.length - 1 : index;
   const page = pages[i];
@@ -60,8 +65,8 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
   const others = fresh.filter((p) => p !== page);
   const next = others[others.length - 1];
   const order = page && s.inspections.find((ins) => ins.pageId === page.id && ins.state === 'scheduled');
-  const visitor = page && s.ladder.find((v) => v.pageId === page.id);
-  useEffect(() => {
+  const visitor = page && s.ladder.find((v) => v.pageId === page.id && v.until > s.time);
+  useLayoutEffect(() => {
     // Pin the displayed page even if another comes in while reading.
     if (!app.phoneView || !page) return;
     app.phoneView.id = page.id;
@@ -103,15 +108,6 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
         <PhoneLinks s={s} tip={tip} current={page} />
       </div>
       <div class="phone-base">
-        {app.mobile && (
-          <button class="btn ghost" onClick={() => {
-            closePhone();
-            app.logOpen = true;
-            refresh();
-          }}>
-            History
-          </button>
-        )}
         <div class="phone-hinge" />
         <div class="phone-keys">
           <button disabled={i <= 0} onClick={() => openPhone(pages[i - 1].id)}>◀ Older</button>
@@ -119,7 +115,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
             <Envelope /> Unread {others.length || ''}
           </button>
           <button disabled={i >= pages.length - 1} onClick={() => openPhone(pages[i + 1].id)}>Newer ▶</button>
-          <button class="phone-locate" disabled={!page?.focus} onClick={() => {
+          <button class="phone-locate" data-lesson="locate" disabled={!page?.focus} onClick={() => {
             if (!page?.focus) return;
             if (order) locateVisit(order);
             else focusTile(page.focus.x, page.focus.y, page.focus.layer);
@@ -128,7 +124,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
             Locate
           </button>
           {page && (page === tip || returns) && (
-            <button class="phone-action" onClick={() => {
+            <button class="phone-action" data-lesson={page === tip ? 'tip' : undefined} onClick={() => {
               closePhone();
               openJobs(app.view.selectedCrew ?? app.crewExpanded, 'night', returns ? 'pallets' : hotTipTarget(s));
             }}>
@@ -144,7 +140,7 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
             </button>
           )}
           {visitor && (
-            <button class="phone-action" onClick={() => {
+            <button class="phone-action" data-lesson="reply" onClick={() => {
               execute(s, { type: 'visit', visitorId: visitor.id });
               closePhone();
             }}>
@@ -163,14 +159,13 @@ function FlipPhone({ s, pages, fresh, tip }: Mail) {
   );
 }
 
-function Pocket({ s, pages, fresh, tip }: Mail) {
-  const recent = pages[pages.length - 1];
-  const id = incomingTextId();
+function Pocket({ s, pages, fresh }: Mail) {
+  const id = incomingBuzz()?.id;
   const incoming = id == null ? undefined : pages.find((p) => p.id === id);
   const [clock, period] = formatClock(s.time).split(' ');
   return (
     <div class={'pocket' + (incoming ? ' incoming' : '')}>
-      <button class="pocket-open" key={recent?.id} title="Open phone (P)" aria-keyshortcuts="P"
+      <button class="pocket-open" data-lesson="phone" key={pages.at(-1)?.id} title="Open phone (P)" aria-keyshortcuts="P"
         aria-label={`Open phone, ${fresh.length} unread${incoming ? ', new text from ' + incoming.from : ''}`} onClick={() => openPhone()}
       >
         <kbd>P</kbd>
@@ -196,7 +191,6 @@ function Pocket({ s, pages, fresh, tip }: Mail) {
             )}
         </span>
       </button>
-      <PhoneLinks s={s} tip={tip} />
     </div>
   );
 }
@@ -227,17 +221,16 @@ function Entry({ s, entry: l }: { s: GameState; entry: LogEntry }) {
 
 export function LogPanel({ s }: { s: GameState }) {
   const { pages, fresh } = phoneMessages(s);
-  const score = s.score;
-  // Older saves predate the link between a score and its message.
-  const tip = score && score.usesLeft > 0
-    ? pages.slice().reverse().find((p) => score.pageId ? p.id === score.pageId : p.from === 'Hot Tip' && p.text.startsWith(score.name))
-    : undefined;
+  const pinned = useRef<LogEntry | undefined>(undefined);
   if (app.phoneView) {
-    // History can still contain a message that rolled off the device.
+    // Keep the page even if it rolls out of both the inbox and History while open.
     const id = app.phoneView.id;
-    const archived = id && !pages.some((p) => p.id === id) && s.log.find((l) => l.id === id && l.kind === 'phone');
-    return <FlipPhone s={s} pages={archived ? [archived, ...pages] : pages} fresh={fresh} tip={tip} />;
+    const current = pages.find((p) => p.id === id);
+    if (pinned.current?.id !== id) pinned.current = current ?? s.log.find((l) => l.id === id && l.kind === 'phone');
+    const inbox = !current && pinned.current ? [pinned.current, ...pages] : pages;
+    return <FlipPhone s={s} pages={inbox} fresh={fresh} tip={activeTip(s, inbox)} />;
   }
+  pinned.current = undefined;
   const last = s.log[s.log.length - 1];
   return (
     <section class={'logpanel pocket-dock' + (app.logOpen ? '' : ' mini')}>
@@ -262,7 +255,7 @@ export function LogPanel({ s }: { s: GameState }) {
         </svg>
         History
       </button>
-      <Pocket s={s} pages={pages} fresh={fresh} tip={tip} />
+      {!app.mobile && <Pocket s={s} pages={pages} fresh={fresh} />}
     </section>
   );
 }

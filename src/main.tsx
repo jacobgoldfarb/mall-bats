@@ -26,11 +26,13 @@ import { pixelZoom } from './render/iso';
 import { Renderer } from './render/renderer';
 import { loadSprites } from './render/sprites';
 import { App, startGame } from './ui/App';
+import { phoneFeedback } from './ui/panels/phoneFeedback';
 import '@fontsource/jersey-10/latin-400.css';
 import '@fontsource/vt323/latin-400.css';
 import './ui/styles.css';
 import './ui/jobs/jobs.css';
 import './ui/mobile.css';
+import './ui/panels/phone.css';
 
 if (location.protocol === 'https:') {
   inject();
@@ -221,11 +223,7 @@ function frame(now: number) {
     renderer.clampCamera();
     renderer.draw(s, app.view, animationClock, isRunning(s), options.effects);
 
-    if (feedback.incomingTextId != null) {
-      app.phoneBuzz = { id: feedback.incomingTextId, until: now + 4700 };
-      feedback.incomingTextId = undefined;
-      refresh();
-    }
+    phoneFeedback(s, now, isRunning(s), !!panning);
     while (sfxQueue.length) audio.play(sfxQueue.shift()!);
     while (noticeQueue.length) toast(noticeQueue.shift()!, 'bad', 4500);
     if (levelUpQueue.length && !s.modals.length) {
