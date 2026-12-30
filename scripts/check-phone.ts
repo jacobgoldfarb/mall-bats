@@ -103,7 +103,10 @@ export function checkPhone() {
   const original = serializeGame(s);
   const [x, y] = deckTap(s, null, null)!;
   const first = { x, y };
+  assert.deepEqual(first, { x: 10, y: 4 });
+  assert.equal(phoneQuote(s, { type: 'buildArea', item: 'deck', tiles: [[x, y]] }).cost, '$6');
   const [endX, endY] = deckTap(s, first, first)!;
+  assert.deepEqual([endX, endY], [12, 3]);
   const tiles = dragTiles(x, y, endX, endY);
   assert.equal(deckTap(s, first, { x: endX, y: endY }), null);
   assert.equal(deckTap(s, { x: x + 1, y }, { x: x + 1, y }), null, 'a custom start releases the suggested corners');
@@ -112,6 +115,7 @@ export function checkPhone() {
   const full = phoneQuote(s, area);
   assert.equal(full.count, 6);
   assert.equal(full.cost, '$36', 'the plywood price excludes the goal reward');
+  assert.deepEqual(deckTap(s, null, null), [10, 4], 'resetting the quote brings back the first corner');
   assert.deepEqual(serializeGame(s), original, 'preview leaves the save alone');
   s.cash = 12;
   const partial = phoneQuote(s, area);
@@ -122,6 +126,8 @@ export function checkPhone() {
   assert.equal(execute(s, area), null);
   assert.equal(s.cash, 0);
   assert.equal(s.deck.filter(Boolean).length, 1 + partial.tiles.length);
+  s.cash = 110;
+  assert.equal(deckTap(s, null, null), null, 'a partial purchase retires the rectangle even after cash recovers');
 
   const team = kingdomTrial();
   assert(shiftJobs(team, 'night').open.includes(JOB.breakers));

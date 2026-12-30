@@ -22,7 +22,7 @@ import { weatherAt } from '../src/game/weather';
 import { ARCHETYPES, levelInfo } from '../src/game/defs';
 import { addCrew, makeCandidate } from '../src/game/recruit';
 import { daylight, moonPhase } from '../src/render/daylight';
-import { openingDeck, suggestDeck, suggestFurnishing, previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
+import { dragTiles, openingDeck, suggestDeck, suggestFurnishing, previewDrag, previewPlacement, visitDrag } from '../src/render/placement';
 import { BPM, gameScene, measure, scoreStep, type Cue } from '../src/audio/score';
 import { Rotation } from '../src/audio/tapes';
 import { soundField } from '../src/audio/world';
@@ -34,13 +34,13 @@ import { orderDay, scheduledJob, setAssignment, upcomingShift } from '../src/gam
 import { ACCESS_CREW, ACCESS_SHOPPER, ACCESS_STAFF, setDeckTile, revalidateRoutes, findPath, mallWalkable, markDirty, previewPower,
   getDerived, roomTiles } from '../src/game/world';
 import { shiftHours, shiftStatus, jobEstimate } from '../src/game/jobs';
-import { moveAgent, assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, updateCrew, callOff, coverState, jobBlocked, jobTarget,
-  planJob } from '../src/game/crew';
+import { moveAgent, assignedJob, crewCaught, crewLeaves, freeSpace, saleTerms, updateCrew, callOff, coverState, guardCatch, jobBlocked,
+  jobTarget, planJob } from '../src/game/crew';
 import { TENANT_RENT, dailyTenantRent, isOwner, keepPlaying, leaseTenant, resolveAuction, tenants } from '../src/game/ending';
 import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, dailyCandidates, planDay, resolveModal, rollNightScore,
   runScript, salvaging } from '../src/game/events';
 import { moodReport, moodStatBonus, serveMeal } from '../src/game/needs';
-import { openingPrompt } from '../src/ui/opening';
+import { guideShift, openingPrompt } from '../src/ui/opening';
 import { guideStep, GUIDE_LEN, objectiveProgress } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
@@ -1518,7 +1518,7 @@ function guide() {
   const ui = { buildOpen: false, buildCategory: 'structure', paused: true,
     view: { layer: 1, build: null, moving: null, objectiveOpen: true } } as const;
   const target = (state: GameState) => openingPrompt(state, ui)?.target;
-  check('the first prompt points to Build before any camera input', GUIDE_LEN === 7 && guideStep(s)?.number === 1 && target(s) === 'build');
+  check('the first prompt points to Build before any camera input', GUIDE_LEN === 6 && guideStep(s)?.number === 1 && target(s) === 'build');
   check('returning upstairs takes priority over building',
     openingPrompt(s, { ...ui, view: { ...ui.view, layer: 0 } })?.target === 'ceiling');
   check('opening Build points to plywood', openingPrompt(s, { ...ui, buildOpen: true })?.target === 'deck');
@@ -1542,9 +1542,15 @@ function guide() {
   check('laying fresh plywood after losing the starter board counts toward the goal',
     !execute(reopened, { type: 'build', item: 'deck', x: Math.floor(bat.x), y: Math.floor(bat.y) })
       && objectiveProgress(reopened) === '1/6');
-  check('the suggested first drag meets the goal at the quoted price', suggestDeck(plan)
-    && !execute(plan, { type: 'buildArea', item: 'deck', tiles: openingDeck }) && !suggestDeck(plan)
-    && step(plan) === 'bed' && plan.cash === 84);
+  const room = dragTiles(10, 4, 12, 3);
+  const reverse = dragTiles(12, 3, 10, 4);
+  const quote = previewDrag(plan, 'deck', openingDeck);
+  check('both drag directions quote six boards beside the sleeper for $36', board === idx(9, 4)
+    && quote.size === 6 && Math.max(...quote.values()) === 36
+    && [room, reverse].every((area) => area.length === 6 && area.every(([x, y]) => quote.has(idx(x, y)))));
+  check('the suggested first drag meets the goal and leaves the hatch clear', suggestDeck(plan)
+    && !execute(plan, { type: 'buildArea', item: 'deck', tiles: room }) && !suggestDeck(plan)
+    && !plan.deck[idx(9, 3)] && plan.deck.filter(Boolean).length === 7 && step(plan) === 'bed' && plan.cash === 84);
   check('the sleeping bag cue points to Home first', openingPrompt(plan, { ...ui, buildOpen: true })?.target === 'living'
     && openingPrompt(plan, { ...ui, buildOpen: true, buildCategory: 'living' })?.target === 'sleeping_bag');
   const player = plan.crew[0].id;
@@ -1553,29 +1559,46 @@ function guide() {
   check('the guide skips unaffordable furniture and unpowered lamps',
     !suggestFurnishing(poor, 'sleeping_bag') && !suggestFurnishing(plan, 'lamp'));
   const custom = forkGame(plan);
-  execute(custom, { type: 'build', item: 'sleeping_bag', x: 10, y: 2 });
+  execute(custom, { type: 'build', item: 'sleeping_bag', x: 10, y: 3 });
   const outlet = suggestFurnishing(custom, 'splice');
   if (outlet) execute(custom, { type: 'build', item: 'splice', ...outlet });
   const light = suggestFurnishing(custom, 'lamp');
-  check('the splice leaves a bedside tile for a player who picked a different corner', light?.x === 11 && light.y === 2);
+  check('the splice leaves a bedside tile for a player who picked a different corner', light?.x === 11 && light.y === 3);
   const bag = suggestFurnishing(plan, 'sleeping_bag');
   check('the suggested bag fits on the first deck', !!bag && !execute(plan, { type: 'build', item: 'sleeping_bag', ...bag }));
   execute(plan, { type: 'assignJob', crewId: player, shift: 'night', job: 'fountain' });
-  execute(plan, { type: 'assignJob', crewId: player, shift: 'day', job: 'busk' });
   const resumed = deserializeGame(serializeGame(plan))!;
-  check('the guided setup fits before the clock starts and survives a save', resumed.time === s.time && target(resumed) === 'play');
+  check('the Night assignment survives a save with Day at Rest', resumed.time === s.time && target(resumed) === 'play'
+    && scheduledJob(resumed, resumed.crew[0], 'day') === 'rest' && guideStep(resumed)?.number === 4 && resumed.cash === 74);
+  for (let minute = 0; minute < 120 && resumed.crew[0].layer === 1; minute++) tick(resumed, 1);
+  const recalled = forkGame(resumed);
+  const escorted = forkGame(resumed);
+  execute(recalled, { type: 'callHome', crewId: player });
+  guardCatch(escorted, escorted.crew[0], escorted.npcs.find((n) => n.kind === 'guard')!);
+  check('recall and escort before the first haul silence Play and job pointers', resumed.crew[0].layer === 0
+    && escorted.crew[0].awayReason === 'escort' && shiftStatus(recalled, recalled.crew[0], 'night') === 'Off this shift'
+    && [recalled, escorted].every((run) => step(run) === 'pay' && target(run) === null && !guideShift(run, guideStep(run)) && !news(run)));
+  recalled.time += 1440;
+  check('the next night resumes the fishing routine', target(recalled) === 'play');
   for (let minute = 0; minute < 240 && !resumed.flags.firstHaul; minute++) tick(resumed, 1);
   check('fishing pays on the suggested layout and sends the player upstairs', resumed.stats.fountainCash > 0 && step(resumed) === 'splice'
     && openingPrompt(resumed, { ...ui, view: { ...ui.view, layer: 0 } })?.target === 'ceiling');
   const splice = suggestFurnishing(resumed, 'splice');
-  check('the splice suggestion skips the occupied tile', !!splice && !execute(resumed, { type: 'build', item: 'splice', ...splice }));
+  check('the splice suggestion skips the occupied tile', !!splice && !execute(resumed, { type: 'build', item: 'splice', ...splice })
+    && guideStep(resumed)?.number === 6 && !news(resumed) && resumed.cash === 59 + resumed.stats.fountainCash);
   const lamp = suggestFurnishing(resumed, 'lamp');
   check('the suggested lamp receives power', !!lamp && !execute(resumed, { type: 'build', item: 'lamp', ...lamp })
     && resumed.objects.some((o) => o.type === 'lamp' && o.powered));
   check('the suggested bed and lamp share the far edge with a clear path from the hatch',
-    bag?.x === LAYOUT.hatch.x + 3 && bag.y === LAYOUT.hatch.y && lamp?.x === bag.x && lamp.y === bag.y - 1
-      && resumed.objects.every((o) => o.y !== bag.y || o.x === bag.x));
-  check('the suggested deck supports the whole guide through foreclosure', news(resumed) === 1 && !openingPrompt(resumed, ui));
+    bag?.x === 12 && bag.y === 3 && lamp?.x === bag.x && lamp.y === 4 && splice?.x === 10 && splice.y === 4
+      && !getDerived(resumed).objAt.has(idx(11, 3)) && !getDerived(resumed).objAt.has(idx(11, 4)));
+  const lit = deserializeGame(serializeGame(resumed))!;
+  check('the powered lamp brings the news once with no day job, even on reload', news(lit) === 1 && !openingPrompt(lit, ui)
+    && !lit.flags.guideDay && lit.cash === 54 + lit.stats.fountainCash && lit.objective === 4);
+  resolveModal(lit, lit.modals[0].id, lit.modals[0].choices[0].action);
+  tick(lit, 1);
+  check('West 49 gets the bill without another reward or announcement', lit.rooms[LAYOUT.roomIndex.hotspot].power > 0
+    && lit.rooms[LAYOUT.roomIndex.corridor].power === 0 && !news(lit) && lit.cash === resumed.cash && !openingPrompt(lit, ui));
 
   const partial = game();
   execute(partial, { type: 'build', item: 'deck', x: 8, y: 3 });
@@ -1589,10 +1612,11 @@ function guide() {
   execute(s, { type: 'assignJob', crewId: id, shift: 'night', job: 'fountain' });
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'rest' });
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'kiosk' });
-  check('Rest and locked jobs leave the day shift prompt open', step(s) === 'day');
+  check('Rest and locked day jobs leave the guide on first pay', step(s) === 'pay' && !guideShift(s, guideStep(s)));
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'samples' });
   execute(s, { type: 'assignJob', crewId: id, shift: 'day', job: 'rest' });
-  check('a day assignment counts once, even after changing it and reloading', step(deserializeGame(serializeGame(s))!) === 'pay');
+  check('an old day assignment flag does not skip first pay on reload',
+    !!s.flags.guideDay && step(deserializeGame(serializeGame(s))!) === 'pay');
   check('a paused fishing shift points to Play', target(s) === 'play' && !openingPrompt(s, { ...ui, paused: false })?.target);
   const goods = deserializeGame(serializeGame(s))!;
   execute(goods, { type: 'assignJob', crewId: id, shift: 'night', job: 'dumpster' });
@@ -1607,20 +1631,27 @@ function guide() {
   runScript(s, startDay(s) + 4, 9);
   check('Day 4 does not repeat the news', news(s) === 1);
 
-  const early = game();
-  const built = [
-    ...tiles.map(([x, y]) => placeObject(early, 'deck', x, y)),
-    placeObject(early, 'sleeping_bag', 10, 2),
-    placeObject(early, 'splice', 12, 2),
-    placeObject(early, 'lamp', 11, 2),
-  ];
-  check('the guide setup builds', built.every((r) => r === null), built.filter(Boolean).join('; '));
-  early.flags.firstHaul = 1;
-  tick(early, 1);
-  check('building ahead keeps the day job prompt', step(early) === 'day' && !news(early));
-  execute(early, { type: 'assignJob', crewId: early.crew[0].id, shift: 'day', job: 'busk' });
-  tick(early, 1);
-  check('an early lamp still finishes the guide', !step(early) && news(early) === 1);
+  const early = newGame({ name: 'Ada' }, 'hard', 1);
+  early.modals = [];
+  execute(early, { type: 'buildArea', item: 'deck', tiles: reverse });
+  execute(early, { type: 'build', item: 'sleeping_bag', x: 12, y: 3 });
+  execute(early, { type: 'build', item: 'splice', x: 10, y: 4 });
+  execute(early, { type: 'build', item: 'lamp', x: 12, y: 4 });
+  check('building ahead on Hard still waits for night work', early.cash === 4 && step(early) === 'night' && !news(early));
+  execute(early, { type: 'assignJob', crewId: early.crew[0].id, shift: 'night', job: 'fountain' });
+  for (let minute = 0; minute < 240 && !early.flags.auctionKnown; minute++) tick(early, 1);
+  check('first pay settles both remaining rewards for an early lamp', !step(early) && news(early) === 1
+    && early.stats.fountainCash > 0 && early.cash === 24 + early.stats.fountainCash);
+
+  const broke = newGame({ name: 'Ada' }, 'hard', 1);
+  broke.modals = [];
+  broke.cash = 0;
+  check('a broke start points to a night job instead of plywood', target(broke) === 'jobs' && !suggestDeck(broke)
+    && guideShift(broke, guideStep(broke)) === 'night');
+  execute(broke, { type: 'assignJob', crewId: broke.crew[0].id, shift: 'night', job: 'fountain' });
+  check('a broke fisher can start the clock', target(broke) === 'play');
+  for (let minute = 0; minute < 240 && broke.cash < 6; minute++) tick(broke, 1);
+  check('a paid fisher can start laying plywood', target(broke) === 'build' && step(broke) === 'deck' && !news(broke));
 
   const slow = game();
   runScript(slow, startDay(slow) + 4, 9);

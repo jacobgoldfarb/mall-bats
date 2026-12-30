@@ -1,6 +1,6 @@
 import { BUILD } from './defs';
 import { earn, log, sfx } from './ops';
-import { scheduledJob } from './orders';
+import { scheduledJob, type Shift } from './orders';
 import type { GameState } from './state';
 
 export interface Objective {
@@ -58,15 +58,20 @@ export const OBJECTIVES: Objective[] = [
   },
 ];
 
-// Only the original goals pay cash. Keep their saved indices independent of the controls in the guide.
-const dayAssigned = (s: GameState) => !!s.flags.guideDay || s.crew.some((c) => scheduledJob(s, c, 'day') !== 'rest');
+// Both shifts use the same Job Board controls. Only Night belongs to the opening.
+const nightStep: Pick<Objective, 'text' | 'hint' | 'done'> & { id: Shift; art: 'fountain' | 'busk' } = {
+  id: 'night',
+  text: 'Assign a night job',
+  hint: 'Job Board (J) · Night shift',
+  art: 'fountain',
+  done: (s) => !!s.flags.firstHaul || s.crew.some((c) => scheduledJob(s, c, 'night') !== 'rest'),
+};
 
+// Only the original goals pay cash. Keep their saved indices independent of the controls in the guide.
 const GUIDE = [
   { ...OBJECTIVES[0], id: 'deck', item: 'deck', art: 'deck', done: (s: GameState) => s.objective >= 1 },
   { ...OBJECTIVES[1], id: 'bed', item: 'sleeping_bag', art: 'bed', done: (s: GameState) => s.objective >= 2 },
-  { id: 'night', text: 'Assign a night job', hint: 'Job Board (J) · Night shift', art: 'fountain',
-    done: (s: GameState) => !!s.flags.firstHaul || s.crew.some((c) => scheduledJob(s, c, 'night') !== 'rest') },
-  { id: 'day', text: 'Assign a day job', hint: 'Job Board (J) · Day shift', art: 'busk', done: dayAssigned },
+  nightStep,
   { ...OBJECTIVES[2], id: 'pay', art: 'fishing', done: (s: GameState) => s.objective >= 3 || OBJECTIVES[2].done(s) },
   { id: 'splice', item: 'splice', text: 'Install a Power Splice', hint: 'Place the splice on the plywood.', art: 'power',
     done: (s: GameState) => s.objective >= OPENING_GOALS || s.objects.some((o) => o.type === 'splice') },
@@ -82,7 +87,7 @@ export function guideStep(s: GameState) {
 }
 
 export function openingComplete(s: GameState) {
-  return s.objective >= OPENING_GOALS && dayAssigned(s);
+  return s.objective >= OPENING_GOALS;
 }
 
 export function checkObjectives(s: GameState) {

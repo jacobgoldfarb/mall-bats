@@ -55,12 +55,14 @@ export function previewDrag(s: GameState, type: 'deck' | 'carpet' | 'foam', tile
   return prices;
 }
 
-// A two-row drag starting alongside the hatch. Leave the layout to the player once they start elsewhere.
+// Start beside the sleeper and finish on the hatch row.
 const openingWidth = 3;
 export const openingDeck: [number, number][] = Array.from({ length: FIRST_DECK_TILES }, (_, i) => [
   LAYOUT.hatch.x + 1 + i % openingWidth,
-  LAYOUT.hatch.y - Math.floor(i / openingWidth),
+  LAYOUT.hatch.y + 1 - Math.floor(i / openingWidth),
 ]);
+export const openingStart = openingDeck[0];
+export const openingEnd = openingDeck[openingDeck.length - 1];
 
 export function suggestDeck(s: GameState) {
   if (s.flags.auctionKnown || s.objective || s.flags.firstBoard !== undefined) return false;
@@ -71,10 +73,10 @@ export function suggestDeck(s: GameState) {
 type Tile = { x: number; y: number };
 // On a phone each corner is a separate tap. Stop suggesting as soon as the player chooses a different area.
 export function deckTap(s: GameState, start: Tile | null, end: Tile | null) {
-  const [x, y] = openingDeck[0];
+  const [x, y] = openingStart;
   if (start && (start.x !== x || start.y !== y || end?.x !== x || end.y !== y)) return null;
   if (!suggestDeck(s)) return null;
-  return start ? openingDeck[openingDeck.length - 1] : openingDeck[0];
+  return start ? openingEnd : openingStart;
 }
 
 const distance = (a: Tile, b: Tile) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -90,8 +92,7 @@ export function suggestFurnishing(s: GameState, item: 'sleeping_bag' | 'splice' 
   if (!free.length) return null;
   const hatch = LAYOUT.hatch;
   if (item === 'sleeping_bag') {
-    // Keep the landing and the dated first board clear. The back corner is for the lamp.
-    const end = free.find((t) => t.x === hatch.x + openingWidth && t.y === hatch.y);
+    const end = free.find((t) => t.x === openingEnd[0] && t.y === openingEnd[1]);
     return end ?? free.sort((a, b) => distance(b, hatch) - distance(a, hatch))[0];
   }
 

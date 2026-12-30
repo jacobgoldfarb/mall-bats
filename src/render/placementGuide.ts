@@ -4,7 +4,7 @@ import handUrl from '../ui/guide-hand.svg';
 import { diamondPath, type Ctx } from './draw';
 import { isoX, isoY } from './iso';
 import { drawBuildable } from './objects';
-import { deckTap, openingDeck, previewPlacement, suggestDeck, suggestFurnishing } from './placement';
+import { deckTap, openingDeck, openingEnd, openingStart, previewPlacement, suggestDeck, suggestFurnishing } from './placement';
 import type { ViewState } from './renderer';
 
 function mark(ctx: Ctx, x: number, y: number, active: boolean) {
@@ -86,8 +86,8 @@ export class PlacementGuide {
     const hover = v.hover;
     ctx.save();
     if (step.item === 'deck' && suggestDeck(s)) {
-      const [x, y] = openingDeck[0];
-      const [endX, endY] = openingDeck[openingDeck.length - 1];
+      const [x, y] = openingStart;
+      const [endX, endY] = openingEnd;
       const elapsedMs = (now - this.startedMs) % 3000;
       const p = motion ? Math.min(1, Math.max(0, (elapsedMs - 750) / 1350)) : 0;
       const dx = (endX - x) * p, dy = (endY - y) * p;
