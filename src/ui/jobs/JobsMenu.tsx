@@ -3,6 +3,7 @@ import { PhoneJobs } from './PhoneJobs';
 import { jobOffer, shiftJobs } from './jobOffer';
 import { execute, staffing } from '../../game/commands';
 import { jobArt } from '../art';
+import { setHints } from '../lessons';
 import { guideShift } from '../opening';
 import { GUIDE_LEN, guideStep } from '../../game/objectives';
 import { dayHeatLabel } from '../../game/rules/familiarity';
@@ -140,7 +141,7 @@ export function JobsMenu({ s }: { s: GameState }) {
           <div class="job-guide">
             <b>TO-DO · {step.number}/{GUIDE_LEN}</b> {step.text}
             {guided && shift !== guided && <kbd>Tab</kbd>}
-            <button class="btn small ghost" onClick={() => ((app.view.objectiveOpen = false), refresh())}>Hide</button>
+            <button class="btn small ghost" onClick={() => (setHints(s, app, false), refresh())}>Hide</button>
           </div>
         )}
         <CrewTray s={s} crew={crew} selected={selected} shift={shift} />

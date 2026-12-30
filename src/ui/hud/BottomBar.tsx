@@ -74,7 +74,9 @@ export function BottomBar({ s, target }: { s: GameState; target: GuideTarget }) 
             >
               Ceiling{app.view.layer === 0 && <kbd>Tab</kbd>}
             </button>
-            <button class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`} onClick={() => (switchLayer(0), audio.play('climb'), refresh())}>
+            <button data-lesson="mall" class={`btn ${app.view.layer === 0 ? 'on' : 'ghost'}`}
+              onClick={() => (switchLayer(0), audio.play('climb'), refresh())}
+            >
               Mall{app.view.layer === 1 && <kbd>Tab</kbd>}
               {inMall > 0 && (
                 <i class="badge" title={`${inMall} Bat${inMall === 1 ? '' : 's'} down in the mall`}>

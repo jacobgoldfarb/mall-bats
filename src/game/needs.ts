@@ -139,6 +139,7 @@ export function serveMeal(s: GameState) {
     if (purchase) log(s, purchase);
     if (plate) {
       plate.usedUntil = s.time + (plate.upgraded ? 15 : 30);
+      s.flags.lesson_meal = 1;
       remember(s, 'meal', 'Hot meals', inNook(d, plate.id, 'kitchen') ? 6 : 4, 0.5);
     }
   }

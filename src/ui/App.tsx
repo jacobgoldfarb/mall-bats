@@ -10,6 +10,8 @@ import { newGame, openingTime } from '../game/create';
 import { startDay } from '../game/time';
 import { guideStep } from '../game/objectives';
 import { GuideHand } from './GuideHand';
+import { initLessons, setHints, suggestion } from './lessons';
+import { closeCall } from '../game/security';
 import { openingPrompt } from './opening';
 import { analytics } from '../platform/analytics';
 import { saveOnExit, firstEmptySlot, latestSlot, listSlots, loadGame, saveGame, replaceSave, slotContents,
@@ -30,7 +32,7 @@ import { BuildPanel } from './panels/BuildPanel';
 import { CrewPanel } from './panels/CrewPanel';
 import { LogPanel } from './panels/LogPanel';
 import { TopBar } from './hud/TopBar';
-import { ObjectiveCard, MallNotices, NightWatch } from './hud/Notices';
+import { SuggestionCard, ObjectiveCard, MallNotices, NightWatch } from './hud/Notices';
 import { BottomBar } from './hud/BottomBar';
 import { Tooltip } from './hud/Tooltip';
 import { StashCard, SelectedObject } from './hud/SelectedObject';
@@ -44,7 +46,9 @@ export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' 
   app.phoneView = null;
   app.phoneBuzz = null;
   app.slot = slot;
-  app.closeCall = null;
+  initLessons(s, source === 'new');
+  app.view.objectiveOpen = !s.flags.guideHidden;
+  app.closeCall = closeCall(s)?.id ?? null;
   app.slowUntil = 0;
   app.manualSpeedInspectionId = null;
   app.advancing = false;
@@ -53,8 +57,8 @@ export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' 
   app.screen = 'game';
   app.menu = 'none';
   const guiding = !!guideStep(s);
-  app.paused = source === 'new' || (guiding && s.time === openingTime(startDay(s)));
-  app.buildOpen = !guiding && !app.mobile;
+  app.paused = !!s.flags.guidePaused || source === 'new' || (guiding && s.time === openingTime(startDay(s)));
+  app.buildOpen = !guiding && !app.mobile && !s.flags.guidePaused;
   app.speed = 1;
   app.view.selectedCrew = s.crew[0]?.id ?? null;
   app.crewExpanded = guiding ? null : app.view.selectedCrew;
@@ -66,6 +70,11 @@ export function startGame(s: GameState, slot = app.slot, source: 'new' | 'load' 
       app.renderer!.cam.zoom = app.renderer!.width < 360 ? 1.25 : 1.5;
       app.renderer!.centerOn(LAYOUT.hatch.x + 1.5, LAYOUT.hatch.y + .5);
     } else app.renderer!.frameHome(s, 0);
+  }
+  if (app.closeCall !== null && s.flags.guidePaused === -1 && options.autoCamera) {
+    const bat = s.crew.find((c) => c.id === app.closeCall)!;
+    app.view.layer = 0;
+    app.renderer!.centerOn(bat.x, bat.y);
   }
   analytics?.start(s, source);
   refresh();
@@ -112,12 +121,15 @@ export function App() {
 }
 
 function Game({ s }: { s: GameState }) {
-  const prompt = openingPrompt(s, app);
+  const cue = suggestion(s, app);
+  const prompt = cue || app.closeCall !== null || s.flags.guidePaused ? null : openingPrompt(s, app);
   const guideVisible = prompt && app.view.objectiveOpen && !s.over && !s.modals.length;
   const panelOpen = app.mobile
     && (app.sheet || app.phoneView || app.logOpen || app.selectedObj !== null || app.selectedStore !== undefined);
   const guidingMap = guideVisible && app.menu === 'none' && !app.view.hideUI && !panelOpen;
-  const target = guidingMap ? prompt.target : null;
+  const onMap = app.menu === 'none' && !app.view.hideUI;
+  const target = onMap && !panelOpen ? cue?.target ?? (guidingMap ? prompt.target : null) : null;
+  const pointing = cue && (onMap || app.menu === 'jobs' && !!cue.shift || app.menu === 'pause' && cue.control === 'menu');
   return (
     <>
       <div class="hud" hidden={app.view.hideUI && app.menu === 'none' && !s.modals.length && !s.over} style={{ zoom: app.hudSize / 100 }}
@@ -130,7 +142,7 @@ function Game({ s }: { s: GameState }) {
               32× · Stop<kbd>Space</kbd>
             </button>
           )}
-          {app.selectedObj === 'stash' ? <StashCard /> : <ObjectiveCard s={s} prompt={prompt} />}
+          {app.selectedObj === 'stash' ? <StashCard /> : cue ? <SuggestionCard s={s} cue={cue} /> : <ObjectiveCard s={s} prompt={prompt} />}
           <MallNotices s={s} />
           <NightWatch s={s} />
           {!app.mobile && !prompt && app.paused && !s.modals.length && app.menu === 'none' && (
@@ -175,7 +187,7 @@ function Game({ s }: { s: GameState }) {
       {app.menu === 'settings' && <Settings />}
       {app.menu === 'help' && <Help />}
       {app.menu === 'jobs' && <JobsMenu s={s} />}
-      {(guidingMap || guideVisible && app.menu === 'jobs') && <GuideHand />}
+      {(pointing || guidingMap || guideVisible && app.menu === 'jobs') && <GuideHand cue={cue} />}
     </>
   );
 }
@@ -346,7 +358,7 @@ function PauseMenu({ s }: { s: GameState }) {
             Resume
           </button>
           {app.mobile && !app.view.build && !app.view.demolish && !app.view.knock && (
-            <button class="btn big ghost" onClick={() => {
+            <button data-lesson="view" class="btn big ghost" onClick={() => {
               closeSheets();
               app.menu = 'none';
               app.sheet = 'view';
@@ -502,6 +514,14 @@ function Settings() {
           {option('pauseOnBlur', 'Pause when I switch windows')}
           {option('autoCamera', 'Follow solo night trips and inspections')}
           {option('effects', 'Screen effects')}
+          {app.state && (
+            <label class="field">
+              <input type="checkbox" checked={app.view.objectiveOpen} onChange={() => {
+                setHints(app.state!, app, !app.view.objectiveOpen);
+                refresh();
+              }} />Hints and first-time pauses
+            </label>
+          )}
         </div>
         {window.desktop && (
           <button class="btn" onClick={() => window.desktop!.toggleFullscreen()}>

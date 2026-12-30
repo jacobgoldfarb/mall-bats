@@ -45,6 +45,7 @@ export function CrewPanel({ s, target }: { s: GameState; target: GuideTarget }) 
         </small>
         {app.mobile && (
           <button class="btn ghost" onClick={() => {
+            if (s.crew.some((c) => c.state === 'away' && c.awayReason === 'escort')) s.flags.lesson_escort = 1;
             app.sheet = undefined;
             refresh();
           }}>

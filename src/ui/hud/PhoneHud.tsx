@@ -42,7 +42,7 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
           <small>{formatDate(dayOf(s.time)).slice(5, -6)}</small>
           {formatClock(s.time)}
         </button>
-        <button disabled={!!tool} onClick={() => toggleSheet('stats')}>
+        <button data-lesson="stats" disabled={!!tool} onClick={() => toggleSheet('stats')}>
           <small>Cash</small>
           {money(s.cash)}
         </button>
@@ -61,7 +61,8 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
         </button>
         <div class="floor-tabs" role="group" aria-label="Floor">
           {([1, 0] as const).map((layer) => (
-            <button disabled={!!tool} aria-pressed={v.layer === layer} data-guide={target === 'ceiling' && layer === 1} onClick={() => {
+            <button data-lesson={layer === 0 ? 'mall' : undefined} disabled={!!tool} aria-pressed={v.layer === layer}
+              data-guide={target === 'ceiling' && layer === 1} onClick={() => {
               closeSheets();
               if (v.layer !== layer) audio.play('climb');
               switchLayer(layer);
@@ -71,7 +72,7 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
             </button>
           ))}
         </div>
-        <button onClick={() => {
+        <button data-lesson="menu" onClick={() => {
           app.menu = 'pause';
           refresh();
         }}>
@@ -130,7 +131,7 @@ export function PhoneHud({ s, target }: { s: GameState; target: GuideTarget }) {
             <button aria-pressed={app.buildOpen} data-guide={target === 'build'} onClick={() => toggleSheet('build')}>
               <Icon name="structure" size={24} />Build
             </button>
-            <button aria-pressed={active === 'crew'} onClick={() => toggleSheet('crew')}>
+            <button data-lesson="crew" aria-pressed={active === 'crew'} onClick={() => toggleSheet('crew')}>
               {leader ? <Portrait look={leader.look} sprite={crewSprite(leader)} size={24} /> : <Icon name="living" size={24} />}Bats
             </button>
             <button class="run" data-guide={target === 'play'} onClick={pause}>

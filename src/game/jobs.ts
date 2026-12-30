@@ -152,11 +152,12 @@ function limitText(s: GameState, job: JobId): string | null {
   return null;
 }
 
-export function blackoutPlan(s: GameState) {
+export function blackoutPlan(s: GameState, proposed?: Crew) {
   const active = (s.flags.blackoutUntil ?? 0) > s.time;
-  const worker = s.crew.find((c) =>
-    c.state !== 'away' && (shiftNow(s) !== 'night' || c.calledOff !== shiftKey(s)) && scheduledJob(s, c, 'night') === 'breakers'
-  );
+  const worker = proposed
+    ?? s.crew.find((c) =>
+      c.state !== 'away' && (shiftNow(s) !== 'night' || c.calledOff !== shiftKey(s)) && scheduledJob(s, c, 'night') === 'breakers'
+    );
   if (!worker && !active) return null;
   const day = nightOrderDay(s);
   const today = mallHours(day);

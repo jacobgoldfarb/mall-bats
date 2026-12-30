@@ -1,3 +1,4 @@
+import { finishLesson, setHints, type Suggestion } from '../lessons';
 import { execute } from '../../game/commands';
 import { app, followBat, refresh, toggleFollow } from '../../app';
 import { shiftKey } from '../../game/crew';
@@ -11,13 +12,29 @@ import { roomLabel } from '../../game/storefronts';
 import { jobArt, Scene } from '../art';
 import { locateComplaint } from '../panels/Scanner';
 
+export function SuggestionCard({ s, cue }: { s: GameState; cue: Suggestion }) {
+  if (app.phoneView || app.report || cue.id === 'recall' || cue.id === 'inspection' && !cue.tile) return null;
+  return (
+    <button class="objective suggestion" onClick={() => {
+      if (cue.id === 'inspection') delete s.flags.guidePaused;
+      finishLesson(s, cue.id);
+      refresh();
+    }}>
+      <span class="obj-label">
+        Suggestion <span>Skip ×</span>
+      </span>
+      <span class="obj-text">{cue.text}</span>
+    </button>
+  );
+}
+
 export function ObjectiveCard({ s, prompt }: { s: GameState; prompt: ReturnType<typeof openingPrompt> }) {
   if (!prompt) return null;
   const { step: o, hint } = prompt;
   const prog = o.id === 'deck' ? objectiveProgress(s) : '';
   const open = app.view.objectiveOpen;
   return (
-    <div class={`objective ${open ? '' : 'min'}`} onClick={() => ((app.view.objectiveOpen = !open), refresh())} aria-expanded={open}>
+    <div class={`objective ${open ? '' : 'min'}`} onClick={() => (setHints(s, app, !open), refresh())} aria-expanded={open}>
       {open && (o.art === 'busk' || o.art === 'fountain'
         ? <img class="scene objective-art" src={jobArt(o.art)} alt="" />
         : <Scene name={o.art} class="objective-art" />)}
@@ -82,7 +99,16 @@ export function NightWatch({ s }: { s: GameState }) {
         {following ? 'Stop following' : 'Follow'}
       </button>
       {bat.calledOff !== shiftKey(s) && bat.state !== 'toHome' && bat.state !== 'fleeing'
-        && <button class="btn small" onClick={() => (execute(s, { type: 'callHome', crewId: bat.id }), refresh())}>Call home</button>}
+        && (
+          <button data-lesson="recall" class="btn small" onClick={() => {
+            execute(s, { type: 'callHome', crewId: bat.id });
+            app.closeCall = null;
+            delete s.flags.guidePaused;
+            refresh();
+          }}>
+            Call home
+          </button>
+        )}
       {knock && (
         <button class="btn small" onClick={() => {
           followBat(bat);

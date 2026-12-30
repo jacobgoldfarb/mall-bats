@@ -162,6 +162,7 @@ export function toggleOverlay(overlay: Overlay) {
   overlayBeforePowerFocus = null;
   app.view.overlay = app.view.overlay === overlay ? 'none' : overlay;
   if (app.view.overlay === 'power') app.view.layer = 1;
+  if (app.view.overlay === 'noise' && app.state?.level === 5) app.state.flags.lesson_tv = 1;
   refresh();
 }
 

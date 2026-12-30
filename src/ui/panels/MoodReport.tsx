@@ -7,6 +7,7 @@ import { openJobs } from '../jobs/navigation';
 import './houseReport.css';
 
 function browse(category: 'living' | 'food') {
+  if (app.state && category === 'food') app.state.flags.lesson_shortage = 1;
   app.report = undefined;
   selectBuild(null);
   switchLayer(1);

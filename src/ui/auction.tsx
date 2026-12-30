@@ -27,9 +27,10 @@ export function AuctionMeter({ s }: { s: GameState }) {
   const trend = recent ? `${recent.days}d cash ${recent.change}` : 'Dec 31 · Noon';
   return (
     <>
-      <button class="meter auction auction-toggle" aria-expanded={app.auctionOpen} onClick={() => {
+      <button data-lesson="bid" class="meter auction auction-toggle" aria-expanded={app.auctionOpen} onClick={() => {
         app.report = undefined;
         app.auctionOpen = !app.auctionOpen;
+        if (app.auctionOpen && s.level >= 10) s.flags.lesson_bid = 1;
         app.advancing = false;
         refresh();
       }} title="Beat the developer’s bid at noon on Dec 31.">

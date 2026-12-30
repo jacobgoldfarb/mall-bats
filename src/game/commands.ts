@@ -203,6 +203,7 @@ function apply(s: GameState, a: Single): string | null {
       const visitor = s.ladder.find((v) => v.id === a.visitorId);
       if (!visitor) return 'Visitor left';
       showVisitor(s, visitor);
+      s.flags.lesson_visitor = 1;
       return null;
     }
     case 'buyFood':

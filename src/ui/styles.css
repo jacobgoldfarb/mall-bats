@@ -4623,3 +4623,15 @@ button.radio-row:is(:hover,:focus-visible) .over-budget { color: #381f12; backgr
   animation: none !important;
   transition: none !important;
 }
+
+.center-stack .objective.suggestion {
+  display: block;
+  width: min(340px,100%);
+  text-align: left;
+  text-shadow: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--outline), inset 5px 0 var(--teal-2), inset 0 -3px #d6cabc;
+}
+.suggestion .obj-label { color: #305459; }
+.suggestion:hover .obj-label span { text-decoration: underline; }

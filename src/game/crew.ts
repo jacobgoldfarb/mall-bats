@@ -539,6 +539,7 @@ function doCycle(s: GameState, c: Crew, job: JobId): { more: boolean; cash: numb
         }
       }
       c.heat = Math.max(0, c.heat - 3);
+      if (job === 'kiosk' && banked) s.flags.firstKioskSale = 1;
       if (job === 'popup' && !banked) pitchPopup(s, c);
       return { more: s.goods > 0, cash: banked };
     }
@@ -943,6 +944,7 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
   if (c.state === 'away') {
     if (s.time >= c.awayUntil) {
       // Older saves only sent Bats away to county.
+      if (c.awayReason === 'escort') s.flags.lesson_escort = 1;
       const fromCounty = c.awayReason !== 'escort' && c.awayReason !== 'probation';
       delete c.awayReason;
       if (fromCounty) {
@@ -1220,7 +1222,11 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
         }
         const before = { food: s.food, parts: s.parts, goods: s.goods };
         recordFloorShift(c, job, s.time);
+        const workingTip = job === hotTipTarget(s);
         const { more, cash } = doCycle(s, c, job);
+        if (workingTip && (cash || s.parts > before.parts || s.goods > before.goods)) s.flags.firstTip = 1;
+        if (fastRaid(job) && (s.flags.blackoutUntil ?? 0) > s.time
+          && (cash || s.food > before.food || s.parts > before.parts || s.goods > before.goods)) s.flags.blackoutRaid = 1;
         if (c.state !== 'working') return; // A return can trigger an immediate arrest.
         if (c.layer === 0 && JOB[job].shift === 'day') {
           c.firstFloorShift ??= dayOf(s.time);

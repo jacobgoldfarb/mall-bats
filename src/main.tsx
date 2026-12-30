@@ -26,6 +26,7 @@ import { pixelZoom } from './render/iso';
 import { Renderer } from './render/renderer';
 import { loadSprites } from './render/sprites';
 import { App, startGame } from './ui/App';
+import { advanceWithWarnings } from './ui/lessons';
 import { phoneFeedback } from './ui/panels/phoneFeedback';
 import '@fontsource/jersey-10/latin-400.css';
 import '@fontsource/vt323/latin-400.css';
@@ -158,6 +159,10 @@ function frame(now: number) {
     const running = isRunning(s);
     if (!running || app.view.build || app.view.knock || app.view.demolish) app.advancing = false;
     if (running) {
+      delete s.flags.guidePaused;
+      const advance = (minutes: number) => {
+        if (advanceWithWarnings(s, app, minutes, !panning && !document.hidden, options.autoCamera)) refresh();
+      };
       const solo = s.crew.length === 1 ? s.crew[0] : undefined;
       const upstairs = solo?.layer === 1;
       const previousInspection = ceilingInspection(s);
@@ -168,10 +173,11 @@ function frame(now: number) {
         let left = dt * MINUTES_PER_SECOND * 32;
         while (left > 0) {
           const step = Math.min(left, 1);
-          tick(s, step);
+          advance(step);
           left -= step;
           watchNight(s, now);
-          if (s.over || s.modals.length || ceilingInspection(s) || s.inspections.some((i) => i.kind === 'sweep') || noticeQueue.length
+          if (app.paused || s.over || s.modals.length || ceilingInspection(s) || s.inspections.some((i) => i.kind === 'sweep')
+            || noticeQueue.length
             || app.closeCall !== null
             || (s.score && s.score !== tip) || s.ladder.length > visitors
             || Math.floor(s.cash) <= auctionBid(s) || s.crew.some((c) => c.state === 'fleeing')
@@ -185,7 +191,7 @@ function frame(now: number) {
         }
       } else {
         const before = s.time;
-        tick(s, dt * MINUTES_PER_SECOND * currentSpeed(s, now));
+        advance(dt * MINUTES_PER_SECOND * currentSpeed(s, now));
         if (app.view.layer === 0 && phaseAt(s.time) === 'open' && !((s.flags.blackoutUntil ?? 0) > s.time)) {
           for (const n of s.npcs) {
             const sound = courtSound(n, s.time - before);

@@ -87,6 +87,7 @@ function meals() {
   assert.equal(s.lastMeal?.eaten, 1);
   assert.equal(s.lastMeal?.loss, 15);
   assert.equal(s.memories?.meal, undefined);
+  assert(!s.flags.lesson_meal);
   assert.match(s.log.at(-1)!.text, /1 portion for \$3/);
   const hungry = s.mood;
   hourlyMood(s);
@@ -104,10 +105,12 @@ function meals() {
   cold.flags.blackoutUntil = cold.time + 10;
   serveMeal(cold);
   assert.equal(cold.memories?.meal, undefined);
+  assert(!cold.flags.lesson_meal);
   serveMeal(s);
   assert.equal(s.missedMeals, 0);
   assert.equal(s.lastMeal?.loss, 0);
   assert.equal(plate.usedUntil, s.time + 30);
+  assert.equal(s.flags.lesson_meal, 1);
   assert(moodReport(s).lines.some((l) => l.label === 'Hot meals' && l.link === 'food'));
   updateHomeTalk(s);
   assert.equal(s.homeTalk?.line?.topic, 'fed');

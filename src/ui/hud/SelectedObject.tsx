@@ -68,7 +68,7 @@ function StoreComplaint({ s, ri }: { s: GameState; ri: number }) {
           <b>Complaints {Math.floor(room.complaint)}/100 · {suspicionGain(room.complaintRate ?? 0)}/hr</b>
           {room.complaint >= 75 && <div class="bad">{s.suspicion >= 80 ? 'Police sweep' : 'Dale visits'} at 100</div>}
           {room.complaint >= 15 && (
-            <button class="btn small" onClick={() => locateComplaint(s, ri)}>
+            <button data-lesson="source" class="btn small" onClick={() => locateComplaint(s, ri)}>
               {room.culprit ?? room.complaintCause ?? 'Look upstairs'} ↗
             </button>
           )}
@@ -231,7 +231,11 @@ export function SelectedObject({ s }: { s: GameState }) {
           </button>
         )}
         {!def.floor && (
-          <button class="btn small ghost" disabled={!!o.haul} onClick={() => (startMove(o), refresh())}>
+          <button data-lesson="move" class="btn small ghost" disabled={!!o.haul} onClick={() => {
+            if (s.flags.guidePaused && s.flags.guidePaused > 0) delete s.flags.guidePaused;
+            startMove(o);
+            refresh();
+          }}>
             {o.haul ? 'Moving' : (
               <>
                 Move<kbd>M</kbd>

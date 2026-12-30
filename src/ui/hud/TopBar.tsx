@@ -75,7 +75,9 @@ export function TopBar({ s, target }: { s: GameState; target: GuideTarget }) {
             <small>{s.todayIncome > 0 ? `+${money(s.todayIncome)} TODAY` : 'CASH'}</small>
           </div>
         </div>
-        <button class="stock-toggle report-trigger" aria-expanded={app.report === 'stock'} onClick={() => toggleReport('stock')}>
+        <button data-lesson="stock" class="stock-toggle report-trigger" aria-expanded={app.report === 'stock'}
+          onClick={() => toggleReport('stock')}
+        >
           <FoodStat s={s} cap={d.foodCap} />
           <Resource scope={s} icon="parts" label="Parts" value={s.parts} cap={d.partsCap} />
           {(s.flags.auctionKnown || s.goods > 0) && <Resource scope={s} icon="goods" label="Goods" value={s.goods} cap={d.goodsCap} />}
@@ -174,8 +176,8 @@ function HouseReport({ s }: { s: GameState }) {
 function MoodStat({ s }: { s: GameState }) {
   const low = s.mood < LOW_MOOD || s.missedMeals > 0;
   return (
-    <button aria-expanded={app.report === 'mood'} class={`stat report-trigger ${low ? 'empty' : ''}`} onClick={() => toggleReport('mood')}
-      title="What’s affecting the crew?"
+    <button data-lesson="mood" aria-expanded={app.report === 'mood'} class={`stat report-trigger ${low ? 'empty' : ''}`}
+      onClick={() => toggleReport('mood')} title="What’s affecting the crew?"
     >
       <Icon name="leisure" />
       <div>

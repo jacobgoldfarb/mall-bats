@@ -1,3 +1,4 @@
+import { BUILD } from '../game/defs';
 import { W } from '../game/layout';
 import { app, focusTile, refresh } from '../app';
 import { forecastInspection, SEARCH_MINUTES } from '../game/inspect';
@@ -39,12 +40,18 @@ function when(s: GameState, visit: Inspection) {
 export function VisitNotice({ s, visit, visits }: { s: GameState; visit: Inspection; visits: Inspection[] }) {
   const f = forecastInspection(s, visit);
   const next = visits[(visits.indexOf(visit) + 1) % visits.length];
-  const risk = f.value ? money(f.value) + ' at risk' + (f.splits ? ' · Deck may split' : '') : null;
+  const risk = f.value
+    ? money(f.value) + ' at risk' + (f.splits ? ' · Deck may split' : '')
+    : f.exposed.length
+    ? BUILD[f.exposed[0].type].name + ' in sight'
+    : null;
   const decoy = diversionName(f);
   return (
     <div class={`visit-strip ${visit.state === 'climbing' ? 'live' : ''} ${visit.kind}`} role="status">
-      <button title="Show the search area upstairs" onClick={() => locateVisit(visit)} style={{ color: visitColor[visit.kind] }}>
-        {visit.kind === 'complaint' ? 'Dale (Maintenance)' : visitor(visit)} · {roomLabel(s, visit.room)} ↗
+      <button data-lesson="visit" title="Show the search area upstairs" onClick={() => locateVisit(visit)}
+        style={{ color: visitColor[visit.kind] }}
+      >
+        {visit.kind === 'complaint' ? 'Dale’s inspection' : visitor(visit)} · {roomLabel(s, visit.room)} ↗
       </button>
       <span>{when(s, visit)}</span>
       {decoy && <span>{decoy}</span>}

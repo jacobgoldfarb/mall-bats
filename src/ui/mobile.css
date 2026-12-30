@@ -70,6 +70,8 @@
   max-height:min(69dvh,calc(100% - var(--dock) - var(--bar) - 12px));z-index:5;
 }
 .mobile .phone-sheet,.mobile .hud .selobj {overflow:auto}
+.mobile .hud:has(.visit-strip) .selobj.equipment .flavor {display:none}
+.mobile .hud:has(.visit-strip) .selobj.equipment {max-height:calc(100% - var(--dock) - var(--bar) - 94px)}
 .mobile .panel-head {min-height:47px;padding:2px 6px;font-size:24px}
 .mobile .crewpanel .panel-head {font-size:21px;gap:2px}
 .mobile .crewpanel .crew {min-height:62px}

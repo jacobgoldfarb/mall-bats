@@ -19,6 +19,7 @@ function closeReport() {
 
 export function locateComplaint(s: GameState, ri: number) {
   const room = s.rooms[ri];
+  if (room.smellComplaint || room.complaintCause === 'noises') s.flags.lesson_complaint = 1;
   const r = LAYOUT.rooms[ri];
   selectBuild(null);
   const culprit = room.hotW ? getDerived(s).objAt.get(idx(room.hotX, room.hotY)) : null;

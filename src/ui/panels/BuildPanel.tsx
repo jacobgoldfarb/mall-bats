@@ -1,5 +1,6 @@
 import { execute } from '../../game/commands';
 import type { GuideTarget } from '../opening';
+import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { app, buildLayer, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
@@ -285,6 +286,21 @@ function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId, nook: 
   );
 }
 
+function LeaseButton({ s, cost, room, children }: { s: GameState; cost: number; room?: number; children: ComponentChildren }) {
+  const missing = !canAfford(s, cost);
+  return (
+    <button class={`btn ${missing ? 'underfunded' : ''}`} disabled={missing} data-lesson={room === undefined ? 'kiosk' : 'popup'}
+      onClick={() => {
+        const err = execute(s, room === undefined ? { type: 'leaseKiosk' } : { type: 'openPopup', room });
+        if (err) toast(err, 'bad');
+        refresh();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 function PopupLease({ s, i }: { s: GameState; i: number }) {
   const { cost, rent, salesBonus } = storefront(i);
   const walkIns = popupWalkIns(s, i);
@@ -297,19 +313,13 @@ function PopupLease({ s, i }: { s: GameState; i: number }) {
       </>
     );
   return (
-    <PurchaseButton stock={s} cost={cost}
-      onClick={() => {
-        const err = execute(s, { type: 'openPopup', room: i });
-        if (err) toast(err, 'bad');
-        refresh();
-      }}
-    >
+    <LeaseButton s={s} cost={cost} room={i}>
       <span>
         {LAYOUT.rooms[i].name}
         <b>Open {money(cost)}</b>
       </span>
       <small>${rent}/day · ~${walkIns} walk-ins{salesBonus > 0 && ` · +${salesBonus}% sales`}</small>
-    </PurchaseButton>
+    </LeaseButton>
   );
 }
 
@@ -330,15 +340,9 @@ function BusinessCards({ s }: { s: GameState }) {
             </span>
           )
           : (
-            <PurchaseButton stock={s} cost={KIOSK_COST}
-              onClick={() => {
-                const err = execute(s, { type: 'leaseKiosk' });
-                if (err) toast(err, 'bad');
-                refresh();
-              }}
-            >
+            <LeaseButton s={s} cost={KIOSK_COST}>
               Lease for ${KIOSK_COST}
-            </PurchaseButton>
+            </LeaseButton>
           )}
       </div>
       <div class={s.business.popupRoom >= 0 ? 'biz formed' : 'biz unowned'}>
