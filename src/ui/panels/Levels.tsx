@@ -40,7 +40,7 @@ export function LevelMeter({ s, level, open, onToggle }: { s: GameState; level: 
 
 function LevelRow({ title, rank, current }: { title: string; rank: number; current: number }) {
   const status = rank < current ? 'done' : rank === current ? 'current' : rank === current + 1 ? 'next' : 'locked';
-  const [open, setOpen] = useState(status === 'current' || status === 'next');
+  const [open, setOpen] = useState(false);
   const heading = <b>LV {rank} · {title}</b>;
   if (status === 'locked') {
     return (

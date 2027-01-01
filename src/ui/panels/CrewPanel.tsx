@@ -8,7 +8,7 @@ import { BANDIT_SKILLS, visibleBandit } from '../../game/bandit';
 import { crewThought, assignedJob, bedCapacity, coverState, outInTheMall, shiftKey, shiftNow } from '../../game/crew';
 import { shiftStatus } from '../../game/jobs';
 import { scheduledJob } from '../../game/orders';
-import { BUILD, MAX_BATS, buildName, inBuildCatalogue, COSTUMES, JOB, TRAITS } from '../../game/defs';
+import { BUILD, MAX_BATS, buildName, inBuildCatalogue, upgradeBase, COSTUMES, JOB, TRAITS } from '../../game/defs';
 import { garyCanCover } from '../../game/inspect';
 import { levelOf } from '../../game/ops';
 import type { Crew, GameState, Pet } from '../../game/state';
@@ -223,7 +223,7 @@ function CrewDetails({ s, c }: { s: GameState; c: Crew }) {
         </div>
       )}
       {s.crew.length < 5 && <div class="bio">"{c.bio}"</div>}
-      {c.wish && (c.wishDone || (inBuildCatalogue(s, BUILD[c.wish]) && level >= BUILD[c.wish].level - 1)) && (
+      {c.wish && (c.wishDone || (inBuildCatalogue(s, upgradeBase(c.wish) ?? BUILD[c.wish]) && level >= BUILD[c.wish].level - 1)) && (
         <div class={`wish-line ${c.wishDone ? 'good' : 'muted'}`}>
           {c.wishDone ? `Got a ${BUILD[c.wish].name}` : `Wants a ${buildName(BUILD[c.wish], level)}.`}
         </div>

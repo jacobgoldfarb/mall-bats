@@ -9,17 +9,18 @@ import { isoX, isoY } from './iso';
 
 function scratchedDate(ctx: Ctx, tile: number, day: number) {
   const x = tile % W + 0.5;
-  const y = Math.floor(tile / W) + 0.5;
+  // Leave the middle of the board for the sleeping Bat.
+  const y = Math.floor(tile / W) + 0.16;
   const d = dateOf(day);
   const date = `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`;
   ctx.save();
   ctx.transform(1, 0.5, -0.7, 0.5, isoX(x, y), isoY(x, y, 1));
-  ctx.font = `600 7px ${BODY_FONT}`;
+  ctx.font = `700 8px ${BODY_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#e6c48c';
   ctx.fillText(date, 0, 1, 26);
-  ctx.fillStyle = '#5b3924';
+  ctx.fillStyle = '#472512';
   ctx.fillText(date, 0, 0, 26);
   ctx.restore();
 }

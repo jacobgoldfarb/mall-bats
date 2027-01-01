@@ -6,9 +6,9 @@ The first room should make a difference by breakfast. A player who improves it a
 
 The free board at (9, 4) stays under the sleeping Bat. The six suggested boards start at (10, 4) and end at (12, 3), beside that board and clear of the hatch. They cost $36 before the reward. The player can build elsewhere.
 
-**TO-DO** ends after six steps. Lay plywood, set up a bed, choose a night job, earn night pay, install a splice and power a Desk Lamp. The original four rewards and Day 4 fallback remain. After breakfast the day shift is optional. Rest is a valid choice.
+**TO-DO** shows one task at a time. The plywood counter tracks boards laid. The opening has six steps. Lay plywood, set up a bed, choose a night job, earn night pay, install a splice and power a Desk Lamp. The original four rewards and Day 4 fallback remain. After breakfast the day shift is optional. Rest is a valid choice.
 
-**Suggestion** uses the existing card and pointing hand. Skip dismisses that suggestion. Settings can hide hints and disable the two first-time pauses. The game remembers completed and skipped suggestions per save. Established saves skip past unlocks. Returning to a saved warning keeps the game paused.
+Later suggestions keep the **TO-DO** heading and pointing hand. Skip dismisses that suggestion. Settings can hide hints and disable the two first-time pauses. The game remembers completed and skipped suggestions per save. Established saves skip past unlocks. Returning to a saved warning keeps the game paused.
 
 | First encounter | What the player can do |
 | --- | --- |

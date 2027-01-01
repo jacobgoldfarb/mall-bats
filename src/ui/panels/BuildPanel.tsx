@@ -5,17 +5,18 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import { app, buildLayer, refresh, selectBuild, toast, toggleDemolish } from '../../app';
 import { audio } from '../../audio/audio';
 import { freeSpace } from '../../game/crew';
-import { BUILD, BUILDS, buildName, inBuildCatalogue, KIOSK_LEVEL, fitsSet, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS, type BuildCategory,
-  type BuildId, type NookDef, type NookId } from '../../game/defs';
+import { BUILD, BUILDS, UPGRADES, buildName, inBuildCatalogue, KIOSK_LEVEL, fitsSet, NOOKS, NOOK_RADIUS, POPUP_LEVEL, TENANTS,
+  type BuildCategory, type BuildId, type NookDef, type NookId } from '../../game/defs';
 import { isOwner } from '../../game/ending';
 import { LAYOUT } from '../../game/layout';
 import { FOOD_PRICE, mealNeed } from '../../game/needs';
 import { canAfford, levelOf } from '../../game/ops';
 import { buildCost, KIOSK_COST, popupWalkIns } from '../../game/sim';
 import { popupName, storefront, tenantTerms } from '../../game/storefronts';
-import type { GameState } from '../../game/state';
+import type { GameState, Placed } from '../../game/state';
 import { getDerived } from '../../game/world';
 import { Icon } from '../icons';
+import { furniturePlan, inspectFurniture } from '../furniture';
 import { money } from '../format';
 import { BuildIcon, LockedLevel, PurchaseButton } from '../widgets';
 
@@ -100,6 +101,7 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
             {app.buildCategory === 'food' && <FoodCourtRun s={s} />}
             {items.map((b) => {
               const locked = level < b.level;
+              const upgrade = UPGRADES[b.id]?.target;
               const on = app.view.build === b.id;
               const moving = on && app.view.moving !== null;
               const owned = b.unique && s.objects.some((o) => o.type === b.id);
@@ -141,10 +143,12 @@ export function BuildPanel({ s, target }: { s: GameState; target: GuideTarget })
                     <div class="item-desc">
                       {locked ? <LockedLevel level={b.level} /> : (
                         <>
-                          {b.comfort && <b>Comfort {b.comfort} · </b>}
-                          {b.power && `${b.power}W · `}
+                          {b.comfort && <b>Comfort {b.comfort}{(b.power || b.desc) && ' · '}</b>}
+                          {b.power && `${b.power}W`}
+                          {b.power && b.desc && ' · '}
                           {b.desc}
                           {b.deterUses && ` ${b.deterUses} uses.`}
+                          {upgrade && <div class="upgrade-path">→ {upgrade.name} · Lv {upgrade.level}</div>}
                         </>
                       )}
                     </div>
@@ -214,9 +218,51 @@ function FoodCourtRun({ s }: { s: GameState }) {
   );
 }
 
+function SetPiece({ s, id, built, inspect }: { s: GameState; id: BuildId; built?: Placed; inspect: (id: BuildId) => void }) {
+  const level = levelOf(s);
+  const b = BUILD[built?.type ?? id];
+  const { item, existing } = furniturePlan(s, id);
+  const placed = built ?? existing;
+  const locked = !built && level < b.level;
+  let action: ComponentChildren;
+  if (built) action = built.powered ? 'Built' : 'Needs power';
+  else if (locked) action = 'Level ' + b.level;
+  else if (existing) action = 'Upgrade ' + item.name;
+  else if (item !== b) action = item.name + ' first';
+  else action = (
+      <>
+        {money(b.cost)}
+        {b.parts && (
+          <>
+            {' '}
+            +{b.parts}
+            <Icon name="parts" size={15} />
+          </>
+        )}
+      </>
+    );
+
+  const open = () => placed ? inspectFurniture(placed) : inspect(item.id);
+  if (!app.mobile) {
+    return (
+      <button class={built?.powered ? 'good' : ''} disabled={locked} onClick={open} title={typeof action === 'string' ? action : undefined}>
+        {buildName(b, level)}
+      </button>
+    );
+  }
+  return (
+    <button disabled={locked} onClick={open}>
+      <BuildIcon type={b.id} placed={built} size={28} />
+      {buildName(b, level)}
+      <span>{action}</span>
+    </button>
+  );
+}
+
 function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId, nook: NookDef) => void }) {
   const d = getDerived(s);
   const level = levelOf(s);
+  const Pieces = app.mobile ? 'div' : 'p';
   return (
     <div class="items business">
       <p class="muted small">Within {NOOK_RADIUS} tiles</p>
@@ -232,10 +278,6 @@ function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId, nook: 
         }
         const formed = d.nooks.filter((x) => x.def.id === n.id);
         const count = formed.length;
-        const pieces = n.items.map((id, i) => {
-          const built = formed[0]?.members[i] ?? s.objects.find((o) => o.powered && fitsSet(id, o.type));
-          return { b: BUILD[built?.type ?? id], built };
-        });
         return (
           <div key={n.id} data-nook={n.id} class={`biz nook ${count ? 'formed' : ''}`}>
             <BuildArt id={n.id} />
@@ -243,41 +285,13 @@ function SetsPanel({ s, inspect }: { s: GameState; inspect: (id: BuildId, nook: 
               {n.name}
               {count > 1 && <span class="ok-line">×{count}</span>}
             </h4>
-            {app.mobile
-              ? (
-                <div class="nook-choices">
-                  {pieces.map(({ b, built }) => (
-                    <button key={b.id} disabled={level < b.level} onClick={() => inspect(b.id, n)}>
-                      <BuildIcon type={b.id} placed={built} size={28} />
-                      {buildName(b, level)}
-                      <span>
-                        {built ? 'Built' : level < b.level ? 'Level ' + b.level : (
-                          <>
-                            {money(b.cost)}
-                            {b.parts && (
-                              <>
-                                {' '}
-                                +{b.parts}
-                                <Icon name="parts" size={15} />
-                              </>
-                            )}
-                          </>
-                        )}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )
-              : (
-                <p>
-                  {pieces.map(({ b, built }, i) => (
-                    <span class={'nook-piece ' + (built ? 'good' : '')} key={b.id}>
-                      {i > 0 && ' + '}
-                      {buildName(b, level)}
-                    </span>
-                  ))}
-                </p>
-              )}
+            <Pieces class={app.mobile ? 'nook-choices' : 'nook-pieces'}>
+              {n.items.map((id, i) => {
+                const matches = s.objects.filter((o) => fitsSet(id, o.type));
+                const built = formed[0]?.members[i] ?? matches.find((o) => o.powered) ?? matches[0];
+                return <SetPiece key={id} s={s} id={id} built={built} inspect={(base) => inspect(base, n)} />;
+              })}
+            </Pieces>
             <div class="nook-bonus">{n.bonus}</div>
           </div>
         );

@@ -432,7 +432,7 @@ function buildableEffects(ctx: Ctx, type: BuildId, x: number, y: number, t: numb
       if (!rear && inUse) glow('#7aaaff', 14, 18);
       return;
     case 'lamp':
-      if (!rear) glow('#ffe0a0', 15, 7, -5);
+      if (!rear) glow('#ffe0a0', 15, 9, -5);
       return;
     case 'lava_lamp':
       return glow('#ff4fd0', 13, 12);
@@ -570,7 +570,7 @@ function drawFurniture(ctx: Ctx, type: BuildId, x: number, y: number, t: number,
       ellipse(ctx, cx(x, y), cy(x, y), 6, 3, '#df9428');
       rectBox(ctx, x, y, 0.05, 0.05, 17, '#a8adb9');
       rectBox(ctx, x, y + (rear ? -0.13 : 0.13), 0.18, 0.16, 6, '#ffbc31', 15);
-      if (!rear) glow('#ffe0a0', 15, 7, -5);
+      if (!rear) glow('#ffe0a0', 15, 9, -5);
       return;
     case 'hot_plate':
       rectBox(ctx, x, y, 0.44, 0.44, 5, '#dfcda9');

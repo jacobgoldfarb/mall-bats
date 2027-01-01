@@ -664,22 +664,22 @@ export function sendCrewHome(s: GameState, c: Crew, thought = 'Heading home') {
   }
 }
 
-function pickBed(s: GameState, c: Crew): number | null {
-  const d = getDerived(s);
-  const taken = new Map<number, number>();
-  for (const o of s.crew) if (o !== c && o.bedId >= 0) taken.set(o.bedId, (taken.get(o.bedId) ?? 0) + 1);
-  if (c.bedId >= 0 && d.beds.some((b) => b.obj.id === c.bedId)) {
-    const b = d.beds.find((b) => b.obj.id === c.bedId)!;
-    return nodeOf(1, b.obj.x, b.obj.y);
-  }
-  for (const b of d.beds) {
-    if ((taken.get(b.obj.id) ?? 0) < b.slots) {
-      c.bedId = b.obj.id;
-      return nodeOf(1, b.obj.x, b.obj.y);
+function routeToBed(s: GameState, c: Crew) {
+  const { beds } = getDerived(s);
+  const route = (bed: Placed) => !bed.haul && goTo(s, c, [nodeOf(1, bed.x, bed.y)]);
+  const own = beds.find(({ obj }) => obj.id === c.bedId);
+  if (own && route(own.obj)) return true;
+
+  c.bedId = -1;
+  for (const { obj, slots } of beds) {
+    let free = slots;
+    for (const other of s.crew) if (other.bedId === obj.id) free--;
+    if (free > 0 && route(obj)) {
+      c.bedId = obj.id;
+      return true;
     }
   }
-  c.bedId = -1;
-  return null;
+  return false;
 }
 
 const isObstacle = (d: ReturnType<typeof getDerived>, i: number) => {
@@ -785,16 +785,15 @@ function startWork(s: GameState, c: Crew, job: JobId) {
 }
 
 function startSleep(s: GameState, c: Crew) {
-  const bed = pickBed(s, c);
-  const target = bed ?? randomDeck(s, LAYOUT.hatch);
-  if (target !== null && goTo(s, c, [target])) {
-    c.state = 'toBed';
-    const salute = s.objects.some((o) => o.type === 'hotdog') ? 'Saluting the hot dog. ' : '';
-    setThought(c, tiptoeing(s, c) ? 'Tiptoeing past the beds' : bed ? `${salute}Going to bed` : `${salute}No bed. Sleeping on the floor`);
-    return;
+  const bed = routeToBed(s, c);
+  if (!bed) {
+    if (c.state === 'sleeping') return;
+    const floor = randomDeck(s, LAYOUT.hatch);
+    if (floor === null || !goTo(s, c, [floor])) return fallAsleep(c);
   }
-  c.bedId = -1;
-  fallAsleep(c);
+  c.state = 'toBed';
+  const salute = s.objects.some((o) => o.type === 'hotdog') ? 'Saluting the hot dog. ' : '';
+  setThought(c, tiptoeing(s, c) ? 'Tiptoeing past the beds' : bed ? `${salute}Going to bed` : `${salute}No bed. Sleeping on the floor`);
 }
 
 export function fallAsleep(c: Crew) {
@@ -1264,6 +1263,8 @@ export function updateCrew(s: GameState, c: Crew, dt: number) {
       if (c.energy >= 99 || wantWork) {
         c.state = 'idle';
         decide(s, c);
+      } else if (c.bedId < 0 && c.layer === 1 && derived.beds.length) {
+        startSleep(s, c);
       }
       return;
     }

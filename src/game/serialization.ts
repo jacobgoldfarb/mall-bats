@@ -1,3 +1,4 @@
+import { dateStarterBoard } from './homeDetails';
 import { STEP_MINUTES } from './engine/clock';
 import { decodeChoice, encodeChoice } from './choices';
 import { SAVE_VERSION } from './create';
@@ -151,6 +152,7 @@ function restoreGame(s: GameState & { morningBalances?: number[] }): GameState |
     if (!validRotation(o.rotation)) return null;
   }
   restoreEventHistory(s);
+  dateStarterBoard(s);
   poolCharityCash(s);
   // Earlier saves only kept cash. Leave the bid absent until its first observation.
   if (!s.auctionHistory) {

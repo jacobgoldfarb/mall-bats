@@ -19,6 +19,19 @@ import { locateComplaint } from '../panels/Scanner';
 import { money, movePrice } from '../format';
 import { toggleReport } from '../sheets';
 
+function objectDescription(o: Placed) {
+  const def = BUILD[o.type];
+  if (def.beds || def.drop || def.supply) return null;
+  if (def.power && !o.powered) return null;
+  if (o.portrait) return o.portrait.name;
+  if (o.type === 'crate' && o.upgraded)
+    return `+${def.partsCap! * STACKED_CRATES} parts, +${def.goodsCap! * STACKED_CRATES} goods storage.`;
+  if (o.type === 'workbench') return 'Loud.';
+  if (def.comfort && !UPGRADES[o.type]?.target?.comfort)
+    return [`Comfort ${def.comfort}`, def.desc].filter(Boolean).join(' · ');
+  return def.desc;
+}
+
 function objectUsage(s: GameState, o: Placed, roomName: string): string[] {
   const def = BUILD[o.type];
   const names = (crew: Crew[]) => crew.map((c) => c.name).join(', ');
@@ -120,7 +133,7 @@ function EquipmentUpgrade({ s, o }: { s: GameState; o: Placed }) {
         {target?.foodCap && <b>Food {BUILD[o.type].foodCap} → {target.foodCap} · </b>}
         {target?.power && <b>{target.power}W · </b>}
         {target?.comfort && <b>Comfort {BUILD[o.type].comfort} → {target.comfort}{upgrade.desc && ' · '}</b>}
-        {upgrade.desc}
+        {!(o.type === 'crate' && o.upgraded) && upgrade.desc}
       </div>
       {blocked && !o.upgraded && <div class="warn">{blocked}</div>}
       {o.type === 'splice' && <SpliceBill s={s} o={o} />}
@@ -160,6 +173,7 @@ export function SelectedObject({ s }: { s: GameState }) {
   const roomName = roomLabel(s, ri);
   const layer = def.floor ? 0 : 1;
   const feedError = o.type === 'tamagotchi' ? feedBlocked(s, o) : null;
+  const description = objectDescription(o);
   return (
     <div class="selobj panel equipment">
       <div class="panel-head">
@@ -171,9 +185,7 @@ export function SelectedObject({ s }: { s: GameState }) {
       <div class="selobj-body">
         <BuildIcon type={o.type} placed={o} size={56} portraitSprite={o.portrait?.sprite} />
         <div>
-          {o.type === 'crate' && o.upgraded
-            ? <div>+{def.partsCap! * STACKED_CRATES} parts, +{def.goodsCap! * STACKED_CRATES} goods storage. Blocks Dale’s flashlight.</div>
-            : !def.beds && !def.drop && <div>{o.portrait?.name ?? def.desc}</div>}
+          {description && <div>{description}</div>}
           <div class="muted">
             {def.drop ? 'Drops into' : o.type === 'splice' && o.powered ? 'Billed to' : layer ? 'Above' : 'In'} {roomName}
           </div>

@@ -11,7 +11,7 @@ export interface Objective {
 }
 
 export const FIRST_DECK_TILES = 6;
-const boardsLaid = (s: GameState) => s.deck.reduce((count, tile, i) => tile && i !== s.flags.starterBoard ? count + 1 : count, 0);
+export const boardsLaid = (s: GameState) => s.deck.reduce((count, tile, i) => tile && i !== s.flags.starterBoard ? count + 1 : count, 0);
 
 export const OPENING_GOALS = 4;
 
@@ -78,12 +78,9 @@ const GUIDE = [
   { ...OBJECTIVES[3], id: 'lamp', item: 'lamp', art: 'lamp', done: (s: GameState) => s.objective >= OPENING_GOALS },
 ] as const;
 
-export const GUIDE_LEN = GUIDE.length;
-
 export function guideStep(s: GameState) {
   if (s.flags.auctionKnown) return null;
-  const index = GUIDE.findIndex((step) => !step.done(s));
-  return index < 0 ? null : { ...GUIDE[index], number: index + 1 };
+  return GUIDE.find((step) => !step.done(s)) ?? null;
 }
 
 export function openingComplete(s: GameState) {

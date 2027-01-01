@@ -5,7 +5,7 @@ import { execute, staffing } from '../../game/commands';
 import { jobArt } from '../art';
 import { setHints } from '../lessons';
 import { guideShift } from '../opening';
-import { GUIDE_LEN, guideStep } from '../../game/objectives';
+import { guideStep } from '../../game/objectives';
 import { dayHeatLabel } from '../../game/rules/familiarity';
 import { nightRisk, watchedSpot } from '../../game/security';
 import { awayStatus, heatReading } from '../format';
@@ -139,7 +139,7 @@ export function JobsMenu({ s }: { s: GameState }) {
         </div>
         {step && (guided || step.id === 'pay') && (
           <div class="job-guide">
-            <b>TO-DO · {step.number}/{GUIDE_LEN}</b> {step.text}
+            <b>TO-DO</b> {step.text}
             {guided && shift !== guided && <kbd>Tab</kbd>}
             <button class="btn small ghost" onClick={() => (setHints(s, app, false), refresh())}>Hide</button>
           </div>

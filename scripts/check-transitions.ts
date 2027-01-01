@@ -1,11 +1,12 @@
 import { strict as assert } from 'node:assert';
+import { furniturePlan } from '../src/ui/furniture';
 import { auctionProgress, auctionScale } from '../src/ui/auctionProgress';
 import { newGame } from '../src/game/create';
 import { execute, offered } from '../src/game/commands';
 import { clearSave, loadGame, saveGame, saveOnExit } from '../src/platform/saves';
 import { addCrew, agentNode, callAllHome, callOff, crewCaught, goTo, heatTick, jobBlocked, jobTarget, makeCandidate, planJob, shiftKey,
   startFlee, updateCrew } from '../src/game/crew';
-import { BUILD, JOB, levelInfo, unlocksAt, type BuildId } from '../src/game/defs';
+import { BUILD, JOB, inBuildCatalogue, levelInfo, unlocksAt, upgradeBase, type BuildId } from '../src/game/defs';
 import { leaseTenant, resolveAuction } from '../src/game/ending';
 import { closeStore, resolveModal, rollNightScore, runScript } from '../src/game/events';
 import { revealInspection, scheduleInspection, sweepCrew } from '../src/game/inspect';
@@ -54,8 +55,8 @@ function furniturePacing() {
     ['sleeping_bag', 'crate', 'lamp'],
     [],
     ['lava_lamp', 'bean_bag'],
-    ['futon', 'crt', 'card_table'],
-    ['tv'],
+    ['crt', 'card_table'],
+    [],
     ['bunk', 'heater'],
   ]);
 
@@ -69,12 +70,42 @@ function furniturePacing() {
   assert.equal(execute(loaded, buy), 'Unavailable');
   loaded.totalEarned = 1500;
   assert.equal(execute(loaded, buy), null);
-  const tv = { type: 'build', item: 'tv', x: 12, y: 3 } as const;
-  assert.equal(execute(loaded, tv), 'Unavailable');
-  loaded.totalEarned = 4200;
-  assert.equal(execute(loaded, tv), null);
+  for (const [base, target] of [['sleeping_bag', 'futon'], ['crt', 'tv'], ['cooler', 'fridge'], ['foam', 'pod']] as const) {
+    const s = fixture(22);
+    row(s);
+    s.parts = 100;
+    const def = BUILD[target];
+    assert.equal(upgradeBase(target)?.id, base);
+    assert(inBuildCatalogue(s, BUILD[base]));
+    assert(!inBuildCatalogue(s, def));
+    const unlocks = unlocksAt(def.level).filter((u) => 'sprite' in u && u.sprite === target);
+    assert.deepEqual(unlocks, [{ kind: 'upgrade', name: BUILD[base].name + ' → ' + def.name, sprite: target }]);
+    const { cash, parts } = s;
+    assert.equal(execute(s, { type: 'build', item: target, x: 10, y: 3 }), 'Unavailable');
+    assert.deepEqual([s.cash, s.parts, s.objects.length], [cash, parts, 0]);
+    const first = furniturePlan(s, target);
+    assert.deepEqual([first.item.id, first.existing, first.cost, first.parts], [base, undefined, def.cost, def.parts]);
+    const legacy = put(s, target, 10);
+    const saved = deserializeGame(serializeGame(s))!;
+    assert.equal(saved.objects[0].type, target);
+    assert.equal(execute(saved, { type: 'move', objectId: legacy.id, x: 11, y: 3 }), null);
 
-  for (const [item, level] of [['hot_plate', 2], ['fan', 3], ['lava_lamp', 3], ['bean_bag', 3], ['futon', 4]] as const) {
+    const fresh = fixture(22);
+    row(fresh);
+    fresh.parts = 100;
+    put(fresh, 'splice', 10);
+    const start = [fresh.cash, fresh.parts];
+    assert.equal(execute(fresh, { type: 'build', item: base, x: 11, y: 3 }), null);
+    const plan = furniturePlan(fresh, target);
+    assert.equal(plan.existing, fresh.objects[1]);
+    const remaining = [fresh.cash - plan.cost, fresh.parts - (plan.parts ?? 0)];
+    assert.equal(execute(fresh, { type: 'upgrade', objectId: plan.existing!.id }), null);
+    assert.equal(fresh.objects[1].type, target);
+    assert.deepEqual([fresh.cash, fresh.parts], remaining);
+    assert.deepEqual(remaining, [start[0] - def.cost, start[1] - (def.parts ?? 0)]);
+  }
+
+  for (const [item, level] of [['hot_plate', 2], ['fan', 3], ['lava_lamp', 3], ['bean_bag', 3], ['crt', 4]] as const) {
     const s = fixture(22);
     row(s, 10);
     s.totalEarned = levelInfo(s, level).earned - 1;
@@ -128,6 +159,7 @@ function campaignPacing() {
   assert.deepEqual(unlocksAt(tub.level), [{ kind: 'item', name: tub.name, sprite: tub.id }, joystick]);
   assert.deepEqual(unlocksAt(5, 3), []);
   assert.deepEqual(unlocksAt(3).filter((u) => u.kind !== 'item'), [
+    { kind: 'upgrade', name: 'Igloo Cooler → Mini-Fridge', sprite: 'fridge' },
     { kind: 'job', name: JOB.returns.name, shift: 'day' },
     { kind: 'job', name: JOB.stockroom.name, shift: 'night' },
     { kind: 'tip', name: 'Hot Tips' },

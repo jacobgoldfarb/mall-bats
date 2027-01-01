@@ -2,6 +2,12 @@
 
 Read README.md first. Follow CLAUDE.md for project checks and docs/VOICE.md for any player-facing writing.
 
+## Check the game design before implementing
+
+- **Walk through the choice as a player.** Where will they first see it, how will they know what to do next, and what will they see after acting?
+- **Revisit existing mechanics.** Identify what the change replaces, duplicates or makes obsolete. Check every way to reach the same outcome, including shortcuts, menus and rewards.
+- **Challenge the design.** State the strongest objection to the proposed approach and address it before coding. Check the resulting choice in play.
+
 ## Design for the next agent
 
 Start with [the mechanics index](docs/MECHANICS.md). An agent should be able to find a mechanic’s entry point, follow the rule to its outcome and reproduce it with a focused check. When you add or move a mechanic, name the relevant function or definition and its check in the index.

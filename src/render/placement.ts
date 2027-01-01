@@ -2,7 +2,7 @@ import { visitDrag } from '../game/rules/drag';
 export { visitDrag };
 import { BUILD, mirroredRotation, type BuildId, type Rotation } from '../game/defs';
 import { canAfford } from '../game/ops';
-import { FIRST_DECK_TILES } from '../game/objectives';
+import { boardsLaid, FIRST_DECK_TILES } from '../game/objectives';
 import { idx, LAYOUT, W, inBounds } from '../game/layout';
 import { hash2 } from '../game/rng';
 import { buildCost, moveBlocked, moveCost } from '../game/rules/construction';
@@ -65,7 +65,7 @@ export const openingStart = openingDeck[0];
 export const openingEnd = openingDeck[openingDeck.length - 1];
 
 export function suggestDeck(s: GameState) {
-  if (s.flags.auctionKnown || s.objective || s.flags.firstBoard !== undefined) return false;
+  if (s.flags.auctionKnown || s.objective || boardsLaid(s) > 0) return false;
   const prices = previewDrag(s, 'deck', openingDeck);
   return prices.size === FIRST_DECK_TILES && Math.max(...prices.values()) <= s.cash;
 }

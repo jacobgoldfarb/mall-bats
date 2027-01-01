@@ -529,7 +529,7 @@ const HIJINX: Hijinx[] = [
       `Someone threw a six-foot foam hot dog costume into the dumpster behind the Food Court. ${c.name} is already wearing it. You did not see them put it on.`,
     choices: [
       {
-        label: () => 'Wear it around the mall',
+        label: () => 'Wear it · Easier to spot at night',
         run: (s, c) => {
           const tips = rand(s).int(10, 30);
           c.heat = 0;

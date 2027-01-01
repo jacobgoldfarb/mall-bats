@@ -2,11 +2,19 @@ import { BUILD } from './defs';
 import { idx } from './layout';
 import { log } from './ops';
 import type { GameState, Placed } from './state';
-import { dayOf } from './time';
+import { dayOf, startDay } from './time';
 import { getDerived } from './world';
 
 const DAY = 1440;
 export const CARPET_FADE = 4 * DAY;
+
+// Earlier runs dated the first purchased board, even when the original plywood was still there.
+export function dateStarterBoard(s: GameState) {
+  const tile = s.flags.starterBoard;
+  if (tile === undefined || !s.deck[tile]) return;
+  s.flags.firstBoard = tile;
+  s.flags.boardDay = startDay(s);
+}
 
 // A new surface covers old scuffs, even if the plywood was removed by police.
 export function markDeck(s: GameState, tile: number) {

@@ -42,7 +42,7 @@ import { randomHourly, offerCandidate, showVisitor, SALVAGE_STOCK, closeStore, d
   runScript, salvaging } from '../src/game/events';
 import { moodReport, moodStatBonus, serveMeal } from '../src/game/needs';
 import { guideShift, openingPrompt } from '../src/ui/opening';
-import { guideStep, GUIDE_LEN, objectiveProgress } from '../src/game/objectives';
+import { guideStep, objectiveProgress } from '../src/game/objectives';
 import { banditForage, updateBandit, visibleBandit } from '../src/game/bandit';
 import { courtSound, finishSale, isCooking, startVisit } from '../src/game/retail';
 import { ensureStaff, startInspector, knockCeiling, knockTargetError, spawnNpc, updateNpcs } from '../src/game/npc';
@@ -1175,6 +1175,7 @@ function floorSleep() {
   }
   check('floor sleepers recover as fast as sleeping bag users', s.crew[0].energy > 30 && s.crew[1].energy === s.crew[0].energy);
   const floorSleeper = s.crew[1];
+  check('a claimed bag leaves the other sleeper on the floor', floorSleeper.bedId === -1 && floorSleeper.state === 'sleeping');
   const unhappy = forkGame(s);
   unhappy.crew[1].energy = 90;
   unhappy.miserable = 20;
@@ -1182,6 +1183,8 @@ function floorSleep() {
   check('a floor sleeper is not singled out when Mood stays low', unhappy.crew.length === 1 && unhappy.crew[0].id === floorSleeper.id);
   placeObject(s, 'deck', 11, 3);
   placeObject(s, 'sleeping_bag', 11, 3);
+  updateCrew(s, floorSleeper, 0.5);
+  check('a floor sleeper heads for the free bag', s.crew[1].bedId === s.objects[1].id && s.crew[1].state === 'toBed');
   check('each missing bed costs shared Mood', bare < oneBed && oneBed < moodReport(s).target);
 }
 
@@ -1519,7 +1522,7 @@ function guide() {
   const ui = { buildOpen: false, buildCategory: 'structure', paused: true,
     view: { layer: 1, build: null, moving: null, objectiveOpen: true } } as const;
   const target = (state: GameState) => openingPrompt(state, ui)?.target;
-  check('the first prompt points to Build before any camera input', GUIDE_LEN === 6 && guideStep(s)?.number === 1 && target(s) === 'build');
+  check('the first prompt points to Build before any camera input', step(s) === 'deck' && target(s) === 'build');
   check('returning upstairs takes priority over building',
     openingPrompt(s, { ...ui, view: { ...ui.view, layer: 0 } })?.target === 'ceiling');
   check('opening Build points to plywood', openingPrompt(s, { ...ui, buildOpen: true })?.target === 'deck');
@@ -1542,7 +1545,7 @@ function guide() {
   revalidateRoutes(reopened);
   check('laying fresh plywood after losing the starter board counts toward the goal',
     !execute(reopened, { type: 'build', item: 'deck', x: Math.floor(bat.x), y: Math.floor(bat.y) })
-      && objectiveProgress(reopened) === '1/6');
+      && objectiveProgress(reopened) === '1/6' && reopened.flags.firstBoard !== board && !suggestDeck(reopened));
   const room = dragTiles(10, 4, 12, 3);
   const reverse = dragTiles(12, 3, 10, 4);
   const quote = previewDrag(plan, 'deck', openingDeck);
@@ -1570,7 +1573,7 @@ function guide() {
   execute(plan, { type: 'assignJob', crewId: player, shift: 'night', job: 'fountain' });
   const resumed = deserializeGame(serializeGame(plan))!;
   check('the Night assignment survives a save with Day at Rest', resumed.time === s.time && target(resumed) === 'play'
-    && scheduledJob(resumed, resumed.crew[0], 'day') === 'rest' && guideStep(resumed)?.number === 4 && resumed.cash === 74);
+    && scheduledJob(resumed, resumed.crew[0], 'day') === 'rest' && step(resumed) === 'pay' && resumed.cash === 74);
   for (let minute = 0; minute < 120 && resumed.crew[0].layer === 1; minute++) tick(resumed, 1);
   const recalled = forkGame(resumed);
   const escorted = forkGame(resumed);
@@ -1586,7 +1589,7 @@ function guide() {
     && openingPrompt(resumed, { ...ui, view: { ...ui.view, layer: 0 } })?.target === 'ceiling');
   const splice = suggestFurnishing(resumed, 'splice');
   check('the splice suggestion skips the occupied tile', !!splice && !execute(resumed, { type: 'build', item: 'splice', ...splice })
-    && guideStep(resumed)?.number === 6 && !news(resumed) && resumed.cash === 59 + resumed.stats.fountainCash);
+    && step(resumed) === 'lamp' && !news(resumed) && resumed.cash === 59 + resumed.stats.fountainCash);
   const lamp = suggestFurnishing(resumed, 'lamp');
   check('the suggested lamp receives power', !!lamp && !execute(resumed, { type: 'build', item: 'lamp', ...lamp })
     && resumed.objects.some((o) => o.type === 'lamp' && o.powered));

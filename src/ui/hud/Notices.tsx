@@ -6,7 +6,7 @@ import { visitQueue } from '../../render/visitPreview';
 import { VisitNotice } from '../visit';
 import { knockBlocked } from '../../game/npc';
 import type { openingPrompt } from '../opening';
-import { GUIDE_LEN, objectiveProgress } from '../../game/objectives';
+import { objectiveProgress } from '../../game/objectives';
 import type { GameState } from '../../game/state';
 import { roomLabel } from '../../game/storefronts';
 import { jobArt, Scene } from '../art';
@@ -21,7 +21,7 @@ export function SuggestionCard({ s, cue }: { s: GameState; cue: Suggestion }) {
       refresh();
     }}>
       <span class="obj-label">
-        Suggestion <span>Skip ×</span>
+        TO-DO <span>Skip ×</span>
       </span>
       <span class="obj-text">{cue.text}</span>
     </button>
@@ -39,9 +39,7 @@ export function ObjectiveCard({ s, prompt }: { s: GameState; prompt: ReturnType<
         ? <img class="scene objective-art" src={jobArt(o.art)} alt="" />
         : <Scene name={o.art} class="objective-art" />)}
       <div class="obj-label">
-        <span>
-          TO-DO · {o.number}/{GUIDE_LEN}
-        </span>
+        <span>TO-DO</span>
         <span>{open ? 'HIDE ▴' : 'HINT ▾'}</span>
       </div>
       <div class="obj-text">

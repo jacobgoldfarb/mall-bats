@@ -1,3 +1,4 @@
+import { dateStarterBoard } from './homeDetails';
 import { addCrew, fallAsleep, makeCandidate } from './crew';
 import { setDeckTile } from './world';
 import { idx, LAYOUT, N } from './layout';
@@ -95,6 +96,7 @@ export function newGame(player: PlayerSetup, difficulty: Difficulty, seed = Math
   const board = { x: LAYOUT.hatch.x, y: LAYOUT.hatch.y + 1 };
   s.flags.starterBoard = idx(board.x, board.y);
   setDeckTile(s, s.flags.starterBoard, 1);
+  dateStarterBoard(s);
   const bat = addCrew(s, me, { ...board, layer: 1 });
   bat.energy = 55;
   fallAsleep(bat);

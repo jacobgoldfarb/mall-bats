@@ -6,6 +6,7 @@ import { BUILD, buildName, inBuildCatalogue, type BuildId } from '../game/defs';
 import { canAfford, levelOf } from '../game/ops';
 import type { GameState } from '../game/state';
 import { formatDate } from '../game/time';
+import { furniturePlan, inspectFurniture } from './furniture';
 import { money } from './format';
 import { Scene } from './art';
 import { BuildIcon, LockedLevel } from './widgets';
@@ -154,17 +155,14 @@ function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
               const id = c.wish!;
               const b = BUILD[id];
               const owned = s.objects.find((o) => o.type === id);
-              const locked = !owned && (!inBuildCatalogue(s, b) || level < b.level);
-              const affordable = canAfford(s, b.cost, b.parts);
+              const { item, existing, cost, parts } = furniturePlan(s, id);
+              const locked = !owned && (!inBuildCatalogue(s, item) || level < b.level);
+              const affordable = canAfford(s, cost, parts);
               return (
                 <button key={c.id} class="wish-pick" disabled={locked} onClick={() => {
-                  if (!owned) return pickWish(id);
-                  app.auctionOpen = false;
-                  selectBuild(null);
-                  app.view.layer = 1;
-                  app.renderer?.centerOn(owned.x + 0.5, owned.y + 0.5);
-                  selectObject(owned.id);
-                  refresh();
+                  const placed = owned ?? existing;
+                  if (placed) inspectFurniture(placed);
+                  else pickWish(item.id);
                 }}>
                   {!locked && <BuildIcon type={id} size={32} />}
                   <span>
@@ -179,9 +177,10 @@ function AuctionPlan({ s, progress }: { s: GameState; progress: Progress }) {
                       ? <small>Needs power</small>
                       : (
                         <small class={affordable ? '' : 'price-short'}>
-                          {money(b.cost)}
-                          {b.parts ? ` + ${b.parts} parts` : ''}
-                          {cushion >= 0 && b.cost > cushion && ' · Would lose the lead'}
+                          {existing ? `Upgrade ${item.name} · ` : item !== b ? `${item.name} + upgrade · ` : ''}
+                          {money(cost)}
+                          {parts ? ` + ${parts} parts` : ''}
+                          {cushion >= 0 && cost > cushion && ' · Would lose the lead'}
                         </small>
                       )}
                   </span>

@@ -48,7 +48,9 @@ export function TopBar({ s, target }: { s: GameState; target: GuideTarget }) {
         </div>
         <div class="time">
           {formatClock(s.time)}{' '}
-          <small class="weather">{app.paused && !s.flags.auctionKnown ? 'PAUSED · SPACE' : weatherAt(s.time, s.seed).label}</small>
+          <small class="weather">
+            {app.paused && !s.flags.auctionKnown ? app.mobile ? 'PAUSED' : 'PAUSED · SPACE' : weatherAt(s.time, s.seed).label}
+          </small>
         </div>
       </div>
       <div class="speeds">
@@ -72,7 +74,7 @@ export function TopBar({ s, target }: { s: GameState; target: GuideTarget }) {
           <div>
             <b>{money(s.cash)}</b>
             <Delta value={s.cash} scope={s} format={money} />
-            <small>{s.todayIncome > 0 ? `+${money(s.todayIncome)} TODAY` : 'CASH'}</small>
+            <small>{s.todayIncome > 0 ? `${money(s.todayIncome)} EARNED` : 'CASH'}</small>
           </div>
         </div>
         <button data-lesson="stock" class="stock-toggle report-trigger" aria-expanded={app.report === 'stock'}

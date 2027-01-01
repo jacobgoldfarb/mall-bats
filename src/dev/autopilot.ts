@@ -1,7 +1,8 @@
 import { execute, offered, staffing } from '../game/commands';
 // Dev-only autopilot: plays the game in a given style so you can reach realistic states fast.
 // 'good' follows the same plan as scripts/bot.ts (the balance bot).
-import { BUILD, BUILDS, JOB, inBuildCatalogue, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId, type Rotation } from '../game/defs';
+import { BUILD, BUILDS, JOB, inBuildCatalogue, upgradeBase, UPGRADES, KIOSK_LEVEL, POPUP_LEVEL, type BuildId, type JobId,
+  type Rotation } from '../game/defs';
 import { bedCapacity, HEAT_WANTED, jobBlocked, jobUnavailable, shiftNow } from '../game/crew';
 import { FOOD_CHOICES, recruitBlocked } from '../game/events';
 import { N, W, idx, inBounds } from '../game/layout';
@@ -9,7 +10,7 @@ import { FOOD_PRICE, MEAL_HOURS, canAffordFood, mealNeed, stat } from '../game/n
 import { scheduledJob, hotTipTarget, type Shift } from '../game/orders';
 import { floorExposure } from '../game/rules/familiarity';
 import { nextCatch, nightRisk, watchedSpot } from '../game/security';
-import { canPlace } from '../game/world';
+import { canPlace, getDerived } from '../game/world';
 import { levelOf, suspicionLevel } from '../game/ops';
 import { buildCost, tick } from '../game/sim';
 import type { Crew, GameState } from '../game/state';
@@ -135,11 +136,21 @@ function furnish(s: GameState) {
   const furniture = needsBed ? BEDS_FIRST : OBJ_PLAN;
   for (const { type, x, y, minCash } of furniture) {
     if (purchases >= 3 || s.modals.length) break;
-    const def = BUILD[type];
+    const base = upgradeBase(type);
+    if (base) {
+      const placed = getDerived(s).objAt.get(idx(x, y));
+      if (placed?.type === base.id) {
+        const cost = UPGRADES[base.id]!.cash;
+        if (level >= BUILD[type].level && s.cash >= reserve + Math.max(minCash, cost)
+          && !execute(s, { type: 'upgrade', objectId: placed.id })) purchases++;
+        continue;
+      }
+    }
+    const def = base ?? BUILD[type];
     if (type === 'lamp' && !s.objects.some((o) => o.type === 'splice')) continue;
     if (def.level > level || !inBuildCatalogue(s, def) || (def.parts ?? 0) > s.parts) continue;
-    if (s.cash < reserve + Math.max(minCash, buildCost(s, type, x, y)) || canPlace(s, type, x, y)) continue;
-    if (!execute(s, { type: 'build', item: type, x, y })) purchases++;
+    if (s.cash < reserve + Math.max(minCash, buildCost(s, def.id, x, y)) || canPlace(s, def.id, x, y)) continue;
+    if (!execute(s, { type: 'build', item: def.id, x, y })) purchases++;
   }
   if (s.modals.length) return;
   if (level >= KIOSK_LEVEL && s.cash > 1500 && !s.business.kiosk) execute(s, { type: 'leaseKiosk' });
@@ -249,7 +260,7 @@ function manageGood(s: GameState, onChoice?: OnChoice) {
   return plan;
 }
 
-const BAD_BUILDS: BuildId[] = ['sleeping_bag', 'splice', 'lamp', 'crate', 'splice', 'tv', 'hot_plate', 'workbench', 'arcade'];
+const BAD_BUILDS: BuildId[] = ['sleeping_bag', 'splice', 'lamp', 'crate', 'splice', 'crt', 'hot_plate', 'workbench', 'arcade'];
 
 function manageBad(s: GameState) {
   // A short strip of deck, one bed, then loud toys wherever they fit. No food runs, no inspection prep.

@@ -63,7 +63,6 @@ export function BottomBar({ s, target }: { s: GameState; target: GuideTarget }) 
   const hover = app.view.hover;
   const cost = build && hover ? buildCost(s, build, hover.x, hover.y) : build ? BUILD[build].cost : 0;
   const preview = build && app.view.moving === null && !canAfford(s, cost, BUILD[build].parts);
-  const inMall = s.crew.filter((c) => c.layer === 0 && c.state !== 'away').length;
   return (
     <div class={`bottombar panel ${showOverlays ? '' : 'compact'}`}>
       <div class="layer-switch" title="Switch view (Tab)">
@@ -78,11 +77,6 @@ export function BottomBar({ s, target }: { s: GameState; target: GuideTarget }) 
               onClick={() => (switchLayer(0), audio.play('climb'), refresh())}
             >
               Mall{app.view.layer === 1 && <kbd>Tab</kbd>}
-              {inMall > 0 && (
-                <i class="badge" title={`${inMall} Bat${inMall === 1 ? '' : 's'} down in the mall`}>
-                  {inMall}
-                </i>
-              )}
             </button>
           </>
         )}

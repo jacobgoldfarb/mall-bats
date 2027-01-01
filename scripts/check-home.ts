@@ -29,6 +29,30 @@ function furnish(s: GameState, item: 'sleeping_bag' | 'splice' | 'lamp') {
   assert.equal(execute(s, { type: 'build', item, ...tile }), null);
 }
 
+function settleIntoBed() {
+  const s = starterDeck('normal');
+  const bat = s.crew[0];
+  furnish(s, 'sleeping_bag');
+  const bag = s.objects.find((o) => o.type === 'sleeping_bag')!;
+  assert.equal(bat.bedId, -1);
+  assert.equal(bat.state, 'sleeping');
+  assert.equal(execute(s, { type: 'assignJob', crewId: bat.id, shift: 'night', job: 'fountain' }), null);
+  tick(s, 2);
+  assert.equal(bat.bedId, bag.id);
+  assert.equal(s.crew[0].state, 'toBed');
+  assert(bat.moving);
+
+  const resumed = deserializeGame(serializeGame(s))!;
+  tick(resumed, 18);
+  const rested = resumed.crew[0];
+  assert.equal(rested.state, 'sleeping');
+  assert.equal(rested.bedId, bag.id);
+  assert.equal(Math.floor(rested.x), bag.x);
+  assert.equal(Math.floor(rested.y), bag.y);
+  tick(resumed, 40);
+  assert.equal(rested.activeJob, 'fountain');
+}
+
 function starterMood() {
   const bare = starterDeck('normal');
   assert.equal(bare.mood, 40);
@@ -559,7 +583,31 @@ function equipmentUpgrades() {
   assert.equal(execute(loaded, { type: 'upgrade', objectId: siphon.id }), 'Already upgraded');
 }
 
+function plywoodDate() {
+  const s = newGame({ name: 'Pat' }, 'normal', 25);
+  const first = idx(LAYOUT.hatch.x, LAYOUT.hatch.y + 1);
+  assert.equal(s.flags.firstBoard, first);
+  assert.equal(s.flags.boardDay, 14);
+  s.time += 1440;
+  assert.equal(placeObject(s, 'deck', 10, 3), null);
+  assert.equal(s.flags.firstBoard, first);
+  assert.equal(s.flags.boardDay, 14);
+
+  // A pre-fix save recorded the first purchase the next evening.
+  s.flags.firstBoard = idx(10, 3);
+  s.flags.boardDay = 15;
+  const restored = deserializeGame(serializeGame(s))!;
+  assert.equal(restored.flags.firstBoard, first);
+  assert.equal(restored.flags.boardDay, 14);
+  delete s.flags.starterBoard;
+  const legacy = deserializeGame(serializeGame(s))!;
+  assert.equal(legacy.flags.firstBoard, idx(10, 3));
+  assert.equal(legacy.flags.boardDay, 15);
+}
+
 export function checkHomeDetails() {
+  plywoodDate();
+  settleIntoBed();
   starterMood();
   west49Breakfast();
   equipmentUpgrades();
@@ -582,8 +630,6 @@ export function checkHomeDetails() {
   s.cash = 1500;
   assert.equal(placeObject(s, 'deck', 10, 3), null);
   for (let x = 11; x <= 13; x++) assert.equal(placeObject(s, 'carpet', x, 3), null);
-  assert.equal(s.flags.firstBoard, idx(10, 3));
-  assert.equal(s.flags.boardDay, 14);
   assert.equal(placeObject(s, 'crate', 11, 3), null);
   const crate = s.objects[0];
   s.flags.ferret = 1;

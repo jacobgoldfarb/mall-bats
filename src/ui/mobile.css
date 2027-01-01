@@ -85,8 +85,10 @@
 .mobile .topbar {height:auto;display:flex;flex-wrap:wrap;gap:10px;padding:9px;overflow:auto;align-items:center}
 .mobile .topbar .stats {flex-basis:100%;display:flex;flex-wrap:wrap;gap:10px}
 .mobile .topbar .stock-toggle {gap:8px}
-.mobile .topbar :is(.logo,.menu-btn,.speeds,.divider,.cash) {display:none}
+.mobile .topbar :is(.logo,.menu-btn,.speeds,.divider) {display:none}
 .mobile .topbar :is(.meter,.stat) {min-width:0;min-height:44px}
+.mobile .topbar .meter.rank {min-width:max-content}
+.mobile .topbar .alert {flex:1 0 130px;min-width:min-content}
 .mobile .topbar :is(.house-report,.scanner,.auction-plan,.level-list) {
  position:fixed;transform:none;inset:auto 5px calc(var(--dock) + 6px);width:auto;max-height:calc(100% - var(--dock) - var(--bar) - 16px);overflow:auto;z-index:7;
 }
@@ -121,17 +123,12 @@
 }
 
 
-.mobile .buildpanel .tools span,.nook-choices button span,.set-return {display:flex;align-items:center;gap:4px}
-.nook-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
-.nook-choices button {display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:2px;border:1px solid #615174;padding:4px 1px;background:#130e23df;font:16px/1 var(--label);color:var(--cream)}
-.nook-choices button span {color:var(--teal-4)}
+.mobile .buildpanel .tools span {display:flex;align-items:center;gap:4px}
 .mobile .biz.nook {display:flex;flex-direction:column;gap:1px}
 .mobile .biz.nook h4 {font:22px/1 var(--display)}
 .mobile .nook-bonus {order:-1;font-size:16px}
 .mobile .biz.nook h4 {order:-2}
 .mobile .biz.nook:has(.nook-choices) .biz-art {opacity:.9}
-.set-return {padding:5px 7px;border-top:1px solid var(--teal-2);font:16px var(--label);justify-content:space-between}
-.set-return button {flex:none}
 .mobile .crewpanel .row {gap:6px;flex-wrap:wrap}
 .mobile .crewpanel .crew-top {min-height:44px}
 .mobile .crewpanel .crew-name b {font:20px/1 var(--display)}

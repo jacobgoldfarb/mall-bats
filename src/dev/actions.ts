@@ -1,5 +1,5 @@
 // Dev-only state manipulation. No DOM here, so these can also be driven headless (bun) or from the console.
-import { ARCHETYPES, BUILD, inBuildCatalogue, levelInfo, MAX_LEVEL, type BuildId, type Stat } from '../game/defs';
+import { ARCHETYPES, BUILD, inBuildCatalogue, upgradeBase, levelInfo, MAX_LEVEL, type BuildId, type Stat } from '../game/defs';
 import { addCrew, callOff, crewCaught, crewLeaves, makeCandidate, startFlee, updateCrew } from '../game/crew';
 import { newGame } from '../game/create';
 import { devEvents, offerCandidate } from '../game/events';
@@ -290,7 +290,7 @@ export async function buildScenario(o: ScenarioOptions, onProgress?: (p: number)
   for (const [x, y] of DECK_PLAN.slice(0, stage.decks)) freePlace(s, 'deck', x, y);
   for (const p of OBJ_PLAN) {
     const item = BUILD[p.type];
-    if (item.level <= stage.level && inBuildCatalogue({ time }, item)) freePlace(s, p.type, p.x, p.y);
+    if (item.level <= stage.level && inBuildCatalogue({ time }, upgradeBase(item.id) ?? item)) freePlace(s, p.type, p.x, p.y);
   }
   while (s.crew.length < stage.crew) addBat(s);
   completeObjectives(s);

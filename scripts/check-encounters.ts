@@ -601,6 +601,7 @@ function hijinxWarnings() {
     return s.modals.pop()!.choices[index].label;
   };
   assert.doesNotMatch(label('pretzel', 0), /arrest/i);
+  assert.match(label('hotdog', 0), /spot at night/i);
   assert.match(label('mannequin', 1), /arrest/i);
   s.flags.crackdownUntil = s.time + 60;
   assert.match(label('pretzel', 0), /arrest/i);
